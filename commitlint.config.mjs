@@ -1,5 +1,11 @@
-// "Claude" alone or with a product word is the tool. "Claude Dupont" is a person.
-const credit = /^[a-z-]+-by: *(claude([^a-z<\n]|code|opus|sonnet|haiku|fable|ai|bot|agent)*(<|$)|.*(@anthropic\.com|claude\[bot\]))|^claude-session:|generated (with|by) .{0,3}claude|claude\.ai\/code/im;
+// The usual forms, not every possible one. "Claude" alone or with a product word is the tool. "Claude Dupont" is a person.
+const tool = 'claude([^a-z<\\n]|code|opus|sonnet|haiku|fable|ai|bot|agent)*(<|$)';
+const credit = new RegExp([
+  `^\\s*[a-z-]+-by\\s*:\\W*(anthropic\\W+)?${tool}`,
+  '^\\s*[a-z-]+-by\\s*:.*(@anthropic\\.com|claude\\[bot\\])',
+  `^\\W*(made|built|written|created|authored|assisted) (with|by)\\W+${tool}`,
+  '^\\s*claude-session\\s*:', 'generated (with|by) .{0,3}claude', 'claude\\.ai/code',
+].join('|'), 'im');
 
 export default {
   extends: ['@commitlint/config-conventional'],
