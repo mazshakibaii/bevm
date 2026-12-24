@@ -54,11 +54,11 @@ A case supports a finding only if its whole A/A interval is within 0.95 to 1.05.
 | | SSTORE/SLOAD | 13.589 | 13.759 | 0.991 [0.976, 1.023] | [0.970, 1.009] | No difference resolved |
 | | Empty | 12.657 | 12.483 | 1.026 [0.9994, 1.067] | [0.968, 1.040] | No difference resolved |
 | Interim 1 | Arithmetic | 245.712 | 49.991 | 4.937 [4.749, 5.099] | 0.994 [0.977, 1.027] | Faster, for that binary only |
-| | SSTORE/SLOAD | 15.975 | 15.302 | Not given | [0.946, 1.049] | Control failed |
-| | Empty | 13.473 | 14.291 | Not given | [0.973, 1.061] | Control failed |
+| | SSTORE/SLOAD | 15.975 | 15.302 | 1.0300 [0.9948, 1.0606] | [0.946, 1.049] | Control failed |
+| | Empty | 13.473 | 14.291 | 0.9853 [0.9433, 1.0072] | [0.973, 1.061] | Control failed |
 
 - The arithmetic program makes 1,000 turns and uses 69,020 gas, 21,000 of it intrinsic. The ratios for the two halves of its pairs were 5.0578 and 5.1667 (final), 4.769 and 5.074 (interim 2), and 5.054 and 4.867 (interim 1).
-- **One interim number needs a check.** The two interim 2 arithmetic medians give 5.48, outside the interval of the paired ratio. One of them may be miscopied. The host can compare them with `probe2`. No finding uses them, because that control failed.
+- **Checked against the raw pairs.** For interim 2, the medians really are 227.261 and 41.505 µs. Their quotient is 5.48. The median of the 32 paired ratios is 4.9252. The interval estimates the latter, and the control still failed.
 
 ## Frame workload
 
@@ -76,6 +76,7 @@ The plan was amended between run-01 and run-02. The engine then read the first P
 ## Identities
 
 ```text
+8963da622bc2a3cbafaa2ad391a63c95c10e02d9773082c9a2721b20707be618  base       bevm-tx
 5eab6d335088acbd8db2a0f979e7b239d151ca26bb07c4c46216c00fc1750aa1  final      bevm-frame
 123c43382edf51043d1f2d647abe82c4ac3e891ae3ddde86ae6369f1d5ee644d  final      bevm-tx
 1cee861511df0f6a4d5d8bc8b79057a4c08d75f3ff34f5be56369208b8e971e4  final      runs/blood-performance/probe3-blood47.tgz

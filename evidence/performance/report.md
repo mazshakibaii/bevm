@@ -66,7 +66,7 @@ All bounds and overflow checks stay on. One caught a mistake during this work: P
 
 **The [host](host.md) also checked this engine, without the precompile backend.** All 14,664 frozen Osaka cases gave the same rows as the old engine. 11,160 pass, 3,504 are unsupported and there were no host errors. In the transaction program `bevm-tx`, one synthetic arithmetic transaction ran 5.13 times as fast as at `6c9ff69`. The storage transaction resolved no difference, and the control of the empty one failed. The 5.13 is for that program and that transaction only. It does not settle `sum-squares`.
 
-The [separate follow-up](revm.md) covers REVM and the backend replay. These measurements cover x86-64 only. [Boat CI on the integrated engine and documentation](https://github.com/mazshakibaii/bevm/actions/runs/51522173085) passed `bash tools/ci/verify.sh` and the pinned Blood check.
+The [separate follow-up](revm.md) covers REVM and the backend replay. These measurements cover x86-64 only. [Boat CI on `cf9dc0feb237c415dea5136945c1c41aff97a81d`](https://github.com/mazshakibaii/bevm/actions/runs/51522902873) passed `bash tools/ci/verify.sh` and the pinned Blood check.
 
 ### Independent gas check after timing
 
@@ -97,7 +97,7 @@ Exploration on a noisy VM, so rough. Fastest run of the loop in µs, against 72 
 
 **Not tried:** checking gas and stack once per block, which needs exact gas again at each fault. Fusing common pairs such as PUSH and JUMPI. Sharing jump tables between frames that run the same code. Faster division, the slowest case timed here.
 
-**Capacity check after selection.** On the saved `4ef5f62` binaries with only `STACK_START` varied, compare 32 words against zero for 1, 32 and 64 PUSH0s followed by STOP, with exactly 2 gas per push. CPU 7, 5,000 warmups, pilot target 90 ms, 30 alternating pairs after 30 zero-against-zero pairs. The 32/zero ratios were 1.039, 0.726 and 0.883. The first two controls were noisy and the last case had a batch under 50 ms. **No finding.** The 1 KiB reservation remains a cost. No tuning followed this check.
+**Capacity check after selection.** On the saved `4ef5f62` binaries with only `STACK_START` varied, compare 32 words against zero for 1, 32 and 64 PUSH0s followed by STOP, with exactly 2 gas per push. CPU 7, 5,000 warmups, pilot target 90 ms, 30 alternating pairs after 30 zero-against-zero pairs. The 32/zero ratios were 1.039, 0.726 and 0.883. The A/A intervals were [0.9935, 1.0585], [0.9404, 1.0131] and [0.9730, 1.0182], respectively. The first two controls were noisy and the last case had a batch under 50 ms. **No finding.** The 1 KiB reservation remains a cost. No tuning followed this check.
 
 Private `runs/blood-performance/variants47.tgz` (SHA-256 `9c4e74b61f3a3adb8c2397c0d8886d289d07c3e811f5e006ba72530bd1356900`) contains the capacity driver, raw pairs, binary hashes and surviving exploratory loop sources. Its first preflight stopped before measuring pairs because the driver gave a directory as a log path. With the saved variants under `~/sprint/work47`, run `taskset -c 7 python3 -B ~/sprint/work47/stack47.py` from the checkout with a fresh output directory. The earlier exploration did not retain every intermediate patch or raw observation. Its single figures are diagnostic only.
 
