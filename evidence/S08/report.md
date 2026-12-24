@@ -25,6 +25,14 @@ Each row identifies the submitted revision and integration commit. Links carry t
 
 **Estimated total 0.53 of 10 person-days.** Eight hours per day. S01 and S02 include setup, failures, repeats and reviews. For S03–S07 the worker estimates are 0.03, 0.04, 0.04, 0.03 and 0.03. Add host and parallel review estimates of 0.03, 0.02, 0.04, 0.03 and 0.05 respectively. S08 includes review and integration allowance. These are rounded effort estimates, including simultaneous sessions additively. They do not measure staffing cost or predict human delivery time. Unused capacity expires with discovery.
 
+## Assumptions still open
+
+- **S01.** The sponsor, manual reconciliation problem, register authority, sequencing, participant grants, role visibility, fault tolerance, volumes and budgets are proposals. No authority has accepted the lab finality rule.
+- **S02.** Trust in the chosen releases, distribution, lock and reported statuses remains external. The checker assumes upstream `fixture_hash` binds every expectation. All 94 hashes match. This selection omits the 14,664 Osaka state tests. REVM with std was sufficient only for the chosen adapter.
+- **S03–S05.** Hand calculations, empty frames and the compared trace fields do not establish full semantics. The controls assume required lints, a Rust bare build and trusted dependencies. Untested [L01–L06 cases](../S04/report.md#untested), single-author design choices, CPU isolation, optimiser effects, check costs, unequal analysis work and machine coverage limit inference. See [G1](G1.md).
+- **S06.** The writer and issuers must be honest. The wrapper trusts asset errors and premature submission can burn the ID. Test tokens lack callbacks, transfer fees and upgrades. IDs stand in for participant nonces, parent hashes for roots and timestamps for trusted ticks. Ignoring a reply did not simulate storage loss. No holds, audit or general invalid-input coverage. The Prague comparison omits balance views and call frames.
+- **S07.** Honest confirmers, validator weights, proof and data flags, operator availability, durable recovery and service of stored copies are assumptions. Cash-only conflict protection is inferred from the units case. Model safety gives no liveness guarantee. Fixed costs, volume, gas, discounts and resource use in the [desk model](../../experiments/finality/costs.py) are hypothetical. Neither privacy nor pricing is verified.
+
 ## Replay from the repository root
 
 Use a fresh checkout with the prerequisites in each report. These commands exercise the relevant evidence. Use the linked native recipes for full regeneration, including S02's archive and S06's independent Prague comparison. Never rescore a subset after an error.
@@ -40,12 +48,18 @@ bash adapters/mutants.sh /tmp/s08-frames/revm-frame /tmp/s08-mutants
 # S04 · requires the Rust bare target, clippy and the pinned compiler
 bin=$(bash tools/blood/install.sh)
 PATH="$bin:$PATH" python3 -B experiments/controls/controls.py run /tmp/s08-controls
-# S05 · verifies the committed summaries. With the private archive it checks the raw pairs too.
+# S05 · to reproduce all 117 tests, restore the private runs/S05 archive first
+(cd runs/S05 && sha256sum --quiet -c ../../evidence/S05/archive.sha256)
+bash experiments/bench/build.sh /tmp/s08-bench
+export S05_PAIRS="$PWD/runs/S05/pairs"
+export BEVM_FRAME=/tmp/s08-frames/bevm-frame REVM_FRAME=/tmp/s08-frames/revm-frame
+export BEVM_BENCH=/tmp/s08-bench/bevm-bench REVM_BENCH=/tmp/s08-bench/revm-bench
 python3 -B -m unittest tests.test_bench
 # S06 · full native replay with the compiled contract
 export DVP_WORK=/tmp/s08-dvp
 bash experiments/dvp/build.sh
-DVP_RUNNER=$DVP_WORK/target/release/dvp-runner python3 -B -m unittest tests.test_dvp
+export DVP_RUNNER=$DVP_WORK/target/release/dvp-runner
+python3 -B -m unittest tests.test_dvp
 # S07 and S08
 python3 -B experiments/finality/run.py
 bash tools/ci/verify.sh
