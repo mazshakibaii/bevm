@@ -1,6 +1,6 @@
 # BEVM
 
-This repository is at discovery. Use synthetic data, no real assets, accounts, credentials or live deployments. Separate BEVM, the Ethereum execution library, from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
+This repository holds an Osaka execution prototype. No investment or release gate has passed. Use synthetic data, no real assets, accounts, credentials or live deployments. Separate BEVM, the Ethereum execution library, from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
 
 ## Start here
 
