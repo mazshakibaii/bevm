@@ -2,7 +2,7 @@
 ///
 /// `run_ahead` keeps the program counter, the gas and the top of the stack in local variables. A handler here changes
 /// nothing until it knows that the whole instruction succeeds. Otherwise it refuses: it returns false, and `Frame.step`
-/// executes that instruction from the same state. So every halt, fault, host opcode and rare opcode has one implementation.
+/// executes that instruction from the same state. So every halt, fault and rare opcode has one implementation.
 namespace bevm
 
 /// The registers of a frame that `run_ahead` has borrowed. Handlers get the stack without its top word as `below`.

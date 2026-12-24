@@ -1,0 +1,49 @@
+/// `run_ahead` against `Frame.step` on stacks as deep as an opcode can reach. run_tests.blood mostly stops at three words.
+namespace bevm
+
+/// `height` different words, then `op` and a few bytes that use its result.
+priv fn depth_code(op: u8, height: u64) -> Vec<u8> {
+    let code: Vec<u8> = []
+    for i in 0..height {
+        code.push(0x60)
+        code.push((i + 101).to_u8())
+    }
+    for b in [op, 0x5b, 0x80, 0x01, 0x5b] { code.push(b) }
+    code
+}
+
+/// With one word too few, just enough and one to spare.
+priv fn depth_agrees(op: u64, needs: u64) -> bool {
+    for height in needs - 1..=needs + 1 {
+        if !rt_every_gas(depth_code(op.to_u8(), height)) { return false }
+    }
+    true
+}
+
+test "every DUP copies the word at its own depth" {
+    for n in 1u64..=16 { assert depth_agrees(0x7f + n, n) }
+}
+
+test "every SWAP reaches the word at its own depth" {
+    for n in 1u64..=16 { assert depth_agrees(0x8f + n, n + 1) }
+}
+
+/// Whether `run_ahead` executes `op` itself. It leaves the program counter on an instruction that it refuses.
+priv fn depth_is_fast(op: u64) -> bool {
+    let f = rt_frame(100000)
+    let jumps = new_jumps()
+    let at: u64 = 2 * 18
+    run_ahead(mut f, mut jumps, depth_code(op.to_u8(), 18))
+    f.pc > at
+}
+
+test "every opcode agrees on a deep stack, and the fast path runs its share" {
+    let fast: u64 = 0
+    for op in 0u64..256 {
+        assert rt_agrees(.Osaka, depth_code(op.to_u8(), 18), 100000)
+        if depth_is_fast(op) { fast += 1 }
+    }
+    // Refusing everything would agree too. The target of JUMP and JUMPI is past the end here, so `Frame.step` halts them.
+    // When this was written the other 101 of the 103 opcodes that need no host ran. More may be added.
+    assert fast >= 101
+}

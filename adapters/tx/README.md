@@ -9,6 +9,8 @@ blood build eth_tx.cli.main --release -o /tmp/tx
 TX_DECODE=/tmp/tx python3 -m unittest tests/test_tx.py
 ```
 
+This list pins versions only, for development. The replay installs [hashed wheels](../../tools/evm/txenv.txt) of the same versions.
+
 Set `TX_PYTHON` if the environment lives elsewhere, such as `$S/txenv/bin/python` from [EVM replay](../../docs/evm-replay.md). Without the libraries the tests skip, which is not a pass.
 
 - `seen.stage` in the results says whether the decoder or this adapter rejected a row. The adapter checks chain ID, signature values and EIP-7702 authority bounds (`parity < 2**8`, `r` and `s < 2**256`). Tuple shape and integer encoding belong to the decoder.

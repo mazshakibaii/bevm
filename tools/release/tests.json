@@ -1,0 +1,32 @@
+{
+ "required": [
+  "test_corpus_freeze.Frozen",
+  "test_deployment.SignedCreations",
+  "test_execution_gate.ExecutionGate",
+  "test_frames.Engines",
+  "test_precompile_bridge.Real",
+  "test_precompile_bridge.RealEngine",
+  "test_rejection_order.RejectionOrder",
+  "test_sprint_replay.Check",
+  "test_state_baseline.Roots",
+  "test_state_blood.Driver",
+  "test_state_exec.SignedTransactions",
+  "test_touch.TouchedAccounts",
+  "test_trie.Commitment",
+  "test_tx.Adapter",
+  "test_tx.Harness",
+  "test_tx.Native",
+  "test_typed_execution.Recovery",
+  "test_typed_execution.TypedTransactions",
+  "test_vm_arithmetic.Engines",
+  "test_vm_flow.Flow",
+  "test_vm_hosted.Hosted",
+  "test_vm_memory.Memory",
+  "test_vm_random.Random"
+ ],
+ "optional": {
+  "test_bench.Contract": "needs the benchmark binaries of experiments/bench, which are not released",
+  "test_bench.Evidence": "needs the private S05 timing pairs",
+  "test_dvp.Dvp.test_live_replay_is_identical": "needs the settlement runner of experiments/dvp, which is not part of the engine"
+ }
+}

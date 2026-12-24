@@ -19,13 +19,26 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Quick checks. They do not build the engine.
   verify:
     runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    outputs:
+      native: ${{ steps.scope.outputs.native }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Decide whether the native verification must run
+        id: scope
+        # A pull request is checked out as a merge commit, and its first parent is the base. Everything else always runs.
+        run: |
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            bash tools/ci/scope.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            echo native=true | tee -a "$GITHUB_OUTPUT"
+          fi
       - name: Check frozen inputs, briefs, queue and harness
         run: bash tools/ci/verify.sh
       - name: Check the pinned Blood compiler
@@ -46,3 +59,63 @@ jobs:
             SHA256SUMS
           retention-days: 14
           if-no-files-found: error
+
+  # The release binaries, every native test and the whole Osaka replay, from an empty directory. See docs/release.md.
+  native:
+    needs: verify
+    if: needs.verify.outputs.native == 'true'
+    runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # Boat runners bring these tools. If one is missing or has another version, the next step stops and names it.
+      - name: Install the native tools
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-18 libllvm20
+          rustup toolchain install 1.97.1 --profile minimal
+          echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
+          python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
+      - name: Build, test and replay the release binaries
+        # A change to the engine must also record its new binaries. If only the code generator differs, the message says so.
+        run: >-
+          bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$RUNNER_TEMP/bevm-env"
+          --expect evidence/release-readiness/engine.sha256
+      - name: Show the summary
+        run: |
+          { echo '```json'; cat "$RUNNER_TEMP/verified/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: bevm-native-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/verified/summary.json
+            ${{ runner.temp }}/verified/engine.sha256
+            ${{ runner.temp }}/verified/logs
+            ${{ runner.temp }}/verified/replay/*.*
+          retention-days: 14
+          if-no-files-found: error
+      - name: Remove the fixtures and builds
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified"
+
+  # Make this the required check. A native job that failed, was cancelled or was skipped without permission fails it.
+  gate:
+    name: release gate
+    needs: [verify, native]
+    if: always()
+    runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    steps:
+      - name: Require both results
+        env:
+          QUICK: ${{ needs.verify.result }}
+          NATIVE: ${{ needs.native.result }}
+          NEEDED: ${{ needs.verify.outputs.native }}
+        run: |
+          echo "quick $QUICK, native $NATIVE, native needed: $NEEDED"
+          [[ $QUICK == success ]]
+          [[ $NATIVE == success || $NATIVE == skipped && $NEEDED == false ]]

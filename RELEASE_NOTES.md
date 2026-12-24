@@ -13,7 +13,7 @@ BEVM takes one signed transaction, a block environment and the accounts it needs
 
 ## Test coverage
 
-Expected results come from the pinned Ethereum fixtures, EELS `tests@v21.0.3`. These results were recorded on one x86-64 host in the [sprint report](evidence/sprint/report.md). They were not rerun for these notes.
+Expected results come from the pinned Ethereum fixtures, EELS `tests@v21.0.3`. These results were recorded on one x86-64 machine with the current engine. The [readiness report](evidence/release-readiness/report.md) has the tested commit, hashes and limits.
 
 | Osaka selection | Passed |
 |---|---:|
@@ -64,9 +64,10 @@ Passing this selection does not show general Ethereum equivalence.
 
 ## Compared with REVM
 
-**REVM remains the recommended default.** The [first comparison](evidence/comparison/report.md) predates the optimized interpreter. Its planned speed test was inconclusive.
+**REVM remains the recommended default.** BEVM was faster in the current transaction test, but that is one machine and four synthetic workloads. The [first comparison](evidence/comparison/report.md) predates the optimized interpreter, and its planned speed test was inconclusive.
 
-- **Frame timings.** The [follow-up](evidence/performance/revm.md) used the same four synthetic frames on one VM. The first noise check failed. The permitted retry passed, with Blood taking 26.3% less time on the arithmetic loop and 45–64% less on the three tiny frames. Frame setup and code analysis may account for some of the tiny-frame difference. We did not isolate those costs or compare transaction or block throughput against REVM.
+- **Transaction timings.** The [#54 test](evidence/transactions/performance/report.md) ran engine `9b908ce`. It executed a block of 256 synthetic transactions 1.62× as fast as REVM, with a 95% interval of 1.56–1.67. Signature recovery, block validation and trie roots were outside the timer.
+- **Earlier frame timings.** A [previous engine](evidence/performance/revm.md) used the same four synthetic frames on one VM. The first noise check failed. The permitted retry passed, with Blood taking 26.3% less time on the arithmetic loop and 45–64% less on the three tiny frames. Frame setup and code analysis may account for some of the tiny-frame difference. We did not isolate those costs or repeat this test with the current engine.
 - **Compatibility.** Callers that construct a frame directly need the new `scanned` field. The `starts` cache now marks verified jump destinations in the scanned prefix. See the [API change](evidence/performance/build.md#framestarts-and-framescanned).
 - **Safety:** Blood and Rust compilers caught the same 4 of 7 planted faults.
 - **Agent work:** on two small tasks Rust was quicker to write and build. Blood programs were about 35% smaller.
@@ -74,9 +75,9 @@ Passing this selection does not show general Ethereum equivalence.
 ## Before any release
 
 - **Gates:** all nine are open. Only the [owning roles](docs/release.md#who-decides) can close them.
-- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. See the [release process](docs/release.md#limits).
+- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. The [inventory](third_party/inventory.md) lists what they declare.
 - **Review:** no independent security review or sign-off exists.
-- **Package:** the host must replay and pack the final merged commit. Its checksums belong in #45, not here.
+- **Package:** the host must verify and pack the final merged commit. The package checksums belong in the issue, not here. The existing private preview is an older, separate package, and these notes do not describe it.
 
 ## What you have to trust
 
@@ -84,7 +85,7 @@ Passing this selection does not show general Ethereum equivalence.
 |---|---|
 | Blood 0.0.21, Clang and LLVM | Compile the engine. Blood is pre-alpha |
 | Rust `revm-precompile`, from pinned REVM v120 | Does all precompile arithmetic. Blood checks the reply's shape and gas bound, not the answer |
-| Python and pinned libraries | Recover senders and set-code signers, run the bridge and score fixtures. Packages are pinned by version, not by file hash |
+| Python and pinned libraries | Recover senders and set-code signers, run the bridge and score fixtures. Packages are pinned by file hash |
 | EELS fixtures | Supply the expected results |
 
 REVM uses the same precompile library, so agreement between the two engines is no evidence about that arithmetic. The bridge reruns the whole case after each precompile answer, which suits tests and not production. The [precompile guide](docs/precompiles.md) lists its limits. There has been no independent security review.
@@ -95,12 +96,10 @@ You need Linux on x86-64 with an x86-64-v3 CPU, about 4 GB of disk and the [list
 
 ```bash
 S=/tmp/bevm-env                                   # absolute and outside the checkout
-bash tools/evm/prepare.sh "$S"
-. "$S/env"
-bash evidence/sprint/replay.sh /tmp/bevm-replay   # use a new directory
+bash tools/release/verify.sh /tmp/bevm-verified --prepared "$S"   # use a new directory
 ```
 
-The replay builds the engine and fails unless every case passes. `bash tools/ci/verify.sh` alone skips the native tests when no binaries are set, so a green result there does not test the native engine.
+This prepares the dependencies, builds the engine, runs every required test and the whole replay, and fails if any of them did not run or pass. It needs a clean checkout. `bash tools/ci/verify.sh` alone skips the native tests when no binaries are set, so a green result there does not test the native engine.
 
 **arm64:** the pinned Blood installer accepts it, but the replay setup refuses it and no engine result is recorded.
 
@@ -111,5 +110,5 @@ The replay builds the engine and fails unless every case passes. `bash tools/ci/
 - **Fixtures:** EELS commit `391d8a05`. The archive's size and SHA-256 are in [release.json](parity/data/release.json) and checked before use.
 - **REVM:** v120, commit `6b2e655b`, built with the committed Cargo lock files.
 - **Blood:** release 0.0.21, checked by SHA-256 in the [installer](tools/blood/install.sh).
-- **Tested revision:** engine commit `b5e87aa`. Binary hashes and flags are in the [sprint report](evidence/sprint/report.md). Rust binaries embed build paths, so their hashes can differ between directories.
+- **Tested revision:** engine commit `9b908ce`, verified as part of `b95f259`. The Blood binary hashes are in [engine.sha256](evidence/release-readiness/engine.sha256), and the [readiness report](evidence/release-readiness/report.md) says what ran. Rust binaries embed build paths, so their hashes can differ between directories.
 - **Bundled skills:** sources and their MIT licences are in [third_party](third_party/README.md). Those licences do not cover BEVM.

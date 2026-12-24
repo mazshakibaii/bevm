@@ -1,6 +1,6 @@
-/// PROTOTYPE. Every opcode that needs no host: stack, arithmetic, bit logic, control flow, memory, copies and KECCAK256.
-/// Every other assigned opcode halts as `Unsupported`, which is a limit of this engine and not an EVM result.
-/// This file has the frame, dispatch and shared checks. arithmetic, flow and memory have the other handlers.
+/// PROTOTYPE. The frame and `Frame.step`, which defines every opcode that needs no host. run.blood repeats the common ones.
+/// Every other assigned opcode halts here as `Unsupported`, which is not an EVM result. `Frame.step_in` gives it a host.
+/// arithmetic, flow and memory have the other handlers. See docs/adr/0002-reference-step-and-fast-path.md.
 namespace bevm
 
 pub const STACK_LIMIT: u64 = 1024

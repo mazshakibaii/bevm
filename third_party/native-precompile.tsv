@@ -1,0 +1,136 @@
+crate	version	declared licence	use	notice files in the crate
+ahash	0.8.17	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+allocator-api2	0.2.22	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+alloy-eip2930	0.2.4	MIT OR Apache-2.0	linked	none
+alloy-eip7702	0.6.4	MIT OR Apache-2.0	linked	none
+alloy-eip7928	0.4.14	MIT OR Apache-2.0	linked	none
+alloy-primitives	1.8.1	MIT OR Apache-2.0	linked	none
+alloy-rlp	0.3.17	MIT OR Apache-2.0	linked	none
+alloy-rlp-derive	0.3.17	MIT OR Apache-2.0	build only	none
+ark-bls12-381	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-bn254	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-ec	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-ff	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-ff-asm	0.6.0	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+ark-ff-macros	0.6.0	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+ark-poly	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-serialize	0.6.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ark-serialize-derive	0.6.0	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+ark-std	0.6.0	MIT/Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+arrayref	0.3.9	BSD-2-Clause	linked	LICENSE
+aurora-engine-modexp	1.3.0	CC0-1.0	linked	none
+auto_impl	1.4.0	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+autocfg	1.5.2	Apache-2.0 OR MIT	build only	LICENSE-APACHE, LICENSE-MIT
+base16ct	0.2.0	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+bitflags	2.13.2	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+bitvec	1.1.1	MIT	linked	LICENSE.txt
+block-buffer	0.10.4	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+block-buffer	0.12.3	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+blst	0.3.17	Apache-2.0	linked	none
+bytes	1.12.2	MIT	linked	LICENSE
+c-kzg	2.1.8	Apache-2.0	linked	none
+cc	1.15.0	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+cfg-if	1.0.5	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+const-hex	1.20.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+const-oid	0.9.6	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+convert_case	0.10.0	MIT	build only	LICENSE
+cpufeatures	0.2.17	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+cpufeatures	0.3.2	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+crypto-bigint	0.5.5	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+crypto-common	0.1.6	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+crypto-common	0.2.2	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+der	0.7.10	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+derive_more	2.1.1	MIT	linked	LICENSE
+derive_more-impl	2.1.1	MIT	build only	LICENSE
+digest	0.10.7	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+digest	0.11.3	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ecdsa	0.16.9	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+educe	0.6.0	MIT	build only	LICENSE
+either	1.19.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+elliptic-curve	0.13.8	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+enum-ordinalize	4.4.2	MIT	build only	LICENSE
+enum-ordinalize-derive	4.4.2	MIT	build only	LICENSE
+equivalent	1.0.3	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+ff	0.13.1	MIT/Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+find-msvc-tools	0.1.18	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+foldhash	0.2.0	Zlib	linked	LICENSE
+funty	2.0.0	MIT	linked	LICENSE.txt
+generic-array	0.14.9	MIT	linked	LICENSE
+getrandom	0.2.17	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+getrandom	0.3.4	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+group	0.13.0	MIT/Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+hashbrown	0.17.2	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+hex	0.4.3	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+hmac	0.12.1	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+hybrid-array	0.4.16	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+indexmap	2.15.0	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+itertools	0.14.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+itoa	1.0.19	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+k256	0.13.4	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+keccak	0.2.4	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+libc	0.2.192	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+memchr	2.8.4	Unlicense OR MIT	linked	COPYING, LICENSE-MIT, UNLICENSE
+nonmax	0.5.5	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num	0.4.3	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-bigint	0.4.8	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-complex	0.4.6	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-integer	0.1.47	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-iter	0.1.46	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-rational	0.4.2	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num-traits	0.2.19	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+num_cpus	1.17.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+once_cell	1.21.4	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+p256	0.13.2	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+ppv-lite86	0.2.21	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+primeorder	0.13.6	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+proc-macro2	1.0.107	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+quote	1.0.47	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+radium	0.7.0	MIT	linked	LICENSE.txt
+rand	0.8.8	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+rand	0.9.5	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+rand_chacha	0.3.1	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+rand_chacha	0.9.0	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+rand_core	0.6.4	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+rand_core	0.9.5	MIT OR Apache-2.0	linked	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+revm-bytecode	43.0.0	MIT	linked	LICENSE
+revm-context-interface	43.0.2	MIT	linked	LICENSE
+revm-database-interface	43.0.1	MIT	linked	LICENSE
+revm-precompile	43.0.3	MIT	linked	LICENSE
+revm-primitives	43.0.0	MIT	linked	LICENSE
+revm-state	43.0.1	MIT	linked	LICENSE
+rfc6979	0.4.0	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+ripemd	0.2.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+ruint	1.21.1	MIT	linked	none
+ruint-macro	1.2.1	MIT	build only	none
+rustc_version	0.4.1	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+sec1	0.7.3	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+secp256k1	0.31.1	CC0-1.0	linked	LICENSE
+secp256k1-sys	0.11.0	CC0-1.0	linked	LICENSE
+semver	1.0.28	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+serde	1.0.230	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+serde_core	1.0.230	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+serde_derive	1.0.230	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+serde_json	1.0.149	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+sha2	0.10.9	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+sha2	0.11.3	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+sha3	0.11.0	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+shlex	2.0.1	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+signature	2.2.0	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+spki	0.7.3	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+subtle	2.6.1	BSD-3-Clause	linked	LICENSE
+syn	2.0.119	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+syn	3.0.10	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+tap	1.0.1	MIT	linked	LICENSE.txt
+thiserror	2.0.24	MIT OR Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+thiserror-impl	2.0.24	MIT OR Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+threadpool	1.8.1	MIT/Apache-2.0	linked	LICENSE-APACHE, LICENSE-MIT
+typenum	1.20.1	MIT OR Apache-2.0	linked	LICENSE, LICENSE-APACHE, LICENSE-MIT
+unicode-ident	1.0.27	(MIT OR Apache-2.0) AND Unicode-3.0	build only	LICENSE-APACHE, LICENSE-MIT, LICENSE-UNICODE
+unicode-segmentation	1.14.0	MIT OR Apache-2.0	build only	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+unicode-xid	0.2.6	MIT OR Apache-2.0	build only	COPYRIGHT, LICENSE-APACHE, LICENSE-MIT
+version_check	0.9.5	MIT/Apache-2.0	build only	LICENSE-APACHE, LICENSE-MIT
+wyz	0.5.1	MIT	linked	LICENSE.txt
+zerocopy	0.8.66	BSD-2-Clause OR Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-BSD, LICENSE-MIT
+zeroize	1.9.2	Apache-2.0 OR MIT	linked	LICENSE-APACHE, LICENSE-MIT
+zeroize_derive	1.5.0	Apache-2.0 OR MIT	build only	LICENSE-APACHE, LICENSE-MIT
+zmij	1.0.23	MIT	linked	LICENSE-MIT

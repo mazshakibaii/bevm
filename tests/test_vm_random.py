@@ -1,4 +1,4 @@
-"""Random frames through both engines, compared after every step. REVM is the oracle here and nothing else is.
+"""Random frames through both engines, compared after every step and again without a trace. REVM is the only oracle here.
 
 The literals live in the other test_vm files. Set BEVM_FRAME and REVM_FRAME to run this.
 To run other seeds and print the totals: python3 -B tests/test_vm_random.py FRAMES SEED...
@@ -51,7 +51,7 @@ def code(rng):
     return out + rng.choice((b"", b"\x5f\x52\x60\x20\x5f\xf3", b"\x60\x40\x5f\xfd", b"\x7f\x01"))
 
 
-def compare(seed, frames):
+def compare(seed, frames, engines=ENGINES):
     """Exit status and output of compare.py. Raw random bytes can reach a host opcode, so 3 is also a clean exit."""
     rng = random.Random(seed)
     rows = [{"id": str(i), "fork": rng.choice(("Prague", "Osaka")), "code": "0x" + code(rng).hex(),
@@ -59,7 +59,7 @@ def compare(seed, frames):
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "frames.jsonl"
         path.write_text("".join(json.dumps(row) + "\n" for row in rows))
-        return subprocess.run([sys.executable, "-B", ROOT / "adapters/compare.py", *ENGINES, path, "--quiet"],
+        return subprocess.run([sys.executable, "-B", ROOT / "adapters/compare.py", *engines, path, "--quiet"],
                               text=True, capture_output=True)
 
 
@@ -75,6 +75,23 @@ class Random(unittest.TestCase):
     def test_every_step_agrees(self):
         done = compare(20261224, FRAMES)
         self.assertFalse(problem(done), done.stdout[-2000:] + done.stderr)
+        self.assertIn(f"{FRAMES} frames.", done.stdout)
+
+    def test_one_altered_result_outside_the_trace_is_refused(self):
+        """Control: the real engine, with one unit of gas taken from one frame and only when it runs without --trace."""
+        with tempfile.TemporaryDirectory() as temp:
+            altered = Path(temp) / "bevm-frame"
+            altered.write_text(f"""#!{sys.executable}
+import json, subprocess, sys
+rows = [json.loads(x) for x in subprocess.run([{ENGINES[0]!r}, *sys.argv[1:]], stdin=sys.stdin, capture_output=True, check=True).stdout.splitlines()]
+if not sys.argv[1:]:
+    next(r for r in rows if r.get("gasLeft"))["gasLeft"] -= 1
+print(*map(json.dumps, rows), sep="\\n")
+""")
+            altered.chmod(0o755)
+            done = compare(20261224, 200, [altered, ENGINES[1]])
+        self.assertTrue(problem(done), done.stdout + done.stderr)
+        self.assertEqual((done.returncode, done.stdout.count('"step": "untraced"')), (1, 1), done.stdout + done.stderr)
 
 
 def main():

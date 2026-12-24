@@ -1,6 +1,6 @@
 # EVM replay on a clean Linux machine
 
-[prepare.sh](../tools/evm/prepare.sh) builds the pinned dependencies of the EVM checks once, under a directory you choose. Any number of checkouts at this revision can share it. Run it yourself: nothing calls it, it needs no credentials and it installs nothing globally.
+[prepare.sh](../tools/evm/prepare.sh) builds the pinned dependencies of the EVM checks once, under a directory you choose. Any number of checkouts at this revision can share it. [verify.sh](../tools/release/verify.sh) calls it for a [release verification](release.md#verify). Run it yourself for the replay on its own or for faster checks. It needs no credentials and installs nothing globally.
 
 ## Prerequisites
 
@@ -17,6 +17,8 @@ bash tools/evm/prepare.sh "$S"
 bash evidence/sprint/replay.sh OUTDIR
 ```
 
+For a release, or for proof that the native tests ran as well, use the [one command](release.md) that includes both steps.
+
 Source `$S/env` in bash, from the root of each checkout, in every new shell. It gives each checkout path its own Blood store and caches under `$S`, sets `BEVM_FRAME` and `REVM_FRAME`, and defines `framebuild`, which builds `$BEVM_FRAME`.
 
 | Option | Effect |
@@ -31,7 +33,7 @@ Source `$S/env` in bash, from the root of each checkout, in every new shell. It 
 |---|---|
 | `blood` | Release SHA-256 in `install.sh`, then a digest over every unpacked file |
 | `fixtures.tar.gz` | Size and SHA-256 in [release.json](../parity/data/release.json), checked before reading |
-| `stateenv`, `txenv` | Exact versions from the [DvP](../experiments/dvp/requirements.txt) and [transaction](../adapters/tx/requirements.txt) lists, wheels only |
+| `stateenv`, `txenv` | The wheels in [stateenv.txt](../tools/evm/stateenv.txt) and [txenv.txt](../tools/evm/txenv.txt), each by SHA-256. The versions are those of the [DvP](../experiments/dvp/requirements.txt) and [transaction](../adapters/tx/requirements.txt) lists |
 | `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked`, REVM v120 `6b2e655b` |
 | `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against their [recorded digests](../evidence/osaka-corpus/report.md) |
 
@@ -40,7 +42,8 @@ A rerun verifies finished parts, keeps them and builds what is missing. If a par
 ## Limits
 
 - arm64 is not supported here.
-- The Python pins are versions without file hashes, so they trust the package index.
+- The wheel hashes were taken from the package index on 24 December 2026. They show that a later download is the same file, not that the file is good. A rerun compares the list that an environment came from and its versions. It does not hash the installed files again.
+- A `stateenv` or `txenv` from before the hashes is refused. Move both away and rerun. With a filled uv cache that takes seconds.
 - `txenv` leaves out `coincurve`, which only the vector generators need.
 - Rust binaries embed build paths. Their hashes can differ between directories.
 - Preparing proves the inputs, not the engine. The replay and the [corpus scoring](../adapters/state/README.md) do that.
