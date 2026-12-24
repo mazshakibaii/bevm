@@ -1,0 +1,155 @@
+---
+title: Library API
+description: The public execution entry points, host-facing types and constants, with source references.
+---
+
+Everything here is in the `bevm` namespace of the <Src path="core/bevm/">`core/bevm`</Src> package at revision `3c20b1d`. No version has been assigned and the interface can change. The signatures are copied from the source.
+
+## Transactions
+
+| Function | Signature | Source |
+|---|---|---|
+| `tx_apply` | `(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
+| `tx_apply_with` | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
+| `tx_validate` | `(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_validate.blood">`tx_validate.blood`</Src> |
+| `tx_validate_with` | `(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_validate.blood">`tx_validate.blood`</Src> |
+| `tx_transition` | `(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
+| `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
+| `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
+
+`tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. In `tx_validate_with`, `native` also allows a precompile as the target.
+
+### Transaction types
+
+Defined in <Src path="core/bevm/tx.blood">`tx.blood`</Src>.
+
+| Type | Fields |
+|---|---|
+| `Tx` | `kind: u8`, `sender: Word`, `nonce: u64`, `gas_limit: u64`, `to: Option<Word>`, `value: Word`, `data: Vec<u8>`, `max_fee: Word`, `priority_fee: Word`, `access_list: Vec<TxAccess>`, `max_blob_fee: Word`, `blob_hashes: Vec<Word>`, `authorizations: Vec<TxAuthorization>` |
+| `TxAccess` | `address: Word`, `slots: Vec<Word>` |
+| `TxAuthorization` | `chain_id: Word`, `address: Word`, `nonce: u64`, `authority: Option<Word>` |
+| `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word` |
+| `Receipt` | `success: bool`, `gas_used: u64`, `output: Vec<u8>`, `logs: Vec<Log>` |
+| `TxInvalid` | `name: str`. The EELS exception name |
+| `TxUnsupported` | `reason: str`. Never an Ethereum result |
+
+In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` of zero removes a delegation.
+
+## Frames
+
+| Function | Signature | Source |
+|---|---|---|
+| `execute` | `(fork: Fork, code: [u8], gas: u64) -> Outcome` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `execute_in` | `(move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State) -> Outcome` | <Src path="core/bevm/execution.blood">`execution.blood`</Src> |
+| `execute_calls` | `(move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State) -> Outcome` | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `execute_calls_with` | `(move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut native: Native, mut s: State) -> Outcome` | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `Frame.new` | `(gas: u64) -> Frame` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Frame.with_buffers` | `(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame` | <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
+| `Frame.step` | `(mut f: Frame, fork: Fork, code: [u8]) -> Option<Halt>` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Frame.step_in` | `(mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State) -> Option<Halt>` | <Src path="core/bevm/execution.blood">`execution.blood`</Src> |
+| `Frame.opcode` | `(f: Frame, code: [u8]) -> u8` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Frame.finish` | `(move f: Frame, halt: Halt) -> Outcome` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Frame.arith` | `(mut f: Frame, op: u8) fails { Halt }` | <Src path="core/bevm/arithmetic.blood">`arithmetic.blood`</Src> |
+
+### Frame types
+
+| Type | Definition | Source |
+|---|---|---|
+| `Fork` | `Prague`, `Osaka` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Halt` | `Stop`, `Return`, `Revert`, `OutOfGas`, `StackUnderflow`, `StackOverflow`, `InvalidOpcode`, `InvalidJump`, `ReturnDataOutOfBounds`, `StaticViolation`, `Unsupported { op: u8 }` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Word` | `a: u64`, `b: u64`, `c: u64`, `d: u64`. Most significant limb first | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Outcome` | `halt: Halt`, `gas_left: u64`, `output: Vec<u8>` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `CallContext` | `address: Word`, `caller: Word`, `value: Word`, `is_static: bool` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| `BlockHash` | `number: u64`, `hash: Word` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64` | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
+
+`Word.of(d: u64) -> Word` makes a word from its low limb. `Word.push_to(w: Word, mut out: Vec<u8>)` appends the 32 big-endian bytes.
+
+`Env.hashes` lists known ancestors. One that is in range but not listed is missing data and is never read as zero.
+
+## State
+
+All in <Src path="core/bevm/state.blood">`state.blood`</Src>.
+
+| Method | Signature |
+|---|---|
+| `State.new` | `(complete: bool) -> State` |
+| `State.load_account` | `(mut s: State, address: Word, move account: Option<Account>)` |
+| `State.load_slot` | `(mut s: State, key: StorageKey, value: Word)` |
+| `State.account` | `(s: State, address: Word) -> Option<view Account> fails { Missing }` |
+| `State.set_account` | `(mut s: State, address: Word, move account: Option<Account>) fails { Missing }` |
+| `State.slot` | `(s: State, key: StorageKey) -> Slot fails { Missing }` |
+| `State.set_slot` | `(mut s: State, key: StorageKey, value: Word) fails { Missing }` |
+| `State.transient_get` | `(s: State, key: StorageKey) -> Word` |
+| `State.transient_set` | `(mut s: State, key: StorageKey, value: Word)` |
+| `State.warm_account` | `(mut s: State, address: Word) -> bool`. Whether the account was cold |
+| `State.warm_slot` | `(mut s: State, key: StorageKey) -> bool`. Whether the slot was cold. Does not warm its account |
+| `State.touch` | `(mut s: State, address: Word)` |
+| `State.add_log` | `(mut s: State, move log: Log)` |
+| `State.add_refund` | `(mut s: State, delta: i64)` |
+| `State.checkpoint` | `(mut s: State) -> Checkpoint` |
+| `State.release` | `(mut s: State, c: Checkpoint) fails { StaleCheckpoint }` |
+| `State.rollback` | `(mut s: State, c: Checkpoint) fails { StaleCheckpoint }` |
+| `State.end_transaction` | `(mut s: State)` |
+
+### State types
+
+| Type | Definition |
+|---|---|
+| `Account` | `nonce: u64`, `balance: Word`, `code: Vec<u8>` |
+| `StorageKey` | `address: Word`, `slot: Word` |
+| `Slot` | `original: Word`, `current: Word`. `original` is the value when the transaction started |
+| `Log` | `address: Word`, `topics: Vec<Word>`, `data: Vec<u8>` |
+| `Checkpoint` | Opaque. Names one open checkpoint of the `State` that made it |
+| `Missing` | The prestate does not say |
+| `StaleCheckpoint` | Already closed, or a newer one is still open |
+| `Change` | `Account`, `Storage`, `Transient`, `WarmAccount`, `WarmSlot`, `Touch`, `Created`, `Destroyed`, `Refund`, `Log` |
+
+`State` has these public fields. `complete: bool`, `accounts: Map<Word, Option<Account>>`, `storage: Map<StorageKey, Slot>`, `transient: Map<StorageKey, Word>`, `warm_accounts: Set<Word>`, `warm_slots: Set<StorageKey>`, `touched: Set<Word>`, `created: Set<Word>`, `destroyed: Set<Word>`, `logs: Vec<Log>`, `refund: i64` and `journal: Vec<Change>`.
+
+## Native precompiles
+
+| Item | Definition | Source |
+|---|---|---|
+| `Native` | `on: bool`, `answers: Vec<NativeAnswer>`, `pending: Option<NativeRequest>` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `NativeRequest` | `address: Word`, `gas: u64`, `input: Vec<u8>` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `NativeResult` | `Done { gas_used: u64, output: Vec<u8> }`, `Halted` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `NativeAnswer` | `request: NativeRequest`, `result: NativeResult` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `Native.off` | `() -> Native`. No backend. A precompile call is `Unsupported` | <Src path="core/bevm/native_calls.blood">`native_calls.blood`</Src> |
+| `Native.with_answers` | `(move answers: Vec<NativeAnswer>) -> Native`. A call without an answer becomes `pending` | <Src path="core/bevm/native_calls.blood">`native_calls.blood`</Src> |
+
+## Wire helpers
+
+These back the `bevm-tx` program and are public so that other programs can speak the same format. [Programs and wire formats](/programs) documents the JSON.
+
+| Function | Signature | Source |
+|---|---|---|
+| `tx_parse` | `(line: str) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed }` | <Src path="core/bevm/tx_wire.blood">`tx_wire.blood`</Src> |
+| `tx_id` | `(line: str) -> Option<str>` | <Src path="core/bevm/tx_wire.blood">`tx_wire.blood`</Src> |
+| `tx_accepted` | `(id: str, r: Receipt, s: State) -> str` | <Src path="core/bevm/tx_wire.blood">`tx_wire.blood`</Src> |
+| `tx_stopped` | `(id: str, status: str, reason: str) -> str` | <Src path="core/bevm/tx_wire.blood">`tx_wire.blood`</Src> |
+| `native_parse` | `(line: str) -> NativeCase fails { TxUnsupported, std.json.Bad, std.Malformed }` | <Src path="core/bevm/native_wire.blood">`native_wire.blood`</Src> |
+| `native_pending` | `(id: str, request: NativeRequest) -> str` | <Src path="core/bevm/native_wire.blood">`native_wire.blood`</Src> |
+
+`TxCase` and `NativeCase` are the parsed forms of one input line.
+
+## Constants
+
+| Constant | Value | Meaning | Source |
+|---|---|---|---|
+| `STACK_LIMIT` | 1,024 | Words on a frame's stack. An EVM rule | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `CALL_DEPTH_LIMIT` | 1,024 | Maximum supported frame depth. An EVM call-depth rule | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `MEMORY_LIMIT` | 64 MiB | Memory one frame may hold. An engine limit | <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
+| `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+
+## Other packages
+
+| Package | Public items | Source |
+|---|---|---|
+| `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. `CHAIN_ID` is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
+| `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
+
+`eth_tx.Tx` holds the decoded fields with the raw signature. It is a different type from `bevm.Tx`, which holds a recovered sender. The host converts one to the other after recovery.

@@ -1,0 +1,90 @@
+---
+title: Build and test
+description: Install the pinned Blood toolchain, build the four programs and choose the check that fits your change.
+---
+
+Run every command from the repository root on Linux.
+
+## What each task needs
+
+| To do this | You need |
+|---|---|
+| Run the offline checks | Python 3.11+, Bash and GNU coreutils. No packages, network or credentials |
+| Check or test Blood code | Also Git, jq, curl and the pinned compiler |
+| Build, test and replay the engine | The [replay prerequisites](/replay#prerequisites). x86-64 only |
+
+## Offline checks
+
+```bash
+bash tools/ci/verify.sh
+```
+
+This checks the frozen parity kit, the pinned skills, the Python harnesses and a toy model. It skips the native tests when no binaries are set, so a green result here does not show that the engine works. It is a quick sanity check and an honest one, provided you remember what it skipped.
+
+## Pinned Blood
+
+Blood 0.0.21 is pinned in <Src path="workspace.blood">`workspace.blood`</Src>. The <Src path="tools/blood/install.sh">installer</Src> checks the release SHA-256 before unpacking and leaves your global toolchain untouched.
+
+```bash
+bash tools/blood/check.sh
+# For interactive work in this shell
+bin=$(bash tools/blood/install.sh)
+export PATH="$bin:$PATH" BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 BLOOD_CALLS=off
+blood --version
+blood test --engine vm
+```
+
+Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. The installer accepts arm64, but the replay setup refuses it and no engine result has been recorded there. Blood itself is pre-alpha.
+
+## The programs
+
+Four programs are built from the workspace. Each reads JSON lines on standard input and is described in [Programs and wire formats](/programs).
+
+| Program | Build command | Source |
+|---|---|---|
+| `bevm-frame` | `blood build bevm.cli.main --release -o ./bevm-frame` | <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src> |
+| `bevm-tx` | `blood build bevm_tx.cli.main --release -o ./bevm-tx` | <Src path="core/bevm_tx/cli.blood">`core/bevm_tx/cli.blood`</Src> |
+| `eth-tx` | `blood build eth_tx.cli.main --release -o ./tx` | <Src path="core/eth_tx/cli.blood">`core/eth_tx/cli.blood`</Src> |
+| `eth-trie` | `blood build eth_trie.cli.main --release -o ./eth-trie` | <Src path="core/eth_trie/cli.blood">`core/eth_trie/cli.blood`</Src> |
+
+While developing, `blood build --dev` rebuilds one program in about half the time. The <Src path="evidence/performance/build.md">build study</Src> has the timings and an opt-in script that keeps a warm store for each program.
+
+## Test the engine
+
+```bash
+blood test --engine vm
+blood test --engine native
+```
+
+The recorded run counted 372 Blood tests, passing in the VM engine, native and native `--release`. One test was added afterwards, so a whole run should now count 373.
+
+If you change an opcode, change it in both `Frame.step` and the fast path, then run the tests that compare the two.
+
+```bash
+blood test core/bevm/run_tests.blood core/bevm/run_depth_tests.blood
+```
+
+[Interpreter and bytecode](/interpreter) explains why there are two places.
+
+## Check frames against REVM
+
+With `bevm-frame` and the pinned REVM frame program built, run the frame checks on their own.
+
+```bash
+export BEVM_FRAME=/path/to/bevm-frame REVM_FRAME=/path/to/revm-frame
+python3 -B -m unittest discover -s tests
+python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
+```
+
+`bash adapters/replay.sh NEW_DIR` builds both from clean state and requires 235 of 235 smoke frames from each engine. It needs network access.
+
+## One command for a native result
+
+```bash
+S=/tmp/bevm-env                                   # absolute and outside the checkout
+bash tools/release/verify.sh /tmp/bevm-verified --prepared "$S"   # use a new directory
+```
+
+<Src path="tools/release/verify.sh">`verify.sh`</Src> prepares the pinned dependencies, builds the release binaries from a clean commit, runs every required test and the whole Osaka replay, and fails if a required test did not run. The recorded run took 222 seconds from a prepared environment. The first run downloads a 945 MB fixture archive and wants about 4 GB of disk.
+
+The repository's <Src path="docs/build.md">build guide</Src> and <Src path="CONTRIBUTING.md">CONTRIBUTING.md</Src> have the remaining detail, including which check fits which change.

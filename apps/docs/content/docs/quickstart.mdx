@@ -1,0 +1,99 @@
+---
+title: Quickstart
+description: Run one synthetic ETH transfer through BEVM from a fresh clone and read the code that does it.
+---
+
+## Prerequisites
+
+The example needs Linux on x86-64 with an x86-64-v3 CPU, plus Bash, Git, curl, jq, Clang 18 and libLLVM 20.1. On Ubuntu 24.04 the last two are the packages `clang-18` and `libllvm20`.
+
+You do not install Blood yourself. The setup script downloads Blood 0.0.21, checks its SHA-256 and leaves any global toolchain alone. No account or credential is needed.
+
+## Run the transfer
+
+```bash
+git clone https://github.com/mazshakibaii/bevm.git
+cd bevm
+(
+  source adapters/blood-env.sh
+  blood_env "$(mktemp -d)"
+  "$blood" run transfer.main
+)
+```
+
+```text
+Bob received 1 ETH
+Gas used: 21000
+```
+
+That output is from a fresh clone of revision `3c20b1d` on 24 December 2026, with Blood `0.0.21 (#ecd70744)`. If Blood 0.0.21 is already on your `PATH`, `blood run transfer.main` from the repository root does the same.
+
+Alice and Bob are the numbers 1001 and 1002. The example supplies their addresses directly.
+
+## What the example does
+
+The whole program is <Src path="core/transfer/transfer.blood">`core/transfer/transfer.blood`</Src>. This is the part that runs the transaction.
+
+```rust title="core/transfer/transfer.blood"
+let alice = bevm.Word.of(1001)
+let bob = bevm.Word.of(1002)
+let state = bevm.State.new(true)
+state.load_account(alice, .Some(bevm.Account { nonce: 0, balance: bevm.Word.of(10 * ETH), code: [] }))
+let env = block()
+
+let tx = transfer(alice, bob, 1 * ETH)
+let receipt = bevm.tx_apply(tx, mut env, mut state)?
+
+std.sys.Stdio.write_out("Bob received ${balance(state, bob)? / ETH} ETH\n")?
+std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
+```
+
+Three things are worth noticing.
+
+- **`State.new(true)`** makes a complete state. An account you did not load is treated as absent. With `false` it would be `Missing`, and the run would stop as unsupported. [State and host duties](/state) covers the difference.
+- **`tx_apply`** validates the transaction, updates `state` in place and returns a `Receipt`. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as they were. An accepted transaction can still revert and charge gas.
+- **The sender is already known.** `Tx` carries a recovered `sender`. Signature recovery happens before the engine and is the host's job.
+
+The transaction and the block are ordinary struct literals.
+
+```rust title="core/transfer/transfer.blood"
+bevm.Tx {
+    kind: 2
+    sender
+    nonce: 0
+    gas_limit: 21000
+    to: .Some(to)
+    value: bevm.Word.of(value)
+    data: []
+    max_fee: bevm.Word.of(1 * GWEI)
+    priority_fee: zero
+    access_list: []
+    max_blob_fee: zero
+    blob_hashes: []
+    authorizations: []
+}
+```
+
+`kind: 2` is an EIP-1559 transaction. The block in the example is number 1 on chain 1 with a base fee of 1 gwei, so the transfer costs Alice 21,000 gwei on top of the 1 ETH.
+
+## Use it from your own package
+
+The example's <Src path="core/transfer/package.blood">`package.blood`</Src> shows the dependency. `bevm` is a member of the repository workspace, declared in <Src path="workspace.blood">`workspace.blood`</Src>.
+
+```rust title="core/transfer/package.blood"
+Package {
+    name: "transfer"
+    version: "0.0.1"
+    entry: "transfer.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}
+```
+
+BEVM is not published to a package registry and no version has been assigned. The `0.0.1` in the package files is a placeholder. For now, using the library means adding a package to this workspace.
+
+## Next steps
+
+- [Apply a transaction](/transactions) explains `Tx`, `Env`, `Receipt` and the two failure types.
+- [Build and test](/build) builds the command-line programs.
+- [Replay the Osaka suite](/replay) reproduces the full test result.

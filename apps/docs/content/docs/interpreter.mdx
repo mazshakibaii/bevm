@@ -1,0 +1,93 @@
+---
+title: Interpreter and bytecode
+description: How a frame is represented, how Frame.step defines each instruction and how the fast path repeats the common ones without a second set of rules.
+---
+
+## The frame
+
+A `Frame` is a plain struct in <Src path="core/bevm/frame.blood">`core/bevm/frame.blood`</Src>. The caller keeps the code and passes the same code to every step.
+
+| Field | Type | Holds |
+|---|---|---|
+| `pc` | `u64` | Program counter. Execution past the end of the code is `STOP` |
+| `gas` | `u64` | Gas left |
+| `stack` | `Vec<Word>` | At most `STACK_LIMIT`, 1,024 words. Starts with room for 32 |
+| `memory` | `Vec<u8>` | A whole number of 32-byte words. At most `MEMORY_LIMIT`, 64 MiB |
+| `output` | `Vec<u8>` | Return or revert data |
+| `calldata` | `Vec<u8>` | Input to this frame |
+| `returndata` | `Vec<u8>` | Output of the last call this frame made |
+| `starts`, `scanned` | `Vec<u8>`, `u64` | Verified jump destinations in the scanned prefix. Empty until `Frame.step` has to decide a jump |
+
+## Words
+
+A `Word` is 256 bits as four `u64` limbs, most significant first, named `a` to `d`. `Word.of(d)` makes a small one. Arithmetic works on these limbs in <Src path="core/bevm/arithmetic.blood">`arithmetic.blood`</Src>.
+
+Blood 0.0.21 has a `uint.U256` with full arithmetic. Using it would need a root `package.lock` and a package fetch, which the offline workspace check refuses, so BEVM carries its own.
+
+## The reference step
+
+`Frame.step(fork, code)` executes one instruction and returns `.None` while the frame continues, or `.Some(halt)`. It defines every opcode that needs no host. `Frame.step_in` adds the opcodes that read or write the environment and the state.
+
+```rust title="core/bevm/frame.blood"
+pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
+    let f = Frame.new(gas)
+    let jumps = new_jumps()
+    loop {
+        run_ahead(mut f, mut jumps, code)
+        if f.step(fork, code) is .Some(halt) {
+            return Frame.finish(move f, halt)
+        }
+    }
+}
+```
+
+That loop is the whole interpreter. `run_ahead` is the fast path. Whatever it declines, `f.step` executes.
+
+Handlers pay before they act. Every memory, copy and hash handler charges gas before it allocates or hashes, so a frame cannot make the host do work it has not paid for.
+
+## The fast path
+
+Running `Frame.step` for each opcode was slow, because the stack top, the gas and the program counter went through memory. A second interpreter would be faster, but every halt and every rare rule would then exist twice. Two sets of gas rules is one set too many.
+
+<Src path="core/bevm/run.blood">`run.blood`</Src> takes a middle route. `run_ahead` keeps the program counter, the gas and the top of the stack in local variables, which the compiler can hold in machine registers. It repeats common opcodes for the case in which they succeed.
+
+A handler there changes nothing until it knows that the whole instruction succeeds. Otherwise it refuses, and `Frame.step` executes that instruction from the same state. So each halt, fault and rare opcode has one implementation, and the arithmetic functions are shared.
+
+| | `Frame.step` and `Frame.step_in` | Fast path |
+|---|---|---|
+| Role | Defines every instruction | Repeats common ones when they succeed |
+| Halts and faults | All of them | None. It refuses and hands over |
+| Used by | `--trace`, and whatever the fast path declines | `execute`, `execute_in`, `execute_calls`, the plain programs |
+| With a host | Environment, state and `SELFDESTRUCT` opcodes | `KECCAK256`, `SLOAD` and the opcodes that push a word of the call or the block |
+
+Opcodes that write accounts or storage, calls and creations stay with the reference.
+
+### The cost of two places
+
+An opcode on the fast path has two gas costs and two stack effects in the source. Change both. A trace cannot show a difference, because `--trace` runs `Frame.step` alone.
+
+Three checks cover the gap.
+
+- <Src path="core/bevm/run_tests.blood">`run_tests.blood`</Src> compares the two around every price, with and without a host. Most tests without a host try every gas amount a program can use.
+- <Src path="core/bevm/run_depth_tests.blood">`run_depth_tests.blood`</Src> does it at the stack depth that each `DUP` and `SWAP` reaches. Before these tests existed, planted faults in `DUP7`, `SWAP9` and the divider passed every Blood test of the time.
+- <Src path="adapters/compare.py">`compare.py`</Src> requires each engine's plain result to equal the end of its own trace, on 4,000 generated frames and the kit's 235.
+
+A bug in a shared function is in both paths. Only REVM, the fixtures and the literal values in the tests can show it.
+
+## Jump destinations
+
+A `JUMP` may only land on a `JUMPDEST` byte that is an instruction and not the data of a `PUSH`. The usual answer is to scan the whole code once and keep a table. BEVM avoids the full scan for most jumps.
+
+A byte is an instruction if no `PUSH` in the 32 bytes before it could reach it. Most jumps therefore need one vector comparison over those 32 bytes. For the rest, the fast path decodes forward from a nearby known instruction, for up to as many bytes as the code has, and then leaves the question to `Frame.step`. The reference scans from where it last stopped and records what it finds in `Frame.starts`, up to `Frame.scanned`.
+
+The vector comparison is the engine's first use of `std.simd`. It has run on x86-64 only. A Python transcription of the algorithm agreed with a full decode from byte 0 on 22,386,196 queries over 22,892 codes, at the commit that introduced it. Two later commits edited the jump code and that audit was not rerun, though the replay and engine tests did run on the final code.
+
+## Bytecode in calls
+
+Code is not analysed ahead of time or cached between calls. Each callee frame gets a copy of its code, and jump targets are checked as they are used. The benchmark's timer includes that work for BEVM, while REVM analyses bytecode once outside it. [Benchmarks](/benchmarks#what-the-timer-covers) spells out the asymmetry.
+
+## Deposited code
+
+Code stored by a creation costs 200 gas a byte, holds at most 24,576 bytes under EIP-170 and may not start with `0xef`. Init code is limited to 49,152 bytes under EIP-3860. Both constants are in <Src path="core/bevm/create.blood">`create.blood`</Src>.
+
+<Src path="docs/adr/0002-reference-step-and-fast-path.md">ADR 0002</Src> records the decision behind this page.
