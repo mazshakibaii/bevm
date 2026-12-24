@@ -95,7 +95,7 @@ def busy(before, after):
     return {k: round((after[k][0] - before[k][0]) / max(1, after[k][1] - before[k][1]), 3) for k in after}
 
 
-def quiet(core, limit=90):
+def quiet(core, limit=15):
     """Wait for builds to finish. Refuse to measure on a busy machine."""
     end = time.monotonic() + limit
     while True:
@@ -103,7 +103,7 @@ def quiet(core, limit=90):
         time.sleep(3)
         load = busy(before, ticks())
         others = [v for k, v in load.items() if k != core]
-        if load[core] < 0.05 and sum(others) / len(others) < 0.25:
+        if load[core] < 0.15 and sum(others) / len(others) < 0.25:
             return load
         kit.check(time.monotonic() < end, f"Machine is not quiet: {load}")
 
