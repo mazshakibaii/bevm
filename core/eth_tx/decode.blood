@@ -1,0 +1,341 @@
+/// Ethereum transaction decoding, legacy and types 1 to 4. No hashing and no signature recovery.
+namespace eth_tx
+
+/// The only chain accepted. Transaction bytes arrive without a chain configuration.
+pub const CHAIN_ID: u64 = 1
+
+/// secp256k1 group order, and half of it rounded down (EIP-2).
+priv const ORDER: [u8; 32] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+    0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41
+]
+priv const HALF_ORDER: [u8; 32] = [
+    0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0
+]
+
+/// The bytes are not a valid transaction. `name` is a member of `TransactionException`.
+pub struct Invalid { pub name: str }
+
+/// A limit of this decoder, never an Ethereum rejection.
+pub struct Unsupported { pub reason: str }
+
+pub struct Access {
+    pub address: Vec<u8>
+    pub keys: Vec<Vec<u8>>
+}
+
+pub struct Authorization {
+    pub chain_id: Vec<u8>
+    pub address: Vec<u8>
+    pub nonce: Vec<u8>
+    pub y_parity: Vec<u8>
+    pub r: Vec<u8>
+    pub s: Vec<u8>
+}
+
+/// Integers are minimal big-endian bytes, so zero is empty. An empty `to` creates a contract.
+/// Fields the type does not carry stay empty.
+pub struct Tx {
+    pub kind: u8
+    pub chain_id: Vec<u8>
+    pub nonce: Vec<u8>
+    pub gas_price: Vec<u8>
+    pub priority_fee: Vec<u8>
+    pub max_fee: Vec<u8>
+    pub gas_limit: Vec<u8>
+    pub to: Vec<u8>
+    pub value: Vec<u8>
+    pub data: Vec<u8>
+    pub access_list: Vec<Access>
+    pub blob_fee: Vec<u8>
+    pub blob_hashes: Vec<Vec<u8>>
+    pub authorizations: Vec<Authorization>
+    pub v: Vec<u8>
+    pub r: Vec<u8>
+    pub s: Vec<u8>
+}
+
+/// The errors one field reports.
+priv struct Rule {
+    /// The item is a list where bytes belong, or the reverse.
+    shape: str
+    /// The payload of an integer starts with a zero byte.
+    zeros: str
+    /// The item header is not canonical.
+    size: str
+    /// The payload is over `max` bytes.
+    long: str
+    max: u64
+}
+
+priv const HEADER: str = "RLP_INVALID_HEADER"
+priv const SIZE: str = "RLP_ERROR_SIZE_LEADING_ZEROS"
+priv const CHAIN: str = "INVALID_CHAINID"
+priv const BAD_R: str = "RLP_INVALID_SIGNATURE_R"
+priv const BAD_S: str = "RLP_INVALID_SIGNATURE_S"
+priv const VRS: str = "INVALID_SIGNATURE_VRS"
+priv const FORMAT: str = "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
+priv const AUTHORITY: str = "TYPE_4_INVALID_AUTHORITY_SIGNATURE"
+priv const BLOB_HASH: str = "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
+
+/// What is left of one list.
+@derive(Copy)
+priv struct Walk {
+    at: u64
+    end: u64
+}
+
+priv fn Walk.is_done(w: Walk) -> bool { w.at == w.end }
+
+/// Take the next item. `size` names a header that is not canonical.
+priv fn Walk.take(mut w: Walk, raw: [u8], size: str) -> rlp.Item fails { Invalid } {
+    if w.is_done() { fail Invalid { name: "RLP_TOO_FEW_ELEMENTS" } }
+    let item = try { rlp.next(raw, w.at, w.end)? } catch {
+        rlp.Fault.Eof => fail Invalid { name: "RLP_ERROR_EOF" }
+        _ => fail Invalid { name: size.clone() }
+    }
+    w.at = item.end
+    item
+}
+
+/// Take a list and walk its payload.
+priv fn Walk.list(mut w: Walk, raw: [u8], shape: str) -> Walk fails { Invalid } {
+    let item = w.take(raw, SIZE)?
+    if !item.list { fail Invalid { name: shape.clone() } }
+    Walk { at: item.start, end: item.end }
+}
+
+priv fn Walk.finish(w: Walk) fails { Invalid } {
+    if !w.is_done() { fail Invalid { name: "RLP_TOO_MANY_ELEMENTS" } }
+}
+
+/// Take a byte string of any content.
+priv fn Walk.bytes(mut w: Walk, raw: [u8], shape: str, size: str) -> Vec<u8> fails { Invalid } {
+    let item = w.take(raw, size)?
+    if item.list { fail Invalid { name: shape.clone() } }
+    raw[item.start..item.end].to_vec()
+}
+
+/// Take an integer without leading zeros.
+priv fn Walk.int(mut w: Walk, raw: [u8], rule: Rule) -> Vec<u8> fails { Invalid } {
+    let item = w.take(raw, rule.size)?
+    if item.list { fail Invalid { name: rule.shape.clone() } }
+    if item.len() > 0 && raw[item.start] == 0 { fail Invalid { name: rule.zeros.clone() } }
+    if item.len() > rule.max { fail Invalid { name: rule.long.clone() } }
+    raw[item.start..item.end].to_vec()
+}
+
+/// Take a byte string of exactly `size` bytes.
+priv fn Walk.exact(mut w: Walk, raw: [u8], size: u64, shape: str, short: str, long: str) -> Vec<u8> fails { Invalid } {
+    let out = w.bytes(raw, shape, SIZE)?
+    if out.len() < size { fail Invalid { name: short.clone() } }
+    if out.len() > size { fail Invalid { name: long.clone() } }
+    out
+}
+
+priv fn Walk.nonce(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    let out = w.int(raw, Rule {
+        shape: "RLP_INVALID_NONCE", zeros: "RLP_LEADING_ZEROS_NONCE", size: "RLP_LEADING_ZEROS_NONCE_SIZE"
+        long: "RLP_INVALID_NONCE", max: 32
+    })?
+    if out.len() > 8 { fail Invalid { name: "NONCE_OVERFLOW" } }
+    // EIP-2681 keeps the last value unusable.
+    if out.len() == 8 && small(out) == std.u64.MAX { fail Invalid { name: "NONCE_IS_MAX" } }
+    out
+}
+
+/// Gas price and each fee cap. The exception list has no name for a list here.
+priv fn Walk.price(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    w.int(raw, Rule { shape: HEADER, zeros: "RLP_LEADING_ZEROS_GASPRICE", size: SIZE, long: "GASPRICE_OVERFLOW", max: 32 })?
+}
+
+priv fn Walk.gas_limit(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    let out = w.int(raw, Rule {
+        shape: "RLP_INVALID_GASLIMIT", zeros: "RLP_LEADING_ZEROS_GASLIMIT", size: SIZE
+        long: "RLP_INVALID_GASLIMIT", max: 32
+    })?
+    if out.len() > 8 { fail Invalid { name: "GASLIMIT_OVERFLOW" } }
+    out
+}
+
+priv fn Walk.to(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    let out = w.bytes(raw, "RLP_INVALID_TO", SIZE)?
+    if out.len() > 20 { fail Invalid { name: "ADDRESS_TOO_LONG" } }
+    if out.len() > 0 && out.len() < 20 { fail Invalid { name: "ADDRESS_TOO_SHORT" } }
+    out
+}
+
+priv fn Walk.value(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    w.int(raw, Rule { shape: "RLP_INVALID_VALUE", zeros: "RLP_LEADING_ZEROS_VALUE", size: SIZE, long: "VALUE_OVERFLOW", max: 32 })?
+}
+
+priv fn Walk.v(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    w.int(raw, Rule { shape: HEADER, zeros: "RLP_LEADING_ZEROS_V", size: SIZE, long: VRS, max: 32 })?
+}
+
+priv fn Walk.r(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    w.int(raw, Rule { shape: BAD_R, zeros: "RLP_LEADING_ZEROS_R", size: SIZE, long: BAD_R, max: 32 })?
+}
+
+priv fn Walk.s(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
+    w.int(raw, Rule { shape: BAD_S, zeros: "RLP_LEADING_ZEROS_S", size: SIZE, long: BAD_S, max: 32 })?
+}
+
+priv fn Walk.access_list(mut w: Walk, raw: [u8]) -> Vec<Access> fails { Invalid } {
+    let rows = w.list(raw, HEADER)?
+    let out: Vec<Access> = []
+    while !rows.is_done() {
+        let row = rows.list(raw, HEADER)?
+        let address = row.exact(
+            raw, 20, HEADER, "RLP_INVALID_ACCESS_LIST_ADDRESS_TOO_SHORT", "RLP_INVALID_ACCESS_LIST_ADDRESS_TOO_LONG"
+        )?
+        let slots = row.list(raw, HEADER)?
+        row.finish()?
+        let keys: Vec<Vec<u8>> = []
+        while !slots.is_done() {
+            keys.push(slots.exact(
+                raw, 32, HEADER, "RLP_INVALID_ACCESS_LIST_STORAGE_TOO_SHORT", "RLP_INVALID_ACCESS_LIST_STORAGE_TOO_LONG"
+            )?)
+        }
+        out.push(Access { address, keys })
+    }
+    out
+}
+
+priv fn Walk.blob_hashes(mut w: Walk, raw: [u8]) -> Vec<Vec<u8>> fails { Invalid } {
+    let rows = w.list(raw, HEADER)?
+    let out: Vec<Vec<u8>> = []
+    while !rows.is_done() { out.push(rows.exact(raw, 32, BLOB_HASH, BLOB_HASH, BLOB_HASH)?) }
+    out
+}
+
+priv fn Walk.tuple(mut w: Walk, raw: [u8]) -> Authorization fails { Invalid } {
+    let t = w.list(raw, FORMAT)?
+    let wide = Rule { shape: FORMAT, zeros: FORMAT, size: FORMAT, long: FORMAT, max: 32 }
+    let any = Rule { shape: FORMAT, zeros: FORMAT, size: FORMAT, long: FORMAT, max: std.u64.MAX }
+    let chain_id = t.int(raw, wide)?
+    let address = t.exact(raw, 20, FORMAT, FORMAT, FORMAT)?
+    let nonce = t.int(raw, Rule { shape: FORMAT, zeros: FORMAT, size: FORMAT, long: FORMAT, max: 8 })?
+    let y_parity = t.int(raw, any)?
+    let r = t.int(raw, any)?
+    let s = t.int(raw, any)?
+    t.finish()?
+    Authorization { chain_id, address, nonce, y_parity, r, s }
+}
+
+/// EIP-7702 bounds: every shape fault is one error. A signature number over its integer type is another.
+/// Any other bad authority signature is left in place, because execution skips that tuple and keeps the transaction.
+priv fn Walk.authorizations(mut w: Walk, raw: [u8]) -> Vec<Authorization> fails { Invalid } {
+    let rows = w.list(raw, FORMAT)?
+    let out: Vec<Authorization> = []
+    while !rows.is_done() {
+        let t = try { rows.tuple(raw)? } catch { Invalid { .. } => fail Invalid { name: FORMAT } }
+        if t.y_parity.len() > 1 || t.r.len() > 32 || t.s.len() > 32 { fail Invalid { name: AUTHORITY } }
+        out.push(t)
+    }
+    out
+}
+
+/// The value of at most eight bytes.
+priv fn small(bytes: [u8]) -> u64 {
+    let out: u64 = 0
+    for i in 0..bytes.len() { out = (out << 8) | bytes[i].to_u64() }
+    out
+}
+
+/// Whether a minimal integer of at most 32 bytes is over `limit`.
+priv fn exceeds(n: [u8], limit: [u8]) -> bool {
+    if n.len() < 32 { return false }
+    for i in 0..32 { if n[i] != limit[i] { return n[i] > limit[i] } }
+    false
+}
+
+/// Range checks after the whole shape is known. No curve arithmetic.
+priv fn check_signature(tx: Tx) fails { Invalid } {
+    // r = ORDER is out of range too. s stops at half the order, which is itself allowed.
+    let r_ok = !tx.r.is_empty() && !exceeds(tx.r, ORDER) && tx.r.view_of() != ORDER
+    if !r_ok || tx.s.is_empty() || exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
+    if tx.kind > 0 {
+        if tx.v.len() > 1 || small(tx.v) > 1 { fail Invalid { name: VRS } }
+        if tx.chain_id.len() > 8 || small(tx.chain_id) != CHAIN_ID { fail Invalid { name: CHAIN } }
+        return
+    }
+    if tx.v.len() > 8 { fail Invalid { name: CHAIN } }
+    let v = small(tx.v)
+    if v == 27 || v == 28 { return }
+    if v < 35 { fail Invalid { name: VRS } }
+    if (v - 35) / 2 != CHAIN_ID { fail Invalid { name: CHAIN } }
+}
+
+/// Open the outer list, which must fill `raw` from `at` exactly.
+priv fn envelope(raw: [u8], at: u64) -> Walk fails { Invalid } {
+    // The pinned type 4 fixtures give a payload that is cut short or followed by bytes the authorization name.
+    let typed4 = at == 1 && raw[0] == 4
+    let outer = try { rlp.next(raw, at, raw.len())? } catch {
+        rlp.Fault.Eof => fail Invalid { name: if typed4 { FORMAT } else { "RLP_ERROR_EOF" } }
+        _ => fail Invalid { name: SIZE }
+    }
+    if !outer.list { fail Invalid { name: HEADER } }
+    if outer.end != raw.len() { fail Invalid { name: if typed4 { FORMAT } else { "RLP_ERROR_SIZE" } } }
+    Walk { at: outer.start, end: outer.end }
+}
+
+/// Decode one transaction from its EIP-2718 bytes. Fields are read in order and the first fault wins.
+/// Signature and chain rules follow once the shape is complete.
+pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } {
+    if raw.is_empty() { fail Invalid { name: "RLP_ERROR_EOF" } }
+    let head = raw[0]
+    if head == 0 || (head > 4 && head < 0x80) || head == 0xff { fail Invalid { name: "TYPE_NOT_SUPPORTED" } }
+    if head >= 0x80 && head < 0xc0 { fail Invalid { name: HEADER } }
+    let kind: u8 = if head < 0x80 { head } else { 0 }
+    let w = envelope(raw, if kind > 0 { 1 } else { 0 })?
+    if kind == 3 && !w.is_done() && raw[w.at] >= 0xc0 {
+        fail Unsupported { reason: "type 3 network wrapper with blobs" }
+    }
+    let chain_id: Vec<u8> = []
+    if kind > 0 {
+        chain_id = w.int(raw, Rule { shape: CHAIN, zeros: CHAIN, size: SIZE, long: CHAIN, max: 32 })?
+    }
+    let nonce = w.nonce(raw)?
+    let gas_price: Vec<u8> = []
+    let priority_fee: Vec<u8> = []
+    let max_fee: Vec<u8> = []
+    if kind < 2 {
+        gas_price = w.price(raw)?
+    } else {
+        priority_fee = w.price(raw)?
+        max_fee = w.price(raw)?
+    }
+    let gas_limit = w.gas_limit(raw)?
+    let to = w.to(raw)?
+    if kind == 3 && to.is_empty() { fail Invalid { name: "TYPE_3_TX_CONTRACT_CREATION" } }
+    if kind == 4 && to.is_empty() { fail Invalid { name: "TYPE_4_TX_CONTRACT_CREATION" } }
+    let value = w.value(raw)?
+    let data = w.bytes(raw, "RLP_INVALID_DATA", "RLP_LEADING_ZEROS_DATA_SIZE")?
+    let access_list: Vec<Access> = []
+    if kind > 0 { access_list = w.access_list(raw)? }
+    let blob_fee: Vec<u8> = []
+    let blob_hashes: Vec<Vec<u8>> = []
+    if kind == 3 {
+        blob_fee = w.price(raw)?
+        blob_hashes = w.blob_hashes(raw)?
+    }
+    let authorizations: Vec<Authorization> = []
+    if kind == 4 { authorizations = w.authorizations(raw)? }
+    let v = w.v(raw)?
+    let r = w.r(raw)?
+    let s = w.s(raw)?
+    w.finish()?
+    if kind == 3 {
+        if blob_hashes.is_empty() { fail Invalid { name: "TYPE_3_TX_ZERO_BLOBS" } }
+        for h in blob_hashes { if h[0] != 1 { fail Invalid { name: BLOB_HASH } } }
+    }
+    if kind == 4 && authorizations.is_empty() { fail Invalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
+    let tx = Tx {
+        kind, chain_id, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
+        access_list, blob_fee, blob_hashes, authorizations, v, r, s
+    }
+    check_signature(tx)?
+    tx
+}

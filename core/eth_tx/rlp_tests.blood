@@ -1,0 +1,63 @@
+namespace eth_tx.rlp
+
+priv fn fault(hex: str) -> str {
+    try {
+        let data = std.enc.hex_decode_vec(hex)?
+        let _ = next(data, 0, data.len())?
+        "accepted"
+    } catch {
+        Fault.Eof => "eof"
+        Fault.SizeLeadingZeros => "size leading zeros"
+        Fault.NonMinimal => "non minimal"
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+test "the published string examples" {
+    // ethereum.org RLP page: "dog", the empty string, 0x0f and 0x0400.
+    assert next(b"\x83dog", 0, 4)? == Item { list: false, start: 1, end: 4 }
+    assert next([0x80], 0, 1)? == Item { list: false, start: 1, end: 1 }
+    assert next([0x0f], 0, 1)? == Item { list: false, start: 0, end: 1 }
+    assert next([0x82, 0x04, 0x00], 0, 3)? == Item { list: false, start: 1, end: 3 }
+}
+
+test "the published list example walks as cat then dog" {
+    let data: Vec<u8> = b"\xc8\x83cat\x83dog"
+    let list = next(data, 0, 9)?
+    assert list == Item { list: true, start: 1, end: 9 }
+    let cat = next(data, list.start, list.end)?
+    assert cat == Item { list: false, start: 2, end: 5 }
+    assert next(data, cat.end, list.end)? == Item { list: false, start: 6, end: 9 }
+}
+
+test "a 56 byte string uses the long form" {
+    let data: Vec<u8> = [0xb8, 0x38]
+    for _ in 0..56 { data.push(0x61) }
+    assert next(data, 0, data.len())? == Item { list: false, start: 2, end: 58 }
+    assert next(data, 0, 58)?.end == 58
+}
+
+test "truncated and hostile lengths stop at the bound" {
+    assert fault("") == "eof"
+    assert fault("83646f") == "eof"
+    assert fault("b8") == "eof"
+    assert fault("f90100") == "eof"
+    assert fault("bfffffffffffffffff") == "eof"
+    assert fault("ffffffffffffffffff") == "eof"
+    assert fault("ff80") == "eof"
+}
+
+test "non canonical forms are refused" {
+    assert fault("8101") == "non minimal"
+    assert fault("817f") == "non minimal"
+    assert fault("8180") == "accepted"
+    assert fault("b80161") == "non minimal"
+    assert fault("b90040") == "size leading zeros"
+    assert fault("f9005f") == "size leading zeros"
+}
+
+test "an item cannot leave its parent" {
+    // The buffer holds all of "dog", the enclosing list does not.
+    let inside = try next(b"\x83dog", 0, 3)
+    assert inside is .Err(Fault.Eof)
+}
