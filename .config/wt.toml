@@ -2,7 +2,7 @@
 # One command, because Blood cancels overlapping runs in the same worktree.
 # The website checks only run when apps/docs changed.
 pre-merge = """
-bun install --frozen-lockfile && bunx --bun commitlint --from {{ target }} --to HEAD &&
+bun install --frozen-lockfile && bash tools/ci/commits.sh {{ target }} &&
 blood check && blood lint && blood test && bash tools/ci/verify.sh &&
 { git diff --quiet {{ target }}...HEAD -- apps/docs || (cd apps/docs && bun install --frozen-lockfile && bun run check:sources && bun run build && bun run typecheck); }
 """

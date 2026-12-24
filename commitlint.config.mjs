@@ -2,7 +2,6 @@ export default {
   extends: ['@commitlint/config-conventional'],
   // The defaults let `fixup!` and untyped `Revert "..."` messages through.
   defaultIgnores: false,
-  ignores: [(message) => message.startsWith('Merge ')],
-  // Names such as SLOAD or REVM may start a summary.
-  rules: { 'subject-case': [0] },
+  // Names such as SLOAD may start a summary, and a body may hold long lines such as timings.
+  rules: { 'subject-case': [0], 'body-max-line-length': [0], 'footer-max-line-length': [0] },
 };

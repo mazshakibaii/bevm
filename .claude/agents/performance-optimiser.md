@@ -24,6 +24,6 @@ Read `blood guide perf`, the newest `evidence/benchmarks-*/report.md` and `exper
 
 When a tuned version is harder to read than the plain one, move the plain one into the tests as the reference and compare both on zero, one, all ones, single bits and at least 1,000 seeded inputs. Give the tuned file the `Kernel` / `Reference` / `Test` header from `blood guide style`. Then break the tuned version on purpose and check that a test goes red.
 
-Finish with `bash tools/release/verify.sh NEW_DIR` passing on your last commit and nothing uncommitted. It replays all of Osaka, which `blood test` doesn't. A faster engine has new binary digests, so report them. Don't push or touch GitHub.
+Finish with nothing uncommitted and both engine checks from the table in `CONTRIBUTING.md` passing on your last commit: `tools/release/verify.sh` and `tools/release/standalone.sh`. The first replays all of Osaka, which `blood test` doesn't. A faster engine has new binary digests, so report them. Don't push or touch GitHub.
 
 Report in under 300 words: before and after for every benchmark that moved, including any that got slower; what you changed and why it's safe; what you tried and dropped, with numbers; and what still limits it.

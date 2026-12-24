@@ -19,7 +19,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bunx --bun commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+      - run: bash tools/ci/commits.sh ${{ github.event.pull_request.base.sha }}
       - run: printf '%s\n' "$TITLE" | bunx --bun commitlint --verbose
         env:
           TITLE: ${{ github.event.pull_request.title }}

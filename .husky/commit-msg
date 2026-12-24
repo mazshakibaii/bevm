@@ -1,1 +1,4 @@
+# Real merges and fixups pass here. `wt merge` and CI skip merges but refuse a leftover fixup.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then exit 0; fi
+if head -n 1 "$1" | grep -qE '^(fixup|squash|amend)! '; then exit 0; fi
 bunx --bun commitlint --edit "$1"
