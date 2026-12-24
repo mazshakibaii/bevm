@@ -19,7 +19,7 @@ check() { # expected exit, label, command
   echo "exit $got, expected $want"
   [[ $got == "$want" ]] || bad=1
 }
-gate=(python3 -B tools/repro/gate.py score)
+checker=(python3 -B tools/repro/gate.py score)
 kit=(python3 -B parity/tools/parity.py score)
 
 jq -c '{key, status: "pass"}' "$manifest" > "$out/complete.jsonl"
@@ -34,13 +34,19 @@ id=$(jq -r .id "$out/short-manifest.jsonl")
 jq --arg id "$id" '.[$id].result.Osaka.exception = "TransactionException.NONCE_OVERFLOW"' \
   "$fixtures/$path" > "$out/changed-fixtures/$path"
 
-check 0 'Control, complete synthetic statuses' "${gate[@]}" "$manifest" "$fixtures" "$out/complete.jsonl"
-check 1 'Missing result' "${gate[@]}" "$manifest" "$fixtures" "$out/missing.jsonl"
-check 2 'Duplicate result' "${gate[@]}" "$manifest" "$fixtures" "$out/duplicate.jsonl"
-check 1 'Unsupported case' "${gate[@]}" "$manifest" "$fixtures" "$out/unsupported.jsonl"
-check 2 'Changed expected output' "${gate[@]}" "$manifest" "$out/changed-fixtures" "$out/complete.jsonl"
-check 2 'Shortened selection' "${gate[@]}" "$out/short-manifest.jsonl" "$fixtures" "$out/short.jsonl"
+check 0 'Control, complete synthetic statuses' "${checker[@]}" "$manifest" "$fixtures" "$out/complete.jsonl"
+check 1 'Missing result' "${checker[@]}" "$manifest" "$fixtures" "$out/missing.jsonl"
+check 2 'Duplicate result' "${checker[@]}" "$manifest" "$fixtures" "$out/duplicate.jsonl"
+check 1 'Unsupported case' "${checker[@]}" "$manifest" "$fixtures" "$out/unsupported.jsonl"
+check 2 'Changed expected output' "${checker[@]}" "$manifest" "$out/changed-fixtures" "$out/complete.jsonl"
+check 2 'Shortened selection' "${checker[@]}" "$out/short-manifest.jsonl" "$fixtures" "$out/short.jsonl"
 check 0 'Known gap, the kit alone accepts the shortened selection' "${kit[@]}" "$out/short-manifest.jsonl" "$out/short.jsonl"
+cp -r parity "$out/kit"
+smoke=(python3 -B "$out/kit/tools/parity.py" smoke -- python3 -B tools/repro/echo.py parity/data/smoke.jsonl)
+check 0 'Control, untouched smoke expectations' "${smoke[@]}"
+jq -c 'if .id == "exact-42" then .expected.output |= sub("2a$"; "2b") else . end' \
+  parity/data/smoke.jsonl > "$out/kit/data/smoke.jsonl"
+check 1 'Changed smoke expectation, exact-42 ends 2b in place of 2a' "${smoke[@]}"
 echo '## Input digests'
-(cd "$out" && sha256sum -- *.jsonl "changed-fixtures/$path")
+(cd "$out" && sha256sum -- *.jsonl "changed-fixtures/$path" kit/data/smoke.jsonl)
 exit "$bad"

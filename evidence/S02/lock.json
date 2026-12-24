@@ -36,6 +36,12 @@
   "tinySha256": {
    "libLLVM 20.1": "42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a",
    "libLLVM 18.1": "bb4b8f60a55dd4fbea29fcde75bf94fc603a26d9beeaf937ed1ea2e877e095d6"
+  },
+  "isolation": {
+   "XDG_CACHE_HOME": "per build",
+   "XDG_STATE_HOME": "per build",
+   "BLOOD_OBJ_CACHE": "per build",
+   "leftInHome": ".cache/blood/plan.key"
   }
  },
  "revm": {
@@ -67,7 +73,15 @@
   "canonicalDir": "/home/user/s02/canon",
   "rlibs": 72,
   "rlibsSha256": "d5943853125613281254bbf87d74496e0f8e919b60f951061070116507a43b35",
-  "interpreterRlibSha256": "f139f89967ae37d77efc60c1e779dcba42fed854d24959b98a3eb5e91cd5e9d0"
+  "interpreterRlibSha256": "f139f89967ae37d77efc60c1e779dcba42fed854d24959b98a3eb5e91cd5e9d0",
+  "pathComparison": {
+   "log": "revm-paths.log",
+   "samePath": "72/72",
+   "twoPaths": "0/72",
+   "twoPathsRemapped": "72/72",
+   "remappedInterpreterRlibSha256": "6495d9ab0c8789ab5d6bf0130b10d8e21bbe39e22e3c1a6196898fef1bbd949f"
+  },
+  "upstreamTests": "43 passed, 0 failed"
  },
  "archive": {
   "tag": "tests@v21.0.3",
@@ -101,5 +115,16 @@
   },
   "denominator": 94,
   "executed": 0
+ },
+ "retained": {
+  "by": "host, Boat snapshot pull, private and ignored by Git",
+  "root": "runs/S02/home/user/s02",
+  "sha256": {
+   "dl/fixtures.tar.gz": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24",
+   "tiny/one.bin": "42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a",
+   "tiny/two.bin": "42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a",
+   "canon-1/revm/target/release/librevm_interpreter.rlib": "f139f89967ae37d77efc60c1e779dcba42fed854d24959b98a3eb5e91cd5e9d0",
+   "canon-2/revm/target/release/librevm_interpreter.rlib": "f139f89967ae37d77efc60c1e779dcba42fed854d24959b98a3eb5e91cd5e9d0"
+  }
  }
 }

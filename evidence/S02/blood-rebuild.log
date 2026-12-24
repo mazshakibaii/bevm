@@ -1,12 +1,34 @@
+# W is a new directory. home1 and home2 start empty and stand in for the user home.
+$ HOME=W/home1 bash tools/blood/rebuild.sh W/out
 blood 0.0.21 (#ecd70744, store vintage #84dcf744)
 ok: check
 ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
 ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
-ok: built tiny.main -> /home/user/s02/tiny/one.bin
+ok: 0 lint findings
+ok: built tiny.main -> W/out/one.bin
 ok: check
 ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
 ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
-ok: built tiny.main -> /home/user/s02/tiny/two.bin
+ok: 0 lint findings
+ok: built tiny.main -> W/out/two.bin
 42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a  one.bin
 42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a  two.bin
-Two clean native builds are byte-identical in /home/user/s02/tiny
+Two clean native builds are byte-identical in W/out
+rebuild exit 0
+$ HOME=W/home2 bash tools/blood/check.sh
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: 0 lint findings
+check exit 0
+$ find W/home1 W/home2 -type f    # what escaped isolation
+      1 home1/.cache/blood/plan.key
+$ find W/out/{one,two}-{cache,state} -type f    # hashes folded, with counts
+      1 out/one-cache/objs/object_receipt/HASH.k2g
+     47 out/one-cache/objs/object_receipt/HASH.k2r
+     20 out/one-cache/objs/oHASH.o
+      1 out/one-state/blood/bin-id/HASH.cache
+      1 out/two-cache/objs/object_receipt/HASH.k2g
+     47 out/two-cache/objs/object_receipt/HASH.k2r
+     20 out/two-cache/objs/oHASH.o
+      1 out/two-state/blood/bin-id/HASH.cache

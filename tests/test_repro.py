@@ -10,15 +10,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "evidence/S02"
 MANIFEST = EVIDENCE / "osaka-transaction.jsonl"
-GATE = ROOT / "tools/repro/gate.py"
+CHECKER = ROOT / "tools/repro/gate.py"
 
-# Emits the untouched kit's expected values. It tests transport only and proves nothing about a VM.
-ECHO = """import json,sys
-want={r["id"]:r["expected"] for r in map(json.loads,open(sys.argv[1]))}
-for line in sys.stdin:
-    name=json.loads(line)["id"]
-    print(json.dumps({"id":name,**want[name]}))
-"""
+# Repeats the untouched kit's expected values. It proves nothing about a VM.
+ECHO = ROOT / "tools/repro/echo.py"
 
 
 def run(*args):
@@ -33,9 +28,9 @@ class Falsify(unittest.TestCase):
         self.results = self.root / "results.jsonl"
         self.keys = [json.loads(line)["key"] for line in MANIFEST.read_text().splitlines()]
 
-    def gate(self, rows, fixtures=EVIDENCE / "fixtures", manifest=MANIFEST):
+    def check(self, rows, fixtures=EVIDENCE / "fixtures", manifest=MANIFEST):
         self.results.write_text("".join(json.dumps(r) + "\n" for r in rows))
-        return run(GATE, "score", manifest, fixtures, self.results)
+        return run(CHECKER, "score", manifest, fixtures, self.results)
 
     def passing(self):
         return [{"key": k, "status": "pass"} for k in self.keys]
@@ -46,19 +41,19 @@ class Falsify(unittest.TestCase):
 
     def test_complete_control_passes(self):
         self.assertEqual(len(self.keys), 94)
-        self.assertExit(self.gate(self.passing()), 0, "94/94")
+        self.assertExit(self.check(self.passing()), 0, "94/94")
 
     def test_missing_result_fails(self):
-        self.assertExit(self.gate(self.passing()[1:]), 1, "'missing': 1")
+        self.assertExit(self.check(self.passing()[1:]), 1, "'missing': 1")
 
     def test_duplicate_result_is_an_error(self):
         rows = self.passing()
-        self.assertExit(self.gate(rows + rows[:1]), 2, "duplicate result")
+        self.assertExit(self.check(rows + rows[:1]), 2, "duplicate result")
 
     def test_unsupported_result_fails(self):
         rows = self.passing()
         rows[0]["status"] = "unsupported"
-        self.assertExit(self.gate(rows), 1, "'unsupported': 1")
+        self.assertExit(self.check(rows), 1, "'unsupported': 1")
 
     def test_changed_expected_output_is_an_error(self):
         copy = self.root / "fixtures"
@@ -68,23 +63,21 @@ class Falsify(unittest.TestCase):
         cases = json.loads(path.read_text())
         cases[row["id"]]["result"]["Osaka"]["exception"] = "TransactionException.NONCE_OVERFLOW"
         path.write_text(json.dumps(cases))
-        self.assertExit(self.gate(self.passing(), copy), 2, "Fixture content differs")
+        self.assertExit(self.check(self.passing(), copy), 2, "Fixture content differs")
 
     def test_shortened_selection_is_an_error(self):
         # The kit's scorer accepts this by design. The frozen digest has to catch it.
         short = self.root / "short.jsonl"
         short.write_text(MANIFEST.read_text().splitlines()[0] + "\n")
-        result = self.gate(self.passing()[:1], manifest=short)
+        result = self.check(self.passing()[:1], manifest=short)
         self.assertExit(run(ROOT / "parity/tools/parity.py", "score", short, self.results), 0, "1/1")
         self.assertExit(result, 2, "Manifest differs")
 
     def test_changed_frame_expectation_fails(self):
         original = ROOT / "parity/data/smoke.jsonl"
-        echo = self.root / "echo.py"
-        echo.write_text(ECHO)
         kit = self.root / "parity"
         shutil.copytree(ROOT / "parity", kit)
-        smoke = lambda: run(kit / "tools/parity.py", "smoke", "--", sys.executable, echo, original)
+        smoke = lambda: run(kit / "tools/parity.py", "smoke", "--", sys.executable, ECHO, original)
         self.assertExit(smoke(), 0, "235/235")
         rows = [json.loads(line) for line in original.read_text().splitlines()]
         row = next(r for r in rows if r["id"] == "exact-42")

@@ -1,0 +1,23 @@
+## Same path, two fresh builds. revm.sh ROOT/canon, moved aside and repeated
+08482dcec46b945f794759464bba448a9d7541ec3e5dca2f37f1802d886107e6  librevm_interpreter-bdb35c3e00ff4e75.rlib
+08482dcec46b945f794759464bba448a9d7541ec3e5dca2f37f1802d886107e6  librevm_interpreter-bdb35c3e00ff4e75.rlib
+72 of 72 rlibs identical
+## Two paths, no remapping. revm.sh ROOT/a and revm.sh ROOT/b
+ee22da8e67667805911cf137f150e11c05b3e195888067e2715227b35a8734ef  librevm_interpreter-bdb35c3e00ff4e75.rlib
+ec4ec4099171771bf3d33bdb586cb2695b86a56b1562fb796e0880d7f1edc9bf  librevm_interpreter-bdb35c3e00ff4e75.rlib
+0 of 72 rlibs identical
+## Remapped command, in ROOT/X/revm for X = a and b
+$ CARGO_HOME=ROOT/X/cargo CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=ROOT/X/revm/target-remap RUSTFLAGS="--remap-path-prefix=ROOT/X/revm=/revm --remap-path-prefix=ROOT/X/cargo=/cargo" cargo build --release --locked --offline -j4 -p revm-interpreter
+## Two paths, remapped
+6495d9ab0c8789ab5d6bf0130b10d8e21bbe39e22e3c1a6196898fef1bbd949f  librevm_interpreter-6f37666631519fe3.rlib
+6495d9ab0c8789ab5d6bf0130b10d8e21bbe39e22e3c1a6196898fef1bbd949f  librevm_interpreter-6f37666631519fe3.rlib
+72 of 72 rlibs identical
+## Upstream tests
+$ CARGO_HOME=ROOT/a/cargo CARGO_INCREMENTAL=0 cargo test --release --locked -p revm-interpreter
+     Running unittests src/lib.rs
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/miri_read_slice_oob.rs
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests revm_interpreter
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0
