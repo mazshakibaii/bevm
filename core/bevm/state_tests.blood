@@ -321,3 +321,57 @@ test "created and destroyed accounts last until their checkpoint is undone or th
     s.end_transaction()
     assert s.created.len() == 0 && s.destroyed.len() == 0
 }
+
+test "undoing a transfer gives back the nonce and balance, and the code stays" {
+    let s = State.new(true)
+    let one = Account { nonce: 3, balance: Word.of(10), code: [0x60, 0x01] }
+    s.load_account(Word.of(1), .Some(one.clone()))
+    s.load_account(Word.of(3), .None)
+    let mark = s.checkpoint()
+    set_funds(mut s, Word.of(1), Funds { nonce: 4, balance: Word.of(7) })?
+    set_funds(mut s, Word.of(1), Funds { nonce: 5, balance: Word.of(6) })?
+    // Absent, listed or not, so these create an account without code.
+    set_funds(mut s, Word.of(2), Funds { nonce: 0, balance: Word.of(3) })?
+    set_funds(mut s, Word.of(3), Funds { nonce: 1, balance: Word.of(0) })?
+    assert s.journal.len() == 4
+    assert s.account(Word.of(1))? is .Some(now) && now == Account { nonce: 5, balance: Word.of(6), code: [0x60, 0x01] }
+    assert s.account(Word.of(2))? is .Some(made) && made == Account { nonce: 0, balance: Word.of(3), code: [] }
+    assert s.account(Word.of(3))? is .Some(made) && made == Account { nonce: 1, balance: Word.of(0), code: [] }
+    s.rollback(mark)?
+    assert s.account(Word.of(1))? is .Some(old) && old == one
+    assert (s.account(Word.of(2))?).is_none() && (s.account(Word.of(3))?).is_none()
+    let unknown = State.new(false)
+    let failed = try {
+        set_funds(mut unknown, Word.of(9), Funds { nonce: 1, balance: Word.of(1) })?
+        false
+    } catch { Missing {} => true }
+    assert failed && unknown.journal.is_empty()
+}
+
+test "the end of a transaction settles every written slot, also after an undone write" {
+    let s = State.new(true)
+    for slot in 0u64..50 { s.load_slot(slot_key(1, slot), Word.of(slot)) }
+    s.set_slot(slot_key(1, 7), Word.of(70))?
+    let mark = s.checkpoint()
+    s.set_slot(slot_key(1, 7), Word.of(71))?
+    s.set_slot(slot_key(1, 8), Word.of(80))?
+    s.set_slot(slot_key(1, 99), Word.of(1))?
+    s.rollback(mark)?
+    s.end_transaction()
+    for slot in 0u64..50 {
+        let want = Word.of(if slot == 7 { 70 } else { slot })
+        assert s.slot(slot_key(1, slot))? == Slot { original: want, current: want }
+    }
+    assert s.slot(slot_key(1, 99))? == Slot { original: Word.of(0), current: Word.of(0) }
+}
+
+test "precompiles are warm for one transaction only" {
+    let s = State.new(true)
+    set_warm_precompiles(mut s, true)
+    for address in [1u64, 0x11, 0x100] { assert !s.warm_account(Word.of(address)) }
+    for address in [0u64, 0x12, 0xff, 0x101] { assert s.warm_account(Word.of(address)) }
+    // 2^64 + 1 is not a precompile.
+    assert s.warm_account(Word { a: 0, b: 0, c: 1, d: 1 })
+    s.end_transaction()
+    assert s.warm_account(Word.of(1)) && !s.warm_account(Word.of(1))
+}

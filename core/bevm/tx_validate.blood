@@ -14,10 +14,7 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
 /// `tx_validate`, where `native` also allows a precompile as the target.
 pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported } {
     txv_supported(tx, s, native)?
-    let zeros: u64 = 0
-    for byte in tx.data {
-        if byte == 0 { zeros += 1 }
-    }
+    let zeros = std.bytes.count_byte(tx.data, 0)
     let others = tx.data.len() - zeros
     let intrinsic = 21000 + 4 * zeros + 16 * others
     for entry in tx.access_list {

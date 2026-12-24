@@ -1,0 +1,104 @@
+9b908cefab0b9f6f8380b157ae67ed3d6f651325
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built workloads.cli.main -> /home/user/candidate54engine/bevm-bench
+smoke: ok
+313265024c70a6787b290af38f3bfc34500ea69d082d1d539506de9051288e4b  /home/user/candidate54engine/bevm-bench
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/base54/bevm-bench
+b3abe5a69a14d7a9db06f59f5417a57a733366b910795bf96d33f01316d115bc  /home/user/native51/rust/revm-bench
+313265024c70a6787b290af38f3bfc34500ea69d082d1d539506de9051288e4b  /home/user/candidate54engine/bevm-bench
+2026-12-24T07:23:49Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T07:23:49Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T07:23:50Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T07:23:50Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T07:23:50Z ready both engines did the same checked work. Nothing was timed
+2026-12-24T07:23:54Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T07:23:54Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T07:23:54Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T07:23:55Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T07:23:58Z run 1 of at most 2, cpu7
+2026-12-24T07:23:58Z pilot eth N=219712, one sequence 0.5 us BEVM and 1.0 us REVM
+2026-12-24T07:23:58Z pilot transfer N=47642, one sequence 2.2 us BEVM and 4.4 us REVM
+2026-12-24T07:23:58Z pilot swap N=11306, one sequence 9.3 us BEVM and 22.0 us REVM
+2026-12-24T07:23:58Z pilot block N=138, one sequence 764.7 us BEVM and 1881.8 us REVM
+2026-12-24T07:23:58Z plan about 3.1 minutes for control and comparison
+2026-12-24T07:24:22Z control eth 12/36 pairs, median batch 167.5 and 177.5 ms
+2026-12-24T07:24:22Z control transfer 12/36 pairs, median batch 191.1 and 189.0 ms
+2026-12-24T07:24:23Z control swap 12/36 pairs, median batch 237.6 and 236.5 ms
+2026-12-24T07:24:23Z control block 12/36 pairs, median batch 255.9 and 260.2 ms
+2026-12-24T07:24:48Z control eth 24/36 pairs, median batch 175.1 and 179.5 ms
+2026-12-24T07:24:48Z control transfer 24/36 pairs, median batch 194.5 and 191.5 ms
+2026-12-24T07:24:49Z control swap 24/36 pairs, median batch 245.2 and 243.1 ms
+2026-12-24T07:24:50Z control block 24/36 pairs, median batch 273.2 and 284.6 ms
+2026-12-24T07:25:18Z control eth 36/36 pairs, median batch 182.2 and 191.9 ms
+2026-12-24T07:25:19Z control transfer 36/36 pairs, median batch 207.7 and 206.6 ms
+2026-12-24T07:25:19Z control swap 36/36 pairs, median batch 259.9 and 254.7 ms
+2026-12-24T07:25:20Z control block 36/36 pairs, median batch 306.7 and 307.0 ms
+2026-12-24T07:25:20Z control eth ratio 0.995, 95% 0.964 to 1.014, shortest batch 149.4 ms
+2026-12-24T07:25:20Z control transfer ratio 0.997, 95% 0.980 to 1.013, shortest batch 174.5 ms
+2026-12-24T07:25:20Z control swap ratio 0.985, 95% 0.963 to 1.018, shortest batch 215.9 ms
+2026-12-24T07:25:20Z control block ratio 0.992, 95% 0.979 to 1.008, shortest batch 242.7 ms
+2026-12-24T07:25:41Z comparison eth 12/36 pairs, median batch 92.7 and 191.4 ms
+2026-12-24T07:25:41Z comparison transfer 12/36 pairs, median batch 101.0 and 220.4 ms
+2026-12-24T07:25:42Z comparison swap 12/36 pairs, median batch 131.2 and 279.4 ms
+2026-12-24T07:25:42Z comparison block 12/36 pairs, median batch 124.3 and 323.7 ms
+2026-12-24T07:26:05Z comparison eth 24/36 pairs, median batch 99.6 and 199.3 ms
+2026-12-24T07:26:05Z comparison transfer 24/36 pairs, median batch 107.8 and 229.7 ms
+2026-12-24T07:26:06Z comparison swap 24/36 pairs, median batch 128.7 and 294.0 ms
+2026-12-24T07:26:06Z comparison block 24/36 pairs, median batch 132.8 and 332.0 ms
+2026-12-24T07:26:25Z comparison eth 36/36 pairs, median batch 97.8 and 193.0 ms
+2026-12-24T07:26:26Z comparison transfer 36/36 pairs, median batch 100.5 and 220.5 ms
+2026-12-24T07:26:26Z comparison swap 36/36 pairs, median batch 122.3 and 285.3 ms
+2026-12-24T07:26:26Z comparison block 36/36 pairs, median batch 124.7 and 323.7 ms
+2026-12-24T07:26:26Z comparison eth ratio 0.499, 95% 0.486 to 0.513, shortest batch 80.6 ms
+2026-12-24T07:26:26Z comparison transfer ratio 0.450, 95% 0.437 to 0.473, shortest batch 85.4 ms
+2026-12-24T07:26:26Z comparison swap ratio 0.424, 95% 0.411 to 0.445, shortest batch 94.5 ms
+2026-12-24T07:26:26Z comparison block ratio 0.393, 95% 0.376 to 0.405, shortest batch 93.9 ms
+2026-12-24T07:26:26Z result valid
+vs previous exit 0
+2026-12-24T07:26:31Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T07:26:31Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T07:26:31Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T07:26:32Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T07:26:35Z run 1 of at most 2, cpu7
+2026-12-24T07:26:35Z pilot eth N=273411, one sequence 0.4 us BEVM and 0.7 us REVM
+2026-12-24T07:26:35Z pilot transfer N=47448, one sequence 2.2 us BEVM and 2.7 us REVM
+2026-12-24T07:26:35Z pilot swap N=12201, one sequence 8.6 us BEVM and 12.3 us REVM
+2026-12-24T07:26:35Z pilot block N=138, one sequence 765.4 us BEVM and 1290.8 us REVM
+2026-12-24T07:26:35Z plan about 2.9 minutes for control and comparison
+2026-12-24T07:27:01Z control eth 12/36 pairs, median batch 197.6 and 197.4 ms
+2026-12-24T07:27:01Z control transfer 12/36 pairs, median batch 111.4 and 112.6 ms
+2026-12-24T07:27:02Z control swap 12/36 pairs, median batch 138.5 and 142.5 ms
+2026-12-24T07:27:02Z control block 12/36 pairs, median batch 158.7 and 158.9 ms
+2026-12-24T07:27:27Z control eth 24/36 pairs, median batch 196.6 and 195.1 ms
+2026-12-24T07:27:28Z control transfer 24/36 pairs, median batch 111.4 and 112.0 ms
+2026-12-24T07:27:28Z control swap 24/36 pairs, median batch 137.9 and 139.6 ms
+2026-12-24T07:27:28Z control block 24/36 pairs, median batch 157.9 and 156.2 ms
+2026-12-24T07:27:56Z control eth 36/36 pairs, median batch 200.4 and 201.0 ms
+2026-12-24T07:27:56Z control transfer 36/36 pairs, median batch 113.6 and 112.7 ms
+2026-12-24T07:27:57Z control swap 36/36 pairs, median batch 142.2 and 142.5 ms
+2026-12-24T07:27:57Z control block 36/36 pairs, median batch 165.0 and 161.2 ms
+2026-12-24T07:27:57Z control eth ratio 1.002, 95% 0.987 to 1.016, shortest batch 181.9 ms
+2026-12-24T07:27:57Z control transfer ratio 1.001, 95% 0.996 to 1.009, shortest batch 103.5 ms
+2026-12-24T07:27:57Z control swap ratio 0.987, 95% 0.980 to 1.003, shortest batch 126.0 ms
+2026-12-24T07:27:57Z control block ratio 1.010, 95% 1.002 to 1.034, shortest batch 147.3 ms
+2026-12-24T07:28:20Z comparison eth 12/36 pairs, median batch 120.3 and 225.3 ms
+2026-12-24T07:28:20Z comparison transfer 12/36 pairs, median batch 96.1 and 125.1 ms
+2026-12-24T07:28:20Z comparison swap 12/36 pairs, median batch 127.0 and 164.8 ms
+2026-12-24T07:28:21Z comparison block 12/36 pairs, median batch 121.6 and 182.2 ms
+2026-12-24T07:28:41Z comparison eth 24/36 pairs, median batch 116.5 and 219.8 ms
+2026-12-24T07:28:42Z comparison transfer 24/36 pairs, median batch 94.1 and 123.0 ms
+2026-12-24T07:28:42Z comparison swap 24/36 pairs, median batch 122.1 and 160.8 ms
+2026-12-24T07:28:42Z comparison block 24/36 pairs, median batch 111.7 and 178.8 ms
+2026-12-24T07:29:01Z comparison eth 36/36 pairs, median batch 108.6 and 210.5 ms
+2026-12-24T07:29:01Z comparison transfer 36/36 pairs, median batch 88.6 and 117.3 ms
+2026-12-24T07:29:01Z comparison swap 36/36 pairs, median batch 111.8 and 151.5 ms
+2026-12-24T07:29:02Z comparison block 36/36 pairs, median batch 106.5 and 173.9 ms
+2026-12-24T07:29:02Z comparison eth ratio 0.520, 95% 0.510 to 0.535, shortest batch 93.4 ms
+2026-12-24T07:29:02Z comparison transfer ratio 0.753, 95% 0.739 to 0.766, shortest batch 74.9 ms
+2026-12-24T07:29:02Z comparison swap ratio 0.748, 95% 0.738 to 0.763, shortest batch 92.1 ms
+2026-12-24T07:29:02Z comparison block ratio 0.616, 95% 0.599 to 0.639, shortest batch 87.2 ms
+2026-12-24T07:29:02Z result valid
+DONE

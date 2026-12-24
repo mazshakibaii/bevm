@@ -1,0 +1,59 @@
+namespace bevm
+
+priv fn hs_input(first: Word, second: Word) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    first.push_to(mut bytes)
+    second.push_to(mut bytes)
+    bytes
+}
+
+test "a kept hash is the hash, before and after the table grows and rows are replaced" {
+    let h = new_hashes()
+    // Enough to reach the full size, where some share a row. Each is asked for again at once, and all of them a second time.
+    for round in 0u64..2 {
+        for i in 0..420 {
+            let input = hs_input(Word.of(i), Word { a: i << 40, b: 0, c: i * i, d: 1 })
+            let want = immediate(std.crypto.keccak256(input), 0, 32)
+            assert known_hash(mut h, input) == want
+            assert known_hash(mut h, input) == want
+        }
+        assert h.rows.len() == HASH_ROWS
+    }
+}
+
+test "every row of a new table is true" {
+    let h = new_hashes()
+    let zeros = hs_input(Word.of(0), Word.of(0))
+    assert known_hash(mut h, hs_input(Word.of(1), Word.of(0))) != HASH_OF_ZEROS
+    assert h.rows.len() == 16
+    assert known_hash(mut h, zeros) == HASH_OF_ZEROS
+    assert immediate(std.crypto.keccak256(zeros), 0, 32) == HASH_OF_ZEROS
+}
+
+test "inputs of other sizes take no row" {
+    let h = new_hashes()
+    for size in [0u64, 32, 63, 65, 128] {
+        let input: Vec<u8> = []
+        input.resize_u8(size, 7)
+        assert known_hash(mut h, input) == immediate(std.crypto.keccak256(input), 0, 32)
+    }
+    assert h.rows.is_empty()
+}
+
+test "a hash costs the same and lands on the stack the same, known or not" {
+    // PUSH1 9 PUSH0 MSTORE, then twice PUSH1 64 PUSH0 KECCAK256.
+    let code: [u8; 12] = [0x60, 9, 0x5f, 0x52, 0x60, 64, 0x5f, 0x20, 0x60, 64, 0x5f, 0x20]
+    // PUSH1 3 + PUSH0 2 + MSTORE 6, then 3 + 2 + 30 + 2 * 6, with 3 for the second word once.
+    let used: u64 = 11 + 47 + 3 + 47
+    for spare in [0u64, 5] {
+        let s = State.new(true)
+        let f = Frame.new(used + spare)
+        let ctx = CallContext { address: Word.of(1), caller: Word.of(2), value: Word.of(0), is_static: true }
+        while f.pc < code.len() { assert (f.step_in(.Osaka, code, ctx, env_at(10, []), mut s)).is_none() }
+        let want = immediate(std.crypto.keccak256(hs_input(Word.of(9), Word.of(0))), 0, 32)
+        assert f.gas == spare && f.stack.len() == 2 && f.stack[0] == want && f.stack[1] == want
+        let short = Frame.new(used - 1)
+        while short.pc < code.len() - 1 { assert (short.step_in(.Osaka, code, ctx, env_at(10, []), mut s)).is_none() }
+        assert short.step_in(.Osaka, code, ctx, env_at(10, []), mut s) == .Some(Halt.OutOfGas)
+    }
+}

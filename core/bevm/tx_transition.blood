@@ -23,6 +23,7 @@ pub fn tx_transition_with(
     let receipt = txt_run(tx, plan, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
+            set_warm_precompiles(mut s, false)
             env.origin = origin
             env.gas_price = gas_price
             env.blob_hashes = move blob_hashes
@@ -41,14 +42,14 @@ priv fn txt_run(
     if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
         fail TxUnsupported { reason: "gas limit below the plan" }
     }
-    let sender = txt_read(s, tx.sender)?
+    let sender = txt_funds(s, tx.sender)?
     if sender.nonce == std.u64.MAX { fail TxUnsupported { reason: "nonce overflow" } }
     // A creation uses the nonce before the increment.
     let to = tx.to ?? create_address(tx.sender, sender.nonce)
     sender.nonce += 1
-    txt_write(mut s, tx.sender, .Some(move sender))?
-    txt_debit(mut s, tx.sender, txt_fee(tx.gas_limit, plan.gas_price)?)?
-    txt_debit(mut s, tx.sender, plan.blob_fee)?
+    sender.balance = txt_less(sender.balance, txt_fee(tx.gas_limit, plan.gas_price)?)?
+    sender.balance = txt_less(sender.balance, plan.blob_fee)?
+    txt_store(mut s, tx.sender, sender)?
     txt_warm(tx, to, env.beneficiary, mut s)
     // Outside the frame's checkpoint, so a failed call keeps the delegations and their refund.
     let refund = txd_authorize(tx, env, mut s)?
@@ -69,16 +70,19 @@ priv fn txt_run(
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
     clear_destroyed(mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
-    let touched: Vec<Word> = [tx.sender, env.beneficiary]
+    txt_clear_empty(mut s, tx.sender)?
+    txt_clear_empty(mut s, env.beneficiary)?
     // A created account has nonce 1. A collision or a failure leaves the account as it was.
-    if tx.to.is_some() { touched.push(to) }
-    for address in s.touched.items_view() { touched.push(address) }
-    for address in touched { txt_clear_empty(mut s, address)? }
+    if tx.to.is_some() { txt_clear_empty(mut s, to)? }
+    for i in 0..s.touched.len() {
+        let address = s.touched.items_view()[i]
+        txt_clear_empty(mut s, address)?
+    }
 
-    let logs: Vec<Log> = []
-    for log in s.logs { logs.push(log.clone()) }
-    let output: Vec<u8> = if done.halt is .Return | .Revert { done.output.clone() } else { [] }
-    Receipt { success: done.halt is .Stop | .Return, gas_used: used, output: move output, logs: move logs }
+    let success = done.halt is .Stop | .Return
+    let output: Vec<u8> = if done.halt is .Return | .Revert { move done.output } else { [] }
+    // Nothing can fail from here on, and the end of the transaction clears the logs anyway.
+    Receipt { success, gas_used: used, output: move output, logs: std.mem.take(mut s.logs) }
 }
 
 /// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
@@ -103,7 +107,7 @@ priv fn txt_create(
 ) -> Outcome fails { TxUnsupported } {
     // The same code as CREATE. It only names the opcode in a halt, which becomes a reason here.
     let op: u8 = 0xf0
-    let balance = (txt_read(s, tx.sender)?).balance
+    let balance = (txt_funds(s, tx.sender)?).balance
     if word_below(balance, tx.value) { fail TxUnsupported { reason: "balance below the plan" } }
     let begun = creation_begin(op, tx.sender, address, tx.value, mut s) catch {
         _ => fail TxUnsupported { reason: "missing created account" }
@@ -129,26 +133,42 @@ priv fn txt_frame(
         }
         return done
     }
-    let target = txt_read(s, to)?
-    let code = move target.code
+    let code = txt_code(s, to)?
     if delegation_target(code) is .Some(delegate) {
         // EIP-7702: one hop, warmed at no charge. A precompile here is only its empty code.
         let _ = s.warm_account(delegate)
-        let source = txt_read(s, delegate)?
-        code = move source.code
+        code = txt_code(s, delegate)?
     }
+    // No code is one STOP, which needs no frame.
+    if code.is_empty() { return Outcome { halt: .Stop, gas_left: gas, output: [] } }
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_calls_with(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, code, ctx, env, mut native, mut s)
+    execute_owned(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, move code, ctx, env, mut native, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
 priv fn txt_warm(tx: Tx, to: Word, beneficiary: Word, mut s: State) {
-    for address in [tx.sender, to, beneficiary, Word.of(0x100)] { let _ = s.warm_account(address) }
-    for precompile in 0x01..=0x11 { let _ = s.warm_account(Word.of(precompile)) }
+    set_warm_precompiles(mut s, true)
+    for address in [tx.sender, to, beneficiary] { let _ = s.warm_account(address) }
     for entry in tx.access_list {
         let _ = s.warm_account(entry.address)
         for slot in entry.slots { let _ = s.warm_slot(StorageKey { address: entry.address, slot }) }
     }
+}
+
+/// The nonce and balance. An absent account reads as empty.
+priv fn txt_funds(s: State, address: Word) -> Funds fails { TxUnsupported } {
+    funds(s, address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+}
+
+/// Sets the nonce and balance and keeps the code.
+priv fn txt_store(mut s: State, address: Word, next: Funds) fails { TxUnsupported } {
+    set_funds(mut s, address, next) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+}
+
+/// A copy of the code. An absent account has none.
+priv fn txt_code(s: State, address: Word) -> Vec<u8> fails { TxUnsupported } {
+    let found = s.account(address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+    if found is .Some(account) { account.code.clone() } else { [] }
 }
 
 /// A copy of the account. An absent one reads as empty.
@@ -162,32 +182,36 @@ priv fn txt_write(mut s: State, address: Word, move account: Option<Account>) fa
     s.set_account(address, move account) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
 }
 
+/// `balance - amount`. Validation has already checked that the sender can pay.
+priv fn txt_less(balance: Word, amount: Word) -> Word fails { TxUnsupported } {
+    if word_below(balance, amount) { fail TxUnsupported { reason: "balance below the plan" } }
+    arith_sub(balance, amount)
+}
+
 priv fn txt_debit(mut s: State, address: Word, amount: Word) fails { TxUnsupported } {
     if amount == Word.of(0) { return }
-    let account = txt_read(s, address)?
-    let left = arith_sub(account.balance, amount)
-    // Subtraction wraps, so adding back passes 2^256 exactly when the balance was too small.
-    if arith_sum(left, amount)[4] != 0 { fail TxUnsupported { reason: "balance below the plan" } }
-    account.balance = left
-    txt_write(mut s, address, .Some(move account))?
+    let account = txt_funds(s, address)?
+    account.balance = txt_less(account.balance, amount)?
+    txt_store(mut s, address, account)?
 }
 
 /// Zero creates no account.
 priv fn txt_credit(mut s: State, address: Word, amount: Word) fails { TxUnsupported } {
     if amount == Word.of(0) { return }
-    let account = txt_read(s, address)?
-    let sum = arith_sum(account.balance, amount)
-    if sum[4] != 0 { fail TxUnsupported { reason: "balance overflow" } }
-    account.balance = arith_low(sum)
-    txt_write(mut s, address, .Some(move account))?
+    let account = txt_funds(s, address)?
+    let sum = arith_add(account.balance, amount)
+    if word_below(sum, amount) { fail TxUnsupported { reason: "balance overflow" } }
+    account.balance = sum
+    txt_store(mut s, address, account)?
 }
 
-/// EIP-161 for an account the transaction touched.
+/// EIP-161 for an account the transaction touched. An absent one becomes known to be absent.
 priv fn txt_clear_empty(mut s: State, address: Word) fails { TxUnsupported } {
-    let account = txt_read(s, address)?
-    if account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty() {
-        txt_write(mut s, address, .None)?
-    }
+    let found = s.account(address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+    let empty = if found is .Some(account) {
+        account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty()
+    } else { true }
+    if empty { txt_write(mut s, address, .None)? }
 }
 
 priv fn txt_fee(gas: u64, price: Word) -> Word fails { TxUnsupported } {

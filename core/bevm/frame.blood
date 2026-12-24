@@ -32,12 +32,28 @@ pub enum Halt {
 ///
 /// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
 /// and a package fetch, which the offline workspace check refuses. arithmetic.blood works on these limbs instead.
-@derive(Copy, Eq, Hash, Show)
+@derive(Copy, Show)
 pub struct Word {
     pub a: u64
     pub b: u64
     pub c: u64
     pub d: u64
+}
+
+/// As derived, but inlined and from the limb that differs most often.
+impl Eq for Word {
+    @inline(always)
+    fn eq(x: Word, y: Word) -> bool { x.d == y.d && x.c == y.c && x.b == y.b && x.a == y.a }
+}
+
+/// One product for each limb, side by side. The derived hash waits for each one before the next. `Map` mixes the result
+/// again. Like the derived one it has no seed.
+impl Hash for Word {
+    @inline(always)
+    fn hash(w: Word) -> u64 {
+        w.d.wrapping_mul(0x9e3779b97f4a7c15) ^ w.c.wrapping_mul(0xc2b2ae3d27d4eb4f).rotate_left(29)
+            ^ w.b.wrapping_mul(0x165667b19e3779f9).rotate_left(43) ^ w.a.wrapping_mul(0xd6e8feb86659fd93).rotate_left(17)
+    }
 }
 
 pub fn Word.of(d: u64) -> Word {
@@ -108,8 +124,9 @@ pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
 /// Run `code` in a fresh frame. No I/O, so S05 can call it directly.
 pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
     let f = Frame.new(gas)
+    let jumps = new_jumps()
     loop {
-        run_ahead(mut f, code)
+        run_ahead(mut f, mut jumps, code)
         if f.step(fork, code) is .Some(halt) {
             return Frame.finish(move f, halt)
         }
@@ -210,11 +227,13 @@ priv fn immediate(code: [u8], at: u64, size: u64) -> Word {
     w
 }
 
+@inline(always)
 priv fn Frame.charge(mut f: Frame, cost: u64) fails { Halt } {
     if f.gas < cost { fail Halt.OutOfGas }
     f.gas -= cost
 }
 
+@inline(always)
 priv fn Frame.pop(mut f: Frame) -> Word fails { Halt } {
     // A failing `Vec.pop` would build a result in memory in two parts, and reading the word back would stall on both.
     if f.stack.is_empty() { fail Halt.StackUnderflow }
@@ -227,8 +246,11 @@ priv fn Frame.push(mut f: Frame, w: Word) fails { Halt } {
 }
 
 // Blood keeps a private method in its own file. These let the other handler files use the frame's checks.
+// Inlined, a popped word stays in registers. That avoids the wait that `Run.binary` describes.
+@inline(always)
 priv fn charge(mut f: Frame, cost: u64) fails { Halt } { f.charge(cost)? }
 
+@inline(always)
 priv fn pop(mut f: Frame) -> Word fails { Halt } { f.pop()? }
 
 priv fn push(mut f: Frame, w: Word) fails { Halt } { f.push(w)? }
@@ -251,7 +273,7 @@ priv fn expand(mut f: Frame, op: u8, offset: Word, size: Word) -> u64 fails { Ha
         let before = memory_cost(old)?
         f.charge(memory_cost(words)? - before)?
         if words * 32 > MEMORY_LIMIT { fail Halt.Unsupported { op } }
-        f.memory.resize_u8(words * 32, 0)
+        extend_memory(mut f.memory, words * 32)
     }
     offset.d
 }
