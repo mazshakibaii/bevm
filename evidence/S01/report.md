@@ -1,6 +1,6 @@
 # S01 · What constitutes one final fill?
 
-24 December 2026 · [#1](../../discovery/S01.md) · base 3da34f8 · Linux x86-64, Python 3.14.7. Estimated 0.04 person-days including checkout, research, Boat setup, failed checks and both review rounds (8 h/day, cap 0.5).
+24 December 2026 · [#1](../../discovery/S01.md) · base 3da34f8 · Linux x86-64, Python 3.14.7. Estimated 0.05 person-days including checkout, research, Boat setup, failed checks and review and revisions (8 h/day, cap 0.5).
 
 The [worked example](../../parity/BEVM-Handover.md#worked-trade-and-failure-cases) fixes the two conserved totals. [ADR 0001](../../docs/adr/0001-discovery.md) permits one synthetic writer. [Trade](trade.md) defines the balance oracle, proposed ownership and seven outcomes including uncertain finality. [Targets](targets.md) preregisters the workload, fault limits and decision rule. The actual user, workaround, registers, rights, disclosure rules and budgets all require confirmation.
 
