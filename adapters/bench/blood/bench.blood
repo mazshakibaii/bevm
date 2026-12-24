@@ -1,0 +1,42 @@
+/// PROTOTYPE for S05. Timed batches of fresh frames. See parity/docs/Benchmark.md.
+/// Keep `batch`, `check_cost` and `same` equivalent to adapters/bench/revm/src/main.rs.
+namespace bench
+
+pub struct Batch {
+    pub first: bevm.Outcome
+    pub consistent: bool
+    pub elapsed_ns: u64
+}
+
+/// The halt decides the status, so comparing it covers every reported field.
+/// Empty outputs skip the byte comparison, as in the Rust adapter.
+priv fn same(a: bevm.Outcome, b: bevm.Outcome) -> bool {
+    a.halt == b.halt && a.gas_left == b.gas_left && a.output.len() == b.output.len()
+        && (a.output.is_empty() || a.output == b.output)
+}
+
+/// Warm up, take one untimed observation, then time exactly `iterations` frames and compare each with it.
+pub fn batch(iterations: u64, warmup: u64, frame: () -> bevm.Outcome) -> Batch {
+    for _ in 0..warmup {
+        let _ = frame().gas_left.black_box()
+    }
+    let first = frame()
+    let consistent = true
+    let start = std.perf.now_ns()
+    for _ in 0..iterations {
+        if !same(frame(), first) { consistent = false }
+    }
+    let elapsed_ns = std.perf.now_ns() - start
+    Batch { first, consistent, elapsed_ns }
+}
+
+/// The same check without a frame. The hidden index stops the compiler from comparing only once.
+pub fn check_cost(iterations: u64, first: bevm.Outcome, copies: [bevm.Outcome]) -> Batch {
+    let consistent = true
+    let start = std.perf.now_ns()
+    for i in 0..iterations {
+        if !same(copies[(i & 1).black_box()], first) { consistent = false }
+    }
+    let elapsed_ns = std.perf.now_ns() - start
+    Batch { first: first.clone(), consistent, elapsed_ns }
+}

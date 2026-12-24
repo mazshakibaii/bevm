@@ -1,0 +1,18 @@
+# Before the fix. REVM check-only control on short-42, whose output is empty. 1,000,000 checks.
+## default glibc dispatch
+{"consistent":true,"control":"check-only","elapsedNs":205751827,"id":"short-42","iterations":1000000}
+{"consistent":true,"control":"check-only","elapsedNs":205919118,"id":"short-42","iterations":1000000}
+{"consistent":true,"control":"check-only","elapsedNs":205731887,"id":"short-42","iterations":1000000}
+## AVX-512 string functions disabled: GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX512VL,-AVX512BW
+{"consistent":true,"control":"check-only","elapsedNs":3118595,"id":"short-42","iterations":1000000}
+{"consistent":true,"control":"check-only","elapsedNs":3129904,"id":"short-42","iterations":1000000}
+{"consistent":true,"control":"check-only","elapsedNs":3069443,"id":"short-42","iterations":1000000}
+## whole frames, default then disabled
+{"consistent":true,"elapsedNs":371769922,"gasLeft":0,"id":"short-42","iterations":1000000,"output":"0x","status":"exception"}
+{"consistent":true,"elapsedNs":136031685,"gasLeft":0,"id":"short-42","iterations":1000000,"output":"0x","status":"exception"}
+## BEVM whole frames, default then disabled
+{"id":"short-42","status":"exception","gasLeft":0,"output":"0x","consistent":true,"iterations":1000000,"elapsedNs":50952658}
+{"id":"short-42","status":"exception","gasLeft":0,"output":"0x","consistent":true,"iterations":1000000,"elapsedNs":48743967}
+## C probe: libc memcmp of length 0 on a mapped and on Rust's dangling empty pointer
+memcmp(mapped, same, 0): 2.0 ns
+memcmp(0x1, same, 0): 208.8 ns

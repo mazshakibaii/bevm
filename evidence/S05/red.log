@@ -1,0 +1,19 @@
+E
+======================================================================
+ERROR: test_bench (unittest.loader._FailedTest.test_bench)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_bench
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/bevm/tests/test_bench.py", line 19, in <module>
+    import verdict
+ModuleNotFoundError: No module named 'verdict'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)
+exit 1

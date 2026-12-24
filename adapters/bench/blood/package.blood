@@ -1,0 +1,7 @@
+Package {
+    name: "bench"
+    version: "0.0.1"
+    entry: "bench.cli.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}
