@@ -40,6 +40,13 @@ class Strict(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertEqual(report, {"found": 2, "passed": 2, "required": {"test_x.Engine": 2}, "notRun": {}})
 
+    def test_files_may_import_each_other_from_the_root(self):
+        code, text, report = self.run_suite({"test_x.py": GOOD, "test_y.py": "from tests.test_x import GOOD\n" + GOOD, "helper.py": ""})
+        self.assertEqual(code, 1, text)  # GOOD is not a name in test_x, so this import must be reached and fail.
+        self.assertIn("cannot import name 'GOOD'", text)
+        code, text, report = self.run_suite({"test_x.py": "VALUE = 1\n" + GOOD, "test_y.py": "from tests.test_x import VALUE\n" + GOOD})
+        self.assertEqual((code, report and report["passed"]), (0, 4), text)
+
     def test_a_named_optional_test_may_skip_and_is_listed(self):
         extra = GOOD + "\nclass Bench(unittest.TestCase):\n    @unittest.skip('no binary')\n    def test_c(self): pass\n"
         code, text, report = self.run_suite({"test_x.py": extra}, optional={"test_x.Bench": "needs a benchmark"})

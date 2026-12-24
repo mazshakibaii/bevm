@@ -113,6 +113,7 @@ def main():
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--worker", help=argparse.SUPPRESS)
     args = p.parse_args()
+    sys.path.insert(0, str(args.tests.resolve().parent))  # Some tests import others as tests.NAME.
     if args.worker:
         return worker(args.tests, args.worker, args.out)
     args.out.unlink(missing_ok=True)
