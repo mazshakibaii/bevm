@@ -1,0 +1,33 @@
+# eth_modexp
+
+The MODEXP precompile (address 0x05) under Osaka rules, in Blood alone. It has no dependencies, FFI or C.
+
+**Nobody has reviewed this code. It is not constant-time: the time depends on every input. Use it for public data only, such as a precompile call, and never with a private key.**
+
+```
+let done = eth_modexp.precompile(gas, input)            // .Done { gas_used, output } or .Halted
+let power = eth_modexp.modexp(base, exponent, modulus)  // Big-endian bytes, as long as the modulus
+```
+
+`precompile` follows EIP-198, the 1024-byte limit on each length from EIP-7823 and the price from EIP-7883. It halts before any big arithmetic when a length is over the limit or the gas is short. `modexp` has no limit of its own, so a caller with untrusted lengths must check them first.
+
+## How it works
+
+Square and multiply on `std.bigint`, with a division after each product. Odd and even moduli take the same path. Montgomery multiplication would need a second path for even ones.
+
+For a modulus of n words and an exponent of e bits, the division makes each step O(n²), and the whole call is O(e · n²) with up to 2e products. The price grows in the same way. A base longer than the modulus adds one division, which the price of the longer operand covers. Products allocate, so small moduli pay the most overhead for their gas. No timing has been published yet.
+
+## The exponent's head
+
+The pseudocode in EIP-7883 takes the exponent's low 256 bits (`exponent & (2**256 - 1)`) for its bit count. This code takes the first 32 bytes, as EIP-198 defines and as the execution specification does. The EIP's own price for `modexp_guido_1_even`, 51136, only fits the first 32 bytes. That vector is in the tests.
+
+## Test
+
+`blood test core/eth_modexp` runs the rules, 26 published vectors and 32 more from Python's `pow`. [vectors.py](tests/vectors.py) writes those vectors, and compares a built program with all 45 published vectors and any number of random ones:
+
+```
+bash experiments/modexp/build.sh NEW_DIR
+python3 -B core/eth_modexp/tests/vectors.py check NEW_DIR/pure modexp_eip7883.json 60000
+```
+
+[experiments/modexp](../../experiments/modexp) also builds the same program on OpenSSL. On an idle machine, `python3 -B experiments/modexp/bench.py NEW_DIR/pure NEW_DIR/native` times both.
