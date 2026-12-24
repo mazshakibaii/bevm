@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Shows that a VM unit test can pass while the native program reads a hidden clock.
-# Usage: vm_probe.sh. Needs Blood on PATH, clang-18 and libLLVM 20.1.
+# Usage: vm_probe.sh. Needs Blood on PATH and clang-18.
 set -euo pipefail
-: "${BLOOD_LIBLLVM:?Set it to libLLVM.so.20.1}"
 here=$(realpath "$(dirname "$0")")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+unset BLOOD_CPU BLOOD_STD_STORE BLOOD_DAEMON BLOOD_LIBLLVM
 export BLOOD_TOOLCHAIN=local BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1 BLOOD_CC=clang-18
 probe() (
   cp -r "$here/blood" "$work/$1"

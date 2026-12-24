@@ -20,3 +20,19 @@ clippy 0.1.97 (8bab26f4f6 2026-07-14)
 x86_64-unknown-linux-gnu
 x86_64-unknown-none
 Python 3.12.3
+
+# Added after review, on the same worker with the same compiler digests.
+# Blood values come from strace of `blood build run.main --release` and from its emitted IR.
+# Rust values come from `cargo build --release -v`, `--print link-args`, `--print target-cpus` and readelf.
+
+Blood code generator   Clang 18.1.3, because the runner sets BLOOD_CC=clang-18. libLLVM 20.1 is not loaded
+Blood compile flags    clang-18 -c -O3 -march=x86-64-v3 -ffp-contract=off -ffunction-sections -fdata-sections
+                       -faddrsig -fPIC --target=x86_64-unknown-linux-gnu
+Blood target           x86_64-unknown-linux-gnu, target-cpu x86-64-v3 (default, BLOOD_CPU unset)
+Blood linker           /usr/bin/ld through clang-18, GNU ld 2.42, binutils 2.42-4ubuntu2.10
+Blood link flags       --gc-sections --build-id=none -z relro -z now -z pack-relative-relocs -s, plus -lm -ldl -lpthread
+Rust code generator    rustc 1.97.1 with its bundled LLVM 22.1.6
+Rust compile flags     -C opt-level=3 -C embed-bitcode=no -C overflow-checks=on -C strip=debuginfo, RUSTFLAGS unset
+Rust target            x86_64-unknown-linux-gnu, target-cpu x86-64 (default)
+Rust linker            rust-lld, LLD 22.1.6, through cc (GCC 13.3.0-6ubuntu2~24.04.1) with -fuse-ld=lld
+Rust bare check        cargo check for x86_64-unknown-none. It generates and links nothing

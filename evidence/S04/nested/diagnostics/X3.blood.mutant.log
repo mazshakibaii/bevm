@@ -1,0 +1,18 @@
+# X3.blood.mutant
+$ blood check
+[check] rejected type_mismatch: expected `host.Checkpoint<()>`, found `()` (frame.execute) at frame/frame.blood:10:22 (expr 14)
+  --> frame/frame.blood:10:22
+   |
+10 |     host.commit(move returned)
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[check] rejected type_mismatch: expected `host.Checkpoint<()>`, found `()` (frame.execute) at frame/frame.blood:10:22 (expr 14)
+  --> frame/frame.blood:10:22
+   |
+10 |     host.commit(move returned)
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

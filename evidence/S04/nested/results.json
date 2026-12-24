@@ -1,0 +1,84 @@
+{
+ "results": [
+  {
+   "case": "X3",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "X3",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[check] rejected type_mismatch: expected `host.Checkpoint<()>`, found `()` (frame.execute) at frame/frame.blood:10:22 (expr 14)\n  --> frame/frame.blood:10:22\n   |\n10 |     host.commit(move returned)\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[check] rejected type_mismatch: expected `host.Checkpoint<()>`, found `()` (frame.execute) at frame/frame.blood:10:22 (expr 14)\n  --> frame/frame.blood:10:22\n   |\n10 |     host.commit(move returned)\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "X3",
+   "implementation": "rust_typestate",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.20s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "X3",
+   "implementation": "rust_typestate",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.20s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=10\n"
+    }
+   }
+  }
+ ]
+}
