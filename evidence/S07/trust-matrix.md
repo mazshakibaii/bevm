@@ -38,7 +38,7 @@ Lab Operations is the **proposed** operator of the dedicated synchronizer's sequ
 | Party | Participant host (proposed) | TEST leg | GBP-test leg |
 |---|---|---|---|
 | Sam, seller | Own node | Signatory of the units, confirms | Receives the pence |
-| Bea, buyer | Own node | Receives the units | Signatory of the pence, confirms |
+| Bea, buyer and proposed submitter | Own submitting participant, subject to both parties’ grants | Receives the units | Signatory of the pence, confirms |
 | TEST registrar | Own node | Signatory, confirms. Issues, freezes and corrects | No view |
 | Cash issuer | Own node | No view | Signatory, confirms. Issues, freezes and corrects |
 | Venue | Own node | Observer of terms and status, no balances | Same |
@@ -69,7 +69,7 @@ S01 gives both of them the books and replay data. Neither role may write, confir
 2. **Fence.** Lab Operations confirms the old sequencer and mediator can no longer write to the database.
 3. **Restore.** It restarts them on its own synchronously replicated database. An ordinary backup can lose commands accepted after it was taken [CANTON-NODE-RESTORE], which breaks S01's zero acknowledged loss.
 4. **Check history.** Each participant reconnects from its last recorded event. One that is ahead of the restored synchronizer refuses to connect [CANTON-NODE-RESTORE]. Treat that as lost history.
-5. **Wait for deduplication.** Keep submission and retry queues paused. Each restored participant must catch up and observe a synchronizer timestamp beyond its pre-restore stop time plus the configured ledger-time tolerance. This lets pre-restore submissions clear their sequencing window. An earlier same-ID retry could be accepted twice. [Canton recovery guidance](https://docs.canton.network/global-synchronizer/production-operations/node-backup-restore)
+5. **Wait for deduplication.** Keep submission and retry queues paused. Each restored participant must catch up and observe a synchronizer timestamp beyond its pre-restore stop time plus the configured ledger-time tolerance. This lets pre-restore submissions clear their sequencing window. An earlier same-ID retry could be accepted twice. [CANTON-NODE-RESTORE]
 6. **Reconcile and resume.** Reconciliation replays both books against the last trusted checkpoint, checks the local replay roots and matches each Pending ID to both leg events and its original disposition. Rebuild the receipt outbox and deduplicate downstream deliveries by ID. Keep intake closed on any gap or mismatch. Serve known outcomes from the record and retry eligible unresolved submissions only after the wait and a check for prior execution.
 
 **If history is withheld or missing, fail closed.** Intake stays shut, holds stay, and affected receipts move from Pending to Disputed. Participants still hold their own contracts and past events, but cannot finalise new trades. Moving to a new synchronizer needs both issuers and Reconciliation to agree the last common state. Failure to restore within 15 minutes, or any lost acknowledgement, fails the drill.

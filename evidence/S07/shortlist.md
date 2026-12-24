@@ -37,7 +37,7 @@ It is the only multi-party route here whose design can match the S01 disclosure 
 2. Submit A and B against the same TEST and GBP-test holdings. Expect one commit and one rejection. Repeat with a second buyer, so only the units are contested.
 3. Dump what each participant, sequencer and mediator stores. Compare it with the field table.
 4. Kill the dedicated sequencer under load and restore it from its own replicated database, following the [recovery steps](trust-matrix.md#losing-the-dedicated-synchronizer). Repeat with part of its history withheld and expect intake to stay shut.
-5. Stop the TEST registrar's participant, then the cash issuer's with a command in flight. Time each restore through deduplication recovery, root checks and outbox rebuild. Try a retry during the wait and require the router to hold it. Afterwards require the saved disposition and a single economic effect and downstream receipt.
+5. Inject separate outages of Bea’s submitting participant, the TEST registrar’s participant and the cash issuer’s participant, each with a command in flight. Time each restore through deduplication recovery, root checks and outbox rebuild. Try a retry during the wait and require the router to hold it. Afterwards require the saved disposition and a single economic effect and downstream receipt.
 6. Run the S01 load, with the auditor and Lab Operations observers connected.
 
 **Reject if** it misses the pass bar or any of these holds:
