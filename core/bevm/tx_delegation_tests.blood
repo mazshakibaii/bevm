@@ -1,0 +1,224 @@
+/// EIP-7702 through `tx_transition` and `execute_calls`. Gas is worked by hand from EIPs 2929, 3529 and 7702:
+/// 25000 a tuple is in the intrinsic gas, 12500 comes back for an existing authority, and a fifth of the gas caps it.
+namespace bevm
+
+priv const DL_AUTHORITY: u64 = 0xa1
+priv const DL_CODE: u64 = 0xdd
+
+/// PUSH1 0xa1, BALANCE. 103 gas if the authority is warm and 2603 if it is cold.
+priv const DL_PROBE: [u8; 3] = [0x60, 0xa1, 0x31]
+
+/// 0xef0100 and a one-byte address.
+priv fn dl_code(address: u8) -> Vec<u8> {
+    let out: Vec<u8> = [0xef, 0x01, 0x00]
+    for _ in 0..19 { out.push(0) }
+    out.push(address)
+    out
+}
+
+priv fn dl_auth(chain: u64, address: u64, nonce: u64, authority: Option<Word>) -> TxAuthorization {
+    TxAuthorization { chain_id: Word.of(chain), address: Word.of(address), nonce, authority }
+}
+
+priv fn dl_known() -> Option<Word> { .Some(Word.of(DL_AUTHORITY)) }
+
+priv fn dl_tx(to: u64, gas_limit: u64, value: u64, move list: Vec<TxAuthorization>) -> Tx {
+    let tx = txt_tx(to, gas_limit, value)
+    tx.kind = 4
+    tx.authorizations = move list
+    tx
+}
+
+/// Whether the account has exactly this nonce and code.
+priv fn dl_has(s: State, address: u64, nonce: u64, code: [u8]) -> bool {
+    let found = s.account(Word.of(address)) catch { Missing {} => return false }
+    let .Some(account) = found else { return false }
+    account.nonce == nonce && account.code == hx_join(code, [])
+}
+
+test "a new authority runs the delegate's code in its own storage" {
+    // CODESIZE, PUSH0, SSTORE: 2 + 2 + 22100. Slot 0 becomes 3, the size of the delegate's code.
+    let s = txt_state(2000000, [])
+    s.load_account(Word.of(DL_CODE), .Some(txt_account(1, 0, [0x38, 0x5f, 0x55])))
+    let env = txt_env(TXT_BENEFICIARY)
+    let tx = dl_tx(DL_AUTHORITY, 100000, 0, [dl_auth(1, DL_CODE, 0, dl_known())])
+    let r = tx_transition(tx, txt_plan(46000, 21000), mut env, mut s)?
+    assert r.success && r.gas_used == 68104
+    assert dl_has(s, DL_AUTHORITY, 1, dl_code(0xdd))
+    assert (s.slot(txt_key(DL_AUTHORITY, 0))?).current == Word.of(3)
+    assert (s.slot(txt_key(DL_CODE, 0))?).current == Word.of(0)
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1318960))
+}
+
+/// Gas used when the target probes the authority after one tuple. The authority has nonce 6 and `code`.
+priv fn dl_probe(move auth: TxAuthorization, code: [u8], changed: bool) -> u64 fails { TxUnsupported } {
+    let s = txt_state(2000000, DL_PROBE)
+    s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(6, 0, code)))
+    let env = txt_env(TXT_BENEFICIARY)
+    let r = tx_transition(dl_tx(TXT_TARGET, 100000, 0, [move auth]), txt_plan(46000, 21000), mut env, mut s)?
+    assert r.success
+    assert if changed { dl_has(s, DL_AUTHORITY, 7, dl_code(0xdd)) } else { dl_has(s, DL_AUTHORITY, 6, code) }
+    r.gas_used
+}
+
+test "each tuple check skips the tuple, and only the later ones leave the authority warm" {
+    let known = dl_known()
+    // 46103 less a fifth, 9220, because 12500 is past the cap.
+    assert dl_probe(dl_auth(1, DL_CODE, 6, known), [], true)? == 36883
+    assert dl_probe(dl_auth(0, DL_CODE, 6, known), dl_code(0x11), true)? == 36883
+    assert dl_probe(dl_auth(2, DL_CODE, 6, known), [], false)? == 48603
+    assert dl_probe(dl_auth(1, DL_CODE, std.u64.MAX, known), [], false)? == 48603
+    assert dl_probe(dl_auth(1, DL_CODE, 6, .None), [], false)? == 48603
+    assert dl_probe(dl_auth(1, DL_CODE, 6, known), [0x00], false)? == 46103
+    assert dl_probe(dl_auth(1, DL_CODE, 5, known), [], false)? == 46103
+    assert dl_probe(dl_auth(1, DL_CODE, 7, known), [], false)? == 46103
+}
+
+test "later tuples see earlier ones, and address zero removes the code" {
+    let s = txt_state(2000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    let list: Vec<TxAuthorization> = [
+        dl_auth(1, DL_CODE, 0, dl_known())
+        dl_auth(1, 0x11, 0, dl_known())
+        dl_auth(1, 0, 1, dl_known())
+    ]
+    let r = tx_transition(dl_tx(TXT_TARGET, 100000, 0, move list), txt_plan(96000, 21000), mut env, mut s)?
+    // The first tuple creates the account, the second has a used nonce, and the third gives 12500 back.
+    assert r.success && r.gas_used == 83500
+    assert dl_has(s, DL_AUTHORITY, 2, [])
+}
+
+test "a halt keeps the delegation and its refund, and the sender's own tuple needs the next nonce" {
+    let s = txt_state(2000000, [0xfe])
+    let env = txt_env(TXT_BENEFICIARY)
+    let tx = dl_tx(TXT_TARGET, 100000, 7, [dl_auth(1, DL_CODE, 5, .Some(Word.of(TXT_SENDER)))])
+    let r = tx_transition(tx, txt_plan(46000, 21000), mut env, mut s)?
+    assert !r.success && r.gas_used == 87500
+    assert dl_has(s, TXT_SENDER, 6, dl_code(0xdd))
+    assert txt_has(s, TXT_SENDER, 6, Word.of(1125000)) && txt_has(s, TXT_TARGET, 1, Word.of(0))
+}
+
+test "missing authority data undoes earlier tuples and the environment" {
+    let s = State.new(false)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 2000000, [])))
+    s.load_account(Word.of(TXT_TARGET), .None)
+    s.load_account(Word.of(DL_AUTHORITY), .None)
+    let env = txt_env(TXT_BENEFICIARY)
+    env.blob_hashes = [Word.of(9)]
+    let list: Vec<TxAuthorization> = [dl_auth(1, DL_CODE, 0, dl_known()), dl_auth(1, DL_CODE, 0, .Some(Word.of(0xa2)))]
+    assert txt_refusal(dl_tx(TXT_TARGET, 100000, 0, move list), txt_plan(71000, 21000), mut env, mut s) == "missing account"
+    assert txt_absent(s, DL_AUTHORITY) && txt_has(s, TXT_SENDER, 4, Word.of(2000000))
+    assert s.refund == 0 && s.warm_accounts.len() == 0
+    assert env.origin == Word.of(0xdead) && env.blob_hashes == [Word.of(9)]
+}
+
+test "the blob charge is burnt and BLOBHASH reads the transaction" {
+    // PUSH0, BLOBHASH, then return the word: 2 + 3 + 13.
+    let code = hx_join([0x5f, 0x49], CX_RETURN_TOP)
+    let tx = txt_tx(TXT_TARGET, 30000, 0)
+    tx.kind = 3
+    tx.blob_hashes = [Word { a: 1 << 56, b: 0, c: 0, d: 5 }]
+    let plan = txt_plan(21000, 21000)
+    plan.blob_fee = Word.of(131072)
+    let s = txt_state(2000000, code)
+    let env = txt_env(TXT_BENEFICIARY)
+    let r = tx_transition(tx, plan, mut env, mut s)?
+    assert r.success && r.gas_used == 21018
+    assert immediate(r.output, 0, 32) == Word { a: 1 << 56, b: 0, c: 0, d: 5 }
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1658748)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(63054))
+    // One wei short of gas and blobs together.
+    let poor = txt_state(431071, code)
+    let kept = txt_env(TXT_BENEFICIARY)
+    assert txt_refusal(tx, plan, mut kept, mut poor) == "balance below the plan"
+    assert txt_has(poor, TXT_SENDER, 4, Word.of(431071)) && kept.blob_hashes.is_empty()
+}
+
+/// Gas used by a 100000 gas transaction to a target that delegates to `address`. 0xdd has `code`.
+priv fn dl_root(address: u8, code: [u8], success: bool) -> u64 fails { TxUnsupported } {
+    let s = txt_state(2000000, dl_code(address))
+    s.load_account(Word.of(DL_CODE), .Some(txt_account(1, 0, code)))
+    let env = txt_env(TXT_BENEFICIARY)
+    let r = tx_transition(txt_tx(TXT_TARGET, 100000, 5), txt_plan(21000, 21000), mut env, mut s)?
+    assert r.success == success
+    assert txt_has(s, TXT_TARGET, 1, Word.of(if success { 5 } else { 0 })) && txt_has(s, DL_CODE, 1, Word.of(0))
+    r.gas_used
+}
+
+test "a root call warms the delegate for free and follows one hop" {
+    // PUSH1 0xdd, BALANCE.
+    assert dl_root(0xdd, [0x60, 0xdd, 0x31], true)? == 21103
+    // 0xef is an invalid opcode, both through a second designator and through the target itself.
+    assert dl_root(0xdd, dl_code(0x11), false)? == 100000
+    assert dl_root(0xaa, [], false)? == 100000
+    // A precompile as delegate is empty code.
+    assert dl_root(0x01, [], true)? == 21000
+}
+
+test "a root call with a missing delegate is refused" {
+    let s = State.new(false)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 2000000, [])))
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, dl_code(0xdd))))
+    s.load_account(Word.of(TXT_BENEFICIARY), .None)
+    let env = txt_env(TXT_BENEFICIARY)
+    assert txt_refusal(txt_tx(TXT_TARGET, 100000, 0), txt_plan(21000, 21000), mut env, mut s) == "missing account"
+    assert txt_has(s, TXT_SENDER, 4, Word.of(2000000))
+}
+
+/// Run `code` with 100000 gas. 0xbb delegates to `address` and 0xdd has `inner`.
+priv fn dl_nested(code: [u8], address: u8, inner: [u8], mut s: State) -> Outcome {
+    s.load_account(Word.of(CX_CHILD), hx_account(1, 0, dl_code(address)))
+    s.load_account(Word.of(CX_INNER), hx_account(1, 0, hx_join(inner, [])))
+    cx_run(code, 100000, mut s)
+}
+
+test "each call opcode pays for the delegate and keeps its usual context" {
+    // Slot 0 := 1. 3 + 2 + 22100.
+    let store: [u8; 4] = [0x60, 0x01, 0x5f, 0x55]
+    for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+        // Six pushes are enough for DELEGATECALL and STATICCALL. The others take one more.
+        let push: Vec<u8> = [0x5f, 0x5f, 0x5f, 0x5f]
+        let pushes: u64 = 14
+        if op == 0xf1 || op == 0xf2 {
+            push.push(0x5f)
+            pushes = 16
+        }
+        let code = hx_join(push, [0x60, 0xbb, 0x61, 0xff, 0xff, op])
+        let s = cx_state([])
+        let o = dl_nested(code, 0xdd, store, mut s)
+        assert o.halt == Halt.Stop
+        // A static frame may not store, so it loses all 65535.
+        assert o.gas_left == 100000 - pushes - 5200 - (if op == 0xfa { 65535 } else { 22105 })
+        assert cx_slot(s, CX_CHILD, 0) == (if op == 0xf1 { 1 } else { 0 })
+        assert cx_slot(s, CX_ME, 0) == (if op == 0xf2 || op == 0xf4 { 1 } else { 0 })
+        assert cx_slot(s, CX_INNER, 0) == 0
+        let warm = cx_state([])
+        warm.warm_account(Word.of(CX_INNER))
+        assert dl_nested(code, 0xdd, [], mut warm).gas_left == 100000 - pushes - 2700
+    }
+}
+
+test "a nested call pays the target, follows one hop and never runs a precompile" {
+    let s = cx_state([])
+    // The stipend, 2300, comes back unused.
+    assert dl_nested(CX_PAY_CHILD, 0xdd, [], mut s).gas_left == 100000 - 17 - 5200 - 9000 + 2300
+    assert cx_balance(s, CX_CHILD) == 5 && cx_balance(s, CX_INNER) == 0
+    let t = cx_state([])
+    assert hx_word(dl_nested(hx_join(CX_CALL_CHILD, CX_RETURN_TOP), 0xdd, dl_code(0x11), mut t)) == Word.of(0)
+    // IDENTITY would charge 15.
+    let u = cx_state([])
+    u.warm_account(Word.of(4))
+    assert dl_nested(CX_CALL_CHILD, 0x04, [], mut u).gas_left == 100000 - 16 - 2700
+}
+
+test "EXTCODE opcodes read the designator" {
+    let s = cx_state([])
+    assert hx_word(dl_nested(hx_join([0x60, 0xbb, 0x3b], CX_RETURN_TOP), 0xdd, [0x00], mut s)) == Word.of(23)
+    let t = cx_state([])
+    // Keccak-256 from the Python eth-hash package.
+    let hash = hx_word(dl_nested(hx_join([0x60, 0xbb, 0x3f], CX_RETURN_TOP), 0xdd, [0x00], mut t))
+    assert hash == Word { a: 0x244a22863c2e6896, b: 0x8237558ca020b250, c: 0xdf63ba8adf38a844, d: 0x0de021c8d5430012 }
+    let u = cx_state([])
+    // Copy 32 bytes to 0 and return 23 of them.
+    let copy: [u8; 11] = [0x60, 0x20, 0x5f, 0x5f, 0x60, 0xbb, 0x3c, 0x60, 0x17, 0x5f, 0xf3]
+    assert dl_nested(copy, 0xdd, [0x00], mut u).output == dl_code(0xdd)
+}

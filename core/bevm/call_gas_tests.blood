@@ -7,7 +7,7 @@ priv const CG_TARGET: u64 = 0xbb
 
 priv fn cg_try(mut f: Frame, fork: Fork, op: u8, is_static: bool, mut s: State) -> Result<CallRequest, Halt> {
     let ctx = CallContext { address: Word.of(CG_SELF), caller: Word.of(0xcc), value: Word.of(0), is_static }
-    try call_op(mut f, fork, op, ctx, mut s)
+    try call_op(mut f, fork, op, ctx, false, mut s)
 }
 
 /// An incomplete state that knows only the target, which has balance 1 and no code.
@@ -34,6 +34,7 @@ test "a cold call charges the access and the callee gas" {
         op: 0xf1
         gas: 1000
         target: Word.of(CG_TARGET)
+        code_address: Word.of(CG_TARGET)
         value: zero
         input_at: 0
         input_size: 0
@@ -244,8 +245,6 @@ test "precompiles are 0x01 to 0x11 and 0x100 from Osaka" {
 
 test "targets this engine cannot run are unsupported" {
     let bb = Word.of(CG_TARGET)
-    let delegated: Vec<u8> = [0xef, 1, 0]
-    for _ in 0..20 { delegated.push(0x11) }
     for op in cg_ops() {
         let refused: Option<Halt> = .Some(.Unsupported { op })
         let known = State.new(true)
@@ -260,9 +259,28 @@ test "targets this engine cannot run are unsupported" {
         // The access is paid for before the missing account is noticed.
         let cold = State.new(false)
         assert cg_halt(2599, .Osaka, op, bb, 0, false, mut cold) == .Some(.OutOfGas)
-        let s = State.new(false)
-        s.load_account(bb, .Some(Account { nonce: 1, balance: Word.of(0), code: delegated.clone() }))
-        assert cg_halt(50000, .Osaka, op, bb, 0, false, mut s) == refused
+    }
+}
+
+test "a delegate is paid for before the 64th is kept" {
+    let zero = Word.of(0)
+    for op in cg_ops() {
+        for warm in [false, true] {
+            let s = State.new(false)
+            s.load_account(Word.of(CG_TARGET), .Some(Account { nonce: 1, balance: zero, code: dl_code(0xdd) }))
+            if warm { let _ = s.warm_account(Word.of(0xdd)) }
+            // 10000 - 2600 - 2600 = 4800, whose 64th is 75. With 100 for the delegate 7300 is left, and 114.
+            let f = cg_frame(10000, cg_operands(op, Word.of(100000), Word.of(CG_TARGET), 0, [0, 0, 0, 0]))
+            let .Ok(r) = cg_try(mut f, .Osaka, op, false, mut s) else {
+                assert false
+                return
+            }
+            assert r.gas == (if warm { 7186 } else { 4725 }) && f.gas == (if warm { 114 } else { 75 })
+            assert r.target == Word.of(CG_TARGET) && r.code_address == Word.of(0xdd)
+        }
+        let short = State.new(false)
+        short.load_account(Word.of(CG_TARGET), .Some(Account { nonce: 1, balance: zero, code: dl_code(0xdd) }))
+        assert cg_halt(5199, .Osaka, op, Word.of(CG_TARGET), 0, false, mut short) == .Some(.OutOfGas)
     }
 }
 

@@ -18,8 +18,10 @@ priv fn is_precompile(fork: Fork, address: Word) -> bool {
 /// Pop, check and pay for a call. The caller has already moved the program counter past `op`.
 ///
 /// Only warming changes `s`. Balance and depth are not checked here, and the return data stays as it was.
-/// Precompiles, delegated code and missing prestate halt as `Unsupported { op }`.
-priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) -> CallRequest fails { Halt } {
+/// Missing prestate and, unless `native` on Osaka, precompiles halt as `Unsupported { op }`.
+priv fn call_op(
+    mut f: Frame, fork: Fork, op: u8, ctx: CallContext, native: bool, mut s: State
+) -> CallRequest fails { Halt } {
     let zero = Word.of(0)
     let operand = pop(mut f)?
     let target = pop_address(mut f)?
@@ -34,17 +36,19 @@ priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State
     let output_at = expand(mut f, op, output, output_size)?
     charge_account(mut f, target, mut s)?
     if pays { charge(mut f, CALL_VALUE_GAS)? }
-    if is_precompile(fork, target) { fail Halt.Unsupported { op } }
+    if is_precompile(fork, target) && !(native && fork == .Osaka) { fail Halt.Unsupported { op } }
     let found = s.account(target) catch { Missing {} => fail Halt.Unsupported { op } }
     let empty = true
-    let delegated = false
+    let delegate: Option<Word> = .None
     if found is .Some(account) {
         empty = account.nonce == 0 && account.balance == zero && account.code.is_empty()
-        delegated = is_delegation(account.code)
+        delegate = delegation_target(account.code)
     }
+    // EIP-7702: the delegate has its own access charge. Its code is not followed further.
+    let code_address = delegate ?? target
+    if delegate.is_some() { charge_account(mut f, code_address, mut s)? }
     // CALLCODE leaves the value where it is, so it never creates an account.
     if op == 0xf1 && pays && empty { charge(mut f, NEW_ACCOUNT_GAS)? }
-    if delegated { fail Halt.Unsupported { op } }
     // EIP-150: one 64th stays with the caller.
     let cap = f.gas - f.gas / 64
     let child = if operand == Word.of(operand.d) { std.num.min(operand.d, cap) } else { cap }
@@ -53,15 +57,11 @@ priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State
         op
         gas: if pays { child + CALL_STIPEND } else { child }
         target
+        code_address
         value
         input_at
         input_size: input_size.d
         output_at
         output_size: output_size.d
     }
-}
-
-/// An EIP-7702 delegation designator: 0xef0100 and an address.
-priv fn is_delegation(code: [u8]) -> bool {
-    code.len() == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0x00
 }

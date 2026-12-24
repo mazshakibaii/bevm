@@ -1,0 +1,224 @@
+/// Precompile calls with answers written by hand. Gas is summed from EIP-150, 2929 and the Yellow Paper.
+/// Identity costs 15 plus 3 per word and returns its input.
+namespace bevm
+
+/// As `cl_run`, with 0x04 warm as it is in every transaction.
+priv fn nc_run(code: [u8], mut native: Native, mut s: State) -> Outcome {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let _ = s.warm_account(Word.of(4))
+    execute_calls_with(Frame.new(100000), .Osaka, code, ctx, env_at(10, []), mut native, mut s)
+}
+
+priv fn nc_answer(address: u64, gas: u64, move input: Vec<u8>, move result: NativeResult) -> Native {
+    Native.with_answers([NativeAnswer { request: NativeRequest { address: Word.of(address), gas, input: move input }, result: move result }])
+}
+
+/// 31 zeros and `last`.
+priv fn nc_word(last: u8) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.resize_u8(31, 0)
+    out.push(last)
+    out
+}
+
+/// Store 42 at 0, call identity with that word and put its output at 32. Then `CL_REPORT`.
+priv fn nc_identity(op: u8) -> Vec<u8> {
+    let code: Vec<u8> = [0x60, 42, 0x5f, 0x52]
+    cl_call(mut code, op, 4, 0, 32, 32, 32)
+    cl_then(mut code, CL_REPORT)
+    code
+}
+
+test "each call opcode asks for the precompile and then uses the answer" {
+    for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        // Code at a precompile address never runs. This would be INVALID.
+        cl_account(mut s, 4, 1, [0xfe])
+        let native = Native.with_answers([])
+        let asked = nc_run(nc_identity(op), mut native, mut s)
+        assert asked.halt == Halt.Unsupported { op }
+        assert asked.gas_left == 0
+        assert native.pending == .Some(NativeRequest { address: Word.of(4), gas: 65535, input: nc_word(42) })
+        let answered = nc_answer(4, 65535, nc_word(42), .Done { gas_used: 18, output: nc_word(42) })
+        let done = nc_run(nc_identity(op), mut answered, mut s)
+        assert done.halt == Halt.Return
+        assert answered.pending.is_none()
+        assert done.output[31] == 42 && done.output[63] == 42 && done.output[127] == 1
+        // Store 11, pushes 21 or 18, access 100, identity 18, memory and report 20.
+        assert done.gas_left == (if op == 0xf1 || op == 0xf2 { 99830 } else { 99833 })
+    }
+}
+
+test "without a backend a precompile call is unsupported and asks for nothing" {
+    let s = State.new(true)
+    let native = Native.off()
+    assert nc_run(nc_identity(0xf1), mut native, mut s).halt == Halt.Unsupported { op: 0xf1 }
+    assert native.pending.is_none()
+    assert cl_run(nc_identity(0xf1), 100000, mut s).halt == Halt.Unsupported { op: 0xf1 }
+}
+
+test "an answer for another address, gas or input does not apply" {
+    let near: Vec<Native> = [
+        nc_answer(3, 65535, nc_word(42), .Halted)
+        nc_answer(4, 65534, nc_word(42), .Halted)
+        nc_answer(4, 65535, nc_word(41), .Halted)
+        nc_answer(4, 65535, [42], .Halted)
+    ]
+    for i in 0..near.len() {
+        let s = State.new(true)
+        assert nc_run(nc_identity(0xfa), mut near[i], mut s).halt == Halt.Unsupported { op: 0xfa }
+        assert near[i].pending == .Some(NativeRequest { address: Word.of(4), gas: 65535, input: nc_word(42) })
+    }
+}
+
+/// CALL 0x04 with value 1 and no input, store RETURNDATASIZE at 64, then `CL_REPORT`.
+priv fn nc_pay(value: u8) -> Vec<u8> {
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 4, value, 0, 0, 32)
+    cl_then(mut code, [0x3d, 0x60, 64, 0x52])
+    cl_then(mut code, CL_REPORT)
+    code
+}
+
+test "value to an absent precompile pays for the account and moves only on success" {
+    // 100000 - 21 pushes - 3 memory - 100 access - 9000 value - 25000 account = 65876. One 64th, 1029, stays.
+    // The callee has 64847 + 2300 = 67147. Afterwards 8 + 11 for instructions and 9 for memory leave 1001.
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    let halted = nc_answer(4, 67147, [], .Halted)
+    let failed = nc_run(nc_pay(1), mut halted, mut s)
+    assert failed.halt == Halt.Return
+    assert failed.gas_left == 1001
+    assert failed.output[95] == 0 && failed.output[127] == 0
+    assert cl_balance(s, 0xaa) == 10 && s.account(Word.of(4))?.is_none()
+    assert !s.touched.contains(Word.of(4))
+
+    let paid = nc_answer(4, 67147, [], .Done { gas_used: 15, output: [] })
+    let done = nc_run(nc_pay(1), mut paid, mut s)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 1001 + 67132
+    assert done.output[127] == 1
+    assert cl_balance(s, 0xaa) == 9 && cl_balance(s, 4) == 1
+    assert s.touched.contains(Word.of(4))
+}
+
+test "a call the balance does not cover asks for nothing" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    let native = Native.with_answers([])
+    let done = nc_run(nc_pay(11), mut native, mut s)
+    assert done.halt == Halt.Return
+    assert done.output[127] == 0
+    assert native.pending.is_none()
+}
+
+test "CALLCODE lends its value to a precompile without moving it" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf2, 4, 1, 0, 0, 0)
+    cl_then(mut code, CL_REPORT)
+    // The 0xffff asked for and the stipend. No account is created.
+    let native = nc_answer(4, 65535 + 2300, [], .Done { gas_used: 15, output: [] })
+    let done = nc_run(code, mut native, mut s)
+    assert done.halt == Halt.Return
+    assert done.output[127] == 1
+    assert cl_balance(s, 0xaa) == 10 && s.account(Word.of(4))?.is_none()
+}
+
+test "only the overlap of the output and its range is copied" {
+    // Output length, then bytes 0 to 3 of memory that held ff ff ff ff, for a range of 2 bytes.
+    let table: Vec<[u8; 5]> = [[0, 0xff, 0xff, 0xff, 0xff], [1, 7, 0xff, 0xff, 0xff], [2, 7, 7, 0xff, 0xff], [3, 7, 7, 0xff, 0xff]]
+    for row in table {
+        let s = State.new(true)
+        // NOT(0) at 0.
+        let code: Vec<u8> = [0x5f, 0x19, 0x5f, 0x52]
+        cl_call(mut code, 0xfa, 4, 0, 0, 0, 2)
+        cl_then(mut code, [0x3d, 0x60, 64, 0x52])
+        cl_then(mut code, CL_REPORT)
+        let output: Vec<u8> = []
+        output.resize_u8(row[0].to_u64(), 7)
+        let native = nc_answer(4, 65535, [], .Done { gas_used: 15, output: move output })
+        let done = nc_run(code, mut native, mut s)
+        assert done.halt == Halt.Return
+        for i in 0..4 { assert done.output[i] == row[i + 1] }
+        assert done.output[95] == row[0]
+    }
+}
+
+test "an outer revert undoes the value a precompile received" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    let middle: Vec<u8> = []
+    cl_call(mut middle, 0xf1, 4, 1, 0, 0, 0)
+    // MSTORE the flag at 0 and REVERT with it.
+    cl_then(mut middle, [0x5f, 0x52, 0x60, 32, 0x5f, 0xfd])
+    cl_account(mut s, 0xbb, 3, middle)
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 32)
+    cl_then(mut code, CL_REPORT)
+    let native = Native.with_answers([])
+    assert nc_run(code, mut native, mut s).halt == Halt.Unsupported { op: 0xf1 }
+    // 65535 - 21 - 100 - 9000 - 25000 = 31414. One 64th, 490, stays.
+    let request = NativeRequest { address: Word.of(4), gas: 30924 + 2300, input: [] }
+    assert native.pending == .Some(request)
+    let answered = nc_answer(4, 33224, [], .Done { gas_used: 15, output: [] })
+    let done = nc_run(code, mut answered, mut s)
+    assert done.halt == Halt.Return
+    // The precompile succeeded, its caller did not.
+    assert done.output[31] == 1 && done.output[127] == 0
+    assert cl_balance(s, 0xbb) == 3 && s.account(Word.of(4))?.is_none()
+}
+
+test "Prague has no native precompiles" {
+    let s = State.new(true)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let native = nc_answer(4, 65535, nc_word(42), .Halted)
+    let done = execute_calls_with(Frame.new(100000), .Prague, nc_identity(0xf1), ctx, env_at(10, []), mut native, mut s)
+    assert done.halt == Halt.Unsupported { op: 0xf1 }
+    assert native.pending.is_none()
+    // The refusal comes before the 25000 for a new account, which this frame cannot pay.
+    let poor = execute_calls_with(Frame.new(20000), .Prague, nc_pay(1), ctx, env_at(10, []), mut native, mut s)
+    assert poor.halt == Halt.Unsupported { op: 0xf1 }
+}
+
+test "a request over a limit or an impossible answer is not asked for" {
+    let native = Native.with_answers([])
+    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777217, input: [] }).is_none()
+    let long: Vec<u8> = []
+    long.resize_u8(4194305, 0)
+    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 0, input: move long }).is_none()
+    assert native.pending.is_none()
+    let greedy = nc_answer(4, 60, [], .Done { gas_used: 61, output: [] })
+    assert native_call(mut greedy, .Osaka, NativeRequest { address: Word.of(4), gas: 60, input: [] }).is_none()
+    assert greedy.pending.is_none()
+    // Exactly at the gas limit is fine.
+    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777216, input: [] }).is_none()
+    assert native.pending.is_some()
+}
+
+test "a case has at most 1024 answers" {
+    let answers: Vec<NativeAnswer> = []
+    for gas in 0..1024 {
+        answers.push(NativeAnswer { request: NativeRequest { address: Word.of(4), gas, input: [] }, result: .Halted })
+    }
+    let native = Native.with_answers(move answers)
+    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1023, input: [] }).is_some()
+    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1024, input: [] }).is_none()
+    assert native.pending.is_none()
+}
+
+/// The VM cannot hold 64 MiB, so this checks the rule without the bytes.
+test "a case has at most 64 MiB of input and output" {
+    assert native_room(1023, 67108864)
+    assert !native_room(1023, 67108865)
+    assert !native_room(1024, 0)
+}
+
+test "the bytes of an answer are its input and its output" {
+    let done = NativeResult.Done { gas_used: 15, output: [1, 2, 3] }
+    let request = NativeRequest { address: Word.of(4), gas: 60, input: [1, 2] }
+    assert native_bytes(NativeAnswer { request: request.clone(), result: move done }) == 5
+    assert native_bytes(NativeAnswer { request: move request, result: .Halted }) == 2
+}

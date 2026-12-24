@@ -28,6 +28,12 @@ priv fn txw_with_env(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV.r
 
 priv fn txw_with_pre(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV, TXW_PRE.replace(from, to), TXW_TX)) }
 
+test "a type 2 case carries no blobs, blob fee or authorizations" {
+    let tx = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX))?.tx
+    assert tx.max_blob_fee == Word.of(0)
+    assert tx.blob_hashes.is_empty() && tx.authorizations.is_empty()
+}
+
 test "a case becomes a transaction, an environment and a prestate" {
     let c = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX))?
     assert c.id == "c1"
@@ -118,7 +124,10 @@ test "values this engine cannot hold are unsupported, not malformed" {
     assert txw_with_tx("\"value\":\"0x\"", "\"value\":\"$over\"") == "value is over 256 bits"
     assert txw_with_pre("\"nonce\":\"0x5\"", "\"nonce\":\"0x10000000000000000\"") == "account nonce is over 64 bits"
     assert txw_with_env("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x1\"") == "currentDifficulty is not zero"
-    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x20000\"") == "currentExcessBlobGas is not zero"
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x20000\"") == "parsed"
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x010000000000000000\"") == "currentExcessBlobGas is over 64 bits"
+    // 811346079 is the first excess whose price needs more than 256 bits on the way.
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x305c289f\"") == "blob price is too large"
     assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "Prague")) == "fork is not Osaka"
 }
 
@@ -127,6 +136,76 @@ test "only 0x is a creation" {
     assert c.tx.to.is_none()
     let zero = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX.replace("0x01000000000000000000000000000000000000bb", "0x0000000000000000000000000000000000000000")))?
     assert zero.tx.to.is_some()
+}
+
+priv const TXW_BLOB: str = r#""maxFeePerBlobGas":"0x0100","blobVersionedHashes":["0x0100000000000000000000000000000000000000000000000000000000000002","0x0200000000000000000000000000000000000000000000000000000000000003"]"#
+
+priv const TXW_AUTH: str = r#""authorizationList":[{"chainId":"0x01","address":"0x00000000000000000000000000000000000000d1","nonce":"0x","authority":"0x00000000000000000000000000000000000000a1"},{"chainId":"0x","address":"0x0000000000000000000000000000000000000000","nonce":"0xffffffffffffffff","authority":"0x"}]"#
+
+/// The type 2 transaction with another type number and more fields at its end.
+priv fn txw_typed(kind: str, extra: str) -> str {
+    let tx = TXW_TX.replace("\"type\":2", "\"type\":$kind")
+    "${tx[..tx.len() - 1]},$extra}"
+}
+
+priv fn txw_typed_refusal(kind: str, extra: str) -> str { txw_refusal(txw_line(TXW_ENV, TXW_PRE, txw_typed(kind, extra))) }
+
+test "a type 3 case carries its blob fee and hashes in order" {
+    let tx = tx_parse(txw_line(TXW_ENV, TXW_PRE, txw_typed("3", TXW_BLOB)))?.tx
+    assert tx.kind == 3
+    assert tx.nonce == 5
+    assert tx.max_blob_fee == Word.of(256)
+    assert tx.blob_hashes.len() == 2
+    assert tx.blob_hashes[0] == Word { a: 0x0100000000000000, b: 0, c: 0, d: 2 }
+    assert tx.blob_hashes[1] == Word { a: 0x0200000000000000, b: 0, c: 0, d: 3 }
+    assert tx.authorizations.is_empty()
+    let none = tx_parse(txw_line(TXW_ENV, TXW_PRE, txw_typed("3", "\"maxFeePerBlobGas\":\"0x\",\"blobVersionedHashes\":[]")))?.tx
+    assert none.max_blob_fee == Word.of(0)
+    assert none.blob_hashes.is_empty()
+}
+
+test "a type 4 case carries its tuples in order, and 0x is no authority" {
+    let tx = tx_parse(txw_line(TXW_ENV, TXW_PRE, txw_typed("4", TXW_AUTH)))?.tx
+    assert tx.kind == 4
+    assert tx.max_blob_fee == Word.of(0) && tx.blob_hashes.is_empty()
+    assert tx.authorizations.len() == 2
+    assert tx.authorizations[0].chain_id == Word.of(1)
+    assert tx.authorizations[0].address == Word.of(0xd1)
+    assert tx.authorizations[0].nonce == 0
+    assert (tx.authorizations[0].authority ?? Word.of(0)) == Word.of(0xa1)
+    assert tx.authorizations[1].chain_id == Word.of(0)
+    assert tx.authorizations[1].address == Word.of(0)
+    assert tx.authorizations[1].nonce == std.u64.MAX
+    assert tx.authorizations[1].authority.is_none()
+}
+
+test "typed fields are required for their type and refused for any other" {
+    for kind in ["0", "1", "2", "5"] {
+        assert txw_typed_refusal(kind, TXW_BLOB) == "shape"
+        assert txw_typed_refusal(kind, TXW_AUTH) == "shape"
+    }
+    assert txw_typed_refusal("3", TXW_AUTH) == "shape"
+    assert txw_typed_refusal("4", TXW_BLOB) == "shape"
+    assert txw_typed_refusal("3", "$TXW_BLOB,$TXW_AUTH") == "shape"
+    assert txw_with_tx("\"type\":2", "\"type\":3") == "shape"
+    assert txw_with_tx("\"type\":2", "\"type\":4") == "shape"
+    assert txw_typed_refusal("3", "\"maxFeePerBlobGas\":\"0x\"") == "shape"
+    assert txw_typed_refusal("3", "$TXW_BLOB,\"maxFeePerBlobGas\":\"0x\"") == "shape"
+    for name in ["chainId", "address", "nonce", "authority"] {
+        assert txw_typed_refusal("4", TXW_AUTH.replace("\"$name\"", "\"yParity\"")) == "shape"
+    }
+}
+
+test "typed fields keep exact widths, and oversized integers are unsupported" {
+    assert txw_typed_refusal("3", TXW_BLOB.replace("\"0x02", "\"0x")) == "shape"
+    assert txw_typed_refusal("4", TXW_AUTH.replace("00d1", "d1")) == "shape"
+    assert txw_typed_refusal("4", TXW_AUTH.replace("00a1", "a1")) == "shape"
+    let word = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    assert txw_typed_refusal("3", TXW_BLOB.replace("0x0100\"", "0x$word\"")) == "parsed"
+    assert txw_typed_refusal("3", TXW_BLOB.replace("0x0100\"", "0x01$word\"")) == "maxFeePerBlobGas is over 256 bits"
+    assert txw_typed_refusal("4", TXW_AUTH.replace("\"0x01\"", "\"0x$word\"")) == "parsed"
+    assert txw_typed_refusal("4", TXW_AUTH.replace("\"0x01\"", "\"0x01$word\"")) == "chainId is over 256 bits"
+    assert txw_typed_refusal("4", TXW_AUTH.replace("0xffffffffffffffff", "0x010000000000000000")) == "authorization nonce is over 64 bits"
 }
 
 test "an accepted reply lists the logs and the state that is present" {

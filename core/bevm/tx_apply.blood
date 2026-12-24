@@ -5,3 +5,11 @@ pub fn tx_apply(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid
     let plan = tx_validate(tx, env, s)?
     tx_transition(tx, plan, mut env, mut s)?
 }
+
+/// `tx_apply` with precompiles from `native`. After `TxUnsupported`, `native.pending` says whether an answer would help.
+pub fn tx_apply_with(
+    tx: Tx, mut env: Env, mut native: Native, mut s: State
+) -> Receipt fails { TxInvalid, TxUnsupported } {
+    let plan = tx_validate_with(tx, env, s, native.on)?
+    tx_transition_with(tx, plan, mut env, mut native, mut s)?
+}

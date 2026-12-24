@@ -8,8 +8,11 @@ pub struct CallRequest {
     pub op: u8
     /// Gas the callee starts with, including any stipend.
     pub gas: u64
-    /// The account whose code runs. It is known, has no delegation and is not a precompile.
+    /// The account the opcode names. It is known and not a precompile.
     pub target: Word
+    /// The account whose code runs: the delegate if `target` has an EIP-7702 delegation, else `target`.
+    /// A precompile here is only its empty code. A delegate may be missing from the prestate.
+    pub code_address: Word
     /// The value operand. Zero for DELEGATECALL and STATICCALL, which have none.
     pub value: Word
     /// Call data range in the caller's memory. The offset is zero when the size is zero.

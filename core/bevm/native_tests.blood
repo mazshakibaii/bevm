@@ -1,0 +1,13 @@
+namespace bevm
+
+test "a native request is its exact address, gas and input" {
+    let request = NativeRequest { address: Word.of(2), gas: 60, input: [1] }
+    assert request == NativeRequest { address: Word.of(2), gas: 60, input: [1] }
+    assert request != NativeRequest { address: Word.of(3), gas: 60, input: [1] }
+    assert request != NativeRequest { address: Word.of(2), gas: 61, input: [1] }
+    assert request != NativeRequest { address: Word.of(2), gas: 60, input: [1, 0] }
+}
+
+test "a halt is not an empty success" {
+    assert NativeResult.Halted != NativeResult.Done { gas_used: 0, output: [] }
+}

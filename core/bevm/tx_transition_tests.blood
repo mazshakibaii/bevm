@@ -24,7 +24,7 @@ priv fn txt_env(beneficiary: u64) -> Env {
 }
 
 priv fn txt_plan(intrinsic: u64, floor: u64) -> TxPlan {
-    TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic, floor }
+    TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic, floor, blob_fee: Word.of(0) }
 }
 
 priv fn txt_tx(to: u64, gas_limit: u64, value: u64) -> Tx {
@@ -39,6 +39,9 @@ priv fn txt_tx(to: u64, gas_limit: u64, value: u64) -> Tx {
         max_fee: Word.of(10)
         priority_fee: Word.of(3)
         access_list: []
+        max_blob_fee: Word.of(0)
+        blob_hashes: []
+        authorizations: []
     }
 }
 
@@ -209,7 +212,7 @@ test "touched empty accounts go and untouched ones stay" {
     s.load_account(Word.of(TXT_TARGET), .Some(txt_account(0, 0, [])))
     s.load_account(Word.of(TXT_BENEFICIARY), .Some(txt_account(0, 0, [])))
     s.load_account(Word.of(0x99), .Some(txt_account(0, 0, [])))
-    let plan = TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000 }
+    let plan = TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut s)?
     assert txt_absent(s, TXT_TARGET) && txt_absent(s, TXT_BENEFICIARY)
     assert txt_has(s, 0x99, 0, Word.of(0))
@@ -337,7 +340,7 @@ test "fees use all 256 bits" {
     let rich = Account { nonce: 4, balance: Word { a: 0, b: 1, c: 0, d: 0 }, code: [] }
     s.load_account(Word.of(TXT_SENDER), .Some(move rich))
     let price = Word { a: 0, b: 0, c: 1, d: 0 }
-    let plan = TxPlan { gas_price: price, tip: price, intrinsic: 21000, floor: 21000 }
+    let plan = TxPlan { gas_price: price, tip: price, intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut s)?
     // 2^64 - 21000 in the third limb.
     assert txt_has(s, TXT_SENDER, 5, Word { a: 0, b: 0, c: 0xffffffffffffadf8, d: 0 })
