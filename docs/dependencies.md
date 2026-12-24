@@ -44,6 +44,7 @@ Anyone who distributes the program must include the notices of these projects. T
 | Component | Pin | Declared licence |
 |---|---|---|
 | Blood 0.0.22 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
+| Husky 9.1.7 and commitlint 21.3.0, which check commit messages | [bun.lock](../bun.lock) | MIT |
 | Clang 18, libLLVM 20.1, GNU binutils. Clang also builds the C and C++ of the standalone program | Ubuntu packages. The digest of libLLVM is in [engine.sha256](../evidence/release-readiness/engine.sha256) | Not inspected here |
 | REVM reference programs | v120 at `6b2e655b` and the Cargo lock files | Their crates are not listed here |
 | EELS fixtures `tests@v21.0.3` | Size and SHA-256 in [release.json](../parity/data/release.json) | Not inspected here. The archive is not in the repository |

@@ -16,14 +16,21 @@ It is written in Blood (`.blood`), a pre-alpha language newer than your training
 Split tasks so no two edit the same file, and give each one the test that proves it. Run up to 4 at once on this machine, one git worktree each, managed with Worktrunk (`wt`):
 
 1. Commit your own work first. Worktrees start from the last commit.
-2. Create one per task: `wt switch -c NAME -b @ --no-cd`. `-b @` branches from the current branch; without it you get the default branch, which may lack current work.
-3. Start one subagent per worktree, all in one message. Give each the printed path, tell it to work only there and to commit when `blood test` passes. Leave out `isolation: "worktree"`, which would make a second worktree.
+2. Create one per task: `wt switch -c NAME -b @ --no-cd`. `-b @` branches from the current branch; without it you get the default branch, which may lack current work. NAME is a branch, so give it a type, such as `feat/order-book`.
+3. Start one subagent per worktree, all in one message. Give each the printed path, tell it to work only there, to run `bun install --frozen-lockfile` first and to commit when `blood test` passes. Leave out `isolation: "worktree"`, which would make a second worktree.
 4. From the main checkout, merge one at a time: `wt merge "$(git branch --show-current)" -b NAME --no-squash -y`. It rebases, runs the checks in `.config/wt.toml`, merges, and removes the worktree.
 5. If a merge stops, fix the cause in that worktree (finish the rebase if there was a conflict) and run the merge again. `--no-hooks` would skip the checks, so leave it off.
 
 For engine work, prepare the [replay tools](docs/evm-replay.md) once and source `$S/env` from each worktree's root, which gives each its own Blood store. A branch that changes a Rust adapter needs its own prepared directory. Never build or replay beside a benchmark.
 
 For more than 4 tasks, use Claude cloud sessions on the `vena` environment, which all four repos share, one branch each. They draw on the user's Claude usage, so get the user's go-ahead on the number first.
+
+## Branches and commits
+
+Both follow [Conventional Commits](https://www.conventionalcommits.org). Name a branch `type/short-name`, such as `feat/order-book` or `perf/hash-cache`. Write a commit or pull request title as `type: what changed`, starting in lower case, such as `fix: refuse an empty order`. The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style` and `revert`.
+
+- Run `bun install --frozen-lockfile` at the root of every fresh checkout or worktree. It installs the Husky hook, and commitlint then checks each commit message. `wt merge` and CI check them again. Never use `--no-verify`.
+- A cloud session may start on a `claude/...` branch. The user wants it renamed before the first push: `git branch -m type/short-name`.
 
 ## Shipping
 

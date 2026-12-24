@@ -1,6 +1,6 @@
 # Working on BEVM
 
-Start with the [build guide](docs/build.md). For a bug report, include a minimal synthetic example, the expected result and the revision you tested. For a pull request, link the issue and list the checks you ran.
+Start with the [build guide](docs/build.md). For a bug report, include a minimal synthetic example, the expected result and the revision you tested. For a pull request, link the issue and list the checks you ran. Branches, commits and pull request titles follow [Conventional Commits](AGENTS.md#branches-and-commits). Run `bun install` once to check your messages as you commit.
 
 ## Which check to run
 
