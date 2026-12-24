@@ -141,12 +141,44 @@ priv fn txw_access(c: std.json.Cursor) -> Vec<TxAccess> fails { TxUnsupported, s
     out
 }
 
+/// `0x` is a tuple whose signature names no signer.
+priv fn txw_authorizations(c: std.json.Cursor) -> Vec<TxAuthorization> fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let out: Vec<TxAuthorization> = []
+    let entries = c
+    while entries.next_elem()? is .Some(entry) {
+        txw_exact(entry, ["chainId", "address", "nonce", "authority"])?
+        let signer = entry.field("authority")?.as_str()?
+        let authority: Option<Word> = if signer == "0x" { .None } else { .Some(txw_fixed(signer, 20)?) }
+        out.push(TxAuthorization {
+            chain_id: txw_field_integer(entry, "chainId")?
+            address: txw_fixed(entry.field("address")?.as_str()?, 20)?
+            nonce: txw_u64(txw_field_integer(entry, "nonce")?, "authorization nonce")?
+            authority
+        })
+    }
+    out
+}
+
+priv fn txw_hashes(c: std.json.Cursor) -> Vec<Word> fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let out: Vec<Word> = []
+    let entries = c
+    while entries.next_elem()? is .Some(entry) { out.push(txw_fixed(entry.as_str()?, 32)?) }
+    out
+}
+
+/// Ten fields for every type. Types 3 and 4 need their own as well, and no other type may have them.
 priv fn txw_tx(c: std.json.Cursor) -> Tx fails { TxUnsupported, std.json.Bad, std.Malformed } {
-    txw_exact(c, [
+    let kind = c.field("type")?.as_u64()?
+    let names: Vec<str> = [
         "type", "sender", "nonce", "gasLimit", "to", "value", "data"
         "maxFeePerGas", "maxPriorityFeePerGas", "accessList"
-    ])?
-    let kind = c.field("type")?.as_u64()?
+    ]
+    if kind == 3 {
+        names.push("maxFeePerBlobGas")
+        names.push("blobVersionedHashes")
+    }
+    if kind == 4 { names.push("authorizationList") }
+    txw_exact(c, names)?
     if kind > 255 { fail TxUnsupported { reason: "transaction type is over 8 bits" } }
     let to = c.field("to")?.as_str()?
     let target: Option<Word> = if to == "0x" { .None } else { .Some(txw_fixed(to, 20)?) }
@@ -161,9 +193,9 @@ priv fn txw_tx(c: std.json.Cursor) -> Tx fails { TxUnsupported, std.json.Bad, st
         max_fee: txw_field_integer(c, "maxFeePerGas")?
         priority_fee: txw_field_integer(c, "maxPriorityFeePerGas")?
         access_list: txw_access(c.field("accessList")?)?
-        max_blob_fee: Word.of(0)
-        blob_hashes: []
-        authorizations: []
+        max_blob_fee: if kind == 3 { txw_field_integer(c, "maxFeePerBlobGas")? } else { Word.of(0) }
+        blob_hashes: if kind == 3 { txw_hashes(c.field("blobVersionedHashes")?)? } else { [] }
+        authorizations: if kind == 4 { txw_authorizations(c.field("authorizationList")?)? } else { [] }
     }
 }
 

@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tx"))
 import oracle
 
 INPUT = {"id", "fork", "env", "pre", "txbytes"}
-WIDTHS = {"nonce": 8, "gasLimit": 8, "value": 32, "maxFeePerGas": 32, "maxPriorityFeePerGas": 32}
+WIDTHS = {"nonce": 8, "gasLimit": 8, "value": 32, "maxFeePerGas": 32, "maxPriorityFeePerGas": 32,
+          "maxFeePerBlobGas": 32}
+TUPLE_WIDTHS = {"chainId": 32, "nonce": 8}
 EMPTY_LIST = "TransactionException.TYPE_4_EMPTY_AUTHORIZATION_LIST"
 
 
@@ -42,23 +44,44 @@ def decode(command, cases, timeout):
     return [oracle.parse(line) for line in lines]
 
 
-def engine_tx(decoded, sender):
+def check_integers(fields, widths):
+    for name, width in widths.items():
+        raw = oracle.unhex(fields.get(name, "0x"))
+        if len(raw) > width or raw[:1] == b"\0":
+            raise oracle.Disagree(f"Decoder accepted a bad integer as {name}")
+
+
+def authorizations(txbytes):
+    """The library's split with the signer in place of each signature. "0x" means that execution skips the tuple."""
+    rows = []
+    for item in oracle.raw_items(txbytes, 4)[oracle.LAYOUT[4].index("authorizationList")]:
+        chain, address, nonce = ("0x" + x.hex() for x in item[:3])
+        rows.append({"chainId": chain, "address": address, "nonce": nonce, "authority": oracle.recover_authority(item) or "0x"})
+    return rows
+
+
+def engine_tx(decoded, sender, txbytes):
     """Name every field. inspect() has already matched them with the bytes."""
     kind = decoded["type"]
-    fees = ("maxFeePerGas", "maxPriorityFeePerGas") if kind == 2 else ("gasPrice", "gasPrice")
+    fees = ("maxFeePerGas", "maxPriorityFeePerGas") if kind >= 2 else ("gasPrice", "gasPrice")
     tx = {"type": kind, "sender": sender, "nonce": decoded["nonce"], "gasLimit": decoded["gasLimit"], "to": decoded["to"],
           "value": decoded["value"], "data": decoded["data"], "maxFeePerGas": decoded[fees[0]],
           "maxPriorityFeePerGas": decoded[fees[1]],
           "accessList": [{"address": a["address"], "storageKeys": a["storageKeys"]} for a in decoded["accessList"]] if kind else []}
-    for name, width in WIDTHS.items():
-        raw = oracle.unhex(tx[name])
-        if len(raw) > width or raw[:1] == b"\0":
-            raise oracle.Disagree(f"Decoder accepted a bad integer as {name}")
+    if kind == 3:
+        tx |= {k: decoded[k] for k in ("maxFeePerBlobGas", "blobVersionedHashes")}
+    if kind == 4:
+        tx["authorizationList"] = authorizations(txbytes)
+    check_integers(tx, WIDTHS)
     sizes = [(tx["to"], (0, 20))]
     for item in tx["accessList"]:
         sizes += [(item["address"], (20,)), *((key, (32,)) for key in item["storageKeys"])]
+    sizes += [(text, (32,)) for text in tx.get("blobVersionedHashes", [])]
+    for item in tx.get("authorizationList", []):
+        check_integers(item, TUPLE_WIDTHS)
+        sizes.append((item["address"], (20,)))
     if any(len(oracle.unhex(text)) not in allowed for text, allowed in sizes):
-        raise oracle.Disagree("Decoder accepted an address or storage key of the wrong length")
+        raise oracle.Disagree("Decoder accepted an address, storage key or blob hash of the wrong length")
     return tx
 
 
@@ -83,11 +106,9 @@ def prepare(case, decoded):
             return stop("error", f"decoder: {exc}")
     if decoded["status"] == "unsupported":
         return stop("unsupported", decoded["reason"])
-    if decoded["type"] > 2:
-        return stop("unsupported", f"transaction type {decoded['type']}")
     try:
-        sender = oracle.inspect(oracle.unhex(case["txbytes"]), decoded)["sender"]
-        tx = engine_tx(decoded, sender)
+        txbytes = oracle.unhex(case["txbytes"])
+        tx = engine_tx(decoded, oracle.inspect(txbytes, decoded)["sender"], txbytes)
     except oracle.Invalid as exc:
         return stop("invalid", str(exc))
     except (oracle.Disagree, oracle.Protocol) as exc:

@@ -21,6 +21,7 @@ VECTORS = {v["name"]: v for v in json.loads((ROOT / "tests/test_tx_vectors.json"
 ENV = {"currentCoinbase": "0x" + "2a" * 20, "currentBaseFee": "0x07"}
 PRE = {"0x" + "AB" * 20: {"nonce": "0x00", "balance": "0x5", "code": "0x", "storage": {}}}
 TARGET = "0x" + "11" * 20
+TYPED = json.loads((ROOT / "tests/typed_vectors.json").read_text())
 # Hand-written from the vector fields: one price fills both fees, and a legacy access list is empty.
 WANT = {
     "legacy EIP-155 call data": {
@@ -39,6 +40,16 @@ WANT = {
         "type": 2, "sender": VECTORS["dynamic fee"]["sender"], "nonce": "0x02", "gasLimit": "0x5208",
         "to": TARGET, "value": "0x05", "data": "0x", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x01",
         "accessList": []},
+    "blob": {
+        "type": 3, "sender": VECTORS["blob"]["sender"], "nonce": "0x", "gasLimit": "0x0186a0",
+        "to": TARGET, "value": "0x", "data": "0x", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x01",
+        "accessList": [], "maxFeePerBlobGas": "0x01", "blobVersionedHashes": ["0x01" + "00" * 31]},
+    # Key 2 signed the tuple. The engine gets its address in place of the signature.
+    "set code": {
+        "type": 4, "sender": VECTORS["set code"]["sender"], "nonce": "0x", "gasLimit": "0x0186a0",
+        "to": TARGET, "value": "0x", "data": "0x", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x01",
+        "accessList": [], "authorizationList": [
+            {"chainId": "0x01", "address": TARGET, "nonce": "0x", "authority": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf"}]},
 }
 DECODER = """
 import json, sys
@@ -106,7 +117,7 @@ class Driver(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.sent(), [{"id": f"c{n}", "fork": "Osaka", "env": ENV, "pre": PRE, "tx": tx}
                                        for n, tx in enumerate(WANT.values())])
-        self.assertEqual(rows, [{"id": f"c{n}", "status": "invalid", "reason": f"ENGINE_C{n}"} for n in range(4)])
+        self.assertEqual(rows, [{"id": f"c{n}", "status": "invalid", "reason": f"ENGINE_C{n}"} for n in range(len(WANT))])
 
     def test_engine_gets_explicit_fields_and_the_recovered_sender(self):
         self.check_fields()
@@ -132,11 +143,11 @@ class Driver(unittest.TestCase):
                                  case("h", call["txbytes"], fork="Prague")], table=table)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([(r["id"], r["status"]) for r in rows],
-                         [("a", "invalid"), ("b", "invalid"), ("c", "unsupported"), ("d", "unsupported"),
-                          ("e", "unsupported"), ("f", "error"), ("g", "error"), ("h", "unsupported")])
+                         [("a", "invalid"), ("b", "invalid"), ("c", "unsupported"), ("d", "invalid"),
+                          ("e", "invalid"), ("f", "error"), ("g", "error"), ("h", "unsupported")])
         self.assertEqual([rows[0]["reason"], rows[1]["reason"], rows[2]["reason"]],
                          ["TransactionException.RLP_ERROR_EOF", "ENGINE_B", "gap"])
-        self.assertEqual([r["id"] for r in self.sent()], ["b"])
+        self.assertEqual([r["id"] for r in self.sent()], ["b", "d", "e"])
 
     def test_bad_signature_is_an_ethereum_rejection(self):
         # EIP-155 allows v = 37 or 38 on chain 1. Here v = 39, chain 2, in both the bytes and the decoded fields.
@@ -156,6 +167,24 @@ class Driver(unittest.TestCase):
         self.assertEqual((done.returncode, [r["status"] for r in rows]), (0, ["error"]), done.stderr)
         self.assertIn("bad integer as value", rows[0]["reason"])
         self.assertEqual(self.sent(), [])
+
+    def test_an_unrecoverable_authority_is_sent_as_0x(self):
+        txbytes = TYPED["parity 2"]["txbytes"]
+        fields = VECTORS["set code"]["decoded"]
+        names = ("chainId", "address", "nonce", "yParity", "r", "s")
+        decoded = dict(fields, authorizationList=[dict(zip(names, TYPED["parity 2"]["tuple"]))],
+                       **dict(zip("vrs", self.signature(txbytes))))
+        done, rows = self.drive([case("a", txbytes)], table={txbytes: decoded})
+        self.assertEqual((done.returncode, rows), (0, [{"id": "a", "status": "invalid", "reason": "ENGINE_A"}]), done.stderr)
+        self.assertEqual(self.sent()[0]["tx"]["authorizationList"],
+                         [{"chainId": "0x01", "address": "0x" + "22" * 20, "nonce": "0x", "authority": "0x"}])
+
+    @staticmethod
+    def signature(txbytes):
+        """The last three items of a vector whose r and s are both 32 bytes long."""
+        v, r, s = txbytes[-134:-132], txbytes[-130:-66], txbytes[-64:]
+        assert txbytes[-132:-130] == txbytes[-66:-64] == "a0"
+        return "0x" if v == "80" else "0x" + v, "0x" + r, "0x" + s
 
     def test_child_faults_stop_the_run_and_are_never_rejections(self):
         rows = [case("a", VECTORS["dynamic fee"]["txbytes"]), case("b", VECTORS["access list"]["txbytes"])]

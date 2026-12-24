@@ -109,6 +109,18 @@ def recover_sender(txbytes, decoded):
     return key.to_address()
 
 
+def recover_authority(item):
+    """The EIP-7702 signer of one raw tuple from raw_items, or None if execution must skip it for its signature."""
+    parity, r, s = map(number, item[3:])
+    if parity > 1 or not (0 < r < N and 0 < s <= N // 2):
+        return None
+    try:
+        key = KEYS.Signature(vrs=(parity, r, s)).recover_public_key_from_msg_hash(keccak(b"\x05" + rlp.encode(item[:3])))
+    except (BadSignature, ValidationError):
+        return None
+    return key.to_address()
+
+
 def check_authorities(items):
     # EIP-7702 static bounds. Other signature faults skip the tuple during execution, and shape is the decoder's job.
     for item in items:
