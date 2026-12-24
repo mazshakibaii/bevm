@@ -25,6 +25,34 @@ Jobs run on GitHub-hosted runners. The Actions variable `BEVM_RUNNER=boat` moves
 
 After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and CI does not compare its digest.
 
+## Tag
+
+A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm --caps Env,Stdio` installs. Only the owner publishes one. A published tag must never move, because projects lock its commit.
+
+1. Set `version` in [core/bevm/package.blood](../core/bevm/package.blood) in a pull request. The tag is that version with a `v` in front.
+2. After the merge, [verify](#verify) the merge commit. Then check that it installs outside the workspace. [embed.sh](../tools/ci/embed.sh) does so without a published tag, and CI runs it on every pull request.
+
+   ```bash
+   bash tools/ci/embed.sh
+   ```
+
+3. Tag that commit and push only the tag:
+
+   ```bash
+   git tag v0.1.0 COMMIT
+   git push origin v0.1.0
+   ```
+
+4. Install the tag from GitHub in a copy of the [example](../examples/embed) and run it. Nothing before this step uses the published address.
+
+   ```bash
+   cp -r examples/embed "$(mktemp -d)/app" && cd "$_"
+   blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm --caps Env,Stdio
+   blood run
+   ```
+
+5. In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides.
+
 ## Pack
 
 [The packer](../tools/release/package.py) combines the verified binaries, source and results from one clean commit. It writes a local directory and publishes nothing. Keep the bundle private until the [dependency notices](dependencies.md) are complete.
