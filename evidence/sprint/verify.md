@@ -32,7 +32,7 @@
 - **Controls in each replay.** One gas unit too many fails as `gas-used`. A wrong rejection reason fails as `wrong-exception`. Each changes only its own case.
 
 ## Other local checks
-`blood check` and `blood lint` clean. `blood test` 323/323 on VM and on native. Bridge tests 13/13 with the new binaries. `tools/ci/verify.sh` was not run here. The integrator runs it.
+`blood check` and `blood lint` clean. `blood test` 323/323 on VM and on native. Bridge tests 13/13 with the new binaries. `tools/ci/verify.sh` was not run here. The [sprint report](report.md) has it.
 
 ## Replay
 ```sh
@@ -66,4 +66,4 @@ Raw rows and logs are in `~/sprint/independent38`, outside Git.
 - Passing rows do not record the rejection reason. The scorer compares it before writing a pass.
 - `--check` finds damaged or inconsistent files. It cannot prove that an engine produced them. Only the full replay does that, and it refuses an existing directory.
 - State fixtures publish no return data, and block-level behaviour is out of scope.
-- Not yet run with a directory made by `tools/evm/prepare.sh`, which was still in progress. One x86-64 machine.
+- This run did not use a directory made by `tools/evm/prepare.sh` and did not rerun REVM on the corpus. The [sprint report](report.md) has both. One x86-64 machine.
