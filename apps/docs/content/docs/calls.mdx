@@ -1,0 +1,90 @@
+---
+title: Nested calls and reverts
+description: How execute_calls runs calls and creations in one loop, what a checkpoint undoes and why an unsupported callee ends the whole run.
+---
+
+`execute_calls` runs a frame and every call and creation it makes. The implementation in <Src path="core/bevm/calls.blood">`core/bevm/calls.blood`</Src> is one loop with an explicit stack of suspended frames. It does not recurse, so 1,024 levels of EVM calls do not become 1,024 levels of native stack.
+
+<CallFlow />
+
+## One call, step by step
+
+1. **The opcode pays.** <Src path="core/bevm/call_gas.blood">`call_gas.blood`</Src> charges the access cost, memory expansion, 9,000 gas for a value transfer and 25,000 for a new account. Costs that do not depend on the prestate are charged before it is read, so `OutOfGas` comes before missing data.
+2. **A request is built.** The paid opcode produces a <Src path="core/bevm/call_request.blood">`CallRequest`</Src> with the callee's gas, including the 2,300 stipend when value moves, the target and the account whose code runs.
+3. **A checkpoint opens.** Each callee has its own. The value transfer happens inside it.
+4. **The callee runs.** The caller is suspended and the loop turns to the new frame, one level deeper.
+5. **The callee ends.** Its halt decides what happens to the checkpoint and what the caller sees.
+
+## What the caller sees
+
+| Callee ends with | Checkpoint | Pushed | Gas returned | Return data |
+|---|---|---|---|---|
+| `Stop`, `Return` | Released | 1 | Unspent gas | Output |
+| `Revert` | Rolled back | 0 | Unspent gas | Revert data |
+| Any other EVM halt | Rolled back | 0 | None | Empty |
+| `Unsupported` | The whole run is undone | Nothing | The outcome has no gas | No output |
+
+A released checkpoint is not final. `Stop` and `Return` keep a callee's changes until an enclosing frame fails, at which point they go too.
+
+## What a rollback takes back
+
+A rollback undoes everything the callee journaled. That covers accounts, storage, transient storage, logs, the refund, warm entries, touches, and its value transfer. One thing survives. The call target stays warm, because the caller paid for that access.
+
+The journal is a list of `Change` values in <Src path="core/bevm/state.blood">`state.blood`</Src>, each saying how to undo one step.
+
+| Change | Undoes |
+|---|---|
+| `Account { address, previous }` | A balance, nonce or code write, or a deletion |
+| `Storage { key, previous }` | An `SSTORE` |
+| `Transient { key, previous }` | A `TSTORE` |
+| `WarmAccount`, `WarmSlot` | An access-list entry |
+| `Touch`, `Created`, `Destroyed` | Membership of those sets |
+| `Refund { previous }` | A change to the refund counter |
+| `Log` | The newest log |
+
+The refund is signed, because a nested frame can take back a refund from its caller. The transaction layer applies the EIP-3529 cap at the end.
+
+## The four call kinds
+
+| Opcode | Code from | Storage and address of | Moves value | Touches the target |
+|---|---|---|---|---|
+| `CALL` | Target | Target | Yes | Yes |
+| `CALLCODE` | Target | Caller | To itself | No |
+| `DELEGATECALL` | Target | Caller, with the caller's own caller and value | No | No |
+| `STATICCALL` | Target | Target, in a static context | No | Yes |
+
+In a static context any state change or log is a `StaticViolation`. That includes `CREATE`, `CREATE2` and `SELFDESTRUCT`.
+
+## Delegation
+
+Nested calls follow one EIP-7702 delegation. If the target's code is a delegation designator, the delegate's code runs in the target's context, and the delegate has its own access charge. Only one hop is followed.
+
+A precompile runs only if it is the called address. Delegating to one gives empty code and never asks the backend.
+
+## Creations
+
+`CREATE` and `CREATE2` run init code in a frame of its own, through <Src path="core/bevm/create_ops.blood">`create_ops.blood`</Src> and <Src path="core/bevm/create.blood">`create.blood`</Src>.
+
+- The new account has nonce 1 inside its own checkpoint.
+- The creator's raised nonce and the warm address outlive a failure.
+- Deposited code costs 200 gas a byte, holds at most 24,576 bytes and may not start with `0xef`.
+- A collision with an existing account spends all the gas given to the creation.
+
+`SELFDESTRUCT` follows EIP-6780. Only an account created in the same transaction is recorded in `State.destroyed` and deleted at the end. <Src path="core/bevm/selfdestruct.blood">`selfdestruct.blood`</Src> has the rule.
+
+## Limits
+
+| Limit | Value | Kind |
+|---|---|---|
+| `CALL_DEPTH_LIMIT` | 1,024. The root has depth 0 | EVM rule from EIP-150. A deeper call fails and pushes 0 |
+| `CALL_HELD_LIMIT` | 256 MiB across suspended frames | Engine limit. Gives `Unsupported` |
+
+Suspended frames are charged for their memory, call data, return data and twice their code. The running frame is not counted.
+
+## Why unsupported ends everything
+
+Suppose a callee reads a storage slot the prestate does not list. The engine cannot know what the callee would have done. Pushing 0 and carrying on would invent a failed call that Ethereum never saw, and the caller might then take a branch that hides the gap.
+
+So `Unsupported` anywhere stops the whole run. Every state change is undone and the outcome has no gas and no output. The same applies to a precompile target without a backend and to a delegate missing from the prestate.
+
+The worked examples in <Src path="core/bevm/calls_examples_tests.blood">`calls_examples_tests.blood`</Src> go through each row of the tables above with gas derived by hand from the EIPs.

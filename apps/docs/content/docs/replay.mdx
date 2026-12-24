@@ -1,0 +1,84 @@
+---
+title: Replay the Osaka suite
+description: Prepare the pinned dependencies once, then run all 14,664 frozen Osaka state tests and the other required checks.
+---
+
+## Prerequisites
+
+Linux x86-64 with an x86-64-v3 CPU, and these tools.
+
+| Tool | Version or note |
+|---|---|
+| Git, curl, jq, GNU coreutils and binutils | Any recent version |
+| Python | 3.11+ as `python3`, plus a Python 3.12 that uv can find |
+| uv | Installs the pinned Python wheels |
+| rustc and Cargo | 1.97.1. With rustup, `export RUSTUP_TOOLCHAIN=1.97.1` |
+| Clang and LLVM | `clang-18` and libLLVM 20.1. Ubuntu 24.04 packages `clang-18` and `libllvm20` |
+| Disk | About 4 GB |
+
+No credentials are needed and nothing is installed globally. arm64 is not supported here.
+
+## Prepare and replay
+
+From the repository root, in a fresh Bash shell.
+
+```bash
+S=/tmp/bevm-env                     # absolute and outside the checkout
+bash tools/evm/prepare.sh "$S"
+. "$S/env"                          # exports S and the pinned toolchain
+bash evidence/sprint/replay.sh OUTDIR
+```
+
+The first run downloads the EELS fixture archive, about 945 MB. Source `$S/env` from the root of each checkout, in every new shell. It gives each checkout its own Blood store and caches, sets `BEVM_FRAME` and `REVM_FRAME`, and defines `framebuild`.
+
+<Src path="evidence/sprint/replay.sh">`replay.sh`</Src> builds an unmodified checkout from empty Blood and Cargo output, runs every frozen Osaka case and accepts only a whole pass. It exits 0 only if all 14,664 rows pass, split as 13,849 accepted and 815 invalid, and the precompile backend answered for all 18 addresses.
+
+## Options for `prepare.sh`
+
+| Option | Effect |
+|---|---|
+| `--archive FILE` | Link a local EELS `fixtures.tar.gz` instead of downloading it. Keep the file in place |
+| `--blood DIR` | Copy an unpacked Blood 0.0.21 release instead of running the installer |
+| `--offline` | Use no network. A first run then needs both options above and filled uv and Cargo caches. `UV_CACHE_DIR` and `CARGO_HOME` are respected |
+
+## What it prepares
+
+| Path under `$S` | Pin |
+|---|---|
+| `blood` | Release SHA-256 in <Src path="tools/blood/install.sh">`install.sh`</Src>, then a digest over every unpacked file |
+| `fixtures.tar.gz` | Size and SHA-256 in <Src path="parity/data/release.json">`release.json`</Src>, checked before reading |
+| `stateenv`, `txenv` | The wheels in <Src path="tools/evm/stateenv.txt">`stateenv.txt`</Src> and <Src path="tools/evm/txenv.txt">`txenv.txt`</Src>, each by SHA-256 |
+| `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked` against REVM v120 at `6b2e655b` |
+| `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against recorded digests |
+
+A rerun verifies finished parts, keeps them and builds what is missing. If a part differs from its pin, the script exits 2 and leaves it alone. Inspect that part, move it away and rerun.
+
+## How a case travels
+
+Each state test goes through four programs. Only two of them are Blood.
+
+```text
+blood.py  ->  eth-tx                      Blood. Decodes the signed bytes
+          ->  oracle.py                   Python. Recovers the sender and set-code authorities
+          ->  bridge.py  ->  bevm-tx --native      Blood. Validation, execution, gas, state
+                         ->  native-precompile     Rust. One precompile call per request
+roots.py and eth-trie                     State roots and log hashes for the comparison
+```
+
+The harness compares status, gas used, logs and the state root with the fixture. [Verification](/verification) says what that comparison can and cannot show. [Native precompiles](/precompiles) explains why the bridge reruns a case after each precompile answer.
+
+## Check a saved run
+
+```bash
+S=/tmp/bevm-env bash evidence/sprint/replay.sh --check DIR
+```
+
+This checks a saved `full.jsonl`, `full.json` and `bridge.jsonl` without running the engine. Set `BASE` to an earlier `full.jsonl` to add a per-case comparison.
+
+## Limits of the setup
+
+- The wheel hashes were taken from the package index on 24 December 2026. They show that a later download is the same file, which is not the same as showing that the file is good.
+- Rust binaries embed build paths, so their hashes can differ between directories.
+- Preparing proves the inputs. The replay and the corpus scoring test the engine.
+
+The repository's <Src path="docs/evm-replay.md">replay guide</Src> is the source for this page.

@@ -1,0 +1,89 @@
+---
+title: Performance design
+description: Where the engine saves work, what each change measured on a noisy machine and which of them remain unproven on their own.
+---
+
+This page is about how the engine is built to be quick. For the comparison with REVM and its limits, see [Benchmarks](/benchmarks).
+
+## Where the time went
+
+A profile of the previous engine, on the synthetic 256-transaction block, put 31% of user cycles in the scan for jump targets, 22% in the interpreter loop and 10% in Keccak. The scan took 38% of a token swap. The profile used a separate build with symbols, so treat the percentages as a guide to where time went.
+
+Three ideas follow from that profile.
+
+## Registers for the hot loop
+
+The fast path keeps the program counter, the gas and the top stack word in local variables. They stay in machine registers only while no call takes the address of a field, so the rest of the stack is a separate local and a word crosses into a function that is not inlined through a local of its own. [Interpreter and bytecode](/interpreter#the-fast-path) describes the refusal rule that keeps this safe.
+
+Later changes moved more into that loop. `PUSH2` and the jump behind it run in one step. Operands are lent from the stack instead of copied. With a host, `KECCAK256`, `SLOAD` and the context reads run inside the fast loop.
+
+## Jump targets without a full scan
+
+Proving a jump target from the 32 bytes before it replaced the scan of the whole code for most jumps. On the engineer's screening runs this one change took the block to 0.59 of the base time. [Interpreter and bytecode](/interpreter#jump-destinations) has the algorithm and the state of its audit.
+
+## Remembered hashes
+
+Solidity finds a mapping entry by hashing 64 bytes, a key and then a slot. One transaction often needs the same entry twice, and later ones return to popular entries. <Src path="core/bevm/hashes.blood">`hashes.blood`</Src> keeps `KECCAK256` of 64-byte inputs in a bounded table inside `State`.
+
+| Property | Value |
+|---|---|
+| Rows | At most 1,024 |
+| Size | 96 KiB for each `State` and its clones |
+| Lifetime | As long as the `State`. Each timed sequence in the benchmark starts with an empty one |
+| Effect on results, gas or the public API | None |
+| Lookup cost | One row read, whatever the input |
+
+Its value depends on the workload. In the benchmark's mixed block, 981 of 1,152 lookups hit, as reported by the engineer. That block has 32 users and two tokens, so workloads with less repetition will gain less. In a 10-pair screen the block took 0.446 of base time with the table and 0.519 without it. Nobody checked whether REVM has an equivalent.
+
+If you publish a timing of BEVM, say what the hit rate was. This page would be embarrassed otherwise.
+
+## State handling
+
+Several changes removed work from every transaction.
+
+- Balances update without copying the account's code.
+- Logs are moved into the receipt and not copied.
+- Precompiles are kept warm with one flag in place of 18 set entries.
+- A call to an account with empty code skips the frame.
+- `end_transaction` resets only slots written through `set_slot`. The earlier engine scanned all storage after each transaction.
+- Division works on 32-bit digits.
+
+## What each step measured
+
+The steps were screened on a shared VM with 7 to 16 alternating pairs. The screen guided the choice of changes and is not a result. Ratios are candidate over reference, so lower is faster.
+
+| Commit | Change | Screen |
+|---|---|---|
+| `dfa9168` | Prove a jump target from the 32 bytes before it | Time against base. Block 0.59, swap 0.63, transfer 0.68, ETH 1.00 |
+| `ae13dca` | The state handling changes above | Time against base. Block 0.58, transfer 0.56, swap 0.53, ETH 0.53 |
+| `044eb2a` | Move the jump notes out of the public `Frame` | No resolvable change |
+| `7c15150` | Remember `KECCAK256` of 64-byte inputs | Time against the previous step. Block 0.80, swap 0.85, transfer 0.88, ETH 1.03 |
+| `8308d78` | `PUSH2` and its jump in one step. Compare words inline | Cycles on the swap 0.95. Time on the swap 1.102 |
+| `d857c09` | Lend operands from the stack | Cycles 0.96 to 0.99. Not timed |
+| `8a711d3` | `KECCAK256`, `SLOAD` and context reads in the fast loop | Cycles on the block 0.98. Time on the block 1.019 |
+| `9b908ce` | Tests, guide and lint | None |
+
+### Two steps that are not proven
+
+Two steps were kept despite a slower median time. For `8308d78` the swap took 1.102 times as long over 9 pairs, with 0.951 of the cycles. For `8a711d3` the block took 1.019 times as long over 15 pairs, with 0.976 of the cycles. The engineer kept both on the cycle counts, because times on that VM could not resolve changes of about 5%.
+
+The conflict is unresolved, so neither step is shown to save time by itself. The final comparisons cover all the changes together. That VM was noisy enough that two runs of the same final screen gave 0.381 and 0.446 for the block.
+
+## What was not tried
+
+Compiler flags stayed as they were because the build script is frozen. Pooled frame buffers and sharing code between calls were not tried. One generated opcode table would remove the repetition between the reference and the fast path, and remains a possible later change.
+
+Two public-interface ideas were removed because they broke callers that build a `Frame` or match on `Change`. A heap table of jump targets for each frame gave way to eight fixed entries, and a code-analysis cache in `State` turned out not to be needed.
+
+## Against the previous engine
+
+The same protocol as the REVM comparison, with the engine at `1380d7b` as the control. It is a separate run, so its times should not be mixed with the REVM table.
+
+| Workload | Previous BEVM | New BEVM | Speedup | 95% interval |
+|---|---:|---:|---:|---:|
+| ETH transfer | 0.88 µs | 0.44 µs | 2.00× | 1.95–2.06 |
+| ERC-20 transfer | 4.63 µs | 2.11 µs | 2.22× | 2.12–2.29 |
+| Token swap | 25.24 µs | 10.82 µs | 2.36× | 2.25–2.43 |
+| Mixed block, 256 transactions | 2.35 ms | 0.90 ms | 2.55× | 2.47–2.66 |
+
+Four synthetic workloads on one machine, 36 paired runs each. The <Src path="evidence/transactions/performance/report.md">performance report</Src> has the raw files, the profile and the counters.

@@ -1,0 +1,94 @@
+---
+title: State and host duties
+description: How State holds accounts and storage, how checkpoints undo changes, and what the host must do around each entry point.
+---
+
+`State` is an in-memory value defined in <Src path="core/bevm/state.blood">`core/bevm/state.blood`</Src>. It holds accounts, storage, transient storage, logs, the refund counter and the warm sets, with a journal that undoes them in reverse order. There is no database behind it. You load what the transaction needs and read the result back.
+
+## Complete and partial prestate
+
+`State.new(complete)` takes one flag, and it matters more than it looks.
+
+| Flag | An unlisted account | An unlisted slot | Use it when |
+|---|---|---|---|
+| `true` | Absent | Zero | You loaded the whole world, as in a test or a synthetic block |
+| `false` | `Missing` | `Missing` | You loaded only what you expect the transaction to read |
+
+`Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
+
+## Loading prestate
+
+```rust
+s.load_account(address, .Some(account))   // .None means known to be absent
+s.load_slot(StorageKey { address, slot }, value)
+```
+
+Both write prestate directly. They are not journaled, so no rollback removes them. `load_slot` sets the slot's `original` and `current` values together.
+
+Addresses are `Word`s with the top 96 bits zero. Opcode operands are masked for you. `State`, `CallContext` and `Env` do not mask or check, so the caller must.
+
+```rust
+Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
+```
+
+## Reading and writing
+
+| Method | Returns or does | Fails with |
+|---|---|---|
+| `account(address)` | `Option<view Account>` | `Missing` |
+| `set_account(address, account)` | Journaled write. `.None` deletes | `Missing` |
+| `slot(key)` | `Slot` with `original` and `current` | `Missing` |
+| `set_slot(key, value)` | Journaled write of `current` | `Missing` |
+| `transient_get(key)`, `transient_set(key, value)` | EIP-1153 storage | |
+| `warm_account(address)`, `warm_slot(key)` | Marks warm. Returns a `bool` for the EIP-2929 charge | |
+| `touch(address)` | Adds to the EIP-161 set | |
+| `add_log(log)`, `add_refund(delta)` | Journaled | |
+
+After a transaction, read the result from the public fields. `accounts` and `storage` hold the post-state. `logs` and `refund` are cleared by `end_transaction`, so read them first if you drive frames yourself. With `tx_apply` the logs come back in the receipt.
+
+If you edit the public `storage` map directly, set `original` yourself. `end_transaction` resets only slots written through `set_slot`.
+
+## Checkpoints
+
+```rust
+let mark = s.checkpoint()
+// ... changes ...
+s.release(mark)?     // keep them. An enclosing checkpoint can still undo them
+// or
+s.rollback(mark)?    // undo them
+```
+
+Checkpoints close once, newest first. A closed checkpoint, or one with a newer checkpoint still open, fails with `StaleCheckpoint` and changes nothing. `end_transaction` closes all of them. A checkpoint used on a different `State` is not detected, so do not do that.
+
+## What each entry point leaves to you
+
+| Duty | `tx_apply` | `execute_calls` | `execute_in` |
+|---|---|---|---|
+| Decode bytes and recover the sender | Host | Host | Host |
+| Validate nonce, balance and fees | Engine | Host | Host |
+| Charge intrinsic gas | Engine | Host | Host |
+| Move the root frame's value | Engine | Host | Host |
+| Warm sender, target, beneficiary, access list | Engine | Host | Host |
+| Resolve the root's EIP-7702 delegation | Engine | Host | Host |
+| Nested calls and creations | Engine | Engine | Unsupported |
+| Roll back a failed frame | Engine | Engine | Engine |
+| Cap the refund under EIP-3529 | Engine | Host | Host |
+| Delete `destroyed` accounts | Engine | Host | Host |
+| Delete empty touched accounts under EIP-161 | Engine | Host | Host |
+| Call `end_transaction` | Engine | Host | Host |
+| Compute state roots | Host | Host | Host |
+| Block validation, system calls, withdrawals | Host | Host | Host |
+
+The order at the end matters. `tx_transition` deletes destroyed accounts after the fees and before the EIP-161 pass, then removes the sender, target, beneficiary and touched accounts that are empty. A caller of `execute_in` or `execute_calls` must do the same before `end_transaction` and before computing a root.
+
+## Touched accounts
+
+A nested `CALL` or `STATICCALL` that starts adds its recipient to `State.touched`, inside the callee's checkpoint, so a revert takes it back. `CALLCODE` and `DELEGATECALL` do not touch. `end_transaction` only clears the set and deletes no account.
+
+## The hash table inside State
+
+`State` remembers `KECCAK256` of 64-byte inputs, the shape of a Solidity mapping key, in at most 1,024 rows. That is 96 KiB for each `State` and its clones. The table holds no state and changes no result or price. It lives as long as the `State`, which is worth knowing if you publish a timing. [Performance design](/performance-design#remembered-hashes) explains it.
+
+The engine's maps use an unseeded, noncryptographic hash of `Word`. Someone who chooses keys could aim for its worst case, and hostile load has not been tested.
+
+The repository's <Src path="docs/host-api.md">host API guide</Src> is the source for this page.

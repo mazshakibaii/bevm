@@ -1,0 +1,103 @@
+---
+title: Native precompiles
+description: BEVM has no precompile arithmetic of its own. A backend outside Blood answers each call, and the case restarts with the answer.
+---
+
+Blood has no precompile arithmetic in this project. On Osaka the engine can hand the 18 precompiles, addresses `0x01` to `0x11` and `0x100`, to an outside backend. Without one, every precompile call is `unsupported`. Under the Prague frame rules they always are.
+
+This is the largest caveat in the project and it deserves a page of its own.
+
+## How the replay does it
+
+```text
+blood.py  ->  bridge.py  ->  bevm-tx --native          Blood. Dispatch, gas, value, rollback, state
+                         ->  native-precompile         Rust. revm-precompile only, one call per request
+```
+
+1. Blood runs a case. At a precompile call with no matching answer it stops, undoes everything and replies `pending` with the address, gas and computed input.
+2. The bridge asks the backend, then runs the **whole case again** from its original prestate with every answer so far.
+3. An answer applies only to exactly the same address, gas and input. This repeats until the case ends or a limit is reached.
+
+The engine therefore stays free of foreign code and is a pure function of its input. The price is that the work grows with the square of the number of precompile calls. That suits tests. It is not a production design, and <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> says so in as many words.
+
+## In Blood
+
+Use `tx_apply_with` or `execute_calls_with` and a `Native`, defined in <Src path="core/bevm/native.blood">`core/bevm/native.blood`</Src>. The plain functions pass `Native.off()`.
+
+```rust title="core/bevm/native.blood"
+pub struct NativeRequest {
+    pub address: Word
+    pub gas: u64          // gas the callee has, including any stipend
+    pub input: Vec<u8>
+}
+
+pub enum NativeResult {
+    Done { gas_used: u64, output: Vec<u8> }
+    Halted                // out of gas or invalid input. The callee loses all its gas
+}
+
+pub struct Native {
+    pub on: bool
+    pub answers: Vec<NativeAnswer>
+    pub pending: Option<NativeRequest>
+}
+```
+
+The loop an embedder writes looks like this. `ask_backend` is yours, and so is making fresh copies of the prestate for each attempt.
+
+```rust
+let answers: Vec<bevm.NativeAnswer> = []
+loop {
+    let native = bevm.Native.with_answers(move answers)
+    let state = fresh_prestate()
+    let env = fresh_env()
+    let receipt = bevm.tx_apply_with(tx, mut env, mut native, mut state) catch {
+        bevm.TxInvalid { name } => return rejected(name)
+        bevm.TxUnsupported { reason } => {
+            let .Some(request) = native.pending else { return cannot_tell(reason) }
+            answers = native.answers
+            answers.push(bevm.NativeAnswer { request, result: ask_backend(request) })
+            continue
+        }
+    }
+    return accepted(receipt, state)
+}
+```
+
+Treat this as a sketch of the protocol. The checked-in implementation is the `--native` mode of <Src path="core/bevm_tx/cli.blood">`bevm-tx`</Src> with <Src path="adapters/precompile/bridge.py">`bridge.py`</Src>, and the tests in <Src path="core/bevm/native_tx_tests.blood">`native_tx_tests.blood`</Src> drive the functions directly.
+
+A backend fault must never become an answer. If your backend crashes or times out, report an error for the case.
+
+## What the backend's reply means
+
+| Backend says | Blood does |
+|---|---|
+| `done` | The call succeeds, `gasUsed` is charged and the output is copied |
+| `halted`, out of gas included | The call fails and loses all its gas. Its value transfer is undone |
+| `unsupported`, or a limit below | The case is `unsupported`, never an EVM result |
+| `error` | The case is `error`, never an EVM result |
+| Crash, timeout, bad or missing reply | The bridge exits 2 with no replies |
+
+## Limits
+
+| Scope | Limit |
+|---|---|
+| One call | 4 MiB of input and 16,777,216 gas |
+| One case | 1,024 answers, and 64 MiB of input and output |
+| One batch in the bridge | 55 seconds for all rounds |
+
+Reaching an answer or byte limit gives `unsupported`. Running out of time makes the bridge exit 2 with no replies for the batch, and the scorer then splits it. Blood asks for one call at a time, so even independent calls take one run each.
+
+## Details of dispatch
+
+- A precompile runs only if it is the called address. Delegating to one through EIP-7702 gives empty code and never asks the backend.
+- During a transaction, precompiles are warm through a flag. They do not appear in the public `warm_accounts` set.
+- A transaction whose `to` is a precompile is `TxUnsupported` with reason `precompile target` unless a backend is on.
+
+## What you have to trust
+
+The bridge and the backend are trusted. Blood checks an answer's shape and that `gasUsed` is within the gas. It does not check the arithmetic.
+
+The backend is <Src path="adapters/precompile/README.md">`native-precompile`</Src>, a small Rust program around `revm-precompile` from pinned REVM v120. REVM uses the same library, so agreement between BEVM and REVM says nothing about precompile arithmetic. The EELS fixtures are the independent check, along with a valid and an edge vector for each of the 18 addresses in <Src path="adapters/precompile/tests/cli.rs">`tests/cli.rs`</Src>.
+
+Embedding would need a call in the same process and an independently checked implementation. That is a decision nobody has made yet. The repository's <Src path="docs/precompiles.md">precompile guide</Src> is the source for this page.

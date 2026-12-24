@@ -1,0 +1,31 @@
+{
+  "pages": [
+    "index",
+    "---Getting started---",
+    "quickstart",
+    "build",
+    "replay",
+    "---Developer guide---",
+    "transactions",
+    "frames",
+    "state",
+    "precompiles",
+    "outcomes",
+    "---Internals---",
+    "architecture",
+    "interpreter",
+    "calls",
+    "transaction-lifecycle",
+    "performance-design",
+    "---Reference---",
+    "api",
+    "programs",
+    "support",
+    "---Benchmarks and verification---",
+    "verification",
+    "benchmarks",
+    "---Project---",
+    "ecosystem",
+    "status"
+  ]
+}

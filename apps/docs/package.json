@@ -1,0 +1,39 @@
+{
+  "name": "bevm-docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build && node scripts/export.mjs",
+    "typecheck": "node scripts/routes.mjs && tsc --noEmit",
+    "preview": "node scripts/serve.mjs",
+    "test:browser": "node scripts/browser-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@tanstack/react-router": "1.170.46",
+    "@tanstack/react-start": "1.170.0",
+    "fumadocs-core": "17.0.5",
+    "fumadocs-mdx": "16.1.6",
+    "fumadocs-ui": "17.0.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/mdx": "2.0.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.1"
+  }
+}

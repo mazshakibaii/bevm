@@ -1,0 +1,100 @@
+---
+title: Outcomes and errors
+description: The four kinds of answer BEVM gives, and how to tell a revert from a rejection from the engine declining to judge.
+---
+
+An incomplete engine meets inputs it cannot judge. If it reported them as a revert or an invalid transaction, some would match the expected result by luck and the score would hide the gap. So BEVM keeps four outcomes apart, everywhere.
+
+<OutcomeMap />
+
+## The four outcomes
+
+| Outcome | Meaning | Counts as a pass |
+|---|---|---|
+| Accepted, with success, revert or exception | What Ethereum does with the transaction or frame | If it equals the fixture |
+| Rejected, with a reason | The transaction is invalid under Osaka | If the fixture expects that reason |
+| `unsupported` | This engine or adapter cannot tell | Never |
+| `error` | The harness or a helper program failed, such as a crash, timeout or malformed reply | Never |
+
+Totals never shrink. An unsupported case stays in the denominator, and the strict replay accepts none. <Src path="docs/adr/0004-unsupported-is-not-a-result.md">ADR 0004</Src> records the decision.
+
+## Revert, rejection and unsupported
+
+These three are easy to blur and expensive to confuse.
+
+| | Revert or halt | Rejection | Unsupported |
+|---|---|---|---|
+| Who decided | The EVM, while running code | The Osaka validity rules | BEVM, about itself |
+| Type in Blood | `Receipt` with `success: false`, or a `Halt` | `TxInvalid { name }` | `TxUnsupported { reason }`, or `Halt.Unsupported { op }` |
+| Gas | The sender pays | Nothing is charged | Nothing is charged |
+| Nonce | Raised | Unchanged | Unchanged |
+| State | Fees and nonce applied | As before | As before |
+| An Ethereum result | Yes | Yes | No |
+
+A transaction that reverts is still a valid transaction. In the test tables, "accepted" means valid. Its execution may still revert or halt.
+
+## Frame halts
+
+`Halt` is defined in <Src path="core/bevm/frame.blood">`core/bevm/frame.blood`</Src>.
+
+| Variant | Keeps unspent gas | Keeps state changes | Wire status |
+|---|---|---|---|
+| `Stop` | Yes | Yes | `success` |
+| `Return` | Yes | Yes | `success` |
+| `Revert` | Yes | No | `revert` |
+| `OutOfGas` | No | No | `exception` |
+| `StackUnderflow`, `StackOverflow` | No | No | `exception` |
+| `InvalidOpcode`, `InvalidJump` | No | No | `exception` |
+| `ReturnDataOutOfBounds` | No | No | `exception` |
+| `StaticViolation` | No | No | `exception` |
+| `Unsupported { op }` | No | No | `unsupported` |
+
+`StaticViolation` is a state change or log in a static context. A static `CREATE`, `CREATE2` or `SELFDESTRUCT` gives it too.
+
+## What makes a run unsupported
+
+| Cause | Where it shows |
+|---|---|
+| A read of an account or slot the prestate does not list | `Missing`, then `TxUnsupported` with a reason such as `missing sender account` |
+| An ancestor block hash in range that `Env.hashes` does not list | Missing data, never zero |
+| A precompile call with no backend | `Halt.Unsupported` with the call's opcode, or reason `precompile target` |
+| A host opcode in `execute`, or a call opcode in `execute_in` | `Halt.Unsupported { op }` |
+| A transaction type above 4 | `TxUnsupported` |
+| A fork other than Osaka in the transaction program | `fork is not Osaka` |
+| A type 3 network wrapper that carries the blobs | `unsupported` from the decoder |
+| Frame memory above `MEMORY_LIMIT`, 64 MiB | `Halt.Unsupported` |
+| Suspended frames holding more than `CALL_HELD_LIMIT`, 256 MiB | `Halt.Unsupported` |
+| Arithmetic that would overflow the engine's fee or blob price calculation | Reasons such as `fee overflow` and `blob price is too large` |
+
+The two memory limits are BEVM's own and protect the host. Ethereum has no such limits. Reaching the frame limit takes more than 8.5 billion gas, so it is hard to do by accident.
+
+### Handling it
+
+Unsupported stops the whole transaction and undoes it. If you drive frames yourself, do not push 0 for a child call that ends this way. Stop and report it.
+
+After `TxUnsupported` from `tx_apply_with`, look at `native.pending`. If it is set, a precompile answer would help and the run should start again with it. [Native precompiles](/precompiles) shows the loop.
+
+## Rejection names
+
+`TxInvalid.name` is the EELS exception name. These are the ones <Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> raises.
+
+| Group | Names |
+|---|---|
+| Gas | `INTRINSIC_GAS_TOO_LOW`, `INTRINSIC_GAS_BELOW_FLOOR_GAS_COST`, `GAS_LIMIT_EXCEEDS_MAXIMUM`, `GAS_ALLOWANCE_EXCEEDED` |
+| Fees | `INSUFFICIENT_MAX_FEE_PER_GAS`, `PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS`, `INSUFFICIENT_ACCOUNT_FUNDS` |
+| Sender | `NONCE_MISMATCH_TOO_LOW`, `NONCE_MISMATCH_TOO_HIGH`, `NONCE_IS_MAX`, `SENDER_NOT_EOA` |
+| Creation | `INITCODE_SIZE_EXCEEDED`, `TYPE_3_TX_CONTRACT_CREATION`, `TYPE_4_TX_CONTRACT_CREATION` |
+| Blobs and set code | `TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED`, `TYPE_4_EMPTY_AUTHORIZATION_LIST` and the other blob checks in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
+
+The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification. The decoder has its own, longer list of encoding errors in the <Src path="core/eth_tx/README.md">`eth_tx` README</Src>.
+
+## State errors
+
+| Type | Meaning |
+|---|---|
+| `Missing` | The prestate does not say. Never an EVM result |
+| `StaleCheckpoint` | The checkpoint is already closed, or a newer one is still open. The state did not change |
+
+## The same rule for tests
+
+A test that did not run is not a pass. <Src path="tools/release/strict.py">`strict.py`</Src> enforces that for the release verification, which fails if a required test was skipped.

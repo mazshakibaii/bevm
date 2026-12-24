@@ -1,0 +1,66 @@
+---
+title: Architecture
+description: The layers of BEVM from the host down to the interpreter, the packages in the workspace and where Blood stops.
+---
+
+BEVM is a stack of four layers in one Blood package, plus two things beside it. Each layer is a public function you can call directly, so the diagram below is also a map of the API.
+
+<LayerMap />
+
+## The layers
+
+| Layer | Entry points | Source |
+|---|---|---|
+| Transaction | `tx_apply`, `tx_validate`, `tx_transition` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src>, <Src path="core/bevm/tx_validate.blood">`tx_validate.blood`</Src>, <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
+| Calls | `execute_calls`, `execute_calls_with` | <Src path="core/bevm/calls.blood">`calls.blood`</Src>, <Src path="core/bevm/call_gas.blood">`call_gas.blood`</Src>, <Src path="core/bevm/create.blood">`create.blood`</Src> |
+| Frame with a host | `execute_in`, `Frame.step_in` | <Src path="core/bevm/execution.blood">`execution.blood`</Src>, <Src path="core/bevm/state_ops.blood">`state_ops.blood`</Src>, <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| Frame alone | `execute`, `Frame.step` | <Src path="core/bevm/frame.blood">`frame.blood`</Src>, <Src path="core/bevm/run.blood">`run.blood`</Src>, <Src path="core/bevm/arithmetic.blood">`arithmetic.blood`</Src>, <Src path="core/bevm/flow.blood">`flow.blood`</Src>, <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
+| State | `State` and its journal | <Src path="core/bevm/state.blood">`state.blood`</Src>, <Src path="core/bevm/hashes.blood">`hashes.blood`</Src> |
+| Native | `Native`, `NativeRequest`, `NativeAnswer` | <Src path="core/bevm/native.blood">`native.blood`</Src>, <Src path="core/bevm/native_calls.blood">`native_calls.blood`</Src> |
+
+A higher layer calls the one below with more of the work already done. `tx_transition` charges the sender and warms addresses, then hands the root frame to the call layer. The call layer gives each callee a checkpoint and a frame. The interpreter runs instructions and asks `State` for anything outside the frame.
+
+## The boundary with the host
+
+Everything above the top box is yours. BEVM has no storage engine, no mempool, no networking, no RPC and no consensus. It never reads a clock, a file or a socket. The library functions take values and return values, and the same input gives the same output.
+
+Three inputs cross the boundary going down.
+
+- **A decoded transaction with a recovered sender.** The decoder is a separate package, `eth_tx`. Sender recovery is not in Blood at all. In the replay Python does it.
+- **A block environment.** The host fills in `Env`, including any ancestor hashes `BLOCKHASH` may ask for.
+- **Prestate.** The accounts and slots the transaction reads.
+
+Two things come back. A `Receipt` or a typed failure, and the `State` holding the result.
+
+## The boundary with native code
+
+The dashed box is the only place where arithmetic leaves Blood. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
+
+In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost.
+
+## The workspace
+
+<Src path="workspace.blood">`workspace.blood`</Src> lists `core/*` as members.
+
+| Package | Role | Source |
+|---|---|---|
+| `bevm` | The library. Also builds the `bevm-frame` program | <Src path="core/bevm/">`core/bevm`</Src> |
+| `bevm_tx` | The `bevm-tx` program. One transaction case per JSON line | <Src path="core/bevm_tx/">`core/bevm_tx`</Src> |
+| `eth_tx` | Transaction decoder for legacy and types 1 to 4 | <Src path="core/eth_tx/">`core/eth_tx`</Src> |
+| `eth_trie` | Merkle Patricia trie, state roots and log hashes | <Src path="core/eth_trie/">`core/eth_trie`</Src> |
+| `hosted` | A fixed native harness for hosted frames | <Src path="core/hosted/">`core/hosted`</Src> |
+| `transfer` | The quickstart example | <Src path="core/transfer/">`core/transfer`</Src> |
+| `probe` | One integer expression that proves the toolchain can run a test | <Src path="core/probe/">`core/probe`</Src> |
+
+Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the Python harnesses and the Rust reference programs used for testing. None of it is part of the library.
+
+## Design decisions on record
+
+| Decision | Record |
+|---|---|
+| Keep the execution library, a networked client and a native runtime as separate investments | <Src path="docs/adr/0001-discovery.md">ADR 0001</Src> |
+| One reference step, and a fast path that refuses | <Src path="docs/adr/0002-reference-step-and-fast-path.md">ADR 0002</Src> |
+| Precompiles come from outside, by restarting the case | <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> |
+| `unsupported` is never an Ethereum result | <Src path="docs/adr/0004-unsupported-is-not-a-result.md">ADR 0004</Src> |
+
+The next four pages follow the layers from the bottom up.

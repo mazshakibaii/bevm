@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+.output/
+.nitro/
+.tanstack/
+.source/
+.vite/
+src/routeTree.gen.ts
+*.tsbuildinfo

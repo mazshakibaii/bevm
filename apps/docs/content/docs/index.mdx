@@ -1,0 +1,43 @@
+---
+title: An Ethereum Virtual Machine written in Blood
+description: Developer documentation for BEVM, an MIT-licensed Osaka execution prototype written in Blood, with the evidence behind each claim.
+---
+
+<Hero />
+
+## What BEVM does
+
+BEVM takes one signed transaction, a block environment and the accounts it needs, and runs the transaction under Ethereum's Osaka rules. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
+
+It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, which keeps it small enough to read in an afternoon.
+
+BEVM is experimental. Use synthetic data. The <Src path="README.md">README</Src> and the <Src path="LICENSE">MIT licence</Src> are the current word on what it is, and these pages follow them.
+
+## Where to start
+
+| If you want to | Read |
+|---|---|
+| Run a transaction in two minutes | [Quickstart](/quickstart) |
+| Build the programs and run the tests | [Build and test](/build) |
+| Reproduce the full Osaka result | [Replay the Osaka suite](/replay) |
+| Embed the engine in your own Blood code | [Apply a transaction](/transactions), then [State and host duties](/state) |
+| Understand how it works inside | [Architecture](/architecture) |
+| Look up a function, type or wire format | [Library API](/api) and [Programs and wire formats](/programs) |
+| Judge the evidence for yourself | [Verification](/verification) and [Benchmarks](/benchmarks) |
+
+## What has been measured
+
+These figures come from one recorded run of the current engine on one x86-64 machine. Each links to the page that says what the number proves and what it leaves open.
+
+| Check | Result | Details |
+|---|---:|---|
+| Osaka `state_test` cases | 14,664 of 14,664 | [Verification](/verification#state-tests) |
+| of which the fixture expects an invalid transaction | 815 | [Verification](/verification#state-tests) |
+| Osaka `transaction_test` decoding cases | 94 of 94 | [Verification](/verification#transaction-decoding) |
+| Standalone frames matching REVM | 235 of 235 | [Verification](/verification#frames) |
+
+Passing this selection does not show general Ethereum equivalence. No block fixtures run, and precompile arithmetic is done by a Rust library outside Blood. The [limits](/support) page has the whole list, kept blunt on purpose.
+
+## Provenance
+
+Every source and evidence link on this site points at repository revision <Src path="README.md">`3c20b1d`</Src> of 24 December 2026. The recorded test run used engine revision `9b908ce`, verified as part of `b95f259`. The <Src path="evidence/release-readiness/report.md">readiness report</Src> explains how those revisions relate.

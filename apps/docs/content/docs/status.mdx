@@ -1,0 +1,69 @@
+---
+title: Licence and status
+description: BEVM is MIT licensed and experimental. What that covers, what third-party components carry and what has not been decided.
+---
+
+## Licence
+
+BEVM's own code is licensed under the <Src path="LICENSE">MIT License</Src>, copyright 2026 Maziar Shakibaii. Third-party components retain their own licences.
+
+The MIT licence covers the source in the repository. It says nothing about the dependencies that end up in a built binary, and the notice bundle for binaries has yet to be assembled.
+
+## Third-party components
+
+Licences below are the ones each project declares in its package metadata. Nobody has reviewed the licence texts against them.
+
+| Component | Where it ends up | Declared licence | Notice status |
+|---|---|---|---|
+| Blood 0.0.21 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT | The text is in the source. Notices of anything the Blood release bundles were not inspected |
+| Rust 1.97.1 standard library | `native-precompile` | Not inspected | Not collected |
+| 107 crates, including `revm-precompile` from REVM v120 | `native-precompile` | Per crate in <Src path="docs/native-precompile.tsv">`native-precompile.tsv`</Src> | Not collected. Nine crates ship no notice file |
+
+Most linked crates declare MIT, Apache-2.0 or a choice of the two. The others are BSD-2-Clause, BSD-3-Clause, CC0-1.0, Zlib and one choice of Unlicense or MIT.
+
+The Python wheels, the EELS fixtures, the REVM reference programs and the compilers are used to build or test. They are not in the binaries. The <Src path="docs/dependencies.md">dependency inventory</Src> lists them with their pins.
+
+If you distribute a binary, collecting those notices is your job until the project does it.
+
+## Status
+
+| Question | Answer |
+|---|---|
+| Is there a release | No. No version has been assigned and nothing has been published as a package |
+| Is it production ready | No. It is an execution prototype. Use synthetic data |
+| Has it had a security review | No independent review or sign-off exists |
+| Have any investment or release gates passed | No. All nine remain open, and only the owning roles can close them |
+| Is it a full Ethereum implementation | No. It executes Osaka transactions. See [Fork support and limits](/support#what-is-absent) |
+| Which engine should a project use today | REVM remains the recommended default |
+
+The <Src path="RELEASE_NOTES.md">release notes</Src> are a draft. The <Src path="docs/release.md">release guide</Src> describes the packaging process and who decides.
+
+## What "ready" means on this site
+
+These pages are ready to read. They describe what the source does at revision `3c20b1d` and what was measured on 24 December 2026. They do not announce a release, and a passing test run approves nothing.
+
+## Order of authority
+
+Where documents in the repository disagree, later ones win.
+
+1. The current <Src path="README.md">README</Src>, the <Src path="LICENSE">LICENSE</Src> and the source.
+2. The <Src path="RELEASE_NOTES.md">draft release notes</Src> and the guides under <Src path="docs/">`docs`</Src>.
+3. The evidence reports, each of which describes one moment. The <Src path="evidence/release-readiness/report.md">readiness report</Src>, for instance, says no licence had been chosen. That was true when it was written and the MIT licence came afterwards.
+4. The <Src path="parity/BEVM-Handover.md">handover</Src>, which is the original plan.
+
+## Synthetic data only
+
+Every example on this site uses made-up accounts and amounts. Do not point the engine at real assets, real keys or a live network. It has no way to sign anything, which is a feature in a prototype.
+
+## Provenance of this site
+
+| Item | Value |
+|---|---|
+| Repository | [github.com/mazshakibaii/bevm](https://github.com/mazshakibaii/bevm) |
+| Revision described and linked | `3c20b1d0f496c7ac1c4b1ae82c79a2e41cc9ffe8`, 24 December 2026 |
+| Engine revision of the recorded test run | `9b908ce`, verified as part of `b95f259` |
+| Fixtures | EELS `tests@v21.0.3`, commit `391d8a05` |
+| REVM | v120, commit `6b2e655b` |
+| Blood | 0.0.21 |
+
+One Blood test was added to `core/` after the recorded run, so the tree described here differs from the tested one by that test. The readiness report explains the sequence.
