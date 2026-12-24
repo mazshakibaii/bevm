@@ -1,0 +1,181 @@
+"""Issue 24 checks at the command line of adapters/state/blood.py.
+
+The decoder and engine are small stand-ins. Transactions, fields and senders come from tests/test_tx_vectors.json, signed
+by libsecp256k1, which the driver does not use. Needs TX_PYTHON, see adapters/tx/README.md.
+Set TX_DECODE to a decoder binary to repeat the field check with the real decoder.
+"""
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from tests.test_tx import LIBRARIES, NATIVE, PYTHON
+
+ROOT = Path(__file__).resolve().parents[1]
+DRIVER = ROOT / "adapters/state/blood.py"
+VECTORS = {v["name"]: v for v in json.loads((ROOT / "tests/test_tx_vectors.json").read_text())["valid"]}
+ENV = {"currentCoinbase": "0x" + "2a" * 20, "currentBaseFee": "0x07"}
+PRE = {"0x" + "AB" * 20: {"nonce": "0x00", "balance": "0x5", "code": "0x", "storage": {}}}
+TARGET = "0x" + "11" * 20
+# Hand-written from the vector fields: one price fills both fees, and a legacy access list is empty.
+WANT = {
+    "legacy EIP-155 call data": {
+        "type": 0, "sender": VECTORS["legacy EIP-155 call data"]["sender"], "nonce": "0x", "gasLimit": "0xc350",
+        "to": TARGET, "value": "0x07", "data": "0x00ff01", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x09",
+        "accessList": []},
+    "legacy pre-155 create": {
+        "type": 0, "sender": VECTORS["legacy pre-155 create"]["sender"], "nonce": "0x03", "gasLimit": "0x015f90",
+        "to": "0x", "value": "0x", "data": "0x600150", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x09",
+        "accessList": []},
+    "access list": {
+        "type": 1, "sender": VECTORS["access list"]["sender"], "nonce": "0x01", "gasLimit": "0xea60",
+        "to": TARGET, "value": "0x05", "data": "0x", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x09",
+        "accessList": [{"address": TARGET, "storageKeys": ["0x" + "00" * 31 + "01"]}]},
+    "dynamic fee": {
+        "type": 2, "sender": VECTORS["dynamic fee"]["sender"], "nonce": "0x02", "gasLimit": "0x5208",
+        "to": TARGET, "value": "0x05", "data": "0x", "maxFeePerGas": "0x09", "maxPriorityFeePerGas": "0x01",
+        "accessList": []},
+}
+DECODER = """
+import json, sys
+mode, table, log = sys.argv[1:]
+table = json.load(open(table))
+lines = sys.stdin.read().splitlines()
+open(log, "w").write("\\n".join(lines))
+if mode == "hang":
+    import time; time.sleep(30)
+for line in lines[mode == "short":]:
+    print("garbage" if mode == "garbage" else json.dumps(table[json.loads(line)["txbytes"]]))
+if mode == "extra":
+    print(json.dumps({"status": "unsupported", "reason": "extra"}))
+sys.exit(3 if mode == "crash" else 0)
+"""
+ENGINE = """
+import json, sys
+mode, log = sys.argv[1:]
+text = sys.stdin.read()
+open(log, "w").write(text)
+if mode == "hang":
+    import time; time.sleep(30)
+ids = [json.loads(line)["id"] for line in text.splitlines()]
+ids = {"short": ids[1:], "swap": ids[::-1], "extra": ids + ["zz"], "twice": ids + ids[:1], "other": ["zz"] + ids[1:]}.get(mode, ids)
+for i in ids:
+    print("garbage" if mode == "garbage" else json.dumps({"id": i, "status": "invalid", "reason": "ENGINE_" + i.upper()}))
+sys.exit(3 if mode == "crash" else 0)
+"""
+
+
+def case(i, txbytes, **extra):
+    return {"id": i, "fork": "Osaka", "env": ENV, "pre": PRE, "txbytes": txbytes, **extra}
+
+
+@unittest.skipUnless(LIBRARIES, "TX_PYTHON lacks adapters/tx/requirements.txt")
+class Driver(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        (self.dir / "decoder.py").write_text(DECODER)
+        (self.dir / "engine.py").write_text(ENGINE)
+
+    def drive(self, rows, decoder="echo", engine="echo", table=None, native=None):
+        table = table or {v["txbytes"]: v["decoded"] for v in VECTORS.values()}
+        (self.dir / "table.json").write_text(json.dumps(table))
+        python = [sys.executable, "-B"]
+        fake = shlex.join([*python, str(self.dir / "decoder.py"), decoder, str(self.dir / "table.json"), str(self.dir / "seen")])
+        run = shlex.join([*python, str(self.dir / "engine.py"), engine, str(self.dir / "sent")])
+        text = rows if isinstance(rows, str) else "".join(json.dumps(r) + "\n" for r in rows)
+        done = subprocess.run([PYTHON, "-B", DRIVER, "--decoder", native or fake, "--engine", run, "--timeout", "2"],
+                              input=text, text=True, capture_output=True, cwd=self.dir)
+        return done, [json.loads(line) for line in done.stdout.splitlines()]
+
+    def sent(self):
+        path = self.dir / "sent"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def assertStops(self, done):
+        self.assertEqual((done.returncode, done.stdout), (2, ""), done.stderr)
+        self.assertTrue(done.stderr.startswith("ERROR"), done.stderr)
+
+    def check_fields(self, native=None):
+        done, rows = self.drive([case(f"c{n}", VECTORS[name]["txbytes"]) for n, name in enumerate(WANT)], native=native)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.sent(), [{"id": f"c{n}", "fork": "Osaka", "env": ENV, "pre": PRE, "tx": tx}
+                                       for n, tx in enumerate(WANT.values())])
+        self.assertEqual(rows, [{"id": f"c{n}", "status": "invalid", "reason": f"ENGINE_C{n}"} for n in range(4)])
+
+    def test_engine_gets_explicit_fields_and_the_recovered_sender(self):
+        self.check_fields()
+        self.assertEqual([json.loads(x) for x in (self.dir / "seen").read_text().splitlines()],
+                         [{"txbytes": VECTORS[name]["txbytes"]} for name in WANT])
+
+    @unittest.skipUnless(NATIVE, "Set TX_DECODE to a decoder binary")
+    def test_real_decoder_gives_the_same_fields(self):
+        self.check_fields(native=shlex.quote(str(Path(NATIVE).resolve())))
+
+    def test_refusals_keep_input_order_and_never_reach_the_engine(self):
+        call = VECTORS["dynamic fee"]
+        high_s = dict(VECTORS["access list"]["decoded"], s="0x" + "ff" * 32)
+        table = {v["txbytes"]: v["decoded"] for v in VECTORS.values()}
+        table |= {"0x01": {"status": "invalid", "error": "TransactionException.RLP_ERROR_EOF"},
+                  "0x02": {"status": "unsupported", "reason": "gap"},
+                  VECTORS["access list"]["txbytes"]: high_s,
+                  VECTORS["legacy EIP-155 call data"]["txbytes"]: dict(VECTORS["legacy EIP-155 call data"]["decoded"], value="0x08")}
+        done, rows = self.drive([case("a", "0x01"), case("b", call["txbytes"]), case("c", "0x02"),
+                                 case("d", VECTORS["blob"]["txbytes"]), case("e", VECTORS["set code"]["txbytes"]),
+                                 case("f", VECTORS["access list"]["txbytes"]),
+                                 case("g", VECTORS["legacy EIP-155 call data"]["txbytes"]),
+                                 case("h", call["txbytes"], fork="Prague")], table=table)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([(r["id"], r["status"]) for r in rows],
+                         [("a", "invalid"), ("b", "invalid"), ("c", "unsupported"), ("d", "unsupported"),
+                          ("e", "unsupported"), ("f", "error"), ("g", "error"), ("h", "unsupported")])
+        self.assertEqual([rows[0]["reason"], rows[1]["reason"], rows[2]["reason"]],
+                         ["TransactionException.RLP_ERROR_EOF", "ENGINE_B", "gap"])
+        self.assertEqual([r["id"] for r in self.sent()], ["b"])
+
+    def test_bad_signature_is_an_ethereum_rejection(self):
+        # EIP-155 allows v = 37 or 38 on chain 1. Here v = 39, chain 2, in both the bytes and the decoded fields.
+        vector = VECTORS["legacy EIP-155 call data"]
+        txbytes = vector["txbytes"].replace("0126a0", "0127a0")
+        self.assertNotEqual(txbytes, vector["txbytes"])
+        done, rows = self.drive([case("a", txbytes)], table={txbytes: dict(vector["decoded"], v="0x27")})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(rows, [{"id": "a", "status": "invalid", "reason": "TransactionException.INVALID_CHAINID"}])
+        self.assertEqual(self.sent(), [])
+
+    def test_integer_with_a_leading_zero_is_a_decoder_error(self):
+        # The same transaction with value 0x0007: two more bytes, in the item and in the list length.
+        vector = VECTORS["legacy EIP-155 call data"]
+        txbytes = vector["txbytes"].replace("0xf861", "0xf863").replace("11078300ff01", "118200078300ff01")
+        done, rows = self.drive([case("a", txbytes)], table={txbytes: dict(vector["decoded"], value="0x0007")})
+        self.assertEqual((done.returncode, [r["status"] for r in rows]), (0, ["error"]), done.stderr)
+        self.assertIn("bad integer as value", rows[0]["reason"])
+        self.assertEqual(self.sent(), [])
+
+    def test_child_faults_stop_the_run_and_are_never_rejections(self):
+        rows = [case("a", VECTORS["dynamic fee"]["txbytes"]), case("b", VECTORS["access list"]["txbytes"])]
+        for child, modes in (("decoder", ("short", "extra", "garbage", "crash", "hang")),
+                             ("engine", ("short", "extra", "twice", "swap", "other", "garbage", "crash", "hang"))):
+            for mode in modes:
+                with self.subTest(child=child, mode=mode):
+                    self.assertStops(self.drive(rows, **{child: mode})[0])
+
+    def test_bad_input_stops_before_any_child_runs(self):
+        good = case("a", VECTORS["dynamic fee"]["txbytes"])
+        line = json.dumps(good)
+        for name, rows in {"expected value": [dict(good, post={})], "missing": [{k: v for k, v in good.items() if k != "env"}],
+                           "repeated id": [good, good], "duplicate key": line[:-1] + ',"id":"b"}\n',
+                           "txbytes": [dict(good, txbytes="0x0")], "txbytes type": [dict(good, txbytes=1)],
+                           "blank line": line + "\n\n", "not JSON": "x\n"}.items():
+            with self.subTest(name):
+                self.assertStops(self.drive(rows)[0])
+                self.assertFalse((self.dir / "seen").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
