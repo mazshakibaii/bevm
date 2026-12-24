@@ -32,5 +32,11 @@ check BBBBA3CCCCA3 2700
 check BBBBA3CCCDA3 5200
 check BA1CBA2DA1A2 7900
 check A0A1A2A3A4A5A6A7 18300
+check Q1Q1A1Q1 7900
+check Q0 100
+check BA1Q1DQ1 5300
+check BA1CQ1 2700
+check BQ1CA1 5200
+check A1XQ1 5200
 echo "$((n - fail))/$n passed"
 [ "$fail" -eq 0 ]

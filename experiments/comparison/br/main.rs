@@ -11,11 +11,13 @@ fn total_gas(commands: &[u8]) -> u32 {
     let mut bytes = commands.iter();
     while let Some(command) = bytes.next() {
         match command {
-            b'A' => {
+            b'A' | b'Q' => {
                 let id = bytes.next().expect("account id") - b'0';
                 let bit = 1u8 << id;
                 gas += if warm & bit == 0 { COLD } else { WARM };
-                warm |= bit;
+                if *command == b'A' {
+                    warm |= bit;
+                }
             }
             b'B' => saved.push(warm),
             b'C' => {
