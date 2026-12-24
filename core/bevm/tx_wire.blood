@@ -164,6 +164,9 @@ priv fn txw_tx(c: std.json.Cursor) -> Tx fails { TxUnsupported, std.json.Bad, st
         max_fee: txw_field_integer(c, "maxFeePerGas")?
         priority_fee: txw_field_integer(c, "maxPriorityFeePerGas")?
         access_list: txw_access(c.field("accessList")?)?
+        max_blob_fee: Word.of(0)
+        blob_hashes: []
+        authorizations: []
     }
 }
 

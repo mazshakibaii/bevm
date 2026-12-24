@@ -27,7 +27,7 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
     if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     let tip = txv_tip(tx, env.base_fee)?
     txv_sender(tx, s)?
-    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor }
+    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee: Word.of(0) }
 }
 
 priv fn txv_supported(tx: Tx, s: State) fails { TxUnsupported } {

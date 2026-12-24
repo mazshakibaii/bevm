@@ -13,6 +13,9 @@ priv fn txv_tx() -> Tx {
         max_fee: Word.of(10)
         priority_fee: Word.of(10)
         access_list: []
+        max_blob_fee: Word.of(0)
+        blob_hashes: []
+        authorizations: []
     }
 }
 
@@ -57,18 +60,18 @@ priv fn txv_verdict(tx: Tx, env: Env, s: State) -> str {
 
 test "a legacy transfer pays its gas price and tips what is above the base fee" {
     let plan = tx_validate(txv_tx(), txv_env(), txv_state(Word.of(210001), []))?
-    assert plan == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000 }
+    assert plan == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
 }
 
 test "a type 2 call tips the smaller of its priority fee and what is above the base fee" {
     let tx = txv_tx()
     tx.kind = 2
     tx.priority_fee = Word.of(2)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     tx.priority_fee = Word.of(5)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     tx.priority_fee = Word.of(0)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
 }
 
 /// Three zero and two other bytes: 3 * 4 + 2 * 16 = 44 intrinsic, 10 * (3 + 2 * 4) = 110 floor.

@@ -28,6 +28,12 @@ priv fn txw_with_env(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV.r
 
 priv fn txw_with_pre(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV, TXW_PRE.replace(from, to), TXW_TX)) }
 
+test "a type 2 case carries no blobs, blob fee or authorizations" {
+    let tx = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX))?.tx
+    assert tx.max_blob_fee == Word.of(0)
+    assert tx.blob_hashes.is_empty() && tx.authorizations.is_empty()
+}
+
 test "a case becomes a transaction, an environment and a prestate" {
     let c = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX))?
     assert c.id == "c1"
