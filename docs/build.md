@@ -34,7 +34,9 @@ python3 -B -m unittest discover -s tests
 python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
 ```
 
-Without those variables the native tests skip, so a green `verify.sh` does not show that the engine works. Opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
+Without those variables the native tests skip, so a green `verify.sh` does not show that the engine works. Through these executables, opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
+
+The library entry `execute_in` adds state, logs and the environment. See the [host API](host-api.md) and its [evidence](../evidence/state-frames/report.md). Run `blood test` in both engines to check it.
 
 ## Parity
 

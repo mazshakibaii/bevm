@@ -218,6 +218,28 @@ test "host example: an address is the low 160 bits of its word" {
     assert !s.warm_account(address)
 }
 
+test "host example: every account opcode tells full-width addresses apart" {
+    // The two accounts differ only in the top byte of the 20.
+    let address = Word { a: 0, b: 0x01020304, c: 0x05060708090a0b0c, d: 0x0d0e0f1011121314 }
+    let near = Word { a: 0, b: 0x02020304, c: 0x05060708090a0b0c, d: 0x0d0e0f1011121314 }
+    let push: Vec<u8> = [0x73]
+    for i in 1..21 { push.push(i.to_u8()) }
+    // BALANCE and EXTCODESIZE of the first account: 9 and 2, not 7 and 1.
+    let s = State.new(false)
+    s.load_account(address, hx_account(1, 9, [0xab, 0xcd]))
+    s.load_account(near, hx_account(1, 7, [0xef]))
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x31]), HX_RETURN_TOP), 10000, mut s)) == Word.of(9)
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x3b]), HX_RETURN_TOP), 10000, mut s)) == Word.of(2)
+    // EXTCODECOPY of 2 bytes to 0, then RETURN them: PUSH1 2 PUSH0 PUSH0 before the address.
+    let copy = hx_join(hx_join([0x60, 0x02, 0x5f, 0x5f], push), [0x3c, 0x60, 0x02, 0x5f, 0xf3])
+    assert hx_run(copy, 10000, mut s).output == [0xab, 0xcd]
+    // An absent account hashes to zero. Its neighbour, which has code, does not.
+    let t = State.new(true)
+    t.load_account(near, hx_account(1, 7, [0xef]))
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x3f]), HX_RETURN_TOP), 10000, mut t)) == Word.of(0)
+    assert t.warm_account(near)
+}
+
 test "host example: extcodecopy pads with zeros over old memory" {
     // Fill a word with ones: PUSH0 NOT PUSH0 MSTORE, 2 + 3 + 2 + 6 = 13.
     // Copy 4 bytes from code offset 1: 3 + 3 + 2 + 3, 2600 cold, 3 for one word = 2614. Return 5 bytes: 5.
