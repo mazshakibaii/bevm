@@ -145,14 +145,19 @@ def bft(*, byzantine=1):
 
 
 # 6. Canton. Sequencer orders requests, participants confirm their own view, mediator gives a verdict.
-CONFIRMERS = ("Sam", "TEST registrar")  # assumed signatories of the TEST holding both proposals consume
+# Assumed signatories of the two holdings. A and B consume both, so both legs are contested.
+LEGS = {"TEST": ("Sam", "TEST registrar"), "GBP": ("Bea", "Cash issuer")}
+CONFIRMERS = LEGS["TEST"] + LEGS["GBP"]
 
 
 def verdicts(s):
     return dict(sorted(s[2]))
 
 
-def canton(*, byzantine=frozenset()):
+def canton(*, byzantine=frozenset(), contested=("TEST", "GBP")):
+    """`contested` names the holdings the rivals share. Signatories of any other holding see no conflict."""
+    sees_conflict = {c for leg in contested for c in LEGS[leg]}
+
     def step(s, e):
         order, answers, results, up = s
         kind, *arg = e
@@ -171,7 +176,7 @@ def canton(*, byzantine=frozenset()):
         if any((who, p) == a[:2] for a in answers):
             return s
         earlier = order[:order.index(p)]
-        ok = who in byzantine or all(done.get(q) == "rejected" for q in earlier)
+        ok = who in byzantine or who not in sees_conflict or all(done.get(q) == "rejected" for q in earlier)
         answers |= {(who, p, ok)}
         if not ok:
             results |= {(p, "rejected")}

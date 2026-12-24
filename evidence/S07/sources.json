@@ -222,7 +222,7 @@
   "dated": "2026-12-16",
   "accessed": "2026-12-24",
   "sha256_of_fetched_bytes": "fc406635f517b5e93f04b6d0bb429b12a92ea804edbfb155837846b08f175215",
-  "supports": "Submitter pays by bytes. 60 USD per MB shown for each network"
+  "supports": "Submitter pays by bytes. The page shows 60 USD per MB as an example response. Not a quote"
  },
  {
   "id": "CIP-0129",
@@ -231,6 +231,6 @@
   "dated": "approved 2026-10-23",
   "accessed": "2026-12-24",
   "sha256_of_fetched_bytes": "8b791feb0416a894facbf722dcfc99f59336bc0d8083cc5d78f90f2681ce600d",
-  "supports": "60 USD/MB, about 1 USD per typical transaction. Burn extends to dedicated synchronizers, estimated Q1 2027"
+  "supports": "Quotes 60 USD/MB and about 1 USD per typical transaction. Plans to extend burn to dedicated synchronizers, estimated Q1 2027. Not a tariff for this project"
  }
 ]

@@ -37,13 +37,13 @@
    "violation": null
   },
   "Canton, honest confirmers": {
-   "states": 202,
-   "steps": 2020,
+   "states": 2610,
+   "steps": 36540,
    "violation": null
   },
-  "Canton, 1 of 2 confirmers Byzantine": {
-   "states": 234,
-   "steps": 2340,
+  "Canton, only the cash issuer honest": {
+   "states": 4002,
+   "steps": 56028,
    "violation": null
   },
   "External cash, release after reconciliation": {
@@ -234,9 +234,9 @@
     ]
    ]
   },
-  "Canton, every confirmer Byzantine": {
-   "states": 208,
-   "steps": 1540,
+  "Canton, every confirmer on both legs Byzantine": {
+   "states": 3920,
+   "steps": 51380,
    "violation": [
     "both final",
     [
@@ -266,6 +266,83 @@
      [
       "respond",
       "TEST registrar",
+      "B"
+     ],
+     [
+      "respond",
+      "Bea",
+      "A"
+     ],
+     [
+      "respond",
+      "Bea",
+      "B"
+     ],
+     [
+      "respond",
+      "Cash issuer",
+      "A"
+     ],
+     [
+      "respond",
+      "Cash issuer",
+      "B"
+     ]
+    ]
+   ]
+  },
+  "Canton, only units contested, both TEST confirmers Byzantine": {
+   "states": 3920,
+   "steps": 51380,
+   "violation": [
+    "both final",
+    [
+     [
+      "sequence",
+      "A"
+     ],
+     [
+      "sequence",
+      "B"
+     ],
+     [
+      "respond",
+      "Sam",
+      "A"
+     ],
+     [
+      "respond",
+      "Sam",
+      "B"
+     ],
+     [
+      "respond",
+      "TEST registrar",
+      "A"
+     ],
+     [
+      "respond",
+      "TEST registrar",
+      "B"
+     ],
+     [
+      "respond",
+      "Bea",
+      "A"
+     ],
+     [
+      "respond",
+      "Bea",
+      "B"
+     ],
+     [
+      "respond",
+      "Cash issuer",
+      "A"
+     ],
+     [
+      "respond",
+      "Cash issuer",
       "B"
      ]
     ]
@@ -303,6 +380,11 @@
   },
   "Validity rollup": {
    "sequencer lost before posting": [],
+   "bad proof posted": [],
+   "batch A accepted then reorged out before finality": [],
+   "batch B finalised on the winning branch": [
+    "B"
+   ],
    "valid proof posted without data": [],
    "A accepted then valid B offered": [
     "A"
@@ -311,6 +393,12 @@
    "blob pruned, no archive": false
   },
   "Validium": {
+   "sequencer lost before posting": [],
+   "bad proof posted": [],
+   "batch A accepted then reorged out before finality": [],
+   "batch B finalised on the winning branch": [
+    "B"
+   ],
    "committee refuses to attest": [],
    "final, then every member withholds": [
     [
@@ -329,10 +417,13 @@
   },
   "Canton/Daml": {
    "sequencer lost": {},
-   "registrar withholds confirmation to the deadline": {
+   "TEST registrar withholds confirmation to the deadline": {
     "A": "rejected"
    },
-   "A then B sequenced, both confirmers honest": {
+   "cash issuer withholds confirmation to the deadline": {
+    "A": "rejected"
+   },
+   "A then B sequenced, all four confirmers honest": {
     "A": "committed",
     "B": "rejected"
    },
@@ -366,37 +457,37 @@
     "fixed": 0.000422,
     "variable": 0.0,
     "total": 0.000422,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Existing Ethereum": {
     "fixed": 0.000442,
     "variable": 0.035973,
     "total": 0.036415,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Validity rollup": {
     "fixed": 0.001207,
     "variable": 0.001078,
     "total": 0.002284,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Validium": {
     "fixed": 0.001549,
     "variable": 0.001073,
     "total": 0.002621,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Consortium BFT": {
     "fixed": 0.001207,
     "variable": 0.0,
     "total": 0.001207,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Canton/Daml": {
     "fixed": 0.001106,
     "variable": 0.042986,
     "total": 0.044093,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    }
   },
   "base": {
@@ -404,37 +495,37 @@
     "fixed": 0.000422,
     "variable": 0.0,
     "total": 0.000422,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Existing Ethereum": {
     "fixed": 0.000442,
     "variable": 0.359729,
     "total": 0.360171,
-    "within_ceiling": false
+    "desk_inputs_under_ceiling": false
    },
    "Validity rollup": {
     "fixed": 0.001207,
     "variable": 0.006717,
     "total": 0.007924,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Validium": {
     "fixed": 0.001549,
     "variable": 0.006201,
     "total": 0.00775,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Consortium BFT": {
     "fixed": 0.001207,
     "variable": 0.0,
     "total": 0.001207,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Canton/Daml": {
     "fixed": 0.001106,
     "variable": 0.859729,
     "total": 0.860835,
-    "within_ceiling": false
+    "desk_inputs_under_ceiling": false
    }
   },
   "high": {
@@ -442,45 +533,47 @@
     "fixed": 0.000422,
     "variable": 0.0,
     "total": 0.000422,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Existing Ethereum": {
     "fixed": 0.000442,
     "variable": 3.597285,
     "total": 3.597728,
-    "within_ceiling": false
+    "desk_inputs_under_ceiling": false
    },
    "Validity rollup": {
     "fixed": 0.001207,
     "variable": 0.044548,
     "total": 0.045754,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Validium": {
     "fixed": 0.001549,
     "variable": 0.039389,
     "total": 0.040938,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Consortium BFT": {
     "fixed": 0.001207,
     "variable": 0.0,
     "total": 0.001207,
-    "within_ceiling": true
+    "desk_inputs_under_ceiling": true
    },
    "Canton/Daml": {
     "fixed": 0.001106,
     "variable": 0.859729,
     "total": 0.860835,
-    "within_ceiling": false
+    "desk_inputs_under_ceiling": false
    }
   }
  },
  "cost_thresholds_DESK": {
   "canton_max_usd_per_mb_at_typical_size": 3.41,
   "canton_discount_needed": 0.943,
-  "canton_max_bytes_per_final_at_list_price": 948,
-  "ethereum_gas_per_12s_slot_at_100_per_s": 180000000,
+  "canton_bytes_per_final": 1059,
+  "canton_bytes_per_submission": 948,
+  "ethereum_gas_per_slot_100_inputs_per_s_s01_mix": 159000000,
+  "ethereum_gas_per_slot_100_successes_per_s": 180000000,
   "min_monthly_finals_for_fixed_cost": {
    "Fenced writer": 84000,
    "Existing Ethereum": 88000,

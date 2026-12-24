@@ -1,4 +1,4 @@
-"""PROTOTYPE cost model in GBP per final trade. DESK ANALYSIS. Only inputs marked S (sourced, see
+"""PROTOTYPE cost model in GBP per final trade. DESK ANALYSIS, INCONCLUSIVE. Not a tariff or quote. Only inputs marked S (sourced, see
 evidence/S07/sources.json) or T (S01 target) come from evidence. Everything else is INVENTED."""
 INPUTS = 30 * (100 * 3600 + 500 * 60)       # T: one steady hour and one 60 s burst a day, 30 days
 FINALS = INPUTS * 85 // 100                 # T: 85% new valid
@@ -14,7 +14,7 @@ BATCH_INPUTS = 1000                         # invented: 10 s of steady flow
 BATCH_GAS = 650_000                         # invented: verify, commit, execute on the base chain
 BYTES_PER_INPUT = 200                       # invented: published data, 1 blob gas per byte (S: EIP-4844)
 FAILED_PROOFS = 0.05                        # invented: proof attempts wasted
-CANTON_USD_PER_MB = 60                      # S: CIP-0129 list price
+CANTON_USD_PER_MB = 60                      # S: figure quoted in CIP-0129, not a tariff for us
 CANTON_MB_PER_TX = 1 / 60                   # S: CIP-0129 "about $1 for a typical transaction"
 
 # Invented monthly operations days, recovery days (one incident or drill) and infrastructure GBP
@@ -49,15 +49,18 @@ def cost(route, scenario="base", finals=FINALS):
     fixed = ((MAINTENANCE_DAYS + ops + recovery) * PERSON_DAY + infra) / finals
     variable = usd / USD_PER_GBP
     return {"fixed": round(fixed, 6), "variable": round(variable, 6), "total": round(fixed + variable, 6),
-            "within_ceiling": fixed + variable <= CEILING}
+            "desk_inputs_under_ceiling": fixed + variable <= CEILING}
 
 
 def thresholds():
     canton = cost("Canton/Daml")
     price = CANTON_USD_PER_MB * (CEILING - canton["fixed"]) / canton["variable"]
+    per_final = 1e6 * (CEILING - canton["fixed"]) * USD_PER_GBP / CANTON_USD_PER_MB
     return {"canton_max_usd_per_mb_at_typical_size": round(price, 2),
             "canton_discount_needed": round(1 - price / CANTON_USD_PER_MB, 3),
-            "canton_max_bytes_per_final_at_list_price": round(1e6 * CANTON_MB_PER_TX * price / CANTON_USD_PER_MB),
-            "ethereum_gas_per_12s_slot_at_100_per_s": 100 * 12 * GAS_FINAL,
+            "canton_bytes_per_final": round(per_final),     # all submissions behind one final trade
+            "canton_bytes_per_submission": round(per_final / (1 + FAILS_PER_FINAL)),
+            "ethereum_gas_per_slot_100_inputs_per_s_s01_mix": 12 * (85 * GAS_FINAL + 10 * GAS_FAILED),
+            "ethereum_gas_per_slot_100_successes_per_s": 12 * 100 * GAS_FINAL,
             "min_monthly_finals_for_fixed_cost": {
                 r: int(((MAINTENANCE_DAYS + o + d) * PERSON_DAY + i) / CEILING) for r, (o, d, i) in FIXED.items()}}

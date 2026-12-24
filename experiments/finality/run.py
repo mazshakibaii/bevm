@@ -9,14 +9,17 @@ import routes as r
 SAFE = {"Fenced writer": r.fenced(), "Existing Ethereum": r.anchored(),
         "Validity rollup and validium contract": r.anchored(proofs=True),
         "Consortium BFT, 1 of 4 Byzantine": r.bft(),
-        "Canton, honest confirmers": r.canton(), "Canton, 1 of 2 confirmers Byzantine": r.canton(byzantine={"Sam"}),
+        "Canton, honest confirmers": r.canton(),
+        "Canton, only the cash issuer honest": r.canton(byzantine={"Sam", "TEST registrar", "Bea"}),
         "External cash, release after reconciliation": r.cash()}
 BROKEN = {"Fence without parent check, successor not restored": r.fenced(parent_check=False),
           "Valid proofs, contract without parent check": r.anchored(guard=False, proofs=True),
           "Release at block inclusion": r.anchored(release="head"),
           "Base chain, 2 of 4 stakes equivocate": r.anchored(byzantine=2),
           "BFT, 2 of 4 validators equivocate": r.bft(byzantine=2),
-          "Canton, every confirmer Byzantine": r.canton(byzantine=set(r.CONFIRMERS)),
+          "Canton, every confirmer on both legs Byzantine": r.canton(byzantine=set(r.CONFIRMERS)),
+          "Canton, only units contested, both TEST confirmers Byzantine":
+              r.canton(byzantine=set(r.LEGS["TEST"]), contested=("TEST",)),
           "External cash, timeout releases the lock": r.cash(timeout_releases=True)}
 
 
@@ -26,7 +29,18 @@ def walks():
     log, accepted = (r.PROPOSALS["A"].intent,), r.PROPOSALS["A"].post_root
     recovered = lambda *copies: r.reconstruct(accepted, copies) is not None
     votes = lambda f: tuple(("vote", v, f) for v in range(3))
+    batch = lambda p, f, proof=True, data=True: ("include", p, f, proof, data)
+    withheld = lambda who: r.verdicts(r.run(
+        canton, ("sequence", "A"), *(("respond", c, "A") for c in r.CONFIRMERS if c != who), ("deadline", "A")))
     told = lambda route, *t: sorted(route.final(r.run(route, *t)))
+    # Rollup and validium share one contract model, so these walks appear under both.
+    shared = {
+        "sequencer lost before posting": told(zk, *votes(0), ("observe",)),
+        "bad proof posted": told(zk, batch("A", 0, proof=False), *votes(0), ("observe",)),
+        "batch A accepted then reorged out before finality":
+            told(zk, batch("A", 0), ("observe",), ("head", 1), ("observe",)),
+        "batch B finalised on the winning branch":
+            told(zk, batch("A", 0), ("head", 1), batch("B", 1), *votes(1), ("observe",))}
     return {
         "Fenced writer": {
             "W1 commits A, crashes, W2 restores then tries B":
@@ -42,12 +56,13 @@ def walks():
             "only 2 of 4 stakes vote": told(eth, ("include", "A", 0, True, True), *votes(0)[:2], ("observe",)),
             "one node withholds, another serves": recovered(None, log)},
         "Validity rollup": {
-            "sequencer lost before posting": told(zk, *votes(0), ("observe",)),
+            **shared,
             "valid proof posted without data": told(zk, ("include", "A", 0, True, False), *votes(0), ("observe",)),
             "A accepted then valid B offered":
                 told(zk, ("include", "A", 0, True, True), ("include", "B", 0, True, True), *votes(0), ("observe",)),
             "blob pruned, own archive kept": recovered(None, log), "blob pruned, no archive": recovered(None)},
         "Validium": {
+            **shared,
             "committee refuses to attest": told(zk, ("include", "A", 0, True, False), *votes(0), ("observe",)),
             "final, then every member withholds":
                 [told(zk, ("include", "A", 0, True, True), *votes(0), ("observe",)), recovered(None, None, None)],
@@ -58,9 +73,9 @@ def walks():
             "validator restores from an honest peer": recovered(None, log)},
         "Canton/Daml": {
             "sequencer lost": r.verdicts(r.run(canton, ("sequencer down",), ("sequence", "A"))),
-            "registrar withholds confirmation to the deadline":
-                r.verdicts(r.run(canton, ("sequence", "A"), ("respond", "Sam", "A"), ("deadline", "A"))),
-            "A then B sequenced, both confirmers honest":
+            "TEST registrar withholds confirmation to the deadline": withheld("TEST registrar"),
+            "cash issuer withholds confirmation to the deadline": withheld("Cash issuer"),
+            "A then B sequenced, all four confirmers honest":
                 r.verdicts(r.run(canton, ("sequence", "A"), ("sequence", "B"), *(("respond", c, p) for p in "AB" for c in r.CONFIRMERS))),
             "observer of both legs keeps history": recovered(None, log),
             "participant beyond sequencer retention, no backup": recovered(None)},
