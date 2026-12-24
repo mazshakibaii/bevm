@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Build and judge ab ar bb br from HEAD: study.py OUT.json [--samples 3] [--cpus 2-5].
+"""Build and judge ab ar bb br from HEAD: study.py OUT.json [--samples 3] [--cpus 0-5].
 
 Each sample uses a fresh export of HEAD and empty Blood and Cargo caches. It times one clean build
 and one repeat with nothing changed. The OS page cache and installed toolchains stay warm, and an
-empty Blood store also rebuilds Blood's standard library, which Rust ships compiled.
+empty Blood store also rebuilds Blood's standard library, which Rust ships compiled. Tools and settings
+come from the caller's environment, for example the env file from tools/evm/prepare.sh. ab's build.sh
+makes its own empty store on every call, so its repeat build is not a no-op.
 """
-import argparse, hashlib, json, os, pathlib, platform, subprocess, sys, tempfile, time
+import argparse, hashlib, json, os, pathlib, platform, re, shutil, subprocess, sys, tempfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+TOOLS = ("blood", "rustc", "cargo", "clang-18", "ld", "strip", "readelf", "taskset", "git", "tar")
 ENTRIES = ["ab", "ar", "bb", "br"]  # task, then b for Blood or r for Rust
 
 
@@ -16,9 +19,14 @@ def output(*command, **options):
     return subprocess.run(command, check=True, capture_output=True, text=True, **options).stdout.strip()
 
 
-def sprint_env():
-    raw = output("bash", "-c", '. "$HOME/sprint/env" >&2; env -0', cwd=ROOT)
-    return dict(pair.split("=", 1) for pair in raw.split("\0") if "=" in pair)
+def digest(path):
+    return hashlib.sha256(pathlib.Path(path).resolve().read_bytes()).hexdigest()
+
+
+def judge(entry, binary):
+    done = subprocess.run([sys.executable, "-B", str(HERE / "check.py"), entry[0], str(binary)],
+                          capture_output=True, text=True)
+    return done.returncode, (done.stdout + done.stderr).strip()
 
 
 def build(entry, tree, binary, env, cpus):
@@ -51,9 +59,10 @@ def sample(entry, base, cpus):
         output("strip", "-o", str(stripped), str(binary))
         row |= {"bytes": len(first), "stripped_bytes": stripped.stat().st_size,
                 "sha256": hashlib.sha256(first).hexdigest()}
-        verdict = subprocess.run([sys.executable, "-B", str(HERE / "check.py"), entry[0], str(binary)],
-                                 capture_output=True, text=True)
-        row |= {"judge_exit": verdict.returncode, "judge": (verdict.stdout + verdict.stderr).strip()}
+        row["judge_exit"], row["judge"] = judge(entry, binary)
+        row["stripped_judge_exit"], stripped_text = judge(entry, stripped)
+        row["stripped_same_verdict"] = stripped_text == row["judge"]
+        row["needs"] = re.findall(r"NEEDED.*\[(.*)\]", output("readelf", "-dW", str(binary)))
         return row
 
 
@@ -61,7 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=pathlib.Path)
     parser.add_argument("--samples", type=int, default=3)
-    parser.add_argument("--cpus", default="2-5")
+    parser.add_argument("--cpus", default="0-5")
     parser.add_argument("--entries", nargs="+", default=ENTRIES)
     args = parser.parse_args()
     if args.samples < 1:
@@ -69,10 +78,17 @@ def main():
     if args.out.exists():
         parser.error(f"{args.out} already exists")
 
-    env = sprint_env()
+    missing = [name for name in TOOLS if not shutil.which(name)]
+    if missing:
+        parser.error(f"not on PATH: {' '.join(missing)}")
+
+    env = dict(os.environ)
+    rustc = pathlib.Path(output("rustc", "--print", "sysroot"), "bin/rustc")
     report = {"commit": output("git", "rev-parse", "HEAD", cwd=ROOT), "host": platform.platform(),
               "cpus": args.cpus, "load_at_start": os.getloadavg(),
-              "versions": {name: output(name, "--version", env=env) for name in ("blood", "rustc", "cargo", "clang-18")},
+              "versions": {name: output(name, "--version", env=env) for name in ("blood", "rustc", "clang-18", "ld")},
+              "tool_sha256": {"blood": digest(shutil.which("blood")), "rustc": digest(rustc),
+                              "clang-18": digest(shutil.which("clang-18"))},
               "samples": []}
     for number in range(args.samples):
         turn = number % len(args.entries)  # start each round on a different entry
@@ -84,7 +100,7 @@ def main():
             report["samples"].append({"round": number + 1, **row})
             print(json.dumps(report["samples"][-1]), flush=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n")
-    return int(any(row.get("judge_exit") != 0 for row in report["samples"]))
+    return int(any(row.get("judge_exit") != 0 or row.get("stripped_judge_exit") != 0 for row in report["samples"]))
 
 
 if __name__ == "__main__":
