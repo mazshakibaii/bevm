@@ -8,3 +8,9 @@
 - **Claim:** a case is faster only if its control is clean and its whole interval is below 1, slower only if above 1. Otherwise there is no finding. Primary: `sum-squares`.
 - **Attempts:** at most two, on the same binaries. Both are reported. The second exists only for noisy or short cases, and does not replace the first.
 - **Statistics:** the frozen kit's paired median ratio and bootstrap interval.
+
+## Amendment after run-01, before any other pair
+
+run-01 timed the engine at `4ef5f62`. Its controls were noisy for three cases and five had a batch under 50 ms, so it supports no finding for the primary case. It also showed the three tiny frames about 10% slower. That was real: the first push of a frame went through a byte loop. The engine now reads a first PUSH1 directly. So there are new binaries, and the limit of two attempts starts again with them.
+
+Only two numbers change, both against noise: 40 pairs instead of 30, and 85 ms instead of 65 ms for the faster engine. A run now takes about three minutes.

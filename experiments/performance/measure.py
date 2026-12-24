@@ -1,7 +1,7 @@
 """Paired timings of the engine before (B) and after (A) under PLAN.md, in Blood only.
 
 Usage: taskset -c 7 python3 -B measure.py BUILD_DIR NEW_OUT.json
-Takes about two minutes, because every pair runs alone on one vCPU. Exits 1 if a case is noisy or short.
+Takes about three minutes, because every pair runs alone on one vCPU. Exits 1 if a case is noisy or short.
 """
 import importlib.util
 import json
@@ -26,8 +26,8 @@ def load(name, path):
 
 kit = load("kit_bench", "parity/tools/bench.py")
 earlier = load("runtime_run", "experiments/comparison/runtime/run.py")  # its LOOP case and idle check. Runs nothing.
-PAIRS = 30
-TARGET_NS = 65_000_000
+PAIRS = 40
+TARGET_NS = 85_000_000
 
 
 def ask(build, side, case, count):
