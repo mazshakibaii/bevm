@@ -1,4 +1,4 @@
-"""S07 seams: valid(), explore(), run(), reconstruct(), cost() and the committed evidence.
+"""S07 seams: eligible(), transition_valid(), explore(), run(), reconstruct(), cost() and the committed evidence.
 Expected values are hand-worked from evidence/S01 and the handover, not recomputed from the model."""
 from dataclasses import replace
 import hashlib

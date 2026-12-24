@@ -67,9 +67,11 @@ External cash has five traces of its own, independent of route. S01 step 4 requi
 - A rollup user can queue work on L1, and a validium user can freeze and exit, if the deployed contracts allow it.
 - Real nodes, validators or committee members would serve the copies assumed above.
 - One honest cash-leg confirmer is enough if rivals share only the cash. This is inferred from the TEST-leg run.
-- Loss of the Canton orderer quorum stalls the route, and a restored participant catches up from the sequencer.
+- A restored Canton participant catches up from the sequencer.
 
-**Canton roles.** Sam and the TEST registrar confirm the TEST leg. Bea and the cash issuer confirm the GBP-test leg. Reconciliation observes both. Lab Operations is the proposed operator of the sequencer, which orders and delivers encrypted messages, and the mediator, which collects confirmations and issues the verdict. The mediator sees party identifiers, though not contents, so S01 must clear that metadata first. The [role map](trust-matrix.md#proposed-canton-roles-both-legs) covers every party.
+**Losing the dedicated Canton sequencer** (desk only beyond "no verdict"). Receipts go to Pending and holds stay. Lab Operations fences the old service, then restarts the sequencer and mediator on their own synchronously replicated database. An ordinary backup can lose accepted commands, so it cannot meet S01's zero loss. Participants reconnect, Reconciliation matches every Pending ID on both legs, and only then does intake reopen. **If history is withheld or missing, the route fails closed:** no new finals, holds kept, affected receipts Disputed. The [full steps](trust-matrix.md#losing-the-dedicated-synchronizer) cite the sources.
+
+**Canton roles.** Sam and the TEST registrar confirm the TEST leg. Bea and the cash issuer confirm the GBP-test leg. Reconciliation, the restricted auditor and Lab Operations each observe both legs through their own participant, as S01 allows. Separately, Lab Operations is the proposed operator of the sequencer, which orders and delivers encrypted messages, and the mediator, which collects confirmations and issues the verdict. The mediator sees party identifiers, though not contents, so S01 must clear that metadata first. The [role map](trust-matrix.md#proposed-canton-roles-both-legs) covers every party.
 
 ## Cost per final trade, GBP
 
@@ -88,7 +90,7 @@ S01's workload gives 11.7M inputs and 9,945,000 final trades a month. Every figu
 
 - The scenarios vary fees only. Fixed costs are single invented guesses, so the flat fenced and BFT rows do not show certainty. At 1,000 finals a month every route exceeds the ceiling on these inputs.
 - [costs.py](../../experiments/finality/costs.py) marks each input as invented, sourced or an S01 target.
-- **Canton.** The current price on a dedicated synchronizer is **unknown**. The base case is a desk sensitivity that applies the Global Synchronizer's $60/MB and "about $1 for a typical transaction" from [CIP-0129](https://github.com/canton-foundation/cips/blob/8e694e509c47ecb59e5731289882b350e3186372/cip-0129/cip-0129.md). That approved framework would extend the charge to dedicated synchronizers. The extension is prospective, and Q1 2027 is only its estimate. The low case assumes 95% off.
+- **Canton.** The current price on a dedicated synchronizer is **unknown**. The base case is a desk sensitivity that applies the Global Synchronizer's $60/MB and "about $1 for a typical transaction" from [CIP-0129](https://github.com/canton-foundation/cips/blob/8e694e509c47ecb59e5731289882b350e3186372/cip-0129/cip-0129.md). That approved framework would extend the charge to dedicated synchronizers. The extension is prospective, and Q1 2027 is only its estimate. Only £0.86 is the list-price scenario. The low case of £0.04 assumes an **invented** 95% discount.
 - **Canton byte allowance** at that sensitivity figure: 1,059 bytes per *final trade*, or 948 bytes per *submission*, since 95 submissions produce 85 finals.
 - **Ethereum gas per 12 s slot**, using invented gas per trade: 159M for S01's mix at 100 *inputs*/s (85 succeed, 10 fail, 5 retries stay off chain), or 180M for 100 *successful* trades/s. The documented client default limit is 60M. Real gas per trade is unmeasured, so throughput is inconclusive too.
 
@@ -117,7 +119,7 @@ The frozen model checks conservation, unique receipts, retry and stale-parent ha
 - The models cover one parent and two proposals. BFT rounds, validator locks, slashing, view encryption, Canton's exact lock handling, and escape contracts are abstracted. They check rule logic only, and nothing about liveness or time.
 - Four equal stakes stand in for Ethereum's validator set.
 - Rollup and validium details come from published documentation for one example system each. No deployment was checked.
-- [Sources](sources.json) lists 26 official pages with dates and hashes of the fetched bytes. Some pages are undated, and HTML hashes can change without a content change.
+- [Sources](sources.json) lists 27 official pages with dates and hashes of the fetched bytes. Some pages are undated, and HTML hashes can change without a content change.
 
 ## Spend
 
