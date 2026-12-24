@@ -25,7 +25,16 @@ blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, val
 
 ## Limits
 
-Per call: 4 MiB of input and 16,777,216 gas. Per case: 1,024 answers, 64 MiB of input and output, and 64 engine runs in the bridge, so at most 63 answers there. All rounds share 55 seconds.
+Per call: 4 MiB of input and 16,777,216 gas. Per case: 1,024 answers and 64 MiB of input and output. The bridge allows the 1,025 engine runs those answers need. All rounds of a batch share 55 seconds.
+
+| Reached | Reply |
+|---|---|
+| Answers | `unsupported`. Blood refuses request 1,025 itself, with the call's opcode as the reason. If an engine still asks in run 1,025, the bridge says `precompile rounds` |
+| Bytes | `unsupported`, `precompile bytes` from the bridge or the opcode from Blood |
+| Time | The bridge exits 2 with no replies for the batch. `corpus_score.py` then splits it |
+| A repeated request that already has its answer | The bridge exits 2. The case made no progress |
+
+Blood asks for one call at a time, so even independent calls take one run each, and the work grows with the square of the number of calls. A case at the answer limit takes a few seconds, so many of them in one batch can run out of time. A bridge limit below Blood's only refuses cases that Blood can finish. The old one of 64 runs did that to five fixtures (#42).
 
 ## Trust
 

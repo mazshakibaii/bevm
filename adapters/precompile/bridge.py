@@ -17,8 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "state"))
 import harness
 from harness import require
 
-# One round is one engine run, so a case gets at most ROUNDS - 1 answers. That is well under the engine's limit of 1,024.
-ROUNDS = 64
+# The engine's own limit, NATIVE_ANSWER_LIMIT in core/bevm/native_calls.blood. A lower one here refuses cases the engine can finish.
+ANSWERS = 1024
+# One round is one engine run. The last one only uses answers.
+ROUNDS = ANSWERS + 1
 MAX_INPUT = 4 << 20
 MAX_GAS = 1 << 24
 MAX_CASE = 64 << 20
