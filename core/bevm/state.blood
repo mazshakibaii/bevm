@@ -49,9 +49,18 @@ priv struct Mark {
     length: u64
 }
 
+/// What a transfer or a fee changes in an account.
+@derive(Copy)
+priv struct Funds {
+    nonce: u64
+    balance: Word
+}
+
 /// How to undo one change.
 pub enum Change {
     Account { address: Word, previous: Option<Account> }
+    /// Only these two fields changed. The account was there and still is.
+    Funds { address: Word, nonce: u64, balance: Word }
     Storage { key: StorageKey, previous: Word }
     Transient { key: StorageKey, previous: Word }
     WarmAccount { address: Word }
@@ -71,6 +80,8 @@ pub struct State {
     pub storage: Map<StorageKey, Slot>
     pub transient: Map<StorageKey, Word>
     pub warm_accounts: Set<Word>
+    /// EIP-2929: whether every precompile is warm. They have no entry of their own in `warm_accounts`.
+    priv warm_precompiles: bool
     pub warm_slots: Set<StorageKey>
     /// EIP-161: recipients of nested calls. The transaction removes those that end empty.
     pub touched: Set<Word>
@@ -96,6 +107,7 @@ pub fn State.new(complete: bool) -> State {
         storage: Map.new()
         transient: Map.new()
         warm_accounts: Set.new()
+        warm_precompiles: false
         warm_slots: Set.new()
         touched: Set.new()
         created: Set.new()
@@ -141,6 +153,41 @@ pub fn State.set_account(mut s: State, address: Word, move account: Option<Accou
     s.journal.push(.Account { address, previous: move previous })
 }
 
+/// The nonce and balance, without a copy of the code. An absent account reads as empty.
+priv fn funds(s: State, address: Word) -> Funds fails { Missing } {
+    if s.account(address)? is .Some(account) {
+        Funds { nonce: account.nonce, balance: account.balance }
+    } else {
+        Funds { nonce: 0, balance: Word.of(0) }
+    }
+}
+
+/// `set_account` for a change that keeps the code, which stays where it is. An absent account starts without code.
+priv fn set_funds(mut s: State, address: Word, next: Funds) fails { Missing } {
+    if put_funds(mut s, address, next) is .Some(previous) {
+        s.journal.push(.Funds { address, nonce: previous.nonce, balance: previous.balance })
+    } else {
+        s.set_account(address, .Some(Account { nonce: next.nonce, balance: next.balance, code: [] }))?
+    }
+}
+
+/// The old values if the account is there. Otherwise nothing changes. Not journaled.
+priv fn put_funds(mut s: State, address: Word, next: Funds) -> Option<Funds> {
+    let previous: Option<Funds> = .None
+    let _ = s.accounts.modify(address) { mut entry => previous = swap_funds(mut entry, next) }
+    previous
+}
+
+priv fn swap_funds(mut entry: Option<Account>, next: Funds) -> Option<Funds> {
+    // A pattern cannot lend the account in place, so it moves out and back.
+    let .Some(account) = std.mem.replace(mut entry, .None) else { return .None }
+    let previous = Funds { nonce: account.nonce, balance: account.balance }
+    account.nonce = next.nonce
+    account.balance = next.balance
+    entry = .Some(move account)
+    .Some(previous)
+}
+
 /// An account known to be absent has only zero slots, even if the prestate is not complete.
 pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
     if s.storage.lookup(key) is .Some(slot) {
@@ -154,9 +201,16 @@ pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
 
 /// Changes the current value and leaves the original.
 pub fn State.set_slot(mut s: State, key: StorageKey, value: Word) fails { Missing } {
-    let slot = s.slot(key)?
-    s.storage.insert(key, Slot { original: slot.original, current: value })
-    s.journal.push(.Storage { key, previous: slot.current })
+    let previous = Word.of(0)
+    let listed = s.storage.modify(key) { mut slot =>
+        previous = slot.current
+        slot.current = value
+    }
+    if !listed {
+        let slot = s.slot(key)?
+        s.storage.insert(key, Slot { original: slot.original, current: value })
+    }
+    s.journal.push(.Storage { key, previous })
 }
 
 pub fn State.transient_get(s: State, key: StorageKey) -> Word {
@@ -170,6 +224,7 @@ pub fn State.transient_set(mut s: State, key: StorageKey, value: Word) {
 
 /// Whether the account was cold. It is warm afterwards.
 pub fn State.warm_account(mut s: State, address: Word) -> bool {
+    if s.warm_precompiles && is_precompile(.Osaka, address) { return false }
     let cold = s.warm_accounts.insert(address)
     if cold {
         s.journal.push(.WarmAccount { address })
@@ -243,11 +298,12 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
             .Account { address, previous } => {
                 s.accounts.insert(address, move previous)
             }
+            .Funds { address, nonce, balance } => {
+                let _ = put_funds(mut s, address, Funds { nonce, balance })
+            }
             .Storage { key, previous } => {
                 // The entry is there: set_slot listed it.
-                if s.storage.lookup(key) is .Some(slot) {
-                    s.storage.insert(key, Slot { original: slot.original, current: previous })
-                }
+                let _ = s.storage.modify(key) { mut slot => slot.current = previous }
             }
             .Transient { key, previous } => {
                 s.transient.insert(key, previous)
@@ -277,11 +333,15 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
 
 /// Keeps accounts and storage for the next transaction, clears the rest and closes every checkpoint. Read logs and the refund first.
 pub fn State.end_transaction(mut s: State) {
-    for i in 0..s.storage.len() {
-        s.storage.with_value_mut(i) { slot => slot.original = slot.current }
+    // Only a journaled slot can differ from its original, so slots that nothing wrote cost nothing here.
+    for change in s.journal {
+        if change is .Storage { key, .. } {
+            let _ = s.storage.modify(key) { mut slot => slot.original = slot.current }
+        }
     }
     s.transient.clear()
     s.warm_accounts.clear()
+    s.warm_precompiles = false
     s.warm_slots.clear()
     s.touched.clear()
     s.created.clear()
@@ -291,3 +351,6 @@ pub fn State.end_transaction(mut s: State) {
     s.journal.clear()
     s.marks.clear()
 }
+
+/// EIP-2929 starts every transaction with the precompiles warm. The caller ends or undoes that with the transaction.
+priv fn set_warm_precompiles(mut s: State, warm: bool) { s.warm_precompiles = warm }

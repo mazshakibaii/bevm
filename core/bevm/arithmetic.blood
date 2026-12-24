@@ -167,12 +167,30 @@ priv fn arith_div_rem(x: Word, y: Word) -> ArithDivided {
     arith_divide([x.d, x.c, x.b, x.a, 0, 0, 0, 0, 0], y)
 }
 
-/// `(hi * 2^64 + lo) / d`. Every caller keeps `hi < d`, so neither failure can happen.
+/// `(hi * 2^64 + lo) / d` for `hi < d` and a `d` with its top bit set. This is long division by two 32-bit digits.
+/// `std.u64.div_rem_wide` in Blood 0.0.21 finds one bit at a time when `d` has more than 32 bits.
 priv fn arith_div_wide(hi: u64, lo: u64, d: u64) -> (u64, u64) {
-    std.u64.div_rem_wide(std.u64.Wide { hi, lo }, d) catch {
-        std.DivByZero {} => (0, 0)
-        std.Overflow {} => (0, 0)
+    let (high, rest) = arith_div_half(hi, lo >> 32, d)
+    let (low, left) = arith_div_half(rest, lo & 0xffffffff, d)
+    (high << 32 | low, left)
+}
+
+/// `(hi * 2^32 + half) / d`, whose quotient fits in 32 bits.
+@inline(always)
+@overflow(wrap)
+priv fn arith_div_half(hi: u64, half: u64, d: u64) -> (u64, u64) {
+    let top = d >> 32
+    let low = d & 0xffffffff
+    // At most two too large, because the top bit of `d` is set.
+    let digit = hi / top
+    let rest = hi % top
+    while digit >> 32 != 0 || digit * low > (rest << 32 | half) {
+        digit -= 1
+        rest += top
+        if rest >> 32 != 0 { break }
     }
+    // The remainder is below `d`, so it is exact although both sides may pass 2^64.
+    (digit, (hi << 32 | half) - digit * d)
 }
 
 /// Divide up to 512 bits by a word. Both results are zero when the divisor is zero, as the EVM defines.
@@ -186,18 +204,6 @@ priv fn arith_divide(num: [u64; 9], den: Word) -> ArithDivided {
     let m: u64 = 8
     while m > 0 && u[m - 1] == 0 { m -= 1 }
     if m < n { return ArithDivided { quotient: Word.of(0), remainder: arith_low(u) } }
-
-    if n == 1 {
-        let rest: u64 = 0
-        let i = m
-        while i > 0 {
-            i -= 1
-            let (digit, left) = arith_div_wide(rest, u[i], v[0])
-            q[i] = digit
-            rest = left
-        }
-        return ArithDivided { quotient: arith_low(q), remainder: Word.of(rest) }
-    }
 
     // Shift both so that the divisor's top bit is set. Quotient estimates are then at most two too large.
     let shift = v[n - 1].leading_zeros()
@@ -214,6 +220,19 @@ priv fn arith_divide(num: [u64; 9], den: Word) -> ArithDivided {
             i -= 1
         }
         u[0] = u[0] << shift
+    }
+
+    if n == 1 {
+        // `m` limbs, and what the shift moved into the next one.
+        let rest = u[m]
+        let i = m
+        while i > 0 {
+            i -= 1
+            let (digit, left) = arith_div_wide(rest, u[i], v[0])
+            q[i] = digit
+            rest = left
+        }
+        return ArithDivided { quotient: arith_low(q), remainder: Word.of(rest >> shift) }
     }
 
     let top = v[n - 1]

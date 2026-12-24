@@ -41,16 +41,22 @@ pub fn execute_calls(
 /// `execute_calls` with precompiles from `native`. If the outcome is `Unsupported`, look at `native.pending`.
 pub fn execute_calls_with(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut native: Native, mut s: State
-) -> Outcome { run_calls(move f, fork, code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
+) -> Outcome { execute_owned(move f, fork, code.to_vec(), ctx, env, mut native, mut s) }
+
+/// `execute_calls_with` for a caller that has its own copy of the code.
+priv fn execute_owned(
+    move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, mut native: Native, mut s: State
+) -> Outcome { run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
 
 /// `execute_calls_with` with `limit` in place of CALL_HELD_LIMIT.
 priv fn run_calls(
-    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, limit: u64, mut native: Native, mut s: State
+    move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, limit: u64, mut native: Native
+    mut s: State
 ) -> Outcome {
     let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
     let mark = s.checkpoint()
     let run = ActiveCall {
-        frame: move f, code: code.to_vec(), ctx: root_ctx, mark, output_at: 0, output_size: 0, created: .None
+        frame: move f, code: move code, ctx: root_ctx, mark, output_at: 0, output_size: 0, created: .None
     }
     // Callers of `run`, oldest first, and the bytes they hold.
     let suspended: Vec<ActiveCall> = []
@@ -156,6 +162,12 @@ priv fn start(
         resume(mut run.frame, move done, request.output_at, request.output_size)
         return .Continue
     }
+    if code.is_empty() {
+        // One STOP, which needs no frame.
+        close(mark, true, mut s)
+        resume(mut run.frame, Outcome { halt: .Stop, gas_left: request.gas, output: [] }, 0, 0)
+        return .Continue
+    }
     .Start {
         callee: ActiveCall {
             frame: Frame.with_buffers(request.gas, move input, [])
@@ -225,13 +237,11 @@ priv fn transfer(from: Word, to: Word, value: Word, op: u8, mut s: State) fails 
 
 /// An absent account starts with nonce 0 and no code.
 priv fn set_balance(address: Word, balance: Word, op: u8, mut s: State) fails { Halt } {
-    let next = Account { nonce: 0, balance, code: [] }
-    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
-    if found is .Some(account) {
-        next.nonce = account.nonce
-        next.code = account.code.clone()
-    }
-    s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
+    try {
+        let next = funds(s, address)?
+        next.balance = balance
+        set_funds(mut s, address, next)?
+    } catch { Missing {} => fail Halt.Unsupported { op } }
 }
 
 priv fn word_below(x: Word, y: Word) -> bool {
