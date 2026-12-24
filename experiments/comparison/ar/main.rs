@@ -18,6 +18,11 @@ fn run(program: &str) -> String {
                 let slot = digit(&mut bytes);
                 reads.push(char::from(b'0' + slots[usize::from(slot)]));
             }
+            b'T' => {
+                let slot = digit(&mut bytes);
+                let value = std::mem::take(&mut slots[usize::from(slot)]);
+                reads.push(char::from(b'0' + value));
+            }
             b'B' => saved.push(slots),
             b'C' => drop(saved.pop().expect("commit without scope")),
             b'D' => slots = saved.pop().expect("rollback without scope"),
