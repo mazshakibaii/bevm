@@ -54,7 +54,7 @@ priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails {
     Receipt { success: done.halt is .Stop | .Return, gas_used: used, output: move output, logs: move logs }
 }
 
-/// Move the value and run the target's code. The value moves back unless the frame succeeds.
+/// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
 priv fn txt_call(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome fails { TxUnsupported } {
     let mark = s.checkpoint()
     let done = txt_frame(tx, to, gas, env, mut s) catch {
@@ -73,7 +73,7 @@ priv fn txt_frame(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome
     txt_credit(mut s, to, tx.value)?
     let target = txt_read(s, to)?
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_in(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut s)
+    execute_calls(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
