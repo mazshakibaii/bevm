@@ -1,0 +1,59 @@
+/// Accounts, storage, logs, refunds and warm sets, with a journal that undoes them in reverse order.
+namespace bevm
+
+@derive(Eq)
+pub struct Account {
+    pub nonce: u64
+    pub balance: Word
+    pub code: Vec<u8>
+}
+
+@derive(Copy, Eq, Hash)
+pub struct StorageKey {
+    pub address: Word
+    pub slot: Word
+}
+
+/// `original` is the value when the transaction started.
+@derive(Copy, Eq)
+pub struct Slot {
+    pub original: Word
+    pub current: Word
+}
+
+@derive(Eq)
+pub struct Log {
+    pub address: Word
+    pub topics: Vec<Word>
+    pub data: Vec<u8>
+}
+
+/// The prestate does not say. This is never an EVM result.
+@derive(Copy)
+pub struct Missing {}
+
+/// How to undo one change.
+pub enum Change {
+    Account { address: Word, previous: Option<Account> }
+    Storage { key: StorageKey, previous: Word }
+    Transient { key: StorageKey, previous: Word }
+    WarmAccount { address: Word }
+    WarmSlot { key: StorageKey }
+    Refund { previous: i64 }
+    Log
+}
+
+pub struct State {
+    /// Whether an unlisted account is absent and an unlisted slot is zero. Otherwise both are `Missing`.
+    pub complete: bool
+    /// `.None` is an account known to be absent.
+    pub accounts: Map<Word, Option<Account>>
+    pub storage: Map<StorageKey, Slot>
+    pub transient: Map<StorageKey, Word>
+    pub warm_accounts: Set<Word>
+    pub warm_slots: Set<StorageKey>
+    pub logs: Vec<Log>
+    /// Signed, because a nested frame can take back a refund from its caller.
+    pub refund: i64
+    pub journal: Vec<Change>
+}

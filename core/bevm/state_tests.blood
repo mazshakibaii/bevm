@@ -1,0 +1,12 @@
+namespace bevm
+
+test "a static violation keeps no gas" {
+    assert Frame.finish(Frame.new(100), .StaticViolation).gas_left == 0
+}
+
+test "a storage key is its address and slot" {
+    let seen: Set<StorageKey> = []
+    seen.insert(StorageKey { address: Word.of(1), slot: Word.of(2) })
+    assert seen.contains(StorageKey { address: Word.of(1), slot: Word.of(2) })
+    assert !seen.contains(StorageKey { address: Word.of(2), slot: Word.of(1) })
+}
