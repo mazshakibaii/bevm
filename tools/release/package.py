@@ -20,7 +20,8 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-STATUS = "UNAPPROVED RESEARCH PREVIEW"
+STATUS = "EXPERIMENTAL"
+LEGACY_STATUS = "UNAPPROVED RESEARCH PREVIEW"  # Earlier sealed packages.
 BLOOD = ("bevm-frame", "bevm-tx", "eth-trie", "eth-tx")
 BINARIES = tuple(sorted((*BLOOD, "native-precompile")))
 RESULTS = ("full.jsonl", "full.json", "bridge.jsonl", "transactions.jsonl", "sample.jsonl")
@@ -33,14 +34,15 @@ ENGINES = {"vm", "native", "release"}  # Where the Blood tests run.
 POLICY = "tools/release/tests.json"
 RECORD = "evidence/release-readiness/engine.sha256"  # The Blood binaries that the release notes describe.
 LIMIT = 64 << 20  # Bytes per input file. The largest real one is under 3 MB.
-README = f"""BEVM Osaka execution prototype: {STATUS}
+README = f"""BEVM for Ethereum Osaka ({STATUS})
 
-For private evaluation with synthetic data only. No gate has passed. Do not use it with real assets, accounts,
-credentials or deployments, and do not pass it on. MANIFEST.json holds scope, versions, prerequisites and limits.
+Use synthetic data. This build has not had an independent security review.
+Keep this local package private. See docs/dependencies.md in source.tar for
+the outstanding third-party notices and MANIFEST.json for build details.
 
-Check it before use. Get the seal from the sender by a separate route:
+Get the seal separately from the sender and substitute it for SEAL below.
   echo "SEAL  SHA256SUMS" | sha256sum --check --strict && sha256sum --check --strict --quiet SHA256SUMS
-Then read docs/release.md in source.tar.
+See docs/release.md in source.tar for the full check.
 """
 
 
@@ -171,8 +173,8 @@ def manifest(commit, when, tar, files, bins, lines):
     return {
         "name": "bevm-osaka-preview", "status": STATUS, "distribution": "private, restricted",
         "target": "Linux x86-64-v3, glibc",
-        "scope": "Osaka state execution prototype. 14,664 frozen state_test and 94 transaction_test cases on one host. "
-                 "No blocks, networking, other forks or arm64. Not Ethereum parity, native safety or readiness.",
+        "scope": "Osaka transaction execution. 14,664 state_test and 94 transaction_test cases on one host. "
+                 "Excludes block validation, networking, other forks and arm64.",
         "source": {"commit": commit, "committed": when, "file": "source.tar", "sha256": sha(tar)},
         "versions": dict(zip(("blood", "clang", "rustc", "python", "host"), lines[1:])),
         "references": {"EELS": "tests@v21.0.3", "REVM": "6b2e655b91f21c3a21770bed78def5b379ed1d17",
@@ -185,7 +187,6 @@ def manifest(commit, when, tar, files, bins, lines):
                        "notCheckedAgain": "The build itself. A replay directory is only as trustworthy as the machine that wrote it.",
                        "results": {n: sha(files[n]) for n in RESULTS}},
         "licences": "Not cleared for external redistribution. See docs/dependencies.md in source.tar.",
-        "gates": "None passed. This package approves nothing.",
     }
 
 
@@ -233,7 +234,8 @@ def verify(candidate, seal):
     for name, digest in listed.items():
         need(sha(read(candidate / name)) == digest, f"{name} differs from its digest")
     m = json.loads(read(candidate / "MANIFEST.json"))
-    need(m["status"] == STATUS and m["source"]["sha256"] == listed["source.tar"], "the manifest does not describe this source")
+    need(m["status"] in (STATUS, LEGACY_STATUS), "unknown package status")
+    need(m["source"]["sha256"] == listed["source.tar"], "the manifest does not describe this source")
     need({f"bin/{n}": b["sha256"] for n, b in m["binaries"].items()} == {n: d for n, d in listed.items() if n.startswith("bin/")},
          "the manifest does not describe these binaries")
     with tarfile.open(candidate / "source.tar") as tar:
@@ -257,7 +259,7 @@ def main():
             build(args)
         else:
             verify(args.candidate, args.seal)
-            print(f"{STATUS}. Every file matches the seal.")
+            print("Every file matches the seal.")
     except (Refused, OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as error:
         print(f"REFUSED {error if isinstance(error, Refused) else repr(error)}", file=sys.stderr)
         return 1

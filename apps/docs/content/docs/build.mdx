@@ -85,6 +85,8 @@ S=/tmp/bevm-env                                   # absolute and outside the che
 bash tools/release/verify.sh /tmp/bevm-verified --prepared "$S"   # use a new directory
 ```
 
-<Src path="tools/release/verify.sh">`verify.sh`</Src> prepares the pinned dependencies, builds the release binaries from a clean commit, runs every required test and the whole Osaka replay, and fails if a required test did not run. The recorded run took 222 seconds from a prepared environment. The first run downloads a 945 MB fixture archive and wants about 4 GB of disk.
+<Src path="tools/release/verify.sh">`verify.sh`</Src> prepares the pinned dependencies, builds the release binaries from a clean commit, runs every required test and the whole Osaka replay, and fails if a required test did not run. The recorded run took 222 seconds from a prepared environment. The first run downloads a 945 MB fixture archive and needs about 4 GB of disk.
+
+For byte-for-byte comparison with CI, follow the <Src path="docs/release.md">verification guide</Src>. On Ubuntu 24.04, even the GCC startup files selected by Clang can change a binary's hash.
 
 The repository's <Src path="docs/build.md">build guide</Src> and <Src path="CONTRIBUTING.md">CONTRIBUTING.md</Src> have the remaining detail, including which check fits which change.

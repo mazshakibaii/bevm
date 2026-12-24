@@ -14,8 +14,7 @@ export function Hero() {
         <span>written in Blood.</span>
       </h1>
       <p className="ao-lede">
-        BEVM is an MIT-licensed Osaka execution prototype. Run a transaction against a starting state, inspect the
-        changes, or step through bytecode one instruction at a time.
+        Simulate an Osaka transaction, inspect state changes or step through bytecode one instruction at a time.
       </p>
       <div className="ao-actions">
         <Link to="/$slug" params={{ slug: 'quickstart' }} className="ao-button">

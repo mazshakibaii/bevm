@@ -1,9 +1,9 @@
 ---
 title: Benchmarks
-description: The latest comparison with REVM on four synthetic transaction workloads, its uncertainty, what the timer left out and the earlier results that disagree.
+description: Compare BEVM with REVM on ETH transfers, ERC-20 transfers, swaps and a 256-transaction block.
 ---
 
-REVM remains the recommended default. BEVM was faster in the current transaction test, and that test is four synthetic workloads on one machine. Read the scope before the numbers.
+BEVM executed the 256-transaction block in **0.77 ms**. REVM took **1.26 ms**. Both matched Geth on all four synthetic workloads. The timer covered in-memory execution and excluded block validation.
 
 ## Scope
 
@@ -120,5 +120,3 @@ If you run your own comparison, a few habits keep it honest.
 - Say what the timer covers for each engine, especially bytecode analysis and caching.
 - Check outputs against an independent reference before timing. A fast wrong answer is still wrong.
 - Report the hit rate of BEVM's hash table for your workload.
-
-No adoption, release or gate decision follows from these results.

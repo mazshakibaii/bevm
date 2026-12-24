@@ -81,7 +81,7 @@ convert -size 1200x630 xc:'#08080a' \( -size 1200x630 radial-gradient:'#d3122d40
 
 ## Writing for this site
 
-- BEVM is an MIT-licensed Osaka execution prototype. Never describe it as released, audited, production ready or a full Ethereum client. No version has been assigned.
+- BEVM is an experimental, MIT-licensed library for Osaka execution. Distinguish the public source from packaged binaries.
 - State a figure with its scope. The current README, licence and source outrank older evidence reports.
 - `unsupported` is never an Ethereum result. Keep missing data, rejection and revert apart.
 - BEVM is an independent library. Beth and BloodVM are separate optional projects, and Aorta is an independent chain in development.

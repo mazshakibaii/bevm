@@ -25,9 +25,9 @@ The engine uses only the Blood standard library. Capabilities are declared for e
 
 ## REVM
 
-REVM is the reference the project measures itself against, at v120, commit `6b2e655b`. The repository's guidance is to preserve REVM as a viable outcome, and the release notes say plainly that REVM remains the recommended default.
+We use REVM v120, commit `6b2e655b`, as the Rust reference implementation.
 
-REVM plays three roles here. It is the comparator for the 235 frames. It is the opponent in the [benchmarks](/benchmarks). And its `revm-precompile` crate is the backend that computes precompiles for BEVM, which means agreement between the two engines is no evidence about that arithmetic.
+We compare BEVM with REVM on 235 standalone frames and four [transaction workloads](/benchmarks). Both engines use `revm-precompile`, so comparing them cannot independently check precompile arithmetic.
 
 The official fixtures remain the oracle for parity. REVM's results aid diagnosis.
 
@@ -39,15 +39,11 @@ The <Src path="GLOSSARY.md">glossary</Src> defines both, and <Src path="docs/adr
 
 **BloodVM** is the name for an optional guest runtime with new native resource and permission semantics. The proposed native semantics would be available only in an explicitly opted-in environment, with the Ethereum profile preserving its fork rules.
 
-The decision record treats the execution library, the client and the native runtime as separate investments. Each needs its own evidence. No gate has been approved. Treat both names as plans.
-
-The <Src path="parity/BEVM-Handover.md">original handover</Src> describes the wider roadmap these names come from. It is a planning document and predates the engine. Where it and the current source differ, the source is right.
-
 ## Aorta
 
 [Aorta](https://docs.aorta.network/) is an independent blockchain in development, with its own documentation. This site lives under its domain and borrows its typeface and colours.
 
-The relationship is loose. BEVM is not Aorta's consensus, not its client and not a component Aorta has adopted. Aorta's documentation describes its own execution plans. BEVM can be read, built and tested without knowing anything about Aorta, and nothing in the engine refers to it.
+You can build, test and embed BEVM independently of Aorta.
 
 ## The fixtures and the parity kit
 

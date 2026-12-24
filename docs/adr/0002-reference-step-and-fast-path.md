@@ -1,6 +1,6 @@
 # ADR 0002 · One reference step, and a fast path that refuses
 
-In the engine since #47, extended in #54. Written down on 24 December 2026 for #55, after the independent review in #52. It describes a decision the code already made and approves no gate.
+In the engine since #47, extended in #54. Written down on 24 December 2026 for #55, after the independent review in #52.
 
 ## Context
 

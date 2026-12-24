@@ -4,4 +4,4 @@ Read [GLOSSARY.md](../../GLOSSARY.md) and relevant [architecture decisions](../a
 
 If a new concept changes the meaning of a test or public contract, update its definition in the same branch. Keep provisional hypotheses in the issue's report. Record accepted architectural decisions in consecutively numbered Markdown files in `docs/adr/` with context, decision, consequences and links. Surface conflicts explicitly and supersede previous decisions with a new ADR.
 
-Use `domain-modeling` for terminology and `codebase-design` for competing designs. The [decision template](../../parity/evidence/decision.template.md) captures gate evidence and sign-off separately.
+Use `domain-modeling` for terminology and `codebase-design` for competing designs.

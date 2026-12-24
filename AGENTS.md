@@ -1,11 +1,11 @@
 # BEVM
 
-This repository holds an Osaka execution prototype. No investment or release gate has passed. Use synthetic data, no real assets, accounts, credentials or live deployments. Separate BEVM, the Ethereum execution library, from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
+BEVM is a public, MIT-licensed Ethereum execution library for Osaka, written in Blood. Use synthetic data, no real assets, accounts, credentials or live deployments. Separate BEVM, the Ethereum execution library, from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
 
 ## Start here
 
-1. Read the assigned GitHub issue and the [current status](evidence/sprint/report.md). The [discovery experiments](https://github.com/mazshakibaii/bevm/tree/698868ef42bdfddbf37134cc113958392a4d7bce/discovery) S01 to S08 are finished. Later scope and results are in the [release notes](RELEASE_NOTES.md), [release guide](docs/release.md) and [comparison report](evidence/comparison/report.md). If no issue is given, ask the host. A label alone does not clear a blocker.
-2. Read the relevant part of the [handover](parity/BEVM-Handover.md), [glossary](GLOSSARY.md) and applicable [ADRs](docs/adr/). Read prerequisite reports and identify which claim this issue can test.
+1. Start with the assigned GitHub issue, [release notes](RELEASE_NOTES.md) and [contributor guide](CONTRIBUTING.md). If no issue is given, ask the host. Check dependencies before claiming.
+2. Read the [glossary](GLOSSARY.md) and applicable [ADRs](docs/adr/). Read prerequisite reports and identify which claim this issue can test.
 3. Work on one issue in `slice/<GitHub number>`. Respect its path ownership and total effort cap. Commit only intended paths. A Boat worker uses the reviewed host brief and a checkout without a push remote. The host owns live issue state, integration, reviews, credentials and CI.
 4. Establish one failing check, make the smallest change, then rerun it. Use independent expected values. Record unsupported inputs, uncertainty and failures just as carefully as successes.
 
@@ -36,6 +36,6 @@ The checkout contains the [pinned engineering skills and Blood guide](.agents/sk
 - The [parity kit](parity/README.md) is frozen. Run its documented commands inside `parity/`. New adapters, fixtures, reports and experiments live outside it. Treat a baseline change as an explicit reviewed revision.
 - Store a concise `evidence/Sxx/report.md` with the question, inputs, commits, commands, environment, expected vs observed results, failures, spend, limitations and next decision. Use [templates](parity/evidence/). Keep archives and large traces out of Git. Record durable private locations and hashes.
 - Missing data or host errors cannot count as EVM rejections. A smoke test, model trace or timing screen cannot establish Ethereum parity, native safety or deployment readiness. Never fabricate an approval or silently change a denominator.
-- Return **READY** with issue, commit, scope, commands and results, evidence and residual risks. For an unresolved dependency return **QUESTION** with the smallest decision needed, impact and recommendation after completing independent work. A failed experiment can be complete evidence. Keep gate approval with its named owner.
+- Return **READY** with issue, commit, scope, commands and results, evidence and residual risks. For an unresolved dependency return **QUESTION** with the smallest decision needed, impact and recommendation after completing independent work. A failed experiment can be complete evidence. Report findings separately from decisions made by the project owners.
 
 See the [Boat runbook](docs/agents/boat.md) for dispatch, collection, review and recovery. No worker should assign issues, alter host settings, publish artifacts or merge on its own.

@@ -1,6 +1,6 @@
 ---
 title: An Ethereum Virtual Machine written in Blood
-description: Developer documentation for BEVM, an MIT-licensed Osaka execution prototype written in Blood, with the evidence behind each claim.
+description: Run Osaka transactions, trace bytecode and embed the BEVM Ethereum execution library in Blood.
 ---
 
 <Hero />
@@ -11,7 +11,7 @@ BEVM takes a decoded transaction with a recovered sender, a block environment an
 
 It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, so the host supplies those pieces.
 
-BEVM is experimental. Use synthetic data. The <Src path="README.md">README</Src> and the <Src path="LICENSE">MIT licence</Src> are the current word on what it is, and these pages follow them.
+BEVM is experimental and <Src path="LICENSE">MIT licensed</Src>. Use synthetic data. See the <Src path="RELEASE_NOTES.md">release notes</Src> for compatibility and performance.
 
 ## Where to start
 
@@ -36,8 +36,8 @@ These figures come from one recorded run of the current engine on one x86-64 mac
 | Osaka `transaction_test` decoding cases | 94 of 94 | [Verification](/verification#transaction-decoding) |
 | Standalone frames matching REVM | 235 of 235 | [Verification](/verification#frames) |
 
-Passing this selection does not show general Ethereum equivalence. No block fixtures run, and precompile arithmetic is done by a Rust library outside Blood. The [limits](/support) page has the whole list, kept blunt on purpose.
+The suite covers Osaka transaction execution. It excludes block validation. A separate Rust library handles precompile arithmetic. See [support and limits](/support).
 
 ## Provenance
 
-Every source and evidence link on this site points at repository revision <Src path="README.md">`3c20b1d`</Src> of 24 December 2026. The recorded test run used engine revision `9b908ce`, verified as part of `b95f259`. The <Src path="evidence/release-readiness/report.md">readiness report</Src> explains how those revisions relate.
+Source links point to <Src path="README.md">`6047f35`</Src>. The [verification report](/verification) identifies the exact revisions used for each test.
