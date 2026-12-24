@@ -2,9 +2,13 @@
 
 24 December 2026 · base `6c9ff69` · timed engine `0c0700b` · old Blood engine against new Blood engine only · sign-off **pending**
 
-**The new engine is clearly faster on four of ten cases, and slower on none in the final runs.** It takes 0.29 times the old time on memory work, 0.48 on branches, 0.67 on token calls with storage and logs, and 0.93 on wide division.
+How much less time does the new engine take than the one at `6c9ff69`?
 
-**The primary case, `sum-squares`, ends without a formal claim.** Its ratio was 0.30, 0.26 and 0.31 in three runs. Each time its control, the new engine against itself, passed the planned 1.05 limit (upper ends 1.084, 1.061 and 1.069). The effect is far larger than that noise, but the plan came first.
+**In the final runs the new engine was faster on four of ten frame cases, and no slowdown was resolved.** It took 0.29 times the old time on memory work, 0.48 on branches, 0.67 on token calls with storage and logs, and 0.93 on wide division.
+
+**The primary case, `sum-squares`, is inconclusive.** Its ratio was 0.30, 0.26 and 0.31 in three runs. Each time its control, the new engine against itself, exceeded the planned 1.05 limit (upper ends 1.084, 1.061 and 1.069). The plan allows no claim from such a run, however large the difference looks.
+
+This page covers the engine and its frame timings. The [host checks](host.md) cover the Osaka corpus without the precompile backend and the transaction program. The [build study](build.md) covers faster rebuilds, which are opt-in.
 
 ## Timings
 
@@ -28,17 +32,17 @@ New time over old time, so **below 1 is faster**. 40 alternating pairs per case,
 
 Rows marked "repeat" are [run-03](run-03.json). The rest are [run-02](run-02.json).
 
-**Every attempt.** [run-01](run-01.json) timed an earlier build (`4ef5f62`). Three controls were noisy and five cases had a batch under 50 ms. It showed tiny frames 10 to 15% slower. Exploration confirmed that and the engine was fixed. The plan was then amended, before any further pair, to use longer batches and 40 pairs. run-02 timed the new binaries, and run-03 is the one repeat the plan allows, for the three noisy cases.
+**Every attempt.** [run-01](run-01.json) timed an earlier build (`4ef5f62`). Five controls left the planned range and five cases had a batch under 50 ms, with `exact-42` and `wide` in both groups. The plan's amendment counts three noisy cases, because the script labels a short batch first. The other two cases were faster, `division` at 0.91 and `straight` at 0.93. The three tiny frames came out at 1.10 to 1.15 times the old time, which run-01 cannot prove. Exploration agreed with it, so the engine was changed. The plan was then amended, before any further pair, to use longer batches and 40 pairs. run-02 timed the new binaries, and run-03 is the one repeat the plan allows, for the three noisy cases.
 
 ## What was slow, and what changed
 
-The old engine ran every instruction through `Frame.step`. Each word it popped was copied through a result in memory as 2, 14 and 16 bytes and then read back in 8-byte parts. Processors usually stall on that. This comes from reading the compiled code, since hardware counters were not available. Exploration put the loop at 5.5 ns per instruction.
+The old engine ran every instruction through `Frame.step`. Its compiled code copied each popped word through a result in memory as 2, 14 and 16 bytes and then read it back in 8-byte parts. Such reads may have to wait for the writes. No hardware counters were read, so this cause is a guess. Exploration put the loop at 5.5 ns per instruction.
 
-- **A fast loop, [run.blood](../../core/bevm/run.blood).** `run_ahead` keeps the program counter, gas and top word in registers. It executes an instruction only when nothing can go wrong with it, and stops in front of any other. `Frame.step` then runs that one, so every halt, fault, host opcode and trace line has one implementation. `execute`, `execute_in` and `execute_calls` all use it.
+- **A fast path, [run.blood](../../core/bevm/run.blood).** `run_ahead` keeps the program counter, gas and top word in registers. It executes an instruction only when nothing can go wrong with it, and stops in front of any other. `Frame.step` then runs that one, so every halt, fault, host opcode and trace line has one implementation. `execute`, `execute_in` and `execute_calls` all use it.
 - **`pop`** no longer builds that result. PUSH data, MLOAD and CALLDATALOAD read 8 bytes at a time.
 - **MUL and EXP** compute only the low 256 bits.
-- **The jump table** is decoded up to the furthest target so far, not over the whole code.
-- **A frame starts with room for 32 stack words**, 1 KiB. Without it tiny frames took the same time. Its own benefit was not measured.
+- **The jump table** is decoded up to the furthest target so far, not over the whole code. This changes the public `Frame`. `scanned` is a new field, and `starts` now marks only the valid JUMPDESTs found so far. See the [notes for callers](build.md#framestarts-and-framescanned).
+- **The stack is preallocated** with room for 32 words, 1 KiB per frame. Without it tiny frames took the same time. Its own benefit was not measured.
 
 All bounds and overflow checks stay on. One caught a mistake during this work: PUSH9 on the 8-byte path trapped in an existing test. The price is a file of 373 lines, and the common opcodes now exist twice.
 
@@ -46,17 +50,21 @@ All bounds and overflow checks stay on. One caught a mistake during this work: P
 
 | Check | Result |
 |---|---|
-| Unit tests, native and VM engine | 344 of 344 on each |
-| New tests: the fast loop against stepping, for each opcode at each gas amount, high limbs, stack edges, jumps and memory | 21 pass on both engines |
+| Unit tests here, with the two that `782395b` added | 344 of 344 in VM and in native, and in release native after the merge |
+| Unit tests on the [host](host.md), before those two | 342 of 342 in VM, native and release native |
+| New tests: 20 compare the fast path with stepping, for each opcode at each gas amount, high limbs, stack edges, jumps and memory. One checks the 256-bit product | 21 pass in VM and in native |
 | Eight planted faults | 8 caught. Two got through the first version of the tests, which were then extended |
-| Random frames, old against new, results and every trace step | 68,000 frames from six seeds and 1,484,972 trace lines, all identical |
+| Random frames, old against new, final results | 68,000 frames from six seeds, all identical |
+| Traces of a fifth of those frames | 1,484,972 lines, all identical. They cover `Frame.step` only, see [Limits](#limits) |
 | The same frames against a [separate interpreter](../../experiments/performance/workloads.py) | 57,735 checked, none wrong. The others stop at a host opcode, use one it lacks or have extreme gas |
 | `blood check`, `blood lint` | Clean, 0 findings |
 | Release rebuild from the commit | Same bytes as the timed binaries |
 | Frozen kit smoke | 235 of 235 |
 | Python VM tests, with the **old Blood engine in the REVM slot** | 35 pass. They check literals and old against new, not REVM |
 
-**Not run, because they need an excluded or host-owned part:** anything with REVM or the native precompile helper, the 14,664-case corpus, `verify.sh`, arm64. The corpus is the one to run before merging, since it covers state and transactions far better than `token-calls`.
+**The [host](host.md) also checked this engine, without the precompile backend.** All 14,664 frozen Osaka cases gave the same rows as the old engine. 11,160 pass, 3,504 are unsupported and there were no host errors. In the transaction program `bevm-tx`, one synthetic arithmetic transaction ran 5.13 times as fast as at `6c9ff69`. The storage transaction resolved no difference, and the control of the empty one failed. The 5.13 is for that program and that transaction only. It does not settle `sum-squares`.
+
+**No result here for:** the full replay with the precompile backend, which #47 leaves out, anything with REVM, `verify.sh` and arm64.
 
 ## Ideas that did not make it
 
@@ -72,7 +80,7 @@ Exploration on a noisy VM, so rough. Fastest run of the loop in µs, against 72 
 | Force limbs into general registers with `black_box` | No measurable gain |
 | Start with 0, 4 or 16 stack words | No difference on tiny frames |
 
-**Not tried:** checking gas and stack once per block, which needs exact gas again at each fault. Fusing common pairs such as PUSH and JUMPI. Sharing jump tables between frames that run the same code. Faster division, which is now the slowest opcode group.
+**Not tried:** checking gas and stack once per block, which needs exact gas again at each fault. Fusing common pairs such as PUSH and JUMPI. Sharing jump tables between frames that run the same code. Faster division, the slowest case timed here.
 
 ## Building
 
@@ -87,12 +95,14 @@ Release build of the bench program, median of three with a wide spread, so old a
 | New store, object cache kept | 0.90 s | 0.93 s |
 | Program size | 354,568 | 362,760 bytes |
 
-Keeping `BLOOD_OBJ_CACHE` for a second checkout saves more than half of a first build, and `--dev` about half of a rebuild. The evidence scripts start empty on purpose and should stay so.
+Keeping `BLOOD_OBJ_CACHE` with a new store saves more than half of a first build, and `--dev` about half of a rebuild. To rebuild all four programs after each edit, see the [build study](build.md), which was timed on the old engine. The evidence scripts start empty on purpose and should stay so.
 
 ## Limits
 
-- One shared VM whose speed moved by 10 to 30% during the runs. Nothing here says how BEVM compares with REVM. #45 measured that on another machine, so do not combine the ratios.
-- `straight` shows that code without repetition gains nothing. A likely cause is mispredicted dispatch, but that was not checked.
+- **Traces.** `--trace` runs `Frame.step` for every instruction and never enters the fast path. So equal traces, here and in the host's frames, only show that `Frame.step` still behaves as before. On random frames the fast path is compared by status, gas left and output. The new tests also compare its program counter, gas, stack and memory, but only on their own code.
+- **Partial corpus.** 3,504 of the 14,664 cases stop as unsupported without the precompile backend and are not passes. Equal rows show no regression in what ran. They are not a new parity result.
+- **Noise.** The frame runs used one shared VM whose speed moved by 10 to 30%. `sum-squares` and `wide` never had a clean control. Nothing here says how BEVM compares with REVM. #45 measured that on another machine, so do not combine the ratios.
+- `straight` is one random program. The final run resolved no difference on it, and run-01 had the earlier build at 0.93. Neither says how other code without repetition behaves, and the cause was not checked.
 - `token-calls` is one small synthetic contract. Its expected gas left comes from the old engine. Its output follows from the contract.
 - The author wrote the engine, the tests and the separate interpreter.
 
@@ -106,10 +116,10 @@ python3 -B experiments/performance/build_times.py /tmp/b47 /tmp/times47
 python3 -B parity/tools/parity.py smoke -- /tmp/b47/new-frame
 ```
 
-- **Tools:** Blood 0.0.21 (`ecd70744`), Clang 18, libLLVM 20.1, x86-64 Ubuntu, Linux 7.0.0-44, AMD EPYC 9135 guest with 8 vCPUs.
+- **Tools:** Blood 0.0.21 (`ecd70744`), Clang 18.1.3, GNU ld 2.42, libLLVM 20.1.2, glibc 2.39, x86-64 Ubuntu 24.04, Linux 7.0.0-44, AMD EPYC 9135 guest with 8 vCPUs.
 - **Binaries:** `old-bench` `ba8c890a81a775e7291c87489fdaa9ad414cf7e9083325b49a1216713404db9c`, the same bytes as in #45. `new-bench` `4e69310fbff19fa95549f06d429aa7a47bdddb00fdf45c9ad843976571ad6a00`. The run files have the rest.
-- **Spend:** About 43 minutes of wall time against a 30-minute budget, on one 8-vCPU VM. The sandbox agent restarted twice. The likely cause was the separate interpreter here, which could ask for gigabytes of memory before checking gas. It now checks first and runs under a limit. Tokens and cost are unavailable.
+- **Spend:** About 43 minutes of wall time to the first version of this report, against a 30-minute budget, on one 8-vCPU VM. The time over went to timing controls, review and integration. The final merge and its review took about 15 minutes more. The host and build work is not included. The sandbox agent restarted twice. The likely cause was the separate interpreter here, which could ask for gigabytes of memory before checking gas. It now checks first and runs under a limit. Tokens and cost are unavailable.
 
 ## Next decision
 
-Run the state corpus on this branch. If it passes, merge, and leave the release reference as it is until the full validation. Then repeat `sum-squares` on a quieter machine under the same plan before quoting a figure for it.
+Keep `main` and the release reference unchanged. The next check is the full corpus replay with the precompile backend. A figure for `sum-squares` needs a new plan and a quieter machine, because this plan allows no further run.

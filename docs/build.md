@@ -42,11 +42,18 @@ python3 -B -m unittest discover -s tests
 python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
 ```
 
-[run.blood](../core/bevm/run.blood) is the fast path that `execute`, `execute_in` and `execute_calls` use for common opcodes. `Frame.step` stays the reference. Change an opcode in both, then run `blood test core/bevm/run_tests.blood` in both engines, which compares them at every gas amount. To time a change against an older commit, use the [Blood-only tools](../evidence/performance/report.md#reproduce).
+[run.blood](../core/bevm/run.blood) is the fast path that `execute`, `execute_in` and `execute_calls` use for common opcodes. `Frame.step` stays the reference. Change an opcode in both, then run `blood test core/bevm/run_tests.blood` in both engines, which compares them at every gas amount. `--trace` uses `Frame.step` only, so equal traces do not test the fast path. Create frames with `Frame.new` or `Frame.with_buffers`, and see the [changed `Frame` fields](../evidence/performance/build.md#framestarts-and-framescanned) if you read `starts`. The [host checks](../evidence/performance/host.md) ran it on the Osaka corpus without the precompile backend. To time a change against an older commit, use the [Blood-only tools](../evidence/performance/report.md#reproduce).
 
-While developing, `blood build --dev` rebuilds in about half the time, and a second checkout can share `BLOOD_OBJ_CACHE`. Start from empty caches for evidence.
+While developing, `blood build --dev` rebuilds one program in about half the time. If you rebuild several programs after each edit, there is an opt-in script that keeps a warm store for each. It also deletes the old program when its build fails, which plain `blood build` does not.
 
-Without those variables the native tests skip, so a green `verify.sh` does not show that the engine works. [EVM replay](evm-replay.md) prepares every dependency and runs the whole frozen Osaka corpus. Through these executables, opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
+```bash
+. "$S/env"                                           # from this checkout's root
+bash experiments/performance/build/build.sh OUT_DIR   # bevm_tx, bevm (which is bevm-frame), eth_tx and eth_trie
+```
+
+To build only some of them, add their names. The [build study](../evidence/performance/build.md) has the timings, controls and limits. Start from empty stores and caches for evidence.
+
+Without `BEVM_FRAME` and `REVM_FRAME` the native tests skip, so a green `verify.sh` does not show that the engine works. [EVM replay](evm-replay.md) prepares every dependency and runs the whole frozen Osaka corpus. Through these executables, opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
 
 The library entry `execute_in` adds state, logs and the environment. See the [host API](host-api.md) and its [evidence](../evidence/state-frames/report.md). Run `blood test` in both engines to check it. For the fixed native harness, run `blood build hosted.cli.main --release -o /path/to/bevm-hosted`, then `BEVM_HOSTED=/path/to/bevm-hosted python3 -B tests/test_vm_hosted.py`.
 
