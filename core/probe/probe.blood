@@ -1,0 +1,6 @@
+namespace probe
+
+/// Compiler smoke test for the fixed synthetic example. No settlement authority.
+pub fn example_pence() -> u64 {
+    100u64 * 1000
+}

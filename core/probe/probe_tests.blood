@@ -1,0 +1,5 @@
+namespace probe
+
+test "one hundred units at ten pounds each" {
+    assert example_pence() == 100000
+}
