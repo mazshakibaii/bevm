@@ -11,7 +11,7 @@ Two steps happen outside `tx_apply`.
 
 **Decoding.** The `eth_tx` package turns bytes into fields for legacy transactions and types 1 to 4. It checks the RLP shape, canonical integers, signature ranges and the chain ID. It does no hashing, no sender recovery and no intrinsic gas. The <Src path="core/eth_tx/README.md">`eth_tx` README</Src> lists every error name it reports. A type 3 network wrapper that carries the blobs themselves is `unsupported`.
 
-**Recovery.** Something must recover the sender from the signature, and for type 4 the authority of each tuple. BEVM has no secp256k1 in Blood. In the replay, <Src path="adapters/tx/oracle.py">`oracle.py`</Src> does it in Python with pinned libraries. An embedder must bring their own.
+**Recovery.** Something must recover the sender from the signature, and for type 4 the authority of each tuple. BEVM has no secp256k1 in Blood. In the replay, <Src path="adapters/tx/oracle.py">`oracle.py`</Src> does it in Python with pinned libraries. The [standalone program](/standalone) links libsecp256k1 for it. If you embed the library, recovery is yours to supply.
 
 The result is a `Tx` with a `sender`, which is where the engine starts.
 

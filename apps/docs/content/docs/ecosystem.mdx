@@ -11,7 +11,7 @@ BEVM is an independent library. It executes Ethereum transactions and stops ther
 |---|---|---|
 | BEVM | The Blood Ethereum Virtual Machine. An embeddable execution library | This project |
 | Blood | The programming language BEVM is written in | Compiler and standard library. Pinned at 0.0.21 |
-| REVM | The Rust EVM | Pinned comparator for tests and benchmarks. Its precompile library does BEVM's precompile arithmetic |
+| REVM | The Rust EVM | Pinned comparator for tests and benchmarks. Its precompile library also does the arithmetic in BEVM's replay |
 | EELS | The Ethereum Execution Layer Specification | Source of the fixtures that define a pass |
 | Beth | An optional Ethereum execution client that could be built around BEVM | A separate idea. Not part of this library |
 | BloodVM | An optional native guest runtime with its own resource and permission rules | A separate idea. Disabled in Ethereum mode |
@@ -27,7 +27,7 @@ The engine uses only the Blood standard library. Capabilities are declared for e
 
 We use REVM v120, commit `6b2e655b`, as the Rust reference implementation.
 
-We compare BEVM with REVM on 235 standalone frames and four [transaction workloads](/benchmarks). Both engines use `revm-precompile`, so comparing them cannot independently check precompile arithmetic.
+We compare BEVM with REVM on 235 standalone frames and four [transaction workloads](/benchmarks). In the replay both engines use `revm-precompile`, so comparing them cannot independently check precompile arithmetic.
 
 The official fixtures remain the oracle for parity. REVM's results aid diagnosis.
 

@@ -21,6 +21,8 @@ bash tools/ci/verify.sh
 
 This checks the frozen parity kit, the pinned skills, the Python harnesses and a toy model. It skips the native tests when no binaries are set, so a green result here does not show that the engine works. It is a quick sanity check and an honest one, provided you remember what it skipped.
 
+To run signed transactions, build the optional [standalone program](/standalone). It has its own script and prerequisites.
+
 ## Pinned Blood
 
 Blood 0.0.21 is pinned in <Src path="workspace.blood">`workspace.blood`</Src>. The <Src path="tools/blood/install.sh">installer</Src> checks the release SHA-256 before unpacking and leaves your global toolchain untouched.
@@ -56,7 +58,7 @@ blood test --engine vm
 blood test --engine native
 ```
 
-The recorded run counted 372 Blood tests, passing in the VM engine, native and native `--release`. One test was added afterwards, so a whole run should now count 373.
+The <Src path="evidence/S72/report.md">latest recorded run</Src> counted 379 Blood tests, passing in the VM engine, native and native `--release`. The standalone program has [its own tests](/verification#standalone-program).
 
 If you change an opcode, change it in both `Frame.step` and the fast path, then run the tests that compare the two.
 

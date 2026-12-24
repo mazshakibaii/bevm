@@ -28,7 +28,28 @@ description: What each set of tests feeds the engine, what a pass proves, what i
 | Python tests | 286 of 293 passed. 7 optional ones did not run |
 | Planted engine faults | 5 of 5 caught by the comparison with REVM |
 
-The seven Python tests that did not run are historical and named in <Src path="tools/release/tests.json">`tests.json`</Src>. Any other skip fails the run. The <Src path="evidence/release-readiness/report.md">readiness report</Src> has the hashes of the binaries and outputs.
+The seven Python tests that did not run are historical and named in <Src path="tools/release/tests.json">`tests.json`</Src>. Any other skip fails the run. The <Src path="evidence/release-readiness/report.md">readiness report</Src> describes this run and has the hashes of its outputs. The recorded binary hashes now come from the later run below.
+
+### Run after the standalone program was added
+
+The same command passed again at `07c267a`, also on 24 December 2026. The replay, decoding, sample and frame totals did not change. It counted 379 Blood tests in each mode, and 298 of 305 Python tests passed with the same seven optional ones left out. The <Src path="evidence/S72/report.md">report</Src> has the details.
+
+## Standalone program
+
+The optional [standalone program](/standalone) has its own check, `bash tools/release/standalone.sh NEW_DIR --prepared "$S"`. These results are separate from the run above and do not replace it.
+
+| Check at `07c267a` | Result |
+|---|---|
+| Osaka state tests from signed bytes, with reply and state root compared | 14,664 of 14,664 |
+| Command line tests, including chains 1, 1337 and 2^64 - 1 | 30 passed |
+| Blood tests of the joined package | 391 passed |
+| Planted faults | 4 of 4 caught |
+
+The corpus and control runs used an empty environment. A system call trace showed no child process and no network call. Python and Rust served only the tests.
+
+The state tests use chain 1 only. Other chain IDs rest on worked values, with no second engine. The EELS fixtures and published vectors check the linked libraries.
+
+## Three sets of inputs
 
 Three sets of inputs carry the weight. They test different things, so it is worth taking them one at a time.
 
@@ -73,7 +94,7 @@ All 14,664 cases ran under **Osaka** rules. A fork name is the fixture folder, u
 
 - **Return data.** The state fixtures publish none, so the corpus cannot check it. The `output` field is checked for form only.
 - **Precompile arithmetic by Blood.** There is none. The fixtures do check the Rust library's answers independently, which is useful, but it is evidence about that library.
-- **Signature recovery by Blood.** Python does it in the replay.
+- **Signature recovery by Blood.** Python does it in the replay, and libsecp256k1 in the standalone program.
 - **Blocks.** A state test is one transaction. Nothing here exercises system calls, withdrawals, reorgs or sync.
 - **Other chains.** Chain ID 1 only.
 
@@ -118,8 +139,9 @@ Earlier in the work, planted faults in `DUP7`, `SWAP9` and the divider passed al
 | Part | Role and limit |
 |---|---|
 | Blood 0.0.21, Clang and LLVM | Compile the engine. Blood is pre-alpha |
-| Rust `revm-precompile`, from pinned REVM v120 | Does all precompile arithmetic. Blood checks the reply's shape and gas bound |
+| Rust `revm-precompile`, from pinned REVM v120 | Does all precompile arithmetic in the replay. Blood checks the reply's shape and gas bound |
 | Python and pinned libraries | Recover senders and set-code signers, run the bridge and score fixtures. Packages are pinned by file hash |
+| Native libraries in the standalone program | Recover signers and do its precompile arithmetic, inside the process |
 | EELS fixtures | Supply the expected results |
 
 There has been no independent security review. Passing this selection does not show general Ethereum equivalence.

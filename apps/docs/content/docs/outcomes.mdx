@@ -14,7 +14,7 @@ An incomplete engine meets inputs it cannot judge. If it reported them as a reve
 | Accepted, with success, revert or exception | What Ethereum does with the transaction or frame | If it equals the fixture |
 | Rejected, with a reason | The transaction is invalid under Osaka | If the fixture expects that reason |
 | `unsupported` | This engine or adapter cannot tell | Never |
-| `error` | The harness or a helper program failed, such as a crash, timeout or malformed reply | Never |
+| `error` | The harness, a helper program or a linked library failed, such as a crash, timeout or malformed reply | Never |
 
 Totals never shrink. An unsupported case stays in the denominator, and the strict replay accepts none. <Src path="docs/adr/0004-unsupported-is-not-a-result.md">ADR 0004</Src> records the decision.
 
@@ -73,6 +73,8 @@ The two memory limits are BEVM's own and protect the host. Ethereum has no such 
 Unsupported stops the whole transaction and undoes it. If you drive frames yourself, do not push 0 for a child call that ends this way. Stop and report it.
 
 After `TxUnsupported` from `tx_apply_with`, look at `native.pending`. If it is set, a precompile answer would help and the run should start again with it. [Native precompiles](/precompiles) shows the loop.
+
+After `TxUnsupported` from `tx_apply_direct`, look at `native.fault`. If it is true, the linked backend failed and you should report an error. Otherwise the engine cannot judge the case.
 
 ## Rejection names
 
