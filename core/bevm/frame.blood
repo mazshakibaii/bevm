@@ -273,7 +273,7 @@ priv fn expand(mut f: Frame, op: u8, offset: Word, size: Word) -> u64 fails { Ha
         let before = memory_cost(old)?
         f.charge(memory_cost(words)? - before)?
         if words * 32 > MEMORY_LIMIT { fail Halt.Unsupported { op } }
-        f.memory.resize_u8(words * 32, 0)
+        extend_memory(mut f.memory, words * 32)
     }
     offset.d
 }

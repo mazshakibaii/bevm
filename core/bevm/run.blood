@@ -21,6 +21,25 @@ priv struct Run {
 /// Execute instructions up to the next one that needs `Frame.step`. That can be the first. Never halts.
 /// `jumps` starts out as `new_jumps()` and stays with the frame and its code.
 priv fn run_ahead(mut f: Frame, mut jumps: Jumps, code: [u8]) {
+    run_loop(mut f, mut jumps, code) { mut _r, mut _below, _memory, _op => false }
+}
+
+/// `run_ahead` for `Frame.step_in`. It also executes the common host opcodes that only read.
+priv fn run_ahead_in(mut f: Frame, mut jumps: Jumps, code: [u8], ctx: CallContext, env: Env, mut s: State) {
+    run_loop(mut f, mut jumps, code) { mut r, mut below, memory, op =>
+        match op {
+            0x20 => r.hash(mut below, memory, mut s)
+            0x30 | 0x32 | 0x33 | 0x34 | 0x3a | 0x41 | 0x42 | 0x43 | 0x44 | 0x45 | 0x46 | 0x48 | 0x4a =>
+                r.push_field(mut below, op, ctx, env)
+            0x54 => r.sload(ctx.address, mut s)
+            _ => false
+        }
+    }
+}
+
+/// `host` gets the opcodes that need one, under the same rule: it succeeds, or it changes nothing and returns false.
+@inline(always)
+priv fn run_loop(mut f: Frame, mut jumps: Jumps, code: [u8], host: (mut Run, mut Vec<Word>, [u8], u8) -> bool) {
     let r = Run { pc: f.pc, gas: f.gas, top: Word.of(0), empty: false }
     let below = std.mem.take(mut f.stack)
     let more = r.settle(mut below, 0)
@@ -75,7 +94,7 @@ priv fn run_ahead(mut f: Frame, mut jumps: Jumps, code: [u8]) {
                     | 0x8f => r.dup(mut below, (op - 0x80).to_u64())
                 0x90 | 0x91 | 0x92 | 0x93 | 0x94 | 0x95 | 0x96 | 0x97 | 0x98 | 0x99 | 0x9a | 0x9b | 0x9c | 0x9d
                     | 0x9e | 0x9f => r.swap(mut below, (op - 0x8f).to_u64())
-                _ => false
+                _ => host(mut r, mut below, f.memory, op)
             }
             if !more { break }
         }
@@ -272,6 +291,43 @@ priv fn Run.reach(mut r: Run, mut memory: Vec<u8>, cost: u64, size: u64) -> bool
     true
 }
 
+/// KECCAK256 of memory that is already there, so only the hash is left to pay.
+@inline(always)
+priv fn Run.hash(mut r: Run, mut below: Vec<Word>, memory: [u8], mut s: State) -> bool {
+    let n = below.len()
+    if n == 0 { return false }
+    let at = r.top
+    let size = below[n - 1]
+    if at.a | at.b | at.c | size.a | size.b | size.c != 0 { return false }
+    if at.d > memory.len() || size.d > memory.len() - at.d { return false }
+    let cost = 30 + 6 * ((size.d + 31) / 32)
+    if r.gas < cost { return false }
+    let w = state_hash(mut s, memory[at.d..at.d + size.d])
+    r.gas -= cost
+    let _ = below.items.pop()
+    r.top = w
+    true
+}
+
+/// The opcodes that push a word of the context, the transaction or the block.
+@inline(always)
+priv fn Run.push_field(mut r: Run, mut below: Vec<Word>, op: u8, ctx: CallContext, env: Env) -> bool {
+    let w = env_field(op, ctx, env) catch { _ => return false }
+    r.push(mut below, 2, w)
+}
+
+/// SLOAD with gas for a cold slot, whether it is cold or not, so that nothing gets warm before the rest is certain.
+@inline(always)
+priv fn Run.sload(mut r: Run, address: Word, mut s: State) -> bool {
+    if r.gas < COLD_SLOT_GAS { return false }
+    let key = StorageKey { address, slot: r.top }
+    let slot = s.slot(key) catch { Missing {} => return false }
+    r.gas -= if s.warm_slot(key) { COLD_SLOT_GAS } else { WARM_GAS }
+    let w = slot.current
+    r.top = w
+    true
+}
+
 /// Grow memory to hold `end` bytes and return the gas left. `.None` changes nothing.
 @inline(never)
 priv fn run_grow(mut memory: Vec<u8>, gas: u64, end: u64) -> Option<u64> {
@@ -279,7 +335,7 @@ priv fn run_grow(mut memory: Vec<u8>, gas: u64, end: u64) -> Option<u64> {
     if size > MEMORY_LIMIT { return .None }
     let price = run_memory_cost(size / 32) - run_memory_cost(memory.len() / 32)
     if gas < price { return .None }
-    memory.resize_u8(size, 0)
+    extend_memory(mut memory, size)
     .Some(gas - price)
 }
 

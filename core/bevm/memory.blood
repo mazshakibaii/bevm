@@ -8,6 +8,15 @@ pub const MEMORY_LIMIT: u64 = 64 << 20
 /// Room for this many words comes with the frame. A deeper stack grows.
 priv const STACK_START: u64 = 32
 
+/// Room for this many bytes comes with the first word of memory. Contracts that use memory soon use more.
+priv const MEMORY_START: u64 = 512
+
+/// Zero-filled memory of `size` bytes, a whole number of words that is more than before.
+priv fn extend_memory(mut memory: Vec<u8>, size: u64) {
+    if memory.is_empty() && size < MEMORY_START { memory.reserve_u8(MEMORY_START) }
+    memory.resize_u8(size, 0)
+}
+
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
     let stack = Vec.with_capacity<Word>(STACK_START)

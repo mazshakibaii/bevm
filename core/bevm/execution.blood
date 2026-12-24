@@ -43,7 +43,7 @@ pub fn execute_in(
     let mark = s.checkpoint()
     let jumps = new_jumps()
     loop {
-        run_ahead(mut f, mut jumps, code)
+        run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
         if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
             let keep = halt is .Stop | .Return
             let closed = try {
