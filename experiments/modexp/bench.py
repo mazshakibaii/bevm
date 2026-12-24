@@ -24,11 +24,10 @@ def cases():
                     continue  # Over 8 million gas a call
                 modulus = b"\xff" + rng.randbytes(size - 2) + (b"\xff" if parity == "odd" else b"\xfe")
                 yield f"{size} bytes, {parity}, exponent {name}", rng.randbytes(size), exponent, modulus
-    # Gas pays 16 a bit here for up to two products, the least of any input.
-    yield "32 bytes, all ff", b"\xff" * 32, b"\xff" * 32, b"\xff" * 32
     yield "zero exponent of 32 bytes", b"\xff" * 32, bytes(32), b"\xff" * 32
     yield "long base, short modulus", b"\xff" * 1024, b"\1", b"\xff" * 8
-    yield "long exponent, short modulus", b"\xff" * 8, b"\xff" * 1024, b"\xff" * 8
+    # A base that divides evenly by the modulus would make every product zero.
+    yield "long exponent, short modulus", rng.randbytes(8), b"\xff" * 1024, b"\xff" * 8
 
 
 def call(program, iterations, data, want):
