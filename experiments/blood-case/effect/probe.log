@@ -1,0 +1,319 @@
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+== valid
+pub fn stamp(time: u64) -> u64 {
+    time
+}
+$ blood check
+ok: check
+# exit 0
+$ blood lint
+ok: 0 lint findings
+# exit 0
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: host effects require native execution
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+# exit 0
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+$ ./case.bin
+slot=1700000000
+# exit 0
+$ ./case.bin
+slot=1700000000
+# exit 0
+== sys_clock
+pub fn stamp(time: u64) -> u64 {
+    time + std.sys.Clock.now()
+}
+$ blood check
+[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (helper.stamp) at helper/helper.blood:5:12 (expr 2)
+ --> helper/helper.blood:5:12
+  |
+5 |     time + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+error: 1 definition(s) refused
+# exit 1
+$ blood lint
+[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (helper.stamp) at helper/helper.blood:5:12 (expr 2)
+ --> helper/helper.blood:5:12
+  |
+5 |     time + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+error: 1 definition(s) refused
+# exit 1
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (helper.stamp) at helper/helper.blood:5:12 (expr 2)
+ --> helper/helper.blood:5:12
+  |
+5 |     time + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (helper.stamp) at helper/helper.blood:5:12 (expr 2)
+ --> helper/helper.blood:5:12
+  |
+5 |     time + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood build run.main --release -o case.bin
+[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (helper.stamp) at helper/helper.blood:5:12 (expr 2)
+ --> helper/helper.blood:5:12
+  |
+5 |     time + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+error: 1 definition(s) refused
+# exit 1
+== perf_now
+pub fn stamp(time: u64) -> u64 {
+    time + std.perf.now_ns()
+}
+$ blood check
+ok: check
+# exit 0
+$ blood lint
+ok: 0 lint findings
+# exit 0
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: host effects require native execution
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) native
+  fail cases=1: blood failure: assert failed in frame:frame.stores the supplied time#bd5b2af361c3 (frame/frame_tests.blood:6)
+261773989745 != 1700000000
+
+  rerun: blood test 'frame.stores the supplied time' --engine native
+listed=0 picked=1 executed=1 passed=0 failed=1 skipped=0 refused=0
+# exit 1
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+$ ./case.bin
+slot=263061173193
+# exit 0
+$ ./case.bin
+slot=263062569394
+# exit 0
+== wait_clock
+pub fn stamp(time: u64) -> u64 {
+    time + std.sync.wait_clock_ns()
+}
+$ blood check
+ok: check
+# exit 0
+$ blood lint
+ok: 0 lint findings
+# exit 0
+$ blood test --engine vm
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+# exit 0
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: the test runs VM fibers (Tasks.Deterministic or SimClock); a native run executes fiber_spawn inline and fiber_sleep as a no-op, so it tests no interleaving: use --engine vm
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+$ ./case.bin
+slot=265128937645
+# exit 0
+$ ./case.bin
+slot=265133376211
+# exit 0
+== contract
+pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+    time
+}
+$ blood check
+[check] unsupported construct: requires: a `requires` or `ensures` clause must be a pure `bool` expression (read-only intrinsics, integer-to-integer casts, and pure calls without `needs`, `fails`, mutation, moves, loops, or `defer`): simplify the clause or precompute constant values in a `const` (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+error: 1 definition(s) refused
+# exit 1
+$ blood lint
+[check] unsupported construct: requires: a `requires` or `ensures` clause must be a pure `bool` expression (read-only intrinsics, integer-to-integer casts, and pure calls without `needs`, `fails`, mutation, moves, loops, or `defer`): simplify the clause or precompute constant values in a `const` (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+error: 1 definition(s) refused
+# exit 1
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] unsupported construct: requires: a `requires` or `ensures` clause must be a pure `bool` expression (read-only intrinsics, integer-to-integer casts, and pure calls without `needs`, `fails`, mutation, moves, loops, or `defer`): simplify the clause or precompute constant values in a `const` (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] unsupported construct: requires: a `requires` or `ensures` clause must be a pure `bool` expression (read-only intrinsics, integer-to-integer casts, and pure calls without `needs`, `fails`, mutation, moves, loops, or `defer`): simplify the clause or precompute constant values in a `const` (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood build run.main --release -o case.bin
+[check] unsupported construct: requires: a `requires` or `ensures` clause must be a pure `bool` expression (read-only intrinsics, integer-to-integer casts, and pure calls without `needs`, `fails`, mutation, moves, loops, or `defer`): simplify the clause or precompute constant values in a `const` (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires std.perf.now_ns() < time {
+error: 1 definition(s) refused
+# exit 1
+== valid_contract
+pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+    derive(time)
+}
+
+fn derive(time: u64) -> u64 {
+    time + 0
+}
+$ blood check
+ok: check
+# exit 0
+$ blood lint
+ok: 0 lint findings
+# exit 0
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: host effects require native execution
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+# exit 0
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+$ ./case.bin
+slot=1700000000
+# exit 0
+$ ./case.bin
+slot=1700000000
+# exit 0
+== contract_perf
+pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+    derive(time)
+}
+
+fn derive(time: u64) -> u64 {
+    time + std.perf.now_ns()
+}
+$ blood check
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+$ blood lint
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood build run.main --release -o case.bin
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+== contract_wait
+pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+    derive(time)
+}
+
+fn derive(time: u64) -> u64 {
+    time + std.sync.wait_clock_ns()
+}
+$ blood check
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+$ blood lint
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+$ blood test --engine vm
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood test --engine native
+query-v2 test scope=workspace
+frame.stores the supplied time (depth 0, Direct) unprepared
+refused frame.stores the supplied time: [check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+listed=0 picked=1 executed=0 passed=0 failed=0 skipped=0 refused=1
+# exit 2
+$ blood build run.main --release -o case.bin
+[check] rejected totality_violation: a definition held to totality returns on some path: make every path diverge (`loop { }`, `fail`, `continue`) or let it return a value (helper.stamp) at helper/helper.blood:4:41 (expr 1)
+ --> helper/helper.blood:4:41
+  |
+4 | pub fn stamp(time: u64) -> u64 requires derive(time) >= time {
+error: 1 definition(s) refused
+# exit 1
+
+case (check, lint, vm, native test, build, native state x2)
+valid (0, 0, 2, 0, 0, 'right/right')
+sys_clock (1, 1, 2, 2, 1, 'not_built')
+perf_now (0, 0, 2, 1, 0, 'WRONG/WRONG')
+wait_clock (0, 0, 0, 2, 0, 'WRONG/WRONG')
+contract (1, 1, 2, 2, 1, 'not_built')
+valid_contract (0, 0, 2, 0, 0, 'right/right')
+contract_perf (1, 1, 2, 2, 1, 'not_built')
+contract_wait (1, 1, 2, 2, 1, 'not_built')
+matches EXPECTED: True

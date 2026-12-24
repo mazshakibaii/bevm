@@ -1,0 +1,16 @@
+rustc 1.97.1 (8bab26f4f 2026-07-14)
+ok S04 X3 valid: want slot=42, got slot=42
+ok S04 X3 mutant: want slot=10, got slot=10
+ok forgot_child valid: want slot=42, got slot=42
+ok forgot_child mutant: want E0308, got E0308
+ok forgot_grandchild valid: want slot=42, got slot=42
+ok forgot_grandchild mutant: want E0308, got E0308
+ok discard_child valid: want slot=10, got slot=10
+ok discard_grandchild valid: want slot=20, got slot=20
+ok reused_child valid: want slot=42, got slot=42
+ok reused_child mutant: want E0382, got E0382
+ok raw_open valid: want slot=42, got slot=42
+ok raw_open mutant: want E0624, got E0624
+ok swapped_proof valid: want slot=42, got slot=42
+ok swapped_proof mutant: want lifetime may not live long enough, got lifetime may not live long enough
+failures=0

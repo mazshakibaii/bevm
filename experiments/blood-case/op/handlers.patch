@@ -1,0 +1,44 @@
+diff --git a/core/bevm/frame.blood b/core/bevm/frame.blood
+index 0558c58..579db6c 100644
+--- a/core/bevm/frame.blood
++++ b/core/bevm/frame.blood
+@@ -51,6 +51,18 @@ priv fn Word.not(w: Word) -> Word {
+     Word { a: ~w.a, b: ~w.b, c: ~w.c, d: ~w.d }
+ }
+
++priv fn Word.bit_and(x: Word, y: Word) -> Word {
++    Word { a: x.a & y.a, b: x.b & y.b, c: x.c & y.c, d: x.d & y.d }
++}
++
++priv fn Word.bit_or(x: Word, y: Word) -> Word {
++    Word { a: x.a | y.a, b: x.b | y.b, c: x.c | y.c, d: x.d | y.d }
++}
++
++priv fn Word.bit_xor(x: Word, y: Word) -> Word {
++    Word { a: x.a ^ y.a, b: x.b ^ y.b, c: x.c ^ y.c, d: x.d ^ y.d }
++}
++
+ priv fn Word.leading_zeros(w: Word) -> u64 {
+     if w.a != 0 {
+         w.a.leading_zeros()
+@@ -119,6 +131,20 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
+     f.pc += 1
+     if op == 0x00 {
+         fail Halt.Stop
++    } else if op == 0x14 || op >= 0x16 && op <= 0x18 {
++        f.charge(3)?
++        let x = f.pop()?
++        let y = f.pop()?
++        let result = if op == 0x14 {
++            Word.of(if x == y { 1 } else { 0 })
++        } else if op == 0x16 {
++            x.bit_and(y)
++        } else if op == 0x17 {
++            x.bit_or(y)
++        } else {
++            x.bit_xor(y)
++        }
++        f.push(result)?
+     } else if op == 0x19 {
+         f.charge(3)?
+         let x = f.pop()?
