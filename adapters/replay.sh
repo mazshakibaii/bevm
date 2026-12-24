@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build both frame engines from clean state, then run the S03 checks and rewrite the paired traces.
+# Build both frame engines from clean state, then run the S03 checks against the committed evidence.
 # Usage: replay.sh NEW_DIR. Needs rustc 1.97.1, Clang 18, libLLVM 20.1, jq, curl and Python 3.11+.
-# Exits 0 when the S03 cases agree. The full smoke result is printed and saved, and BEVM is expected to fail it.
+# Exits 0 only when the S03 traces equal evidence/S03/traces.jsonl and the full smoke matches adapters/smoke.py.
+# BEVM's 79 known gaps still fail the kit's smoke command, and that failure is printed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -10,17 +11,12 @@ mkdir -p "$1"
 out=$(realpath "$1")
 [[ -z "$(ls -A "$out")" ]] || { echo "Use a new or empty directory: $out" >&2; exit 2; }
 [[ $(rustc --version) == 'rustc 1.97.1 '* ]] || { echo 'Need rustc 1.97.1' >&2; exit 2; }
-llvm=${BLOOD_LIBLLVM:-$(ldconfig -p | awk '/libLLVM\.so\.20\.1 /{print $NF}')}
-[[ -f "$llvm" ]] || { echo 'Need libLLVM 20.1. Run: sudo apt-get install libllvm20' >&2; exit 2; }
-grep -q "$(jq -r .revm.commit parity/data/baselines.json)" adapters/revm/Cargo.toml || { echo 'REVM pin differs' >&2; exit 1; }
-blood=$(bash tools/blood/install.sh)/blood
+commit=$(jq -er .revm.commit parity/data/baselines.json)
+grep -qF "$commit" adapters/revm/Cargo.toml || { echo 'REVM pin differs' >&2; exit 1; }
+. adapters/blood-env.sh
 
 build_blood() {
-  mkdir "$out/cache" "$out/state"
-  export BLOOD_DB="$out/store" XDG_CACHE_HOME="$out/cache" XDG_STATE_HOME="$out/state" BLOOD_OBJ_CACHE="$out/cache/objs"
-  export BLOOD_LIBLLVM="$llvm" BLOOD_CC=${BLOOD_CC:-clang-18}
-  export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_TOOLCHAIN=local BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1
-  unset BLOOD_CPU BLOOD_STD_STORE BLOOD_DAEMON
+  blood_env "$out"
   "$blood" check
   "$blood" lint
   "$blood" test --engine vm
@@ -46,14 +42,6 @@ tail -n 1 "$out/revm.log"
 bevm=$out/bevm-frame revm=$out/revm-frame
 echo '## S03 cases'
 python3 -B adapters/compare.py "$bevm" "$revm" adapters/frames.jsonl --out "$out/traces.jsonl"
+cmp "$out/traces.jsonl" evidence/S03/traces.jsonl
 BEVM_FRAME=$bevm REVM_FRAME=$revm python3 -B -m unittest tests/test_frames.py
-for engine in bevm revm; do
-  echo "## Full kit smoke, $engine"
-  code=0
-  python3 -B parity/tools/parity.py smoke -- "$out/$engine-frame" > "$out/smoke-$engine.log" 2> "$out/smoke-$engine.err" || code=$?
-  tail -n 1 "$out/smoke-$engine.log"
-  cat "$out/smoke-$engine.err"
-  echo "exit $code"
-done
-echo '## Smoke inputs, step by step'
-python3 -B adapters/compare.py "$bevm" "$revm" parity/data/smoke.jsonl --quiet || echo "exit $?"
+python3 -B adapters/smoke.py "$bevm" "$revm" "$out"

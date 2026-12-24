@@ -24,6 +24,10 @@ pub enum Halt {
 }
 
 /// A 256-bit word as four 64-bit limbs, most significant first.
+///
+/// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
+/// and a package fetch, which the offline workspace check refuses. This slice only needs NOT, CLZ and byte order.
+/// Replace this type with `uint.U256` before adding arithmetic handlers.
 @derive(Copy, Eq, Show)
 pub struct Word {
     pub a: u64

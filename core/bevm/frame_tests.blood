@@ -38,6 +38,18 @@ test "a missing handler is not an invalid opcode" {
     assert execute(.Osaka, [0x0c], 100).halt == Halt.InvalidOpcode
 }
 
+test "the 1025th word overflows the stack" {
+    let code: Vec<u8> = []
+    for _ in 0..1024 { code.push(0x5f) }
+    let full = execute(.Osaka, code, 10000)
+    assert full.halt == Halt.Stop
+    assert full.gas_left == 7952
+    code.push(0x5f)
+    let over = execute(.Osaka, code, 10000)
+    assert over.halt == Halt.StackOverflow
+    assert over.gas_left == 0
+}
+
 test "memory cost is linear plus quadratic" {
     // MSTORE at 0x8000 needs 1025 words: 3 * 1025 + 1025 * 1025 / 512 = 5127, plus PUSH0, PUSH2 and MSTORE.
     let code: [u8; 5] = [0x5f, 0x61, 0x80, 0x00, 0x52]

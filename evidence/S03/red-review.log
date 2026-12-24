@@ -1,0 +1,30 @@
+## Review findings, tests against adapters/compare.py at f0f2ee0 and an empty smoke gate
+FAIL: test_unsupported_hides_nothing_before_it (tests.test_frames.Evidence.test_unsupported_hides_nothing_before_it)
+AssertionError: {'step': 2, 'bevm': {'status': 'unsupported', 'opcode': '0x80'}, 'revm': {'pc': 2, 'op': '0x00', 'gas': 4}} is not None
+FAIL: test_a_closed_gap_needs_the_list_updated (tests.test_frames.Gate.test_a_closed_gap_needs_the_list_updated)
+AssertionError: 0 == 0 : 
+FAIL: test_a_divergence_before_a_known_gap_is_rejected (tests.test_frames.Gate.test_a_divergence_before_a_known_gap_is_rejected)
+AssertionError: 0 == 0 : 
+FAIL: test_a_missing_row_is_rejected (tests.test_frames.Gate.test_a_missing_row_is_rejected)
+AssertionError: 0 == 0 : 
+FAIL: test_a_new_gap_is_rejected (tests.test_frames.Gate.test_a_new_gap_is_rejected)
+AssertionError: 0 == 0 : 
+FAIL: test_a_swapped_gap_is_rejected (tests.test_frames.Gate.test_a_swapped_gap_is_rejected)
+AssertionError: 0 == 0 : 
+FAIL: test_a_wrong_result_is_rejected (tests.test_frames.Gate.test_a_wrong_result_is_rejected)
+AssertionError: 0 == 0 : 
+FAIL: test_an_engine_crash_is_an_infrastructure_error (tests.test_frames.Gate.test_an_engine_crash_is_an_infrastructure_error)
+AssertionError: 0 == 0 : 
+FAIL: test_comparison_errors_are_not_divergences (tests.test_frames.Gate.test_comparison_errors_are_not_divergences)
+AssertionError: 1 != 2 : Traceback (most recent call last):
+FAIL: test_known_gaps_stay_visible (tests.test_frames.Gate.test_known_gaps_stay_visible)
+AssertionError: 'Smoke: 156/235 passed. Missing 0.\nexit 1' not found in ''
+Ran 17 tests in 0.604s
+FAILED (failures=10, skipped=5)
+## PUSH0 DUP1 with PUSH0 wrongly costing 3, real engines, compare.py at f0f2ee0. The wrong gas is not reported.
+1 frames reached an unsupported opcode. These are engine limits, not EVM results.
+early: unsupported by bevm
+  bevm: 2 steps, {"status": "unsupported", "opcode": "0x80"}
+  revm: 3 steps, {"gasLeft": 95, "halt": "Stop", "output": "0x", "status": "success"}
+1 frames. 1 unsupported by bevm
+exit 1
