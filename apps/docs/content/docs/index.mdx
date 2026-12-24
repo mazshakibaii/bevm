@@ -7,9 +7,9 @@ description: Developer documentation for BEVM, an MIT-licensed Osaka execution p
 
 ## What BEVM does
 
-BEVM takes one signed transaction, a block environment and the accounts it needs, and runs the transaction under Ethereum's Osaka rules. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
+BEVM takes a decoded transaction with a recovered sender, a block environment and the accounts it needs. It runs the transaction under Ethereum's Osaka rules. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
 
-It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, which keeps it small enough to read in an afternoon.
+It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, so the host supplies those pieces.
 
 BEVM is experimental. Use synthetic data. The <Src path="README.md">README</Src> and the <Src path="LICENSE">MIT licence</Src> are the current word on what it is, and these pages follow them.
 
@@ -17,7 +17,7 @@ BEVM is experimental. Use synthetic data. The <Src path="README.md">README</Src>
 
 | If you want to | Read |
 |---|---|
-| Run a transaction in two minutes | [Quickstart](/quickstart) |
+| Run a transaction | [Quickstart](/quickstart) |
 | Build the programs and run the tests | [Build and test](/build) |
 | Reproduce the full Osaka result | [Replay the Osaka suite](/replay) |
 | Embed the engine in your own Blood code | [Apply a transaction](/transactions), then [State and host duties](/state) |

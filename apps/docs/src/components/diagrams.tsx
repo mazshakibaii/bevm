@@ -52,7 +52,7 @@ export function LayerMap() {
   return (
     <Figure
       title="Layers of the library and what crosses each boundary"
-      caption="Solid boxes are Blood code in core/bevm. The dashed box is outside Blood. Without it every precompile call is unsupported."
+      caption="The transaction and call layers also read and update State directly. The dashed backend supplies precompile answers across the host boundary."
     >
       <div className="ao-flow">
         <Node note="Supplies the prestate, the block environment and a decoded transaction with its recovered sender. Owns storage, ordering and networking.">
@@ -66,17 +66,22 @@ export function LayerMap() {
         <Node note="execute_calls runs the root frame and every CALL and CREATE below it, each inside its own checkpoint, to depth 1024.">
           Call layer
         </Node>
-        <Connector />
-        <Node note="Frame.step defines each instruction. The fast path in run.blood repeats the common ones and refuses the rest.">
-          Frame interpreter
-        </Node>
         <Connector kind="fork" />
+        <div className="ao-split">
+          <Node note="Frame.step defines each instruction. The fast path handles frequently used instructions.">
+            Frame interpreter
+          </Node>
+          <Node note="Native dispatch identifies precompile targets and asks for a matching answer.">
+            Precompile interface
+          </Node>
+        </div>
+        <Connector kind="parallel" />
         <div className="ao-split">
           <Node note="Accounts, storage, transient storage, logs, refund and warm sets, with a journal that undoes them.">
             State
           </Node>
-          <Node tone="dashed" note="Precompile answers from a backend outside Blood. The replay uses a Rust program.">
-            Native
+          <Node tone="dashed" note="The host supplies answers from outside Blood. The replay uses a Rust program.">
+            Native backend
           </Node>
         </div>
       </div>
@@ -93,7 +98,7 @@ export function OutcomeMap() {
       <div className="ao-flow">
         <Node note="A transaction or frame with its environment and prestate">Input</Node>
         <Connector />
-        <Node tone="coral" note="Is every account and slot it reads listed, is the feature implemented and are the engine limits respected?">
+        <Node tone="coral" note="Are reads available or known absent, are features implemented and are engine limits respected?">
           Can the engine judge it?
         </Node>
         <Connector kind="fork" />
@@ -119,7 +124,7 @@ export function TransactionFlow() {
   return (
     <Figure
       title="From signed bytes to a receipt or a refusal"
-      caption="The first two steps happen before the engine. In the replay a Blood program decodes and Python recovers the signers."
+      caption="The first two steps happen before transaction execution. In the replay a Blood program decodes and Python recovers the signers. A decoding or validation failure stops the sequence before tx_transition."
     >
       <div className="ao-flow">
         <Node note="Legacy and types 1 to 4, chain ID 1">Signed transaction bytes</Node>
@@ -128,7 +133,7 @@ export function TransactionFlow() {
           Decode and recover
         </Node>
         <Connector />
-        <Node note="Nonce, balance, fees, intrinsic gas, the gas cap, blobs and authorisations. Reads the state and changes nothing.">
+        <Node note="Check nonce, funds, fees, intrinsic gas, gas cap, blobs and authorisations. Return a TxPlan or stop with TxInvalid or TxUnsupported.">
           tx_validate
         </Node>
         <Connector />
@@ -138,7 +143,7 @@ export function TransactionFlow() {
         <Connector kind="fork" />
         <div className="ao-split">
           <Node note="success, gas_used, output and logs. The state holds the result.">Receipt</Node>
-          <Node note="TxInvalid with the EELS name, or TxUnsupported. The state is as before.">Failure</Node>
+          <Node note="TxUnsupported. Roll back the attempted transaction.">Failure</Node>
         </div>
       </div>
     </Figure>
@@ -149,7 +154,7 @@ export function CallFlow() {
   return (
     <Figure
       title="One nested call, from the opcode to the flag on the stack"
-      caption="An Unsupported halt takes neither final branch. It stops the whole run, undoes every change and leaves no gas or output."
+      caption="A call can also fail before a child frame starts, for example when it lacks funds. An Unsupported halt stops the whole run and rolls back its changes."
     >
       <div className="ao-flow">
         <Node note="CALL, CALLCODE, DELEGATECALL or STATICCALL in the running frame">Call opcode</Node>

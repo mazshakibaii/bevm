@@ -28,7 +28,7 @@ Gas used: 21000
 
 That output is from a fresh clone of revision `3c20b1d` on 24 December 2026, with Blood `0.0.21 (#ecd70744)`. If Blood 0.0.21 is already on your `PATH`, `blood run transfer.main` from the repository root does the same.
 
-Alice and Bob are the numbers 1001 and 1002. Nobody's keys were harmed.
+Alice and Bob are the numbers 1001 and 1002. The example supplies their addresses directly.
 
 ## What the example does
 
@@ -51,7 +51,7 @@ std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
 Three things are worth noticing.
 
 - **`State.new(true)`** makes a complete state. An account you did not load is treated as absent. With `false` it would be `Missing`, and the run would stop as unsupported. [State and host duties](/state) covers the difference.
-- **`tx_apply`** validates the transaction, updates `state` in place and returns a `Receipt`. On any failure the accounts, storage and logs are as they were.
+- **`tx_apply`** validates the transaction, updates `state` in place and returns a `Receipt`. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as they were. An accepted transaction can still revert and charge gas.
 - **The sender is already known.** `Tx` carries a recovered `sender`. Signature recovery happens before the engine and is the host's job.
 
 The transaction and the block are ordinary struct literals.

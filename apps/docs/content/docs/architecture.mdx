@@ -3,7 +3,7 @@ title: Architecture
 description: The layers of BEVM from the host down to the interpreter, the packages in the workspace and where Blood stops.
 ---
 
-BEVM is a stack of four layers in one Blood package, plus two things beside it. Each layer is a public function you can call directly, so the diagram below is also a map of the API.
+BEVM exposes several execution entry points in one Blood package. The transaction layer calls the frame engine and manages transaction-wide state changes. The call layer coordinates nested frames, and the interpreter evaluates individual EVM instructions.
 
 <LayerMap />
 
@@ -34,7 +34,7 @@ Two things come back. A `Receipt` or a typed failure, and the `State` holding th
 
 ## The boundary with native code
 
-The dashed box is the only place where arithmetic leaves Blood. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
+The precompile backend is the boundary where precompile arithmetic leaves Blood. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
 
 In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost.
 

@@ -1,6 +1,6 @@
 ---
 title: Library API
-description: Every public function, type and constant of the bevm package, with the source file for each.
+description: The public execution entry points, host-facing types and constants, with source references.
 ---
 
 Everything here is in the `bevm` namespace of the <Src path="core/bevm/">`core/bevm`</Src> package at revision `3c20b1d`. No version has been assigned and the interface can change. The signatures are copied from the source.
@@ -17,7 +17,7 @@ Everything here is in the `bevm` namespace of the <Src path="core/bevm/">`core/b
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 
-`tx_apply` runs one transaction. On any failure the accounts, storage and logs are as before. The `_with` forms take precompile answers from a `Native`. In `tx_validate_with`, `native` also allows a precompile as the target.
+`tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. In `tx_validate_with`, `native` also allows a precompile as the target.
 
 ### Transaction types
 
@@ -140,7 +140,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | Constant | Value | Meaning | Source |
 |---|---|---|---|
 | `STACK_LIMIT` | 1,024 | Words on a frame's stack. An EVM rule | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
-| `CALL_DEPTH_LIMIT` | 1,024 | Deepest frame. An EVM rule from EIP-150 | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `CALL_DEPTH_LIMIT` | 1,024 | Maximum supported frame depth. An EVM call-depth rule | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 | `MEMORY_LIMIT` | 64 MiB | Memory one frame may hold. An engine limit | <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
 | `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 

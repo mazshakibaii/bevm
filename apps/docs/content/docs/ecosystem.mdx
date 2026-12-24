@@ -37,9 +37,9 @@ The <Src path="GLOSSARY.md">glossary</Src> defines both, and <Src path="docs/adr
 
 **Beth** is the name for an optional Ethereum execution client built around BEVM, which would pair with a consensus client. A client needs networking, a database, block processing and RPC. BEVM has none of those and Beth is not in this repository's library.
 
-**BloodVM** is the name for an optional guest runtime with new native resource and permission semantics. It is disabled in Ethereum mode, and the Ethereum profile is kept free of proprietary state transitions.
+**BloodVM** is the name for an optional guest runtime with new native resource and permission semantics. The proposed native semantics would be available only in an explicitly opted-in environment, with the Ethereum profile preserving its fork rules.
 
-The decision record funds the execution library, the client and the native runtime as separately gated investments, so that a negative result can stop one track without blocking the others. No gate has been approved. Treat both names as plans.
+The decision record treats the execution library, the client and the native runtime as separate investments. Each needs its own evidence. No gate has been approved. Treat both names as plans.
 
 The <Src path="parity/BEVM-Handover.md">original handover</Src> describes the wider roadmap these names come from. It is a planning document and predates the engine. Where it and the current source differ, the source is right.
 
