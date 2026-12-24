@@ -1,0 +1,8 @@
+{"id": "exact-42", "fork": "Osaka", "code": "0x602a5f5260205ff3", "gas": 16}
+{"id": "short-42", "fork": "Osaka", "code": "0x602a5f5260205ff3", "gas": 15}
+{"id": "revert-42", "fork": "Osaka", "code": "0x602a5f5260205ffd", "gas": 10000}
+{"id": "clz-exact", "fork": "Osaka", "code": "0x5f1e", "gas": 7}
+{"id": "clz-short", "fork": "Osaka", "code": "0x5f1e", "gas": 6}
+{"id": "clz-zero", "fork": "Osaka", "code": "0x5f1e5f5260205ff3", "gas": 20}
+{"id": "clz-high-bit", "fork": "Osaka", "code": "0x7f80000000000000000000000000000000000000000000000000000000000000001e5f5260205ff3", "gas": 21}
+{"id": "clz-prague", "fork": "Prague", "code": "0x5f1e", "gas": 10000}

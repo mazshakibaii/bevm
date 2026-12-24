@@ -1,0 +1,18 @@
+E
+======================================================================
+ERROR: test_frames (unittest.loader._FailedTest.test_frames)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_frames
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/bevm/tests/test_frames.py", line 15, in <module>
+    import compare
+ModuleNotFoundError: No module named 'compare'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

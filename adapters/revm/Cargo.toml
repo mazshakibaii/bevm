@@ -1,0 +1,21 @@
+[package]
+name = "revm-frame"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+# parity/data/baselines.json pins REVM tag v120 at this commit.
+[dependencies]
+revm-interpreter = { git = "https://github.com/bluealloy/revm", rev = "6b2e655b91f21c3a21770bed78def5b379ed1d17" }
+serde_json = "=1.0.149"
+
+# The pinned REVM workspace's own release profile.
+[profile.release]
+codegen-units = 16
+debug = "line-tables-only"
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = true
