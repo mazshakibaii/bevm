@@ -11,7 +11,7 @@
 
 BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/transactions/performance/report.md#checks)**, including 815 cases that required rejecting an invalid transaction. The replay uses [Python for signer recovery](adapters/tx/README.md) and [Rust for precompiles](docs/precompiles.md).
 
-BEVM is experimental. Use synthetic data for [simulation, tracing and testing](RELEASE_NOTES.md#where-it-fits).
+We recommend BEVM for Osaka simulation, tracing and testing in Blood. It is experimental, so use synthetic data. [Scope and limits](RELEASE_NOTES.md#where-it-fits)
 
 ## Get started
 
@@ -113,8 +113,7 @@ The [verified run](evidence/transactions/performance/report.md#checks) also pass
 ## Development
 
 - [Build and test locally](docs/build.md). [Reuse build caches across edits](evidence/performance/build.md#use). [Render the logo in Blood](docs/art/).
-- [Read the handover](parity/BEVM-Handover.md), [draft release notes](RELEASE_NOTES.md) or [design decisions](docs/adr/).
-- [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Contributing](CONTRIBUTING.md)
+- [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Contributing](CONTRIBUTING.md) · [Design decisions](docs/adr/)
 
 ## License
 

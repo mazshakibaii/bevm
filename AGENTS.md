@@ -5,7 +5,7 @@ BEVM is a public, MIT-licensed Ethereum execution library for Osaka, written in 
 ## Start here
 
 1. Start with the assigned GitHub issue, [release notes](RELEASE_NOTES.md) and [contributor guide](CONTRIBUTING.md). If no issue is given, ask the host. Check dependencies before claiming.
-2. Read the relevant part of the [handover](parity/BEVM-Handover.md), [glossary](GLOSSARY.md) and applicable [ADRs](docs/adr/). Read prerequisite reports and identify which claim this issue can test.
+2. Read the [glossary](GLOSSARY.md) and applicable [ADRs](docs/adr/). Read prerequisite reports and identify which claim this issue can test.
 3. Work on one issue in `slice/<GitHub number>`. Respect its path ownership and total effort cap. Commit only intended paths. A Boat worker uses the reviewed host brief and a checkout without a push remote. The host owns live issue state, integration, reviews, credentials and CI.
 4. Establish one failing check, make the smallest change, then rerun it. Use independent expected values. Record unsupported inputs, uncertainty and failures just as carefully as successes.
 
