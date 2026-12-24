@@ -10,33 +10,46 @@ priv const NATIVE_ANSWER_LIMIT: u64 = 1024
 priv const NATIVE_BYTES_LIMIT: u64 = 64 << 20
 
 /// No backend: a precompile call is `Unsupported`.
-pub fn Native.off() -> Native { Native { on: false, answers: [], pending: .None } }
+pub fn Native.off() -> Native { Native { on: false, in_process: false, answers: [], pending: .None, fault: false } }
 
 /// A backend gave `answers` so far. A call without one becomes `pending`.
 pub fn Native.with_answers(move answers: Vec<NativeAnswer>) -> Native {
-    Native { on: true, answers: move answers, pending: .None }
+    Native { on: true, in_process: false, answers: move answers, pending: .None, fault: false }
 }
 
 /// What the callee returns. `.None` stops the run as `Unsupported`, with `pending` set if an answer would help.
 /// An `OutOfGas` outcome stands for any exceptional halt.
 priv fn native_call(mut native: Native, fork: Fork, move request: NativeRequest) -> Option<Outcome> {
     if !native.on || fork != .Osaka || !native_within(request) { return .None }
+    if native.in_process { return native_settle(mut native, request.gas, native_direct(request)) }
     let bytes = request.input.len()
     for answer in native.answers {
         if answer.request == request {
-            return match answer.result {
-                .Halted => .Some(Outcome { halt: .OutOfGas, gas_left: 0, output: [] })
-                .Done { gas_used, output } => {
-                    if gas_used > request.gas { return .None }
-                    .Some(Outcome { halt: .Return, gas_left: request.gas - gas_used, output: output.clone() })
-                }
-            }
+            return native_outcome(request.gas, answer.result)
         }
         bytes += native_bytes(answer)
     }
     if !native_room(native.answers.len(), bytes) { return .None }
     native.pending = .Some(move request)
     .None
+}
+
+/// `.None` if the answer claims more than `gas`.
+priv fn native_outcome(gas: u64, result: NativeResult) -> Option<Outcome> {
+    match result {
+        .Halted => .Some(Outcome { halt: .OutOfGas, gas_left: 0, output: [] })
+        .Done { gas_used, output } => {
+            if gas_used > gas { return .None }
+            .Some(Outcome { halt: .Return, gas_left: gas - gas_used, output: output.clone() })
+        }
+    }
+}
+
+/// The outcome of an in-process answer. No answer, or one that claims more than `gas`, is a host fault.
+priv fn native_settle(mut native: Native, gas: u64, move answer: Option<NativeResult>) -> Option<Outcome> {
+    let done: Option<Outcome> = if answer is .Some(result) { native_outcome(gas, result) } else { .None }
+    if done.is_none() { native.fault = true }
+    done
 }
 
 /// Whether one request is small enough to ask for.

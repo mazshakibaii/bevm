@@ -27,7 +27,15 @@ pub struct NativeAnswer {
 pub struct Native {
     /// Without a backend every precompile call is `Unsupported`.
     pub on: bool
+    /// The backend answers in this process, so nothing becomes `pending`. Only the standalone build has one.
+    pub in_process: bool
     pub answers: Vec<NativeAnswer>
     /// The first request without an answer. When set, the run has no Ethereum result and must start again with it answered.
     pub pending: Option<NativeRequest>
+    /// The in-process backend failed. The run is `Unsupported`, has no Ethereum result and must be reported as an error.
+    pub fault: bool
 }
+
+/// The in-process backend failed. Never an EVM outcome.
+@derive(Copy)
+pub struct NativeFault {}
