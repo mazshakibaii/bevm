@@ -1,0 +1,33 @@
+/// The linked `NativeBackend` of `bevm`, and recovery of a public key.
+///
+/// Each group owns the gas, lengths, padding and validity rules of its addresses, in Blood, and links a library for the arithmetic.
+namespace bevm_native
+
+/// Everything a `main` or a test provides to run signed transactions with precompiles.
+pub bundle Linked = { CrLib, CuLibrary, PaLib, Backend }
+
+/// All 18 addresses of Osaka. `.None` for any other address or if a library failed, never an EVM result.
+pub layer Backend: bevm.NativeBackend needs { CrLib, CuLibrary, PaLib } {
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> {
+        if address >= 6 && address <= 8 { return curves_call(address, gas, input) }
+        if address >= 10 && address <= 17 { return pairing_call(address, gas, input) }
+        crypto_call(address, gas, input)
+    }
+}
+
+/// For `bevm.tx_apply_direct`: the `NativeBackend` in scope answers each call at once. After an unsupported run look at `fault`.
+pub fn direct() -> bevm.Native {
+    bevm.Native { on: true, in_process: true, answers: [], pending: .None, fault: false }
+}
+
+/// The 64 byte public key XY that signed `digest`. `compact` is r and s, 32 bytes each, and `parity` is 0 or 1.
+///
+/// `.None` is an invalid signature. Low s is the caller's rule.
+pub fn recover_key(digest: [u8], compact: [u8], parity: u8) -> Option<Vec<u8>> needs { CrLib } fails { bevm.NativeFault } {
+    if digest.len() != 32 || compact.len() != 64 || parity > 1 { fail bevm.NativeFault {} }
+    match crypto_recover(digest, compact, parity) {
+        .Key { xy } => .Some(xy.clone())
+        .Invalid => .None
+        .Fault => fail bevm.NativeFault {}
+    }
+}

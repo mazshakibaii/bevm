@@ -1,6 +1,6 @@
 /// Signed bytes to a reply. The vectors were signed with eth-keys and rlp, outside Blood, with the toy private keys 1 to 7.
 /// Unless the name says otherwise they are for chain 1337, from key 1 with nonce 5 and gas price 10, to 0xdd.
-namespace bevm
+namespace bevm_signed
 
 priv const SG_ENV: str = r#"{"currentCoinbase":"0x00000000000000000000000000000000000000cb","currentGasLimit":"0x07270e00","currentNumber":"0x01","currentTimestamp":"0x3e8","currentRandom":"0x00","currentDifficulty":"0x00","currentBaseFee":"0x07","currentExcessBlobGas":"0x00"}"#
 
@@ -23,7 +23,7 @@ priv fn sg_line(txbytes: str) -> str {
     "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$SG_ENV,\"pre\":$SG_PRE,\"txbytes\":\"$txbytes\"}"
 }
 
-priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { NativeBackend, CrLib } { signed_answer("c1", sg_line(txbytes), chain_id) }
+priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } { signed_answer("c1", sg_line(txbytes), chain_id) }
 
 priv fn sg_stopped(status: str, reason: str) -> str {
     "{\"id\":\"c1\",\"status\":\"$status\",\"reason\":\"$reason\"}"
@@ -35,7 +35,7 @@ priv fn sg_ran(reply: str, chain: str) -> bool {
 }
 
 test "a legacy transaction runs on its own chain" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let reply = sg_on(1337, SG_LEGACY)
         assert sg_ran(reply, "539")
         // 10000000 - 21015 * 10 = 9789850 = 0x95619a.
@@ -44,7 +44,7 @@ test "a legacy transaction runs on its own chain" {
 }
 
 test "typed transactions run on their own chain" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         for txbytes in [SG_ACCESS, SG_FEES, SG_BLOB] {
             assert sg_ran(sg_on(1337, txbytes), "539")
         }
@@ -52,7 +52,7 @@ test "typed transactions run on their own chain" {
 }
 
 test "another chain is refused" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let wrong = sg_stopped("invalid", "INVALID_CHAINID")
         for txbytes in [SG_LEGACY, SG_ACCESS, SG_FEES, SG_BLOB, SG_CODE] { assert sg_on(1, txbytes) == wrong }
         for txbytes in [SG_MAINNET, SG_MAINNET_FEES] {
@@ -63,7 +63,7 @@ test "another chain is refused" {
 }
 
 test "a legacy signature without a chain runs on every chain" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         assert sg_ran(sg_on(1, SG_PLAIN), "1")
         assert sg_ran(sg_on(1337, SG_PLAIN), "539")
     }
@@ -72,7 +72,7 @@ test "a legacy signature without a chain runs on every chain" {
 /// 0xee is the delegate. The keys 2 and 3 sign for chain 1337 and for any chain. 4 signs for chain 1, 5 has a high `s`,
 /// 6 has parity 2 and the last signature is not on the curve.
 test "only valid authorizations for this chain or every chain apply" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let reply = sg_on(1337, SG_CODE)
         // 21000 + 6 * 25000 + 15. No authority existed, so nothing comes back.
         assert reply.contains("\"gasUsed\":171015,\"success\":true")
@@ -84,7 +84,7 @@ test "only valid authorizations for this chain or every chain apply" {
 }
 
 test "a signature that names no key is refused before an empty authorization list" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let unsigned = sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
         assert sg_on(1337, SG_NO_SIGNER) == unsigned
         assert sg_on(1337, SG_EMPTY_NO_SIGNER) == unsigned
@@ -93,7 +93,7 @@ test "a signature that names no key is refused before an empty authorization lis
 }
 
 /// The reply to the legacy case with one part of its line replaced.
-priv fn sg_with(from: str, to: str) -> str needs { NativeBackend, CrLib } {
+priv fn sg_with(from: str, to: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } {
     let line = sg_line(SG_LEGACY)
     let changed = line.replace(from, to)
     assert changed != line
@@ -101,7 +101,7 @@ priv fn sg_with(from: str, to: str) -> str needs { NativeBackend, CrLib } {
 }
 
 test "a state check comes after the signature" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let low = sg_line(SG_NO_SIGNER).replace("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"")
         assert signed_answer("c1", low, 1337) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
         assert sg_with("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"") == sg_stopped("invalid", "NONCE_MISMATCH_TOO_LOW")
@@ -109,7 +109,7 @@ test "a state check comes after the signature" {
 }
 
 test "a malformed line is an error and never a rejection" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         let malformed = sg_stopped("error", "malformed input")
         assert sg_with("\"txbytes\"", "\"sender\":\"0x\",\"txbytes\"") == malformed
         assert sg_with("\"fork\":\"Osaka\",", "") == malformed
@@ -123,7 +123,7 @@ test "a malformed line is an error and never a rejection" {
 }
 
 test "what the engine cannot hold is unsupported unless the bytes are invalid anyway" {
-    provide { LinkedNative } {
+    provide { bevm_native.Linked } {
         assert sg_with("Osaka", "Prague") == sg_stopped("unsupported", "fork is not Osaka")
         let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
         assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
@@ -135,8 +135,8 @@ test "what the engine cannot hold is unsupported unless the bytes are invalid an
 /// The code at 0xdd calls the identity precompile with all its gas and ignores the result.
 test "a precompile that the host cannot answer is an error and never an Ethereum result" {
     let line = sg_line(SG_LEGACY).replace("0x465f5260205ff3", "0x5f5f5f5f5f60045af100")
-    provide { LinkedNative } { assert signed_answer("c1", line, 1337).contains("\"status\":\"accepted\"") }
-    provide { CrLib, NativeBackend.Absent } {
+    provide { bevm_native.Linked } { assert signed_answer("c1", line, 1337).contains("\"status\":\"accepted\"") }
+    provide { bevm_native.CrLib, bevm.NativeBackend.Absent } {
         assert signed_answer("c1", line, 1337) == sg_stopped("error", "opcode 0xf1")
     }
 }

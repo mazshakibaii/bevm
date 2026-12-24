@@ -1,0 +1,12 @@
+/// The Osaka precompiles for `bevm`, linked from established C and C++ libraries, and recovery of transaction signers.
+/// native/libbevm_native.a is prebuilt for x86-64 Linux. README.md says what is in it and how to rebuild it.
+Package {
+    name: "bevm_native"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "bevm", caps: [.Env, .Stdio] }
+        Dep { name: "eth_tx", caps: [.Env, .Stdio] }
+    ]
+    caps: [.Env, .Stdio]
+    ffi: Ffi { symbols: ["bevm_*"], linux: Link { libs: ["bevm_native"], lib_dirs: ["native"] } }
+}

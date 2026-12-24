@@ -1,19 +1,19 @@
-/// Test program. Each input line is `ADDRESS GAS HEX` or `recover PARITY HEX`, each output line the answer.
-namespace bevm.crypto_vectors
+/// Test program for the vectors. Each input line is `ADDRESS GAS HEX` or `recover PARITY HEX`, each output line the answer.
+namespace bevm_probe
 
-priv fn answer(line: str) -> str needs { bevm.CrLib } fails { std.Malformed, std.Overflow } {
+priv fn answer(line: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } fails { std.Malformed, std.Overflow } {
     let part = line.split(" ")
     if part.len() != 3 { fail std.Malformed { at: 0 } }
     let input = std.enc.hex_decode_vec(part[2])?
     let number = std.num.parse_u64(part[1])?
     if part[0] == "recover" {
-        return match bevm.crypto_recover(input[..32], input[32..], number.to_u8()) {
+        return match bevm_native.crypto_recover(input[..32], input[32..], number.to_u8()) {
             .Key { xy } => std.enc.hex_str(xy)
             .Invalid => "invalid"
             .Fault => "fault"
         }
     }
-    match bevm.crypto_call(std.num.parse_u64(part[0])?, number, input) {
+    match bevm.NativeBackend.answer(std.num.parse_u64(part[0])?, number, input) {
         .Some(.Done { gas_used, output }) => "$gas_used ${std.enc.hex_str(output)}"
         .Some(.Halted) => "halted"
         .None => "fault"
@@ -26,7 +26,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
         while std.sys.Stdio.read_in(mut input)? > 0 {}
         let out = ""
         for line in input.to_str()?.lines() {
-            out.push(provide { bevm.CrLib } { answer(line)? })
+            out.push(provide { bevm_native.Linked } { answer(line)? })
             out.push("\n")
         }
         std.sys.Stdio.write_out(out)?
