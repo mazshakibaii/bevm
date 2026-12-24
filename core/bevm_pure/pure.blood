@@ -3,7 +3,7 @@
 /// From a `main` or a test, with `native` from `bevm_pure.native()`:
 /// `provide { bevm_pure.Pure } { bevm.tx_apply_direct(tx, mut env, mut native, mut state)? }`
 ///
-/// SHA-256, RIPEMD-160, identity and BLAKE2 F are here. A call to any other precompile is a host fault: the run ends as
+/// SHA-256, RIPEMD-160, identity, MODEXP and BLAKE2 F are here. A call to any other precompile is a host fault: the run ends as
 /// `TxUnsupported` with `native.fault` set and has no Ethereum result.
 namespace bevm_pure
 
@@ -25,6 +25,10 @@ pub layer Pure: bevm.NativeBackend {
                 out
             }
             4 => pure_priced(gas, 15 + 3 * words) { input.to_vec() }
+            5 => match eth_modexp.precompile(gas, input) {
+                .Done { gas_used, output } => .Some(.Done { gas_used, output })
+                .Halted => .Some(.Halted)
+            }
             9 => pure_blake2f(gas, input)
             _ => .None
         }

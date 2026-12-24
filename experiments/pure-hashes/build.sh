@@ -13,7 +13,7 @@ bash "$root/standalone/crypto/build.sh" "$out/native"
 # One program holds both backends. Only this copy of the engine's package links a library.
 mkdir -p "$out/work/core"
 cp "$root/workspace.blood" "$out/work/"
-cp -r "$root"/core/{bevm,bevm_pure,eth_hash} "$root/experiments/pure-hashes/hash_bench" "$out/work/core/"
+cp -r "$root"/core/{bevm,bevm_pure,eth_hash,eth_modexp} "$root/experiments/pure-hashes/hash_bench" "$out/work/core/"
 cp -r "$root/adapters/bench/blood" "$out/work/core/bench"
 cd "$out/work"
 rm core/*/*_tests.blood

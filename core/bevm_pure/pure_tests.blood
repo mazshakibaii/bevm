@@ -51,6 +51,14 @@ test "identity costs 15 and 3 per word" {
     }
 }
 
+/// 3 ^ 2 mod 5 at the lowest price of EIP-7883. core/eth_modexp has the published vectors.
+test "MODEXP answers with its price, and halts on a length over 1024" {
+    let one = "0000000000000000000000000000000000000000000000000000000000000001"
+    pt_priced(5, std.enc.hex_decode_vec("$one$one${one}030205")?, 500, "04")?
+    pt_priced(5, "", 500, "")?
+    assert pt_ask(5, PLENTY, "abc") == .Some(.Halted)
+}
+
 /// The state, message and counter of every vector in EIP-152, for "abc".
 priv const PT_BODY: str = "48c9bdf267e6096a3ba7ca8485ae67bb2bf894fe72f36e3cf1361d5f3af54fa5d182e6ad7f520e511f6c3e2b8c68059b6bbd41fbabd9831f79217e1319cde05b616263000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000"
 
@@ -80,7 +88,7 @@ test "BLAKE2 F halts on a wrong length or flag" {
 test "no length traps" {
     for size in 0..300 {
         let input: Vec<u8> = Vec.filled(size, 0xff)
-        for address in [2u64, 3, 4, 9] { assert pt_ask(address, PLENTY, input).is_some() }
+        for address in [2u64, 3, 4, 5, 9] { assert pt_ask(address, PLENTY, input).is_some() }
     }
     // The largest words there are. Every addition in F has to wrap.
     let input: Vec<u8> = Vec.filled(213, 0xff)
@@ -100,7 +108,7 @@ test "BLAKE2 F without the gas for its rounds does no work" {
 test "every other address is a host fault, whatever the gas" {
     let others: Vec<u64> = [0, 1, 0xff, 0x100, 0x101, std.u64.MAX]
     for address in 5..0x13 {
-        if address != 9 { others.push(address) }
+        if address != 5 && address != 9 { others.push(address) }
     }
     for address in others {
         for gas in [0u64, PLENTY] { assert pt_ask(address, gas, "abc").is_none() }

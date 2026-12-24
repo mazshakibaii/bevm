@@ -2,6 +2,6 @@ Package {
     name: "bevm_pure"
     version: "0.0.1"
     entry: "bevm_pure.example.main"
-    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }, Dep { name: "eth_hash" }]
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }, Dep { name: "eth_hash" }, Dep { name: "eth_modexp" }]
     caps: [.Env, .Stdio]
 }

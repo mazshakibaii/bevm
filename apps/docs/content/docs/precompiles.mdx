@@ -1,13 +1,14 @@
 ---
 title: Native precompiles
-description: BEVM has no precompile arithmetic of its own. A backend answers each call, linked into the process or outside it with a restart.
+description: The engine has no precompile arithmetic of its own. A backend answers each call, linked into the process or outside it with a restart.
 ---
 
-Blood has no precompile arithmetic in this project. On Osaka the engine can hand the 18 precompiles, addresses `0x01` to `0x11` and `0x100`, to a backend. Without one, every precompile call is `unsupported`. Under the Prague frame rules they always are.
+The engine has no precompile arithmetic of its own. On Osaka it can hand the 18 precompiles, addresses `0x01` to `0x11` and `0x100`, to a backend. Without one, every precompile call is `unsupported`. Under the Prague frame rules they always are.
 
-There are two arrangements.
+There are three arrangements.
 
 - **In the process.** The optional [standalone program](/standalone) links native libraries and answers each call without a restart.
+- **In Blood.** The optional `bevm_pure` package answers `0x02` to `0x05` and `0x09` without a linked library. Any other address is a host fault there, never an Ethereum result. Nobody has reviewed its arithmetic.
 - **By restart.** The classic comparison harness asks a Rust program and runs the case again with each answer. Most of this page describes it.
 
 ## In the process
