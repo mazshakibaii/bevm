@@ -19,7 +19,7 @@ let result = bevm.execute(.Osaka, code, 100)
 
 `result.output` holds the number 7 as a 32-byte word. `result.gas_left` is 85.
 
-For a full transaction, the counterpart to [REVM’s `transact`](https://github.com/bluealloy/revm#how-to-use) is [`bevm.tx_apply`](core/bevm/tx_apply.blood). It validates the transaction, updates state and returns a receipt. Use `tx_apply_with` for precompiles.
+If you’re coming from [REVM’s transaction example](https://github.com/bluealloy/revm#how-to-use), start with [`bevm.tx_apply`](core/bevm/tx_apply.blood). It validates a transaction, updates state in place and returns a receipt. Use `tx_apply_with` for precompiles.
 
 <details>
 <summary>Run the example and trace each instruction from the command line</summary>
