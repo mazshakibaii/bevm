@@ -19,4 +19,4 @@ A program that uses BEVM as a library has two ways to run a precompile: [restart
 - **Nobody has reviewed this code, and it is not constant-time.** Precompile inputs are public. Do not use the packages for secrets. Blood's own `std.crypto` is unaudited too.
 - A bug can no longer corrupt memory through a C library, but it can still give a wrong result. The vectors use every entry of the tables.
 - A program needs another backend for the remaining addresses. A new one becomes an arm in `Pure`, with its primitive in a package of its own.
-- [experiments/pure-hashes](../../experiments/pure-hashes/measure.py) can time this backend against the linked libraries. [experiments/modexp](../../experiments/modexp/bench.py) does the same for MODEXP. There are no figures yet.
+- The [first timings](../../evidence/pure-precompiles/report.md) put the hashes between 0.79 and 1.42 times the linked libraries, and MODEXP between 0.71 and 5.2 times.

@@ -15,7 +15,7 @@ let power = eth_modexp.modexp(base, exponent, modulus)  // Big-endian bytes, as 
 
 Square and multiply on `std.bigint`, with a division after each product. Odd and even moduli take the same path. Montgomery multiplication would need a second path for even ones.
 
-For a modulus of n words and an exponent of e bits, the division makes each step O(n²), and the whole call is O(e · n²) with up to 2e products. The price grows in the same way. A base longer than the modulus adds one division, which the price of the longer operand covers. Products allocate, so small moduli pay the most overhead for their gas. No timing has been published yet.
+For a modulus of n words and an exponent of e bits, the division makes each step O(n²), and the whole call is O(e · n²) with up to 2e products. The price grows in the same way. A base longer than the modulus adds one division, which the price of the longer operand covers. Products allocate, so small moduli pay the most overhead for their gas. On one machine it took [0.71 to 5.2 times as long as OpenSSL](../../evidence/pure-precompiles/report.md).
 
 ## The exponent's head
 
