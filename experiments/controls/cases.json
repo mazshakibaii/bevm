@@ -1,0 +1,52 @@
+{
+  "frozen": "2026-12-24, before any case program was written or compiled",
+  "start": {"slot": 5, "block_time": 1700000000},
+  "implementations": {
+    "blood": "Linear checkpoint that owns its parent, declared Host service",
+    "rust_raii": "Move-only guard that borrows the host and rolls back on Drop, narrow Host trait, no_std, clippy",
+    "rust_typestate": "The same guard inside a scope whose closure must return a branded proof of closing"
+  },
+  "cases": [
+    {"id": "D1", "control": "L02", "family": "dropped", "expected": 5,
+     "why": "Child writes 99 and fails. Slot returns to its start value, 5",
+     "mutation": "Return on the failure path without closing the checkpoint",
+     "implementations": ["blood", "rust_raii", "rust_typestate"]},
+    {"id": "D2", "control": "L02", "family": "dropped", "expected": 42,
+     "why": "Child writes 42 and succeeds. The write is kept",
+     "mutation": "Return on the success path without committing",
+     "implementations": ["blood", "rust_raii", "rust_typestate"]},
+    {"id": "D3", "control": "L02", "family": "dropped", "expected": 5,
+     "why": "As D1",
+     "mutation": "Throw the checkpoint away explicitly, with mem::forget in Rust and a wildcard binding in Blood",
+     "implementations": ["blood", "rust_raii", "rust_typestate"]},
+    {"id": "R1", "control": "L02", "family": "reused", "expected": 42,
+     "why": "Child writes 42 and commits once",
+     "mutation": "Commit, then discard the same checkpoint",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "C1", "control": "L01", "family": "hidden_clock", "expected": 1700000000,
+     "why": "The slot stores the supplied block time",
+     "mutation": "A helper in the same package reads the system clock",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "C2", "control": "L01", "family": "hidden_clock", "expected": 1700000000,
+     "why": "As C1",
+     "mutation": "A dependency's helper starts reading the system clock. The caller does not change",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "C3", "control": "L01", "family": "hidden_clock", "expected": 1700000000,
+     "why": "As C1",
+     "mutation": "The helper from C1 brings its own clock, with extern crate std in Rust and a local provide in Blood",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "W1", "control": "L04", "family": "wrong_parent", "expected": 10,
+     "why": "Parent writes 10. Child writes 99 and fails. Only the child's write is undone",
+     "mutation": "Commit the child and discard the parent",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "W2", "control": "L04", "family": "wrong_parent", "expected": 10,
+     "why": "As W1",
+     "mutation": "Discard the parent while the child is still open",
+     "implementations": ["blood", "rust_raii"]}
+  ],
+  "causes": {
+    "blood": {"D": "linear_not_consumed", "R": "use_after_move", "C": "service_wiring", "W": "use_after_move"},
+    "rust_raii": {"R": "E0382", "C": "E0433|E0463|disallowed_methods", "W": "E0499|E0505", "D": "mem_forget|disallowed_methods"},
+    "rust_typestate": {"D": "E0308"}
+  }
+}
