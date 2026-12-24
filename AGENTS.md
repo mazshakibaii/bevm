@@ -25,6 +25,10 @@ For engine work, prepare the [replay tools](docs/evm-replay.md) once and source 
 
 For more than 4 tasks, use Claude cloud sessions on the `vena` environment, which all four repos share, one branch each. They draw on the user's Claude usage, so get the user's go-ahead on the number first.
 
+## Shipping
+
+The user allows the main agent to merge into `main` without asking each time. Push the branch, open a pull request, wait for every check to pass on its last commit, then merge it with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge.
+
 ## Evidence
 
 - The [parity kit](parity/README.md) is frozen. Never edit it. New adapters, fixtures, reports and experiments live outside it. The compiler pin is separate from it, per [ADR 0006](docs/adr/0006-compiler-pin.md).

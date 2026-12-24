@@ -66,20 +66,20 @@ bash standalone/build.sh ./bevm-signed
 
 ## Benchmarks
 
-BEVM was faster than REVM on all four transaction workloads in this test. It executed the 256 transactions of the mixed block in **0.77 ms**. REVM took **1.26 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
+BEVM was faster than REVM on all four transaction workloads in this test. It executed the 256 transactions of the mixed block in **1.20 ms**. REVM took **1.94 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
 
 | Workload | REVM (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
-| ETH transfer | 0.77 µs | 0.40 µs | **1.92×** |
-| ERC-20 transfer | 2.47 µs | 1.87 µs | **1.33×** |
-| Token swap | 12.42 µs | 9.16 µs | **1.34×** |
-| Mixed block, 256 transactions | 1.26 ms | 0.77 ms | **1.62×** |
+| ETH transfer | 1.39 µs | 0.57 µs | **2.34×** |
+| ERC-20 transfer | 4.24 µs | 2.91 µs | **1.43×** |
+| Token swap | 19.70 µs | 15.09 µs | **1.30×** |
+| Mixed block, 256 transactions | 1.94 ms | 1.20 ms | **1.60×** |
 
 The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 swaps through a constant-product pool. Each transaction sees the changes made by earlier ones. The timer includes transaction checks, execution and in-memory commits. Signature recovery, block validation, system calls, withdrawals and trie roots are outside it, so these are not block import times.
 
-Times are medians on one x86-64 machine. Speedups are medians of 36 paired runs, so they can differ from the ratio of the two times. BEVM remembers recent mapping-key hashes, which helps most when a block returns to the same accounts.
+Times are medians on one x86-64 cloud VM, with Blood 0.0.22. Speedups are medians of 36 paired runs, so they can differ from the ratio of the two times. BEVM remembers recent mapping-key hashes, which helps most when a block returns to the same accounts.
 
-[Results, limits and reproduction](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
+[Results, limits and reproduction](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 
 <details>
 <summary>Earlier test of standalone frames</summary>

@@ -49,7 +49,7 @@ As a control, the base was first built on the same machine with 0.0.21 and the s
 ## Limits
 
 - One x86-64 machine. The arm64 archive is pinned by its published digest and was not run.
-- Nothing was timed. The [performance results](../transactions/performance/report.md) are those of 0.0.21.
+- Nothing was timed here. The [benchmarks](../benchmarks-0.0.22/report.md) were run separately.
 - The frozen kit still names 0.0.21, per [ADR 0006](../../docs/adr/0006-compiler-pin.md).
 
-**Next decision.** Whether to repeat the benchmarks with 0.0.22.
+**Next decision.** None. The benchmarks have been repeated.
