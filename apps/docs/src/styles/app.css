@@ -198,13 +198,15 @@ body {
 @container (max-width: 550px) {
   #nd-page .ao-hero h1 {
     font-size: 9.4cqw;
-    max-width: 100%;
+    max-width: 76%;
   }
   .ao-hero-art {
-    position: static;
-    width: 22cqw;
-    margin-bottom: 18px;
-    transform: none;
+    right: 0;
+    top: clamp(100px, 32cqw, 178px);
+    width: 23cqw;
+  }
+  .ao-kicker {
+    max-width: 73%;
   }
   .ao-lede {
     max-width: 100%;
