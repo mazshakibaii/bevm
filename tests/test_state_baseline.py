@@ -136,12 +136,14 @@ class Harness(unittest.TestCase):
         self.second({"id": "b", "status": "unsupported", "reason": "NONCE_MISMATCH_TOO_LOW"}, "unsupported", "unsupported")
         self.second({"id": "b", "status": "error", "reason": "NONCE_MISMATCH_TOO_LOW"}, "error", "engine-error")
 
-    def test_reason_table_maps_an_engine_name(self):
+    def test_reason_table_maps_whole_engine_messages(self):
         table = self.dir / "reasons.json"
-        table.write_text(json.dumps({"NonceTooLow": "NONCE_MISMATCH_TOO_LOW"}))
-        reply = lines([GOOD, {**BAD_NONCE, "reason": "NonceTooLow { tx: 4, state: 5 }"}])
+        table.write_text(json.dumps({r"nonce \d+ too low, expected \d+": "NONCE_MISMATCH_TOO_LOW"}))
+        reply = lines([GOOD, {**BAD_NONCE, "reason": "nonce 4 too low, expected 5"}])
         self.assertEqual(self.run_engine(reply, "--reasons", table)[0], 0)
         self.assertEqual(self.run_engine(reply)[0], 1)
+        longer = reply.replace("expected 5", "expected 5 or more")
+        self.assertEqual(self.run_engine(longer, "--reasons", table)[0], 1)
 
     def test_malformed_replies_are_errors(self):
         extra = copy.deepcopy(POST)

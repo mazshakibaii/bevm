@@ -154,8 +154,10 @@ def hashes(command, rows, timeout):
 
 
 def rejection(reply, expected, reasons):
+    mapped = {name for pattern, name in reasons.items() if re.fullmatch(pattern, reply["reason"])}
+    require(len(mapped) < 2, f"Reason table is ambiguous for {reply['reason']}")
     match = EXCEPTION.match(reply["reason"])
-    name = match and reasons.get(match[1], match[1])
+    name = mapped.pop() if mapped else match and match[1]
     if name in expected:
         return None
     # EELS names are upper case. Anything else is an engine's own wording that no table entry explains.
@@ -252,7 +254,7 @@ def main():
     p.add_argument("--engine", required=True, help="Command that reads cases and writes replies")
     p.add_argument("--roots", required=True, help="Reference root command, checked against EELS first")
     p.add_argument("--check-roots", help="Second root command, for example the Blood one")
-    p.add_argument("--reasons", type=Path, help="JSON object from engine reason names to EELS exception names")
+    p.add_argument("--reasons", type=Path, help="JSON object from regular expressions for a whole reason to EELS exception names")
     p.add_argument("--timeout", type=float, default=60)
     p.add_argument("--out", type=Path, required=True, help="New results file")
     return run(p.parse_args())

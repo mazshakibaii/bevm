@@ -32,7 +32,7 @@ Add `--check-roots ./blood-roots` to compare a second root program case by case.
 | No reply, or a malformed one | `error` |
 | Non-zero exit or timeout | `crash` or `timeout` for every case |
 
-`reason` must begin with the EELS name, such as `NONCE_MISMATCH_TOO_LOW`, or with a name that `--reasons table.json` maps to one. Review that table like an expected value.
+`reason` must begin with the EELS name, such as `NONCE_MISMATCH_TOO_LOW`, or match a `--reasons table.json` entry. That file maps a regular expression for the whole reason to an EELS name, for example `{"nonce \\d+ too low, expected \\d+": "NONCE_MISMATCH_TOO_LOW"}`. Review that table like an expected value.
 
 Exit 0 means all cases passed and 1 means some did not. Exit 2 means the run cannot be scored: changed inputs, unknown or repeated ids, or a reference root that disagrees with EELS. Results carry the kit's `key`.
 
