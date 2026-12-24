@@ -98,10 +98,15 @@ priv fn Run.first(mut r: Run, code: [u8]) -> bool {
         } else if op >= 0x5f && op <= 0x7f && r.gas >= 3 {
             let size = (op - 0x5f).to_u64()
             r.gas -= if size == 0 { 2 } else { 3 }
-            let w = immediate(code, r.pc + 1, size)
-            r.top = w
+            let at = r.pc + 1
+            if size == 1 && at < code.len() {
+                r.top = Word.of(code[at].to_u64())
+            } else {
+                let w = immediate(code, at, size)
+                r.top = w
+            }
             r.empty = false
-            r.pc += 1 + size
+            r.pc = at + size
             return true
         } else {
             return false
