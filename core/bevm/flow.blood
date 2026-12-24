@@ -104,7 +104,7 @@ priv fn flow_reaching(code: [u8], at: u64) -> u32 {
 @inline(always)
 priv fn flow_lands(mut j: Jumps, starts: [u8], code: [u8], at: u64) -> bool {
     if at >= code.len() || code[at] != 0x5b { return false }
-    at >= 32 && flow_reaching(code, at) == 0 || flow_nearby(mut j, starts, code, at)
+    at >= 32 && flow_reaching(code, at) == 0 || j.known[at & 7] == at || flow_nearby(mut j, starts, code, at)
 }
 
 /// `flow_lands` for a JUMPDEST byte that data could hold: step back to a byte that no PUSH reaches and decode from there.
@@ -113,7 +113,7 @@ priv fn flow_lands(mut j: Jumps, starts: [u8], code: [u8], at: u64) -> bool {
 /// After that `Frame.step` finds the rest, and it decodes no byte twice. So the work of a frame stays linear in its code.
 @inline(never)
 priv fn flow_nearby(mut j: Jumps, starts: [u8], code: [u8], at: u64) -> bool {
-    if j.known[at & 7] == at || at < starts.len() && starts[at] == 1 { return true }
+    if at < starts.len() && starts[at] == 1 { return true }
     let from = at
     while j.spent < code.len() {
         j.spent += 32
@@ -198,8 +198,15 @@ priv fn Word.flow_amount(w: Word) -> u64 {
 
 /// Shift left by 0 to 256 bits.
 priv fn Word.flow_left(w: Word, amount: u64) -> Word {
-    let r = w
-    for _ in 0..amount / 64 { r = Word { a: r.b, b: r.c, c: r.d, d: 0 } }
+    let r = if amount < 64 {
+        w
+    } else if amount < 128 {
+        Word { a: w.b, b: w.c, c: w.d, d: 0 }
+    } else if amount < 192 {
+        Word { a: w.c, b: w.d, c: 0, d: 0 }
+    } else {
+        Word { a: if amount < 256 { w.d } else { 0 }, b: 0, c: 0, d: 0 }
+    }
     let n = amount % 64
     // A shift by 64 traps, so whole limbs stop here.
     if n == 0 { return r }
@@ -212,8 +219,15 @@ priv fn shift_right(w: Word, amount: u64) -> Word { w.flow_right(amount, 0) }
 
 /// Shift right by 0 to 256 bits. `fill` is all zeros or all ones and enters from the left.
 priv fn Word.flow_right(w: Word, amount: u64, fill: u64) -> Word {
-    let r = w
-    for _ in 0..amount / 64 { r = Word { a: fill, b: r.a, c: r.b, d: r.c } }
+    let r = if amount < 64 {
+        w
+    } else if amount < 128 {
+        Word { a: fill, b: w.a, c: w.b, d: w.c }
+    } else if amount < 192 {
+        Word { a: fill, b: fill, c: w.a, d: w.b }
+    } else {
+        Word { a: fill, b: fill, c: fill, d: if amount < 256 { w.a } else { fill } }
+    }
     let n = amount % 64
     if n == 0 { return r }
     let m = 64 - n

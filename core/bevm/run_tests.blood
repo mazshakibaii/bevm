@@ -263,3 +263,41 @@ test "a long chain of jumps agrees after the fast path has used its allowance" {
         assert rt_agrees(.Osaka, bad, 100000)
     }
 }
+
+test "a two byte target agrees at every gas and stack height" {
+    for jump in [0x56u8, 0x57] {
+        // 7 is a JUMPDEST in push data, 8 a real one, and the third target is past the end.
+        for target in [7u8, 8, 200] {
+            // The words below the target: none, a zero, a one, or two of them.
+            for below in 0u64..5 {
+                let code: Vec<u8> = if below == 0 {
+                    [0x5b, 0x5b]
+                } else if below == 1 {
+                    [0x5f, 0x5b]
+                } else if below == 2 {
+                    [0x58, 0x58]
+                } else if below == 3 {
+                    [0x5f, 0x58]
+                } else { [0x58, 0x5f] }
+                for b in [0x61u8, 0, target, jump, 0x60, 0x5b, 0x5b, 0x58] { code.push(b) }
+                assert rt_every_gas(code)
+            }
+        }
+        // A full stack has no room for the target, and one word less has.
+        for height in [1022u64, 1023, 1024] {
+            let code: Vec<u8> = []
+            for _ in 0..height { code.push(0x5f) }
+            let at = height + 5
+            for b in [0x61u8, (at >> 8).to_u8(), (at & 0xff).to_u8(), jump, 0x00, 0x5b] { code.push(b) }
+            assert rt_agrees(.Osaka, code, 10000)
+            let full = execute(.Osaka, code, 10000).halt == Halt.StackOverflow
+            assert full == (height == 1024)
+        }
+        // The code ends inside the operand or right behind it.
+        for size in 1u64..5 {
+            let code: Vec<u8> = [0x5f, 0x61, 0, 0, jump]
+            code.truncate(size)
+            assert rt_every_gas(code)
+        }
+    }
+}

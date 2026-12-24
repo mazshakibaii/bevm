@@ -66,7 +66,8 @@ priv fn run_ahead(mut f: Frame, mut jumps: Jumps, code: [u8]) {
                 0x5b => r.pay(1)
                 0x5f => r.push(mut below, 2, Word.of(0))
                 0x60 => r.push_byte(mut below, code)
-                0x61 | 0x62 | 0x63 | 0x64 | 0x65 | 0x66 | 0x67 => r.push_short(mut below, code, (op - 0x5f).to_u64())
+                0x61 => r.push_target(mut below, mut jumps, f.starts, code)
+                0x62 | 0x63 | 0x64 | 0x65 | 0x66 | 0x67 => r.push_short(mut below, code, (op - 0x5f).to_u64())
                 0x68 | 0x69 | 0x6a | 0x6b | 0x6c | 0x6d | 0x6e | 0x6f | 0x70 | 0x71 | 0x72 | 0x73 | 0x74 | 0x75 | 0x76
                     | 0x77 | 0x78 | 0x79 | 0x7a | 0x7b | 0x7c | 0x7d | 0x7e | 0x7f => r.push_long(mut below, code, (op - 0x5f).to_u64())
                 0x80 => r.dup_top(mut below)
@@ -309,6 +310,28 @@ priv fn Run.store_byte(mut r: Run, mut below: Vec<Word>, mut memory: Vec<u8>) ->
     let value = below.items.pop()
     memory[r.top.d] = (value.d & 0xff).to_u8()
     r.settle(mut below, 0)
+}
+
+/// PUSH2, and in the same turn a JUMP or JUMPI behind it. Compilers write almost every jump like this.
+/// The word never reaches the stack, but there must be room for it. If anything is in the way, only the PUSH2 happens.
+@inline(always)
+priv fn Run.push_target(mut r: Run, mut below: Vec<Word>, mut jumps: Jumps, starts: [u8], code: [u8]) -> bool {
+    let at = r.pc
+    if at + 2 < code.len() && below.len() < STACK_LIMIT - 1 {
+        let next = code[at + 2]
+        let target = Word.of(code[at].to_u64() << 8 | code[at + 1].to_u64())
+        if next == 0x56 {
+            if r.gas >= 11 && r.land(mut jumps, starts, code, target, 11) { return true }
+        } else if next == 0x57 && r.gas >= 13 {
+            if !run_is_set(r.top) {
+                r.gas -= 13
+                r.pc = at + 3
+                return r.settle(mut below, 0)
+            }
+            if r.land(mut jumps, starts, code, target, 13) { return r.settle(mut below, 0) }
+        }
+    }
+    r.push_short(mut below, code, 2)
 }
 
 /// Go to `target` if it is a destination, and past its JUMPDEST if there is gas left for that. `cost` is the jump's.

@@ -32,12 +32,28 @@ pub enum Halt {
 ///
 /// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
 /// and a package fetch, which the offline workspace check refuses. arithmetic.blood works on these limbs instead.
-@derive(Copy, Eq, Hash, Show)
+@derive(Copy, Show)
 pub struct Word {
     pub a: u64
     pub b: u64
     pub c: u64
     pub d: u64
+}
+
+/// As derived, but inlined and from the limb that differs most often.
+impl Eq for Word {
+    @inline(always)
+    fn eq(x: Word, y: Word) -> bool { x.d == y.d && x.c == y.c && x.b == y.b && x.a == y.a }
+}
+
+/// One product for each limb, side by side. The derived hash waits for each one before the next. `Map` mixes the result
+/// again. Like the derived one it has no seed.
+impl Hash for Word {
+    @inline(always)
+    fn hash(w: Word) -> u64 {
+        w.d.wrapping_mul(0x9e3779b97f4a7c15) ^ w.c.wrapping_mul(0xc2b2ae3d27d4eb4f).rotate_left(29)
+            ^ w.b.wrapping_mul(0x165667b19e3779f9).rotate_left(43) ^ w.a.wrapping_mul(0xd6e8feb86659fd93).rotate_left(17)
+    }
 }
 
 pub fn Word.of(d: u64) -> Word {
