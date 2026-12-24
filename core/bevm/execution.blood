@@ -36,6 +36,7 @@ pub fn execute_in(
 ) -> Outcome {
     let mark = s.checkpoint()
     loop {
+        run_ahead(mut f, code)
         if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
             let keep = halt is .Stop | .Return
             let closed = try {

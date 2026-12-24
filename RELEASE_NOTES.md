@@ -64,9 +64,10 @@ Passing this selection does not show general Ethereum equivalence.
 
 ## Compared with REVM
 
-**REVM remains the recommended default.** The [comparison report](evidence/comparison/report.md) has the method, failed runs and limits.
+**REVM remains the recommended default.** The [first comparison](evidence/comparison/report.md) predates the optimized interpreter. Its planned speed test was inconclusive.
 
-- **Speed:** the planned two-attempt test was inconclusive. An extra comparison on a dedicated VM was exploratory, with no registered amendment. Its first run failed the control. Its repeat passed, and BEVM took about 2.0 times as long as REVM on a loop and less time on three tiny frames. Setup cost may explain the tiny frames, but this was not tested. Transactions were not timed.
+- **Frame timings.** The [follow-up](evidence/performance/revm.md) used the same four synthetic frames on one VM. The first noise check failed. The permitted retry passed, with Blood taking 26.3% less time on the arithmetic loop and 45–64% less on the three tiny frames. Frame setup and code analysis may account for some of the tiny-frame difference. We did not isolate those costs or compare transaction or block throughput against REVM.
+- **Compatibility.** Callers that construct a frame directly need the new `scanned` field. The `starts` cache now marks verified jump destinations in the scanned prefix. See the [API change](evidence/performance/build.md#framestarts-and-framescanned).
 - **Safety:** Blood and Rust compilers caught the same 4 of 7 planted faults.
 - **Agent work:** on two small tasks Rust was quicker to write and build. Blood programs were about 35% smaller.
 

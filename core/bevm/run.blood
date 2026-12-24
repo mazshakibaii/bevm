@@ -1,0 +1,373 @@
+/// The fast path of a frame. `Frame.step` defines what every instruction does. This file repeats the common ones.
+///
+/// `run_ahead` keeps the program counter, the gas and the top of the stack in local variables. A handler here changes
+/// nothing until it knows that the whole instruction succeeds. Otherwise it refuses: it returns false, and `Frame.step`
+/// executes that instruction from the same state. So every halt, fault, host opcode and rare opcode has one implementation.
+namespace bevm
+
+/// The registers of a frame that `run_ahead` has borrowed. Handlers get the stack without its top word as `below`.
+///
+/// These stay in machine registers only while no call gets the address of a field. So `below`, which can grow, is a local of
+/// its own, and a word goes to or comes from a function that is not inlined through a local.
+@derive(Copy)
+priv struct Run {
+    pc: u64
+    gas: u64
+    top: Word
+    /// The stack is empty and `top` means nothing. A handler that sets this has executed its instruction.
+    empty: bool
+}
+
+/// Execute instructions up to the next one that needs `Frame.step`. That can be the first. Never halts.
+priv fn run_ahead(mut f: Frame, code: [u8]) {
+    let r = Run { pc: f.pc, gas: f.gas, top: Word.of(0), empty: false }
+    let below = std.mem.take(mut f.stack)
+    let more = r.settle(mut below, 0)
+    while more || r.empty && r.first(code) {
+        more = true
+        while r.pc < code.len() {
+            let op = code[r.pc]
+            // As in `Frame.step`, a handler finds the program counter past its opcode.
+            r.pc += 1
+            more = match op {
+                0x01 => r.binary(mut below, 3) { x, y => arith_add(x, y) }
+                0x02 => r.binary(mut below, 5) { x, y => arith_mul(x, y) }
+                0x03 => r.binary(mut below, 3) { x, y => arith_sub(x, y) }
+                0x04 | 0x05 | 0x06 | 0x07 | 0x0b => r.binary(mut below, 5) { x, y => arith_binary(op, x, y) }
+                0x08 | 0x09 => r.modular(mut below, op)
+                0x10 => r.binary(mut below, 3) { x, y => run_bool(run_less(x, y)) }
+                0x11 => r.binary(mut below, 3) { x, y => run_bool(run_less(y, x)) }
+                0x12 => r.binary(mut below, 3) { x, y => run_bool(run_less(run_flip(x), run_flip(y))) }
+                0x13 => r.binary(mut below, 3) { x, y => run_bool(run_less(run_flip(y), run_flip(x))) }
+                0x14 => r.binary(mut below, 3) { x, y => run_bool(run_is_zero(run_xor(x, y))) }
+                0x15 => r.unary(3) { x => run_bool(run_is_zero(x)) }
+                0x16 => r.binary(mut below, 3) { x, y => Word { a: x.a & y.a, b: x.b & y.b, c: x.c & y.c, d: x.d & y.d } }
+                0x17 => r.binary(mut below, 3) { x, y => Word { a: x.a | y.a, b: x.b | y.b, c: x.c | y.c, d: x.d | y.d } }
+                0x18 => r.binary(mut below, 3) { x, y => run_xor(x, y) }
+                0x19 => r.unary(3) { x => Word { a: ~x.a, b: ~x.b, c: ~x.c, d: ~x.d } }
+                0x1a => r.binary(mut below, 3) { x, y => flow_binary(0x1a, x, y) }
+                0x1b => r.binary(mut below, 3) { x, y => flow_binary(0x1b, x, y) }
+                0x1c => r.binary(mut below, 3) { x, y => flow_binary(0x1c, x, y) }
+                0x1d => r.binary(mut below, 3) { x, y => flow_binary(0x1d, x, y) }
+                0x35 => r.unary(3) { x => run_calldata(f.calldata, x) }
+                0x36 => r.push(mut below, 2, Word.of(f.calldata.len()))
+                0x38 => r.push(mut below, 2, Word.of(code.len()))
+                0x3d => r.push(mut below, 2, Word.of(f.returndata.len()))
+                0x50 => r.drop(mut below)
+                0x51 => r.load(mut f.memory)
+                0x52 => r.store(mut below, mut f.memory)
+                0x53 => r.store_byte(mut below, mut f.memory)
+                0x56 => r.jump(mut below, f.starts)
+                0x57 => r.branch(mut below, f.starts)
+                0x58 => r.push_pc(mut below)
+                0x59 => r.push(mut below, 2, Word.of(f.memory.len()))
+                0x5a => r.push_gas(mut below)
+                0x5b => r.pay(1)
+                0x5f => r.push(mut below, 2, Word.of(0))
+                0x60 => r.push_byte(mut below, code)
+                0x61 | 0x62 | 0x63 | 0x64 | 0x65 | 0x66 | 0x67 => r.push_short(mut below, code, (op - 0x5f).to_u64())
+                0x68 | 0x69 | 0x6a | 0x6b | 0x6c | 0x6d | 0x6e | 0x6f | 0x70 | 0x71 | 0x72 | 0x73 | 0x74 | 0x75 | 0x76
+                    | 0x77 | 0x78 | 0x79 | 0x7a | 0x7b | 0x7c | 0x7d | 0x7e | 0x7f => r.push_long(mut below, code, (op - 0x5f).to_u64())
+                0x80 => r.dup_top(mut below)
+                0x81 | 0x82 | 0x83 | 0x84 | 0x85 | 0x86 | 0x87 | 0x88 | 0x89 | 0x8a | 0x8b | 0x8c | 0x8d | 0x8e
+                    | 0x8f => r.dup(mut below, (op - 0x80).to_u64())
+                0x90 | 0x91 | 0x92 | 0x93 | 0x94 | 0x95 | 0x96 | 0x97 | 0x98 | 0x99 | 0x9a | 0x9b | 0x9c | 0x9d
+                    | 0x9e | 0x9f => r.swap(mut below, (op - 0x8f).to_u64())
+                _ => false
+            }
+            if !more { break }
+        }
+        if more { break }
+        if !r.empty { r.pc -= 1 }
+    }
+    f.pc = r.pc
+    f.gas = r.gas
+    let top = r.top
+    f.stack = move below
+    if !r.empty { f.stack.push(top) }
+}
+
+/// With an empty stack only JUMPDEST and a push can succeed. Returns whether a push did.
+@inline(always)
+priv fn Run.first(mut r: Run, code: [u8]) -> bool {
+    while r.pc < code.len() {
+        let op = code[r.pc]
+        if op == 0x5b && r.gas >= 1 {
+            r.gas -= 1
+            r.pc += 1
+        } else if op >= 0x5f && op <= 0x7f && r.gas >= 3 {
+            let size = (op - 0x5f).to_u64()
+            r.gas -= if size == 0 { 2 } else { 3 }
+            let at = r.pc + 1
+            if size == 1 && at < code.len() {
+                r.top = Word.of(code[at].to_u64())
+            } else {
+                let w = immediate(code, at, size)
+                r.top = w
+            }
+            r.empty = false
+            r.pc = at + size
+            return true
+        } else {
+            return false
+        }
+    }
+    false
+}
+
+/// End an instruction that takes the top and `used` words below it, which exist. False when no word is left.
+@inline(always)
+priv fn Run.settle(mut r: Run, mut below: Vec<Word>, used: u64) -> bool {
+    if below.len() <= used {
+        below.truncate(0)
+        r.empty = true
+        return false
+    }
+    for _ in 0..used { let _ = below.items.pop() }
+    r.top = below.items.pop()
+    true
+}
+
+/// Pay for an instruction that touches no words.
+@inline(always)
+priv fn Run.pay(mut r: Run, cost: u64) -> bool {
+    if r.gas < cost { return false }
+    r.gas -= cost
+    true
+}
+
+@inline(always)
+priv fn Run.unary(mut r: Run, cost: u64, f: (Word) -> Word) -> bool {
+    if r.gas < cost { return false }
+    r.gas -= cost
+    let x = r.top
+    let w = f(x)
+    r.top = w
+    true
+}
+
+/// The first operand is the top of the stack.
+@inline(always)
+priv fn Run.binary(mut r: Run, mut below: Vec<Word>, cost: u64, f: (Word, Word) -> Word) -> bool {
+    if r.gas < cost || below.is_empty() { return false }
+    r.gas -= cost
+    let x = r.top
+    let y = below.items.pop()
+    let w = f(x, y)
+    r.top = w
+    true
+}
+
+/// ADDMOD and MULMOD.
+@inline(always)
+priv fn Run.modular(mut r: Run, mut below: Vec<Word>, op: u8) -> bool {
+    if r.gas < 8 || below.len() < 2 { return false }
+    r.gas -= 8
+    let x = r.top
+    let y = below.items.pop()
+    let n = below.items.pop()
+    let w = arith_modular(op, x, y, n)
+    r.top = w
+    true
+}
+
+@inline(always)
+priv fn Run.push(mut r: Run, mut below: Vec<Word>, cost: u64, w: Word) -> bool {
+    // The top is not in `below`, so a full stack has one word less there.
+    if r.gas < cost || below.len() >= STACK_LIMIT - 1 { return false }
+    below.push(r.top)
+    r.gas -= cost
+    r.top = w
+    true
+}
+
+@inline(always)
+priv fn Run.push_gas(mut r: Run, mut below: Vec<Word>) -> bool {
+    // Too little gas for this wraps here, and then `push` refuses it.
+    let left = r.gas.wrapping_sub(2)
+    r.push(mut below, 2, Word.of(left))
+}
+
+@inline(always)
+priv fn Run.push_pc(mut r: Run, mut below: Vec<Word>) -> bool {
+    let at = r.pc - 1
+    r.push(mut below, 2, Word.of(at))
+}
+
+@inline(always)
+priv fn Run.push_byte(mut r: Run, mut below: Vec<Word>, code: [u8]) -> bool {
+    let at = r.pc
+    if at >= code.len() || !r.push(mut below, 3, Word.of(code[at].to_u64())) { return false }
+    r.pc = at + 1
+    true
+}
+
+/// PUSH2 to PUSH8.
+@inline(always)
+priv fn Run.push_short(mut r: Run, mut below: Vec<Word>, code: [u8], size: u64) -> bool {
+    let at = r.pc
+    if at + 8 > code.len() { return r.push_long(mut below, code, size) }
+    if !r.push(mut below, 3, Word.of(std.bytes.load_u64_be(code, at) >> (64 - 8 * size))) { return false }
+    r.pc = at + size
+    true
+}
+
+@inline(always)
+priv fn Run.push_long(mut r: Run, mut below: Vec<Word>, code: [u8], size: u64) -> bool {
+    let at = r.pc
+    let w = immediate(code, at, size)
+    if !r.push(mut below, 3, w) { return false }
+    r.pc = at + size
+    true
+}
+
+@inline(always)
+priv fn Run.drop(mut r: Run, mut below: Vec<Word>) -> bool {
+    if r.gas < 2 { return false }
+    r.gas -= 2
+    r.settle(mut below, 0)
+}
+
+@inline(always)
+priv fn Run.dup_top(mut r: Run, mut below: Vec<Word>) -> bool {
+    let w = r.top
+    r.push(mut below, 3, w)
+}
+
+/// DUP2 to DUP16. The word is `depth` below the top.
+@inline(always)
+priv fn Run.dup(mut r: Run, mut below: Vec<Word>, depth: u64) -> bool {
+    let n = below.len()
+    if n < depth { return false }
+    let w = below[n - depth]
+    r.push(mut below, 3, w)
+}
+
+@inline(always)
+priv fn Run.swap(mut r: Run, mut below: Vec<Word>, depth: u64) -> bool {
+    let n = below.len()
+    if r.gas < 3 || n < depth { return false }
+    r.gas -= 3
+    let w = below[n - depth]
+    below[n - depth] = r.top
+    r.top = w
+    true
+}
+
+/// Pay `cost`, and for memory up to `size` bytes from the top offset. Changes nothing when it returns false.
+@inline(always)
+priv fn Run.reach(mut r: Run, mut memory: Vec<u8>, cost: u64, size: u64) -> bool {
+    let at = r.top.d
+    if r.gas < cost || r.top.a | r.top.b | r.top.c != 0 || at >= UNPAYABLE { return false }
+    if at + size > memory.len() {
+        let .Some(left) = run_grow(mut memory, r.gas - cost, at + size) else { return false }
+        r.gas = left
+    } else {
+        r.gas -= cost
+    }
+    true
+}
+
+/// Grow memory to hold `end` bytes and return the gas left. `.None` changes nothing.
+@inline(never)
+priv fn run_grow(mut memory: Vec<u8>, gas: u64, end: u64) -> Option<u64> {
+    let size = (end + 31) / 32 * 32
+    if size > MEMORY_LIMIT { return .None }
+    let price = run_memory_cost(size / 32) - run_memory_cost(memory.len() / 32)
+    if gas < price { return .None }
+    memory.resize_u8(size, 0)
+    .Some(gas - price)
+}
+
+/// `memory_cost` for at most MEMORY_LIMIT bytes, where nothing can overflow.
+priv fn run_memory_cost(words: u64) -> u64 { 3 * words + words * words / 512 }
+
+@inline(always)
+priv fn Run.load(mut r: Run, mut memory: Vec<u8>) -> bool {
+    if !r.reach(mut memory, 3, 32) { return false }
+    let w = load_word(memory, r.top.d)
+    r.top = w
+    true
+}
+
+@inline(always)
+priv fn Run.store(mut r: Run, mut below: Vec<Word>, mut memory: Vec<u8>) -> bool {
+    if below.is_empty() || !r.reach(mut memory, 3, 32) { return false }
+    let at = r.top.d
+    let value = below.items.pop()
+    memory.put_u64_be(at, value.a)
+    memory.put_u64_be(at + 8, value.b)
+    memory.put_u64_be(at + 16, value.c)
+    memory.put_u64_be(at + 24, value.d)
+    r.settle(mut below, 0)
+}
+
+@inline(always)
+priv fn Run.store_byte(mut r: Run, mut below: Vec<Word>, mut memory: Vec<u8>) -> bool {
+    if below.is_empty() || !r.reach(mut memory, 3, 1) { return false }
+    let value = below.items.pop()
+    memory[r.top.d] = (value.d & 0xff).to_u8()
+    r.settle(mut below, 0)
+}
+
+/// Only a JUMPDEST that `Frame.step` has already found. It also looks at every other target.
+@inline(always)
+priv fn run_target(w: Word, starts: Vec<u8>) -> bool {
+    w.a | w.b | w.c == 0 && w.d < starts.len() && starts[w.d] == 1
+}
+
+@inline(always)
+priv fn Run.jump(mut r: Run, mut below: Vec<Word>, starts: Vec<u8>) -> bool {
+    if r.gas < 8 || !run_target(r.top, starts) { return false }
+    r.gas -= 8
+    r.pc = r.top.d
+    r.settle(mut below, 0)
+}
+
+@inline(always)
+priv fn Run.branch(mut r: Run, mut below: Vec<Word>, starts: Vec<u8>) -> bool {
+    let n = below.len()
+    if r.gas < 10 || n == 0 { return false }
+    if !run_is_zero(below[n - 1]) {
+        if !run_target(r.top, starts) { return false }
+        r.pc = r.top.d
+    }
+    r.gas -= 10
+    r.settle(mut below, 1)
+}
+
+priv fn run_calldata(calldata: Vec<u8>, at: Word) -> Word {
+    if at != Word.of(at.d) || at.d >= calldata.len() { return Word.of(0) }
+    immediate(calldata, at.d, 32)
+}
+
+@inline(always)
+priv fn run_bool(yes: bool) -> Word {
+    Word.of(if yes { 1 } else { 0 })
+}
+
+@inline(always)
+priv fn run_is_zero(x: Word) -> bool {
+    x.a | x.b | x.c | x.d == 0
+}
+
+@inline(always)
+priv fn run_xor(x: Word, y: Word) -> Word {
+    Word { a: x.a ^ y.a, b: x.b ^ y.b, c: x.c ^ y.c, d: x.d ^ y.d }
+}
+
+/// Two's complement order is unsigned order with the sign bits flipped.
+@inline(always)
+priv fn run_flip(x: Word) -> Word {
+    Word { a: x.a ^ 1 << 63, b: x.b, c: x.c, d: x.d }
+}
+
+/// The borrow out of `x - y`, without a branch on the operands.
+@inline(always)
+priv fn run_less(x: Word, y: Word) -> bool {
+    let (_, b0) = std.u64.borrowing_sub(x.d, y.d, false)
+    let (_, b1) = std.u64.borrowing_sub(x.c, y.c, b0)
+    let (_, b2) = std.u64.borrowing_sub(x.b, y.b, b1)
+    let (_, b3) = std.u64.borrowing_sub(x.a, y.a, b2)
+    b3
+}

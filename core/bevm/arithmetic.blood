@@ -23,31 +23,40 @@ pub fn Frame.arith(mut f: Frame, op: u8) fails { Halt } {
     if op == 0x01 {
         push(mut f, arith_add(x, y))?
     } else if op == 0x02 {
-        push(mut f, arith_low(arith_product(x, y)))?
+        push(mut f, arith_mul(x, y))?
     } else if op == 0x03 {
         push(mut f, arith_sub(x, y))?
-    } else if op == 0x04 {
-        push(mut f, arith_div_rem(x, y).quotient)?
-    } else if op == 0x05 {
-        let q = arith_div_rem(arith_abs(x), arith_abs(y)).quotient
-        push(mut f, if arith_is_negative(x) != arith_is_negative(y) { arith_negate(q) } else { q })?
-    } else if op == 0x06 {
-        push(mut f, arith_div_rem(x, y).remainder)?
-    } else if op == 0x07 {
-        let r = arith_div_rem(arith_abs(x), arith_abs(y)).remainder
-        push(mut f, if arith_is_negative(x) { arith_negate(r) } else { r })?
-    } else if op == 0x08 {
+    } else if op == 0x08 || op == 0x09 {
         let n = pop(mut f)?
-        push(mut f, arith_divide(arith_sum(x, y), n).remainder)?
-    } else if op == 0x09 {
-        let n = pop(mut f)?
-        push(mut f, arith_divide(arith_product(x, y), n).remainder)?
+        push(mut f, arith_modular(op, x, y, n))?
     } else if op == 0x0a {
         charge(mut f, ARITH_EXP_BYTE_GAS * ((256 - leading_zeros(y) + 7) / 8))?
         push(mut f, arith_exp(x, y))?
     } else {
-        push(mut f, arith_sign_extend(x, y))?
+        push(mut f, arith_binary(op, x, y))?
     }
+}
+
+/// DIV, SDIV, MOD, SMOD and SIGNEXTEND.
+priv fn arith_binary(op: u8, x: Word, y: Word) -> Word {
+    if op == 0x04 {
+        arith_div_rem(x, y).quotient
+    } else if op == 0x05 {
+        let q = arith_div_rem(arith_abs(x), arith_abs(y)).quotient
+        if arith_is_negative(x) != arith_is_negative(y) { arith_negate(q) } else { q }
+    } else if op == 0x06 {
+        arith_div_rem(x, y).remainder
+    } else if op == 0x07 {
+        let r = arith_div_rem(arith_abs(x), arith_abs(y)).remainder
+        if arith_is_negative(x) { arith_negate(r) } else { r }
+    } else {
+        arith_sign_extend(x, y)
+    }
+}
+
+/// ADDMOD and MULMOD. Neither wraps before the division.
+priv fn arith_modular(op: u8, x: Word, y: Word, n: Word) -> Word {
+    arith_divide(if op == 0x08 { arith_sum(x, y) } else { arith_product(x, y) }, n).remainder
 }
 
 priv fn arith_static_gas(op: u8) -> u64 {
@@ -99,6 +108,30 @@ priv fn arith_sum(x: Word, y: Word) -> [u64; 9] {
     let (a, c3) = std.u64.carrying_add(x.a, y.a, c2)
     let top: u64 = if c3 { 1 } else { 0 }
     [d, c, b, a, top, 0, 0, 0, 0]
+}
+
+/// The product modulo 2^256.
+priv fn arith_mul(x: Word, y: Word) -> Word {
+    let p0 = std.u64.mul_wide(x.d, y.d)
+    if x.a | x.b | x.c | y.a | y.b | y.c == 0 { return Word { a: 0, b: 0, c: p0.hi, d: p0.lo } }
+    // One product per pair of limbs, by the limb it starts in. Only the low half of the last column fits.
+    let p1 = std.u64.mul_wide(x.d, y.c)
+    let p2 = std.u64.mul_wide(x.c, y.d)
+    let p3 = std.u64.mul_wide(x.d, y.b)
+    let p4 = std.u64.mul_wide(x.c, y.c)
+    let p5 = std.u64.mul_wide(x.b, y.d)
+    let high = x.d.wrapping_mul(y.a).wrapping_add(x.c.wrapping_mul(y.b))
+        .wrapping_add(x.b.wrapping_mul(y.c)).wrapping_add(x.a.wrapping_mul(y.d))
+    let (c0, k0) = std.u64.carrying_add(p0.hi, p1.lo, false)
+    let (b0, k1) = std.u64.carrying_add(p1.hi, p3.lo, k0)
+    let a0 = high.wrapping_add(p3.hi).wrapping_add(if k1 { 1 } else { 0 })
+    let (c, k2) = std.u64.carrying_add(c0, p2.lo, false)
+    let (b1, k3) = std.u64.carrying_add(b0, p2.hi, k2)
+    let a1 = a0.wrapping_add(p4.hi).wrapping_add(if k3 { 1 } else { 0 })
+    let (b2, k4) = std.u64.carrying_add(b1, p4.lo, false)
+    let a2 = a1.wrapping_add(p5.hi).wrapping_add(if k4 { 1 } else { 0 })
+    let (b, k5) = std.u64.carrying_add(b2, p5.lo, false)
+    Word { a: a2.wrapping_add(if k5 { 1 } else { 0 }), b, c, d: p0.lo }
 }
 
 /// The exact 512-bit product. The ninth limb stays zero for the divider to shift into.
@@ -254,8 +287,8 @@ priv fn arith_exp(base: Word, exponent: Word) -> Word {
     let bit = 256 - leading_zeros(exponent)
     while bit > 0 {
         bit -= 1
-        result = arith_low(arith_product(result, result))
-        if limbs[bit / 64] >> (bit % 64) & 1 == 1 { result = arith_low(arith_product(result, base)) }
+        result = arith_mul(result, result)
+        if limbs[bit / 64] >> (bit % 64) & 1 == 1 { result = arith_mul(result, base) }
     }
     result
 }

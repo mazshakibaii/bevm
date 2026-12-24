@@ -1,0 +1,86 @@
+/// One JSON request in, one timed result out, as in adapters/bench/blood. The frame here calls a second contract through
+/// `execute_calls`, with storage, logs and hashing. Each run starts from the same state, which a rollback restores.
+namespace perf.cli
+
+priv const ROOT: u64 = 0xaa
+priv const TOKEN: u64 = 0xbb
+
+priv struct Input {
+    id: str
+    root: Vec<u8>
+    token: Vec<u8>
+    gas: u64
+    iterations: u64
+    warmup: u64
+}
+
+priv fn parse(text: str) -> Input fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(text)
+    let root = row.field("code")?.as_str()?
+    let token = row.field("token")?.as_str()?
+    Input {
+        id: row.field("id")?.as_str()?
+        root: std.enc.hex_decode_vec(root[2..])?
+        token: std.enc.hex_decode_vec(token[2..])?
+        gas: row.field("gas")?.as_u64()?
+        iterations: row.field("iterations")?.as_u64()?
+        warmup: row.field("warmup")?.as_u64()?
+    }
+}
+
+priv fn account(move code: Vec<u8>) -> Option<bevm.Account> {
+    .Some(bevm.Account { nonce: 1, balance: bevm.Word.of(9), code: move code })
+}
+
+/// Where the token keeps the balance of ROOT: keccak(ROOT ++ 0), as Solidity does for a mapping in slot 0.
+priv fn balance_slot() -> bevm.StorageKey {
+    let bytes: Vec<u8> = []
+    bevm.Word.of(ROOT).push_to(mut bytes)
+    bevm.Word.of(0).push_to(mut bytes)
+    let hash = std.crypto.keccak256(bytes)
+    let slot = bevm.Word {
+        a: std.bytes.load_u64_be(hash, 0)
+        b: std.bytes.load_u64_be(hash, 8)
+        c: std.bytes.load_u64_be(hash, 16)
+        d: std.bytes.load_u64_be(hash, 24)
+    }
+    bevm.StorageKey { address: bevm.Word.of(TOKEN), slot }
+}
+
+priv fn once(x: Input, env: bevm.Env, mut s: bevm.State) -> bevm.Outcome {
+    let zero = bevm.Word.of(0)
+    let ctx = bevm.CallContext { address: bevm.Word.of(ROOT), caller: bevm.Word.of(0xcc), value: zero, is_static: false }
+    let mark = s.checkpoint()
+    let done = bevm.execute_calls(bevm.Frame.new(x.gas.black_box()), .Osaka, x.root, ctx, env, mut s)
+    s.rollback(mark) catch { bevm.StaleCheckpoint {} => done.gas_left = 0 }
+    done
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let x = try { parse(input.to_str()?)? } catch {
+        _ => {
+            std.sys.Stdio.eprintln("bad request")
+            return 2
+        }
+    }
+    let one = bevm.Word.of(1)
+    let env = bevm.Env {
+        chain_id: one, number: 1000, timestamp: 1, beneficiary: one, gas_limit: 30000000, base_fee: one, prevrandao: one
+        blob_base_fee: one, hashes: [], origin: bevm.Word.of(0xcc), gas_price: one, blob_hashes: []
+    }
+    let s = bevm.State.new(true)
+    s.load_account(bevm.Word.of(ROOT), account(x.root.clone()))
+    s.load_account(bevm.Word.of(TOKEN), account(x.token.clone()))
+    s.load_slot(balance_slot(), bevm.Word.of(1000000))
+    let done = bench.batch(x.iterations, x.warmup) { once(x, env, mut s) }
+    let status = match done.first.halt {
+        .Stop | .Return => "success"
+        .Revert => "revert"
+        _ => "exception"
+    }
+    let id = std.json.encode(x.id)
+    std.sys.Stdio.write_out("{\"id\":$id,\"status\":\"$status\",\"gasLeft\":${done.first.gas_left},\"output\":\"0x${std.enc.hex_str(done.first.output)}\",\"consistent\":${done.consistent},\"iterations\":${x.iterations},\"elapsedNs\":${done.elapsed_ns}}\n")?
+    0
+}
