@@ -55,7 +55,15 @@
     "data": "0x",
     "v": "0x",
     "r": "0xaf4a736dafd69fd549d7d15039bfdbcfc10b133a2975537817491b6415839e41",
-    "s": "0x2d6f9a8d75dbdbe0f801b52d8a8d3afca12aedd6d1071003ed9d31b2d538f91a"
+    "s": "0x2d6f9a8d75dbdbe0f801b52d8a8d3afca12aedd6d1071003ed9d31b2d538f91a",
+    "accessList": [
+     {
+      "address": "0x1111111111111111111111111111111111111111",
+      "storageKeys": [
+       "0x0000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     }
+    ]
    },
    "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
    "hash": "0x555b4a3e068f9fb15943efef6e2f3f0f1cd5a2a6521e4d73db39b5edb5eed2ae",
@@ -77,7 +85,8 @@
     "data": "0x",
     "v": "0x01",
     "r": "0x1d00401ef4087152ae3f6eea152d06b1d8b726841f98a5e01a62e30e75af9901",
-    "s": "0x3653a991f819547a6b6e9088502abef29edac3b8f8091cee85252a537ae0276d"
+    "s": "0x3653a991f819547a6b6e9088502abef29edac3b8f8091cee85252a537ae0276d",
+    "accessList": []
    },
    "sender": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
    "hash": "0xb36045bc33983fb5fbc715e99e7c90b4ee83ba9a1648878c10e11ac9a8bceb9e",
@@ -100,7 +109,11 @@
     "maxFeePerBlobGas": "0x01",
     "v": "0x",
     "r": "0xb7492b950b854c19e010deeb293f0ecdf4826f256c64102fac0068427554c0f1",
-    "s": "0x766e9533ed68f04a40bdd3690c80f43e76216be72e190916463c62073c5baaea"
+    "s": "0x766e9533ed68f04a40bdd3690c80f43e76216be72e190916463c62073c5baaea",
+    "accessList": [],
+    "blobVersionedHashes": [
+     "0x0100000000000000000000000000000000000000000000000000000000000000"
+    ]
    },
    "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
    "hash": "0x7fee766181021c9636d58fea0f4361121ea7121e53d5730764cc7289ed737b73",
@@ -122,7 +135,18 @@
     "data": "0x",
     "v": "0x01",
     "r": "0xf7e3538d15c73c0ee3be6140882922a4cee94528eefdac9934cc50b03eed216c",
-    "s": "0x1d4c17ab299e0029b7706affc68c852b60becc55408aa88c5c9ec8a215fed1ce"
+    "s": "0x1d4c17ab299e0029b7706affc68c852b60becc55408aa88c5c9ec8a215fed1ce",
+    "accessList": [],
+    "authorizationList": [
+     {
+      "chainId": "0x01",
+      "address": "0x1111111111111111111111111111111111111111",
+      "nonce": "0x",
+      "yParity": "0x",
+      "r": "0xb82306df2a537fc4df4d65125372df683bb2f8bc203c3cd17104d7bbc1fb825f",
+      "s": "0x0e1cb496469afa90e57684b63e05451cadd33c7daae1656d659a24272e245f91"
+     }
+    ]
    },
    "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
    "hash": "0x6aac6d278b6ed31b93739cafda49b58daa3ddd4ea7bb0ac1771f511ce8501793",

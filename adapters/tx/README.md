@@ -13,6 +13,6 @@ Set `TX_PYTHON` if the environment lives elsewhere. Without the libraries the te
 
 - `seen.stage` in the results says whether the decoder or this adapter rejected a row. The adapter checks chain ID, signature values and EIP-7702 authority bounds (`parity < 2**8`, `r` and `s < 2**256`). Tuple shape and integer encoding belong to the decoder.
 - Omitted, extra or malformed responses are `error`. Crashes, timeouts and unsupported inputs keep their own status. None counts as a rejection.
-- A decoded response must agree with the bytes as split by the `rlp` library. Legacy signing messages use the decoder's fields, typed ones the original encoded items. List fields such as `accessList` are compared when present, in the shape `core/eth_tx/README.md` gives.
+- A decoded response must agree with the bytes as split by the `rlp` library. Legacy signing messages use the decoder's fields, typed ones the original encoded items. Every field of the type is required, including fees, `chainId` and lists, in the shape `core/eth_tx/README.md` gives. A missing or different field is `disagree`.
 - Gas is intrinsic gas without the EIP-7623 floor. The adapter does not check it against `gasLimit`. Rejected fixture rows carry a `0x00` placeholder, which is not compared.
 - The frozen rows contain one valid transaction. `make_vectors.py` adds six, signed by libsecp256k1 with public toy keys. The tests also use the EIP-155 example.

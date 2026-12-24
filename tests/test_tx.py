@@ -169,6 +169,16 @@ class Adapter(unittest.TestCase):
                     checked += 1
         self.assertGreaterEqual(checked, 5)
 
+    def test_missing_field_is_a_disagreement(self):
+        for case in VALID:
+            for name in case["decoded"].keys() - {"status", "type", "nonce", "gasLimit", "to", "value", "data", "v", "r", "s"}:
+                if name == "gasPrice":
+                    continue  # The interface check already reports this as an error.
+                with self.subTest(case["name"], field=name):
+                    fields = {k: v for k, v in case["decoded"].items() if k != name}
+                    seen, = self.observe([(case["txbytes"], fields)])
+                    self.assertEqual((seen["outcome"], seen["stage"]), ("disagree", "adapter"), seen)
+
     def test_accepting_malformed_bytes_is_not_repaired(self):
         for name, tx, _ in MALFORMED:
             with self.subTest(name):

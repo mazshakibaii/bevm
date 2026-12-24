@@ -144,15 +144,17 @@ def inspect(txbytes, decoded):
     """Return hash, sender and intrinsicGas for a checked decode response, or raise Invalid or Disagree."""
     items = raw_items(txbytes, decoded["type"])
     for name, item in zip(LAYOUT[decoded["type"]], items):
-        # Required scalars must match the bytes, and so must any optional field that is present.
-        if isinstance(item, bytes) and (name in decoded or name in REQUIRED) and decoded.get(name) != "0x" + item.hex():
+        # Every field of the type must be present and match the bytes. An omission fails closed.
+        if name not in decoded:
+            raise Disagree(f"Field {name} is missing")
+        if isinstance(item, bytes) and decoded[name] != "0x" + item.hex():
             raise Disagree(f"Field {name} differs from the bytes")
         if name in REQUIRED and not isinstance(item, bytes):
             raise Disagree(f"Decoder accepted a list as {name}")
     if decoded["type"] == 4:
         check_authorities(items[LAYOUT[4].index("authorizationList")])
     for name, item in zip(LAYOUT[decoded["type"]], items):
-        if isinstance(item, list) and name in decoded:
+        if isinstance(item, list):
             try:
                 same = decoded[name] == expected_list(name, item)
             except (TypeError, ValueError, AttributeError):

@@ -20,7 +20,7 @@ Blood ran offline with isolated stores (`BLOOD_TOOLCHAIN=local`, `BLOOD_OFFLINE=
 
 ## Trust boundary
 
-The decoder gets `{"txbytes": "0x..."}` and nothing else. It has no fixture ID, expected value or hash. It parses RLP and checks ranges, including r and s against constants. After a successful decode, the Python adapter hashes, recovers the sender and computes intrinsic gas with the pinned libraries. There is no custom cryptography and no use of REVM. The adapter also splits the bytes with `rlp` and reports any field that differs as `disagree`.
+The decoder gets `{"txbytes": "0x..."}` and nothing else. It has no fixture ID, expected value or hash. It parses RLP and checks ranges, including r and s against constants. After a successful decode, the Python adapter hashes, recovers the sender and computes intrinsic gas with the pinned libraries. There is no custom cryptography and no use of REVM. The adapter also splits the bytes with `rlp` and reports any missing or different field as `disagree`, lists included.
 
 ## Results
 
@@ -32,19 +32,27 @@ The decoder gets `{"txbytes": "0x..."}` and nothing else. It has no fixture ID, 
 
 - 55 rows come from the EIP-7702 tests and 39 from the Frontier tests. 46 of the 93 rejections share one name, `TYPE_4_INVALID_AUTHORIZATION_FORMAT`.
 - 15 rows accept more than one name. The other 78 rejections accept one.
-- **Red.** S02 recorded 0 of 94, with no adapter. The harness fails the gate for omitted, generic, crashed, hung and unsupported answers. At integration a wrong `accessList`, `blobVersionedHashes` or `authorizationList` still scored as valid. The adapter now compares them.
+- **Red.** S02 recorded 0 of 94, with no adapter. The harness fails the gate for omitted, generic, crashed, hung and unsupported answers. At integration a wrong `accessList`, `blobVersionedHashes` or `authorizationList` still scored as valid. So did leaving out any of 17 typed fields. The adapter now requires and compares every field of the type.
 - **Independent controls.** Seven valid transactions cover types 0 to 4: the EIP-155 example and six signed by libsecp256k1. Five malformed controls get their own error. Every truncation of the seven, and four trailing bytes on each, is rejected.
 
 | Check | Result |
 |---|---|
 | `blood check`, `blood lint` | clean, 0 findings |
 | `blood test`, VM and native | 35/35 each, 26 of them in `eth_tx` |
-| `tests/test_tx.py` with the decoder | 16/16, no skips |
+| `tests/test_tx.py` with the decoder | 17/17, no skips |
 | `tests/test_frames.py` with both engines | 17/17 |
 | BEVM against REVM, `adapters/frames.jsonl` | 8/8 frames agree, traces identical to S03 |
-| `tools/ci/verify.sh` with the decoder and both frame engines | exit 0. 133 repository tests, 7 skipped (S05 benchmarks and DvP runner not supplied), and 10 kit tests |
+| `tools/ci/verify.sh` with the decoder and both frame engines | exit 0. 134 repository tests, 7 skipped (S05 benchmarks and DvP runner not supplied), and 10 kit tests |
 
 The first parallel `blood` run was refused because the commands shared one store. It passed with a store each.
+
+## Environment
+
+- Ubuntu 24.04.4, Linux 7.0.0-44, x86-64, AMD EPYC, 8 CPUs.
+- Clang 18.1.3 (`1:18.1.3-1ubuntu1`), libLLVM 20.1.2 (`1:20.1.2-0ubuntu1~24.04.3`), GNU ld 2.42 through Clang.
+- Target `x86_64-unknown-linux-gnu`. Compile: `-O3 -march=x86-64-v3 -ffp-contract=off -Wno-override-module -ffunction-sections -fdata-sections -faddrsig -Werror=frame-larger-than -fPIC`.
+- Link, with no explicit target: `-Wl,--gc-sections -Wl,--build-id=none -Wl,-z,relro,-z,now -Wl,--push-state -Wl,--as-needed -lm -ldl -lpthread -Wl,--pop-state -Wl,-z,pack-relative-relocs -Wl,-s`.
+- The flags come from a logging `BLOOD_CC` wrapper around `clang-18`. That build, from an empty store, gave the scored decoder's hash.
 
 ## Replay
 
@@ -72,6 +80,10 @@ TX_DECODE=/tmp/tx bash tools/ci/verify.sh
 - Authority signers are not recovered. Bad authority signatures within range decode, because execution skips the tuple.
 - No independent transaction decoder was compared beyond the `rlp` split. The REVM comparison covers frames only.
 - No fuzzing or timing was done. Without the Python libraries or `TX_DECODE`, the transaction tests skip in CI, which is not a pass.
+
+## Spend
+
+Wall time was 11.3 minutes of the 28 allowed, from 01:58:26 to 02:09:45 UTC on 24 December 2026, when this report was committed. Aggregate worker time is about 14 minutes, estimated from commit times and worker notes: decoder 5.5, oracle 4, integration 3, review fixes 1.5. Reviewer and host time is not included. Money and token cost are unknown.
 
 **Approvals pending.** Host PR, CI and review, then the named gate owner. This report approves nothing.
 
