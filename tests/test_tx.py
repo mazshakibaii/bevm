@@ -158,6 +158,17 @@ class Adapter(unittest.TestCase):
                 seen, = self.observe([(RAW, {**EIP155["decoded"], name: "0x77"})])
                 self.assertEqual((seen["outcome"], seen["stage"]), ("disagree", "adapter"))
 
+    def test_wrong_list_is_a_disagreement(self):
+        fields = {1: ("accessList",), 3: ("accessList", "blobVersionedHashes"), 4: ("accessList", "authorizationList")}
+        checked = 0
+        for case in VALID:
+            for name in fields.get(case["decoded"]["type"], ()):
+                with self.subTest(case["name"], field=name):
+                    seen, = self.observe([(case["txbytes"], {**case["decoded"], name: ["0x77"]})])
+                    self.assertEqual((seen["outcome"], seen["stage"]), ("disagree", "adapter"), seen)
+                    checked += 1
+        self.assertGreaterEqual(checked, 5)
+
     def test_accepting_malformed_bytes_is_not_repaired(self):
         for name, tx, _ in MALFORMED:
             with self.subTest(name):
@@ -197,6 +208,23 @@ class Native(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual((seen["outcome"], seen["stage"]), ("invalid", "decoder"), seen)
                 self.assertIn(seen["error"], errors)
+
+    def test_every_truncation_and_trailing_byte_is_rejected(self):
+        batch = [c["txbytes"][:end] for c in VALID for end in range(2, len(c["txbytes"]), 2)]
+        batch += [c["txbytes"] + tail for c in VALID for tail in ("00", "80", "c0", "ff")]
+        feed = "".join(json.dumps({"txbytes": tx}) + "\n" for tx in batch)
+        done = subprocess.run([NATIVE], input=feed, text=True, capture_output=True, timeout=10, check=True)
+        for tx, line in zip(batch, done.stdout.splitlines(), strict=True):
+            self.assertEqual(json.loads(line)["status"], "invalid", tx)
+
+    def test_list_fields_are_reported(self):
+        for case in VALID:
+            done = subprocess.run([NATIVE], input=json.dumps({"txbytes": case["txbytes"]}) + "\n", text=True,
+                                  capture_output=True, timeout=10, check=True)
+            kind = json.loads(done.stdout)
+            want = {0: set(), 1: {"accessList"}, 2: {"accessList"}, 3: {"accessList", "blobVersionedHashes"},
+                    4: {"accessList", "authorizationList"}}[kind["type"]]
+            self.assertLessEqual(want, set(kind), case["name"])
 
     def test_batch_answers_in_order(self):
         batch = [c["txbytes"] for c in VALID] + [m[1] for m in MALFORMED]

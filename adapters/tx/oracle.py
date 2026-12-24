@@ -130,17 +130,35 @@ def intrinsic_gas(decoded, items):
     return hex(gas + 25000 * len(raw.get("authorizationList", [])))
 
 
+def expected_list(name, item):
+    """The JSON shape core/eth_tx/README.md gives a list field, built from the library's split."""
+    text = lambda data: "0x" + data.hex()
+    if name == "accessList":
+        return [{"address": text(address), "storageKeys": [text(k) for k in keys]} for address, keys in item]
+    if name == "blobVersionedHashes":
+        return [text(x) for x in item]
+    return [dict(zip(("chainId", "address", "nonce", "yParity", "r", "s"), map(text, row))) for row in item]
+
+
 def inspect(txbytes, decoded):
     """Return hash, sender and intrinsicGas for a checked decode response, or raise Invalid or Disagree."""
     items = raw_items(txbytes, decoded["type"])
     for name, item in zip(LAYOUT[decoded["type"]], items):
-        # Scalars must match the bytes. List fields are optional extras with no agreed shape, so they stay unchecked.
+        # Required scalars must match the bytes, and so must any optional field that is present.
         if isinstance(item, bytes) and (name in decoded or name in REQUIRED) and decoded.get(name) != "0x" + item.hex():
             raise Disagree(f"Field {name} differs from the bytes")
         if name in REQUIRED and not isinstance(item, bytes):
             raise Disagree(f"Decoder accepted a list as {name}")
     if decoded["type"] == 4:
         check_authorities(items[LAYOUT[4].index("authorizationList")])
+    for name, item in zip(LAYOUT[decoded["type"]], items):
+        if isinstance(item, list) and name in decoded:
+            try:
+                same = decoded[name] == expected_list(name, item)
+            except (TypeError, ValueError, AttributeError):
+                same = False
+            if not same:
+                raise Disagree(f"Field {name} differs from the bytes")
     sender = recover_sender(txbytes, decoded)
     return {"hash": tx_hash(txbytes), "sender": sender, "intrinsicGas": intrinsic_gas(decoded, items)}
 
