@@ -1,0 +1,48 @@
+name: BEVM verification
+on:
+  pull_request:
+  push:
+    branches: [main, 'integration/**']
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Select a runner for a manual verification
+        type: choice
+        options: [ubuntu-24.04, boat]
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bevm-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check frozen inputs, briefs, queue and harness
+        run: bash tools/ci/verify.sh
+      - name: Check the pinned Blood compiler
+        run: bash tools/blood/check.sh
+      - name: Package the tested revision
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          git archive --format=tar.gz --prefix=bevm/ -o bevm.tar.gz HEAD
+          git rev-parse HEAD > REVISION
+          sha256sum bevm.tar.gz REVISION > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        with:
+          name: bevm-source-${{ github.sha }}
+          path: |
+            bevm.tar.gz
+            REVISION
+            SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error
