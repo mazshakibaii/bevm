@@ -1,5 +1,5 @@
 """S04 runner. Builds every frozen case with the real compilers and records the first stage to object.
-Usage: controls.py run [CASE...]    needs Blood on PATH, cargo, clippy and the x86_64-unknown-none target
+Usage: controls.py run [CASE...]    needs Blood on PATH, BLOOD_LIBLLVM, cargo, clippy and the x86_64-unknown-none target
        controls.py report           rebuilds controls.csv from results.json"""
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -146,6 +146,8 @@ def main(args):
     spec = json.loads((HERE / "cases.json").read_text())
     store = EVIDENCE / "results.json"
     if args[:1] == ["run"]:
+        if not os.path.isfile(os.environ.get("BLOOD_LIBLLVM", "")):
+            sys.exit("Set BLOOD_LIBLLVM to libLLVM.so.20.1. Another version changes the native code")
         known = [c["id"] for c in spec["cases"]]
         if set(args[1:]) - set(known):
             sys.exit(f"Choose from {known}")
