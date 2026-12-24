@@ -56,6 +56,7 @@ pub enum Change {
     Transient { key: StorageKey, previous: Word }
     WarmAccount { address: Word }
     WarmSlot { key: StorageKey }
+    Touch { address: Word }
     Refund { previous: i64 }
     Log
 }
@@ -69,6 +70,8 @@ pub struct State {
     pub transient: Map<StorageKey, Word>
     pub warm_accounts: Set<Word>
     pub warm_slots: Set<StorageKey>
+    /// EIP-161: recipients of nested calls. The transaction removes those that end empty.
+    pub touched: Set<Word>
     pub logs: Vec<Log>
     /// Signed, because a nested frame can take back a refund from its caller.
     pub refund: i64
@@ -88,6 +91,7 @@ pub fn State.new(complete: bool) -> State {
         transient: Map.new()
         warm_accounts: Set.new()
         warm_slots: Set.new()
+        touched: Set.new()
         logs: []
         refund: 0
         journal: []
@@ -174,6 +178,11 @@ pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
     cold
 }
 
+/// Marks the account for the EIP-161 check at the end of the transaction. This does not warm it.
+pub fn State.touch(mut s: State, address: Word) {
+    if s.touched.insert(address) { s.journal.push(.Touch { address }) }
+}
+
 pub fn State.add_log(mut s: State, move log: Log) {
     s.logs.push(move log)
     s.journal.push(.Log)
@@ -231,6 +240,9 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
             .WarmSlot { key } => {
                 let _ = s.warm_slots.remove(key)
             }
+            .Touch { address } => {
+                let _ = s.touched.remove(address)
+            }
             .Refund { previous } => {
                 s.refund = previous
             }
@@ -247,6 +259,7 @@ pub fn State.end_transaction(mut s: State) {
     s.transient.clear()
     s.warm_accounts.clear()
     s.warm_slots.clear()
+    s.touched.clear()
     s.logs.clear()
     s.refund = 0
     s.journal.clear()

@@ -105,6 +105,8 @@ priv fn start(
     if found is .Some(account) { code = account.code.clone() }
     let input = run.frame.memory.slice(request.input_at, request.input_at + request.input_size)
     let mark = s.checkpoint()
+    // Inside the callee's checkpoint, so its revert takes the touch back. CALLCODE and DELEGATECALL only borrow code.
+    if op == 0xf1 || op == 0xfa { s.touch(request.target) }
     if op == 0xf1 && has_value {
         transfer(run.ctx.address, request.target, value, op, mut s) catch {
             halt => {
