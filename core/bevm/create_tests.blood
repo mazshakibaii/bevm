@@ -1,0 +1,149 @@
+/// Addresses come from EIP-1014 and the go-ethereum contract address tests. Gas and limits come from EIPs 170, 3541 and 6780.
+namespace bevm
+
+priv fn crt_bytes(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let high: u8 = 0
+    for i in 0..hex.len() {
+        let c = hex.byte(i)
+        let digit = if c >= 'a' { c - 'a' + 10 } else { c - '0' }
+        if i % 2 == 0 { high = digit } else { out.push(high * 16 + digit) }
+    }
+    out
+}
+
+priv fn crt_word(hex: str) -> Word {
+    let bytes = crt_bytes(hex)
+    immediate(bytes, 0, bytes.len())
+}
+
+test "a CREATE address hashes the creator and its nonce" {
+    let creator = crt_word("970e8128ab834e8eac17ab8e3812f010678cf791")
+    assert create_address(creator, 0) == crt_word("333c3310824b7c685133f2bedb2ca4b8b4df633d")
+    assert create_address(creator, 1) == crt_word("8bda78331c916a08481428e4b07c96d3e916d165")
+    assert create_address(creator, 2) == crt_word("c9ddedf451bc62ce88bf9292afb13df35b670699")
+}
+
+test "a CREATE2 address matches the EIP-1014 examples" {
+    let zero = Word.of(0)
+    let beef = crt_word("deadbeef00000000000000000000000000000000")
+    let low = crt_word("00000000000000000000000000000000deadbeef")
+    let feed = crt_word("000000000000000000000000feed000000000000000000000000000000000000")
+    assert create2_address(zero, zero, [0]) == crt_word("4d1a2e2bb4f88f0250f26ffff098b0b30b26bf38")
+    assert create2_address(beef, zero, [0]) == crt_word("b928f69bb1d91cd65274e3c79d8986362984fda3")
+    assert create2_address(beef, feed, [0]) == crt_word("d04116cdd17bebe565eb2422f2497e06cc1c9833")
+    assert create2_address(zero, zero, crt_bytes("deadbeef")) == crt_word("70f2b2914a2a4b783faefb75f459a580616fcb5e")
+    assert create2_address(low, crt_word("cafebabe"), crt_bytes("deadbeef")) == crt_word("60f3f640a8508fc6a86d45df051962668e1e8ac7")
+    assert create2_address(zero, zero, []) == crt_word("e33c0c7f7df4809055c3eba6c09cfe4baf1bd9e0")
+}
+
+/// Big-endian nonce bytes without leading zeros. Values from the independent `rlp` and `eth_hash` Python packages.
+test "a CREATE address uses the shortest nonce" {
+    let creator = crt_word("970e8128ab834e8eac17ab8e3812f010678cf791")
+    assert create_address(creator, 0x7f) == crt_word("c0abf4f4f9a9cd6a2dfdcac294838a0c75e7aec8")
+    assert create_address(creator, 0x80) == crt_word("546f3373d302355243c77628cfed00a817810c5d")
+    assert create_address(creator, 0x100) == crt_word("b1e386168be12d4dfb87265fcacf790c34e9e82c")
+    assert create_address(creator, 0x123456) == crt_word("25e3dca7b60d5b76d122542e43cabc386a3d7dfc")
+    assert create_address(creator, 0xfffffffffffffffe) == crt_word("774fa8d637fd0df92e7b3fe7229023f1c63e68c1")
+}
+
+/// The creator 0xc0 holds 100, and `address` 0xad is as given.
+priv fn crt_state(move created: Option<Account>) -> State {
+    let s = State.new(true)
+    s.load_account(Word.of(0xc0), .Some(Account { nonce: 2, balance: Word.of(100), code: [] }))
+    s.load_account(Word.of(0xad), move created)
+    s
+}
+
+priv fn crt_begin(mut s: State) -> Option<Checkpoint> fails { Halt } {
+    creation_begin(0xf0, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+}
+
+/// Finish a creation at 0xad with this frame result.
+priv fn crt_finish(halt: Halt, gas_left: u64, move output: Vec<u8>, mut s: State) -> Outcome fails { Halt } {
+    let .Some(mark) = crt_begin(mut s)? else { return Outcome { halt: .StackOverflow, gas_left: 0, output: [] } }
+    s.add_refund(9)
+    creation_finish(Word.of(0xad), mark, Outcome { halt, gas_left, output: move output }, mut s)
+}
+
+priv fn crt_zeros(size: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..size { out.push(0) }
+    out
+}
+
+/// Whether nothing of the creation is left.
+priv fn crt_undone(s: State) -> bool {
+    txt_absent(s, 0xad) && txt_has(s, 0xc0, 2, Word.of(100)) && s.refund == 0 && s.created.len() == 0 && s.journal.is_empty()
+}
+
+test "a creation starts with nonce 1, the old balance and the value" {
+    let s = crt_state(.Some(Account { nonce: 0, balance: Word.of(5), code: [] }))
+    let .Some(mark) = crt_begin(mut s)? else { assert false; return }
+    assert txt_has(s, 0xad, 1, Word.of(35)) && txt_has(s, 0xc0, 2, Word.of(70))
+    assert s.created.contains(Word.of(0xad))
+    s.rollback(mark)?
+    assert txt_has(s, 0xad, 0, Word.of(5)) && txt_has(s, 0xc0, 2, Word.of(100)) && s.created.len() == 0
+}
+
+test "a nonce, code or a non-zero slot is a collision that changes nothing" {
+    let nonce = crt_state(.Some(Account { nonce: 1, balance: Word.of(0), code: [] }))
+    let code = crt_state(.Some(Account { nonce: 0, balance: Word.of(0), code: [0] }))
+    let slot = crt_state(.Some(Account { nonce: 0, balance: Word.of(5), code: [] }))
+    slot.load_slot(txt_key(0xad, 3), Word.of(1))
+    assert crt_begin(mut nonce)?.is_none() && nonce.journal.is_empty()
+    assert crt_begin(mut code)?.is_none() && code.journal.is_empty()
+    assert crt_begin(mut slot)?.is_none() && slot.journal.is_empty()
+    // A zero slot, and a slot of another account, are no collision.
+    let clear = crt_state(.Some(Account { nonce: 0, balance: Word.of(5), code: [] }))
+    clear.load_slot(txt_key(0xad, 3), Word.of(0))
+    clear.load_slot(txt_key(0xae, 3), Word.of(1))
+    assert crt_begin(mut clear)?.is_some()
+}
+
+test "missing data stops a creation and changes nothing" {
+    let s = State.new(false)
+    s.load_account(Word.of(0xc0), .Some(Account { nonce: 2, balance: Word.of(100), code: [] }))
+    let halted = try {
+        let _ = creation_begin(0xf5, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+        false
+    } catch { halt => halt is .Unsupported { op: 0xf5 } }
+    assert halted && s.journal.is_empty()
+}
+
+test "a deposit costs 200 gas per byte" {
+    let s = crt_state(.None)
+    let done = crt_finish(.Return, 401, [0x60, 0xef], mut s)?
+    assert done.halt is .Return && done.gas_left == 1 && done.output == [0x60, 0xef]
+    let .Some(account) = s.account(Word.of(0xad))? else { assert false; return }
+    assert account.code == [0x60, 0xef] && account.nonce == 1 && account.balance == Word.of(30)
+    let stop = crt_state(.None)
+    let empty = crt_finish(.Stop, 7, [], mut stop)?
+    assert empty.halt is .Stop && empty.gas_left == 7 && txt_has(stop, 0xad, 1, Word.of(30))
+    let short = crt_state(.None)
+    let failed = crt_finish(.Return, 399, [0x60, 0], mut short)?
+    assert failed.halt is .OutOfGas && failed.gas_left == 0 && failed.output.is_empty() && crt_undone(short)
+}
+
+test "deployed code has at most 24576 bytes and does not start with 0xef" {
+    let largest = crt_state(.None)
+    // 24576 * 200 = 4915200.
+    assert crt_finish(.Return, 4915200, crt_zeros(24576), mut largest)?.halt is .Return
+    let large = crt_state(.None)
+    let done = crt_finish(.Return, 9000000, crt_zeros(24577), mut large)?
+    assert done.halt is .OutOfGas && done.gas_left == 0 && done.output.is_empty() && crt_undone(large)
+    // The prefix is checked before the gas.
+    let prefix = crt_state(.None)
+    let refused = crt_finish(.Return, 0, [0xef], mut prefix)?
+    assert refused.halt is .InvalidOpcode && refused.gas_left == 0 && refused.output.is_empty() && crt_undone(prefix)
+}
+
+test "a failed frame undoes the creation and keeps its own result" {
+    let reverted = crt_state(.None)
+    let done = crt_finish(.Revert, 50, [0xef, 1], mut reverted)?
+    assert done.halt is .Revert && done.gas_left == 50 && done.output == [0xef, 1] && crt_undone(reverted)
+    let jump = crt_state(.None)
+    assert crt_finish(.InvalidJump, 0, [], mut jump)?.halt is .InvalidJump && crt_undone(jump)
+    let unsupported = crt_state(.None)
+    assert crt_finish(.Unsupported { op: 0xf1 }, 0, [], mut unsupported)?.halt is .Unsupported { op: 0xf1 } && crt_undone(unsupported)
+}

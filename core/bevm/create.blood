@@ -1,0 +1,113 @@
+/// Contract creation shared by creation transactions, CREATE and CREATE2.
+namespace bevm
+
+/// EIP-170.
+priv const MAX_CODE_SIZE: u64 = 0x6000
+
+/// EIP-3860.
+priv const MAX_INIT_CODE_SIZE: u64 = 0xc000
+
+/// The low 20 bytes of keccak(rlp([sender, nonce])).
+priv fn create_address(sender: Word, nonce: u64) -> Word {
+    let item: Vec<u8> = [0x94]
+    push_address(mut item, sender)
+    if nonce == 0 {
+        item.push(0x80)
+    } else if nonce < 0x80 {
+        item.push(nonce.to_u8())
+    } else {
+        let size = 8 - nonce.leading_zeros() / 8
+        item.push((0x80 + size).to_u8())
+        for i in 0..size { item.push((nonce >> 8 * (size - 1 - i) & 0xff).to_u8()) }
+    }
+    // At most 30 bytes, so the list has the short form.
+    let list: Vec<u8> = [(0xc0 + item.len()).to_u8()]
+    for byte in item { list.push(byte) }
+    immediate(std.crypto.keccak256(list), 12, 20)
+}
+
+/// EIP-1014: the low 20 bytes of keccak(0xff ++ sender ++ salt ++ keccak(init)).
+priv fn create2_address(sender: Word, salt: Word, init: [u8]) -> Word {
+    let bytes: Vec<u8> = [0xff]
+    push_address(mut bytes, sender)
+    salt.push_to(mut bytes)
+    for byte in std.crypto.keccak256(init) { bytes.push(byte) }
+    immediate(std.crypto.keccak256(bytes), 12, 20)
+}
+
+priv fn push_address(mut out: Vec<u8>, address: Word) {
+    let bytes: Vec<u8> = []
+    address.push_to(mut bytes)
+    for i in 12..32 { out.push(bytes[i]) }
+}
+
+/// Opens the checkpoint of a creation, and in it the account with nonce 1 and `value` from `from`.
+///
+/// `.None` is a collision and changes nothing. A halt also changes nothing, and is only ever `Unsupported { op }`.
+/// The caller has checked the balance and depth, raised the creator's nonce and warmed `address`.
+priv fn creation_begin(op: u8, from: Word, address: Word, value: Word, mut s: State) -> Option<Checkpoint> fails { Halt } {
+    if creation_collides(op, address, s)? { return .None }
+    let mark = s.checkpoint()
+    creation_account(op, from, address, value, mut s) catch {
+        halt => {
+            close(mark, false, mut s)
+            fail halt
+        }
+    }
+    .Some(mark)
+}
+
+/// EIP-684 and EIP-7610: a nonce, code or storage. A balance alone is no collision.
+priv fn creation_collides(op: u8, address: Word, s: State) -> bool fails { Halt } {
+    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let .Some(account) = found else { return false }
+    if account.nonce != 0 || !account.code.is_empty() { return true }
+    for key in s.storage.keys_view() {
+        if key.address == address && s.storage.lookup(key) is .Some(slot) && slot.current != Word.of(0) { return true }
+    }
+    false
+}
+
+priv fn creation_account(op: u8, from: Word, address: Word, value: Word, mut s: State) fails { Halt } {
+    mark_created(mut s, address)
+    let next = Account { nonce: 1, balance: balance_at(s, address, op)?, code: [] }
+    s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
+    if value != Word.of(0) { transfer(from, address, value, op, mut s)? }
+}
+
+/// Closes `mark`, which must be the newest open checkpoint, and returns the final outcome of the creation.
+///
+/// Success stores the output as code and charges for it. Any other outcome undoes the creation.
+priv fn creation_finish(address: Word, mark: Checkpoint, move done: Outcome, mut s: State) -> Outcome {
+    if !(done.halt is .Stop | .Return) {
+        close(mark, false, mut s)
+        return done
+    }
+    let size = done.output.len()
+    // The prefix comes before the gas.
+    if size > 0 && done.output[0] == 0xef { return creation_fail(mark, .InvalidOpcode, mut s) }
+    if size > MAX_CODE_SIZE || done.gas_left < 200 * size { return creation_fail(mark, .OutOfGas, mut s) }
+    creation_store(address, done.output, mut s)
+    close(mark, true, mut s)
+    done.gas_left -= 200 * size
+    done
+}
+
+priv fn creation_fail(mark: Checkpoint, halt: Halt, mut s: State) -> Outcome {
+    close(mark, false, mut s)
+    Outcome { halt, gas_left: 0, output: [] }
+}
+
+/// SELFDESTRUCT deletes accounts only when the transaction ends, so the account that `creation_begin` made is there.
+priv fn creation_store(address: Word, code: [u8], mut s: State) {
+    let stored = try {
+        if s.account(address)? is .Some(account) {
+            let next = Account { nonce: account.nonce, balance: account.balance, code: code.to_vec() }
+            s.set_account(address, .Some(move next))?
+            true
+        } else {
+            false
+        }
+    } catch { Missing {} => false }
+    assert stored
+}
