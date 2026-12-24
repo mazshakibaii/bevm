@@ -1,0 +1,68 @@
+F.FFFFF
+======================================================================
+FAIL: test_changed_expected_output_is_an_error (tests.test_repro.Falsify.test_changed_expected_output_is_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 71, in test_changed_expected_output_is_an_error
+    self.assertExit(self.gate(self.passing(), copy), 2, "Fixture content differs")
+  File "/home/user/bevm/tests/test_repro.py", line 45, in assertExit
+    self.assertIn(text, result.stdout + result.stderr)
+AssertionError: 'Fixture content differs' not found in "/usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory\n"
+
+======================================================================
+FAIL: test_complete_control_passes (tests.test_repro.Falsify.test_complete_control_passes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 49, in test_complete_control_passes
+    self.assertExit(self.gate(self.passing()), 0, "94/94")
+  File "/home/user/bevm/tests/test_repro.py", line 44, in assertExit
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 0 : /usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_duplicate_result_is_an_error (tests.test_repro.Falsify.test_duplicate_result_is_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 56, in test_duplicate_result_is_an_error
+    self.assertExit(self.gate(rows + rows[:1]), 2, "duplicate result")
+  File "/home/user/bevm/tests/test_repro.py", line 45, in assertExit
+    self.assertIn(text, result.stdout + result.stderr)
+AssertionError: 'duplicate result' not found in "/usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory\n"
+
+======================================================================
+FAIL: test_missing_result_fails (tests.test_repro.Falsify.test_missing_result_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 52, in test_missing_result_fails
+    self.assertExit(self.gate(self.passing()[1:]), 1, "'missing': 1")
+  File "/home/user/bevm/tests/test_repro.py", line 44, in assertExit
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory
+
+
+======================================================================
+FAIL: test_shortened_selection_is_an_error (tests.test_repro.Falsify.test_shortened_selection_is_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 79, in test_shortened_selection_is_an_error
+    self.assertExit(result, 2, "Manifest differs")
+  File "/home/user/bevm/tests/test_repro.py", line 45, in assertExit
+    self.assertIn(text, result.stdout + result.stderr)
+AssertionError: 'Manifest differs' not found in "/usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory\n"
+
+======================================================================
+FAIL: test_unsupported_result_fails (tests.test_repro.Falsify.test_unsupported_result_fails)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_repro.py", line 61, in test_unsupported_result_fails
+    self.assertExit(self.gate(rows), 1, "'unsupported': 1")
+  File "/home/user/bevm/tests/test_repro.py", line 44, in assertExit
+    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+AssertionError: 2 != 1 : /usr/bin/python3: can't open file '/home/user/bevm/tools/repro/gate.py': [Errno 2] No such file or directory
+
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.387s
+
+FAILED (failures=6)

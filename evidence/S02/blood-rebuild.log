@@ -1,0 +1,12 @@
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built tiny.main -> /home/user/s02/tiny/one.bin
+ok: check
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built tiny.main -> /home/user/s02/tiny/two.bin
+42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a  one.bin
+42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a  two.bin
+Two clean native builds are byte-identical in /home/user/s02/tiny

@@ -1,0 +1,105 @@
+{
+ "recorded": "2026-12-24",
+ "base": "d0f84a98fce957a986728a33d03ce01e653b1256",
+ "machine": {
+  "cpu": "AMD EPYC, family 26 model 2 stepping 1, KVM guest",
+  "cpus": 8,
+  "cpuFlags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid extd_apicid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext perfctr_core ssbd perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 clzero xsaveerptr wbnoinvd arat npt lbrv nrip_save tsc_scale vmcb_clean flushbyasid pausefilter pfthreshold v_vmsave_vmload vgif vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq la57 rdpid movdiri movdir64b fsrm avx512_vp2intersect flush_l1d",
+  "memoryKiB": 16370284,
+  "os": "Ubuntu 24.04.4 LTS",
+  "kernel": "7.0.0-44-generic",
+  "arch": "x86_64",
+  "glibc": "2.39-0ubuntu8.8",
+  "governor": "not exposed by the guest"
+ },
+ "blood": {
+  "repo": "anomalyco/blood",
+  "tag": "v0.0.21",
+  "commit": "37743b769c9addf5c6ed0357caede6d6e8979992",
+  "version": "blood 0.0.21 (#ecd70744, store vintage #84dcf744)",
+  "source": "tagged release binary, compiler not rebuilt from source",
+  "archiveSha256": "d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c",
+  "executableSha256": "a5a0475d74991e6fc4cfb894c31dd27d889379f473bc45d64a0d91bfc8a7a493",
+  "codegen": {
+   "libLLVM": "libllvm20 1:20.1.2-0ubuntu1~24.04.3, loaded from the host",
+   "linkDriver": "clang-18 1:18.1.3-1ubuntu1",
+   "linker": "GNU ld 2.42"
+  },
+  "flags": {
+   "profile": "--release",
+   "cpu": "x86-64-v3 default, BLOOD_CPU unset"
+  },
+  "features": "none declared",
+  "dependencies": "bundled std-store only",
+  "cryptoBackends": "none used by probe or tiny",
+  "command": "bash tools/blood/rebuild.sh NEW_DIR",
+  "tinySha256": {
+   "libLLVM 20.1": "42a3371eeb0e6f29d8ecc21c05463d5cd2bc8aef8e33d9277e4f5b8f7088689a",
+   "libLLVM 18.1": "bb4b8f60a55dd4fbea29fcde75bf94fc603a26d9beeaf937ed1ea2e877e095d6"
+  }
+ },
+ "revm": {
+  "repo": "bluealloy/revm",
+  "tag": "v120",
+  "commit": "6b2e655b91f21c3a21770bed78def5b379ed1d17",
+  "crate": "43.0.3",
+  "package": "revm-interpreter 43.0.2",
+  "rustc": "1.97.1 (8bab26f4f 2026-07-14), LLVM 22.1.6",
+  "cargo": "1.97.1 (c980f4866 2026-06-30)",
+  "target": "x86_64-unknown-linux-gnu",
+  "cargoLockSha256": "a6122ff590e9969eac327a07b606f2b9f07b41eae61281549e40b9560271a054",
+  "features": [
+   "default",
+   "std"
+  ],
+  "featureTree": "revm-features.txt",
+  "cryptoBackends": {
+   "keccak256": "sha3 0.11.0 and keccak 0.2.2 through alloy-primitives, no asm-keccak",
+   "secp256k1": "k256 0.13.4 through alloy-primitives",
+   "precompiles": "revm-precompile not in this build"
+  },
+  "flags": {
+   "RUSTFLAGS": "unset, baseline x86-64",
+   "profile": "release: opt-level 3, thin LTO, 16 codegen units, panic abort, strip, line-tables-only",
+   "CARGO_INCREMENTAL": "0"
+  },
+  "command": "bash tools/repro/revm.sh NEW_DIR",
+  "canonicalDir": "/home/user/s02/canon",
+  "rlibs": 72,
+  "rlibsSha256": "d5943853125613281254bbf87d74496e0f8e919b60f951061070116507a43b35",
+  "interpreterRlibSha256": "f139f89967ae37d77efc60c1e779dcba42fed854d24959b98a3eb5e91cd5e9d0"
+ },
+ "archive": {
+  "tag": "tests@v21.0.3",
+  "sourceCommit": "391d8a05d5cb182542ac7e7330c858b6ee03f990",
+  "bytes": 944748649,
+  "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24",
+  "path": "/home/user/s02/dl/fixtures.tar.gz",
+  "counts": {
+   "blockchain_test": 104901,
+   "blockchain_test_engine": 83694,
+   "blockchain_test_engine_reorg": 416,
+   "blockchain_test_engine_x": 83694,
+   "blockchain_test_sync": 18,
+   "state_test": 83559,
+   "transaction_test": 750
+  },
+  "total": 357032
+ },
+ "selection": {
+  "manifest": "osaka-transaction.jsonl",
+  "fixtures": "fixtures",
+  "sha256": "6cd8dfbcc08721e312f6b3beb2b96bc5491f5ac070c717ffafdbf5870e2a2473",
+  "selectors": {
+   "fork": [
+    "Osaka"
+   ],
+   "format": [
+    "transaction_test"
+   ],
+   "match": null
+  },
+  "denominator": 94,
+  "executed": 0
+ }
+}
