@@ -1,0 +1,128 @@
+/// BLS12-381 and KZG precompiles 0x0a to 0x11: gas and input rules from EIP-4844 and EIP-2537.
+/// Curve arithmetic, curve and subgroup checks and proofs are blst's and c-kzg's, see adapter.c.
+namespace bevm
+
+/// adapter.c. A program opens it with `provide { PaLib }`.
+pub extern service PaLib {
+    /// Output length, -1 for an invalid point or proof, -3 for a host fault. Charges no gas.
+    fn run(address: u32, input: [u8], mut out: [u8]) -> i32 = "bevm_pairing_run"
+    fn sha256(input: [u8], mut out: [u8]) -> i32 = "bevm_pairing_sha256"
+}
+
+/// The BLS12-381 base field modulus.
+priv const PA_MODULUS: [u8; 48] = [
+    0x1a, 0x01, 0x11, 0xea, 0x39, 0x7f, 0xe6, 0x9a, 0x4b, 0x1b, 0xa7, 0xb6, 0x43, 0x4b, 0xac, 0xd7,
+    0x64, 0x77, 0x4b, 0x84, 0xf3, 0x85, 0x12, 0xbf, 0x67, 0x30, 0xd2, 0xa0, 0xf6, 0xb0, 0xf6, 0x24,
+    0x1e, 0xab, 0xff, 0xfe, 0xb1, 0x53, 0xff, 0xff, 0xb9, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xaa, 0xab
+]
+
+/// The BLS12-381 group order.
+priv const PA_ORDER: [u8; 32] = [
+    0x73, 0xed, 0xa7, 0x53, 0x29, 0x9d, 0x7d, 0x48, 0x33, 0x39, 0xd8, 0x08, 0x09, 0xa1, 0xd8, 0x05,
+    0x53, 0xbd, 0xa4, 0x02, 0xff, 0xfe, 0x5b, 0xfe, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01
+]
+
+/// EIP-2537, per thousand for 1 to 128 pairs.
+priv const PA_G1_DISCOUNTS: [u64; 128] = [
+    1000, 949, 848, 797, 764, 750, 738, 728, 719, 712, 705, 698, 692, 687, 682, 677, 673, 669, 665, 661, 658, 654,
+    651, 648, 645, 642, 640, 637, 635, 632, 630, 627, 625, 623, 621, 619, 617, 615, 613, 611, 609, 608, 606, 604,
+    603, 601, 599, 598, 596, 595, 593, 592, 591, 589, 588, 586, 585, 584, 582, 581, 580, 579, 577, 576, 575, 574,
+    573, 572, 570, 569, 568, 567, 566, 565, 564, 563, 562, 561, 560, 559, 558, 557, 556, 555, 554, 553, 552, 551,
+    550, 549, 548, 547, 547, 546, 545, 544, 543, 542, 541, 540, 540, 539, 538, 537, 536, 536, 535, 534, 533, 532,
+    532, 531, 530, 529, 528, 528, 527, 526, 525, 525, 524, 523, 522, 522, 521, 520, 520, 519
+]
+
+priv const PA_G2_DISCOUNTS: [u64; 128] = [
+    1000, 1000, 923, 884, 855, 832, 812, 796, 782, 770, 759, 749, 740, 732, 724, 717, 711, 704, 699, 693, 688,
+    683, 679, 674, 670, 666, 663, 659, 655, 652, 649, 646, 643, 640, 637, 634, 632, 629, 627, 624, 622, 620, 618,
+    615, 613, 611, 609, 607, 606, 604, 602, 600, 598, 597, 595, 593, 592, 590, 589, 587, 586, 584, 583, 582, 580,
+    579, 578, 576, 575, 574, 573, 571, 570, 569, 568, 567, 566, 565, 563, 562, 561, 560, 559, 558, 557, 556, 555,
+    554, 553, 552, 552, 551, 550, 549, 548, 547, 546, 545, 545, 544, 543, 542, 541, 541, 540, 539, 538, 537, 537,
+    536, 535, 535, 534, 533, 532, 532, 531, 530, 530, 529, 528, 528, 527, 526, 526, 525, 524, 524
+]
+
+/// `.None` means a host fault or an address outside 10 to 17. It is never an Ethereum result.
+pub fn pairing_call(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> needs { PaLib } {
+    let n = input.len()
+    match address {
+        10 => pa_point_evaluation(gas, input)
+        11 => pa_run(11, gas, 375, n == 256, input, 128)
+        12 => pa_msm(12, gas, input, 160, 12000, PA_G1_DISCOUNTS, 128)
+        13 => pa_run(13, gas, 600, n == 512, input, 256)
+        14 => pa_msm(14, gas, input, 288, 22500, PA_G2_DISCOUNTS, 256)
+        15 => pa_run(15, gas, 37700 + n / 384 * 32600, n > 0 && n % 384 == 0, input, 32)
+        16 => pa_run(16, gas, 5500, n == 64, input, 128)
+        17 => pa_run(17, gas, 23800, n == 128, input, 256)
+        _ => .None
+    }
+}
+
+/// EIP-4844: versioned hash, z, y, commitment and proof. The library checks that z and y are below the group order.
+priv fn pa_point_evaluation(gas: u64, input: [u8]) -> Option<NativeResult> needs { PaLib } {
+    if gas < 50000 || input.len() != 192 { return .Some(.Halted) }
+    let hash: Vec<u8> = []
+    hash.resize_u8(32, 0)
+    if PaLib.sha256(input[96..144], mut hash) != 32 { return .None }
+    hash[0] = 1
+    for i in 0..32 {
+        if hash[i] != input[i] { return .Some(.Halted) }
+    }
+    let output: Vec<u8> = []
+    output.resize_u8(256, 0)
+    let code = PaLib.run(10, input, mut output)
+    if code == -1 { return .Some(.Halted) }
+    if code != 0 { return .None }
+    // 4096 field elements per blob, then the group order.
+    output.truncate(32)
+    output[30] = 0x10
+    output.push_bytes(PA_ORDER)
+    .Some(.Done { gas_used: 50000, output: move output })
+}
+
+/// Pairs of a point and any 32 byte scalar. The discount stays at its last value past 128 pairs.
+priv fn pa_msm(address: u32, gas: u64, input: [u8], pair: u64, each: u64, discounts: [u64], size: u64) -> Option<NativeResult> needs { PaLib } {
+    let n = input.len()
+    let k = n / pair
+    if k == 0 || n % pair != 0 { return .Some(.Halted) }
+    let cost = k * each * discounts[std.num.min(k, 128) - 1] / 1000
+    if cost > gas { return .Some(.Halted) }
+    for i in 0..k {
+        if !pa_fields(input[i * pair..(i + 1) * pair - 32]) { return .Some(.Halted) }
+    }
+    pa_library(address, cost, input, size)
+}
+
+/// Charges `cost` before looking at the points. `sized` says whether the length is right.
+priv fn pa_run(address: u32, gas: u64, cost: u64, sized: bool, input: [u8], size: u64) -> Option<NativeResult> needs { PaLib } {
+    if !sized || cost > gas || !pa_fields(input) { return .Some(.Halted) }
+    pa_library(address, cost, input, size)
+}
+
+priv fn pa_library(address: u32, cost: u64, input: [u8], size: u64) -> Option<NativeResult> needs { PaLib } {
+    let output: Vec<u8> = []
+    output.resize_u8(256, 0)
+    let code = PaLib.run(address, input, mut output)
+    if code == -1 { return .Some(.Halted) }
+    if code != size.to_i32() { return .None }
+    output.truncate(size)
+    .Some(.Done { gas_used: cost, output: move output })
+}
+
+/// Whether every 64 bytes are 16 zeros and a big endian number below the field modulus.
+priv fn pa_fields(input: [u8]) -> bool {
+    for i in 0..input.len() / 64 {
+        let at = i * 64
+        for j in at..at + 16 {
+            if input[j] != 0 { return false }
+        }
+        if !pa_reduced(input[at + 16..at + 64]) { return false }
+    }
+    true
+}
+
+priv fn pa_reduced(x: [u8]) -> bool {
+    for i in 0..48 {
+        if x[i] != PA_MODULUS[i] { return x[i] < PA_MODULUS[i] }
+    }
+    false
+}
