@@ -10,7 +10,7 @@
  },
  "mutants": {
   "A1": {"family": "A scope", "defect": "bump the nonce through the call frame", "predict": "compiler", "rust": ["E0599"], "blood": ["type_mismatch"]},
-  "A2": {"family": "A scope", "defect": "bump the nonce through the transaction while its frame is open", "predict": "compiler", "rust": ["E0499"], "blood": ["use_after_move"]},
+  "A2": {"family": "A scope", "defect": "bump the nonce through the transaction while its frame is open", "predict": "compiler", "rust": ["E0499", "E0500", "E0501"], "blood": ["use_after_move"]},
   "A3": {"family": "A scope", "defect": "move the value in the transaction, outside the frame", "predict": "differential", "wrong": "stop=8,60 revert=8,60 oog=8,60"},
   "B1": {"family": "B disposition", "defect": "no arm for OutOfGas", "predict": "compiler", "rust": ["E0004"], "blood": ["non_exhaustive_match"]},
   "B2": {"family": "B disposition", "defect": "retain on REVERT", "predict": "differential", "wrong": "stop=8,60 revert=8,60 oog=8,90"},

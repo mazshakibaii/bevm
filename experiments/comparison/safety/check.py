@@ -2,6 +2,7 @@
 
 Usage: check.py NEW_DIR. Exit 0 only when every case is conclusive and matches cases.json.
 """
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -36,7 +37,7 @@ def codes(language, text):
     if language == "rust":
         found = re.findall(r"^error(?:\[(E\d+)\])?: (?!aborting|could not)", text, re.M)
         return sorted({c or "uncoded" for c in found})
-    return sorted(set(re.findall(r"\berror\[([a-z_:]+)\]", text)))
+    return sorted(set(re.findall(r"^\[\w+\] rejected ([a-z_:]+): ", text, re.M)))
 
 
 def run(language, case, root, breakage=""):
@@ -53,8 +54,8 @@ def run(language, case, root, breakage=""):
         steps = [["rustc", "--edition", "2024", "-O", "-Coverflow-checks=on", "main.rs", "-o", "main"]]
         lint = ["clippy-driver", "--edition", "2024", "-Dwarnings", "main.rs", "--emit=metadata", "-o", "lint.rmeta"]
     else:
-        env["BLOOD_DB"] = str(work / "store")
-        (work / "package.blood").write_text('Package {\n    name: "probe"\n    entry: "probe.main"\n    caps: []\n}\n')
+        env.update(BLOOD_DB=str(work / "store"), BLOOD_OBJ_CACHE=str(work / "objs"))
+        (work / "package.blood").write_text('Package {\n    name: "probe"\n    entry: "probe.main"\n    caps: [.Stdio]\n}\n')
         steps = [["blood", "check"], ["blood", "build", "probe.main", "--release", "-o", work / "main"]]
         lint = ["blood", "lint"]
     result = {"case": case, "language": language, "stage": "", "codes": [], "state": "", "lint": ""}
@@ -76,9 +77,10 @@ def run(language, case, root, breakage=""):
         log += f"$ {' '.join(lint)}\n{out}{err}exit {status}\n"
         result["lint"] = "clean" if status == 0 else "objects"
         if language == "rust":
-            status, out, err = call(lint[:-3] + ["-Dclippy::wildcard_enum_match_arm"] + lint[-3:], work, env)
-            result["lint"] += "" if status == 0 else ", opt-in wildcard lint objects"
-            log += f"$ opt-in wildcard lint\n{out}{err}exit {status}\n"
+            for name in ("wildcard_enum_match_arm", "match_wildcard_for_single_variants"):
+                status, out, err = call(lint[:3] + [f"-Dclippy::{name}"] + lint[4:], work, env)
+                result["lint"] += f", opt-in {name} objects" if status else ""
+                log += f"$ opt-in {name}\n{out}{err}exit {status}\n"
     (work / "log").write_text(log)
     return result
 
@@ -100,9 +102,10 @@ def main():
     root = pathlib.Path(sys.argv[1]).resolve()
     root.mkdir(parents=True)
     bad = 0
-    for case in [*SPEC["valid"], *SPEC["mutants"]]:
-        for language in ("blood", "rust"):
-            result = run(language, case, root)
+    jobs = [(language, case, root) for case in [*SPEC["valid"], *SPEC["mutants"]] for language in ("blood", "rust")]
+    # Every job has its own directory, store and object cache.
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for (language, case, _), result in zip(jobs, pool.map(lambda job: run(*job), jobs)):
             why = judge(result)
             bad += bool(why)
             print(f"{'BAD' if why else 'ok '} {case:4} {language:5} {result['stage']:12} "
