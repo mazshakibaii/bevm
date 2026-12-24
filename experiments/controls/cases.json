@@ -1,7 +1,7 @@
 {
   "frozen": "2026-12-24, before any case program was written or compiled",
   "start": {"slot": 5, "block_time": 1700000000},
-  "session_minutes": 20,
+  "session_minutes": 10,
   "implementations": {
     "blood": "Linear checkpoint that owns its parent, declared Host service",
     "rust_raii": "Move-only guard that borrows the host and rolls back on Drop, narrow Host trait, no_std, clippy",
