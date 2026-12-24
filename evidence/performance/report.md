@@ -66,7 +66,7 @@ All bounds and overflow checks stay on. One caught a mistake during this work: P
 
 **The [host](host.md) also checked this engine, without the precompile backend.** All 14,664 frozen Osaka cases gave the same rows as the old engine. 11,160 pass, 3,504 are unsupported and there were no host errors. In the transaction program `bevm-tx`, one synthetic arithmetic transaction ran 5.13 times as fast as at `6c9ff69`. The storage transaction resolved no difference, and the control of the empty one failed. The 5.13 is for that program and that transaction only. It does not settle `sum-squares`.
 
-**No result here for:** the full replay with the precompile backend, which #47 leaves out, anything with REVM, `verify.sh` and arm64.
+The [separate follow-up](revm.md) covers REVM and the backend replay. These measurements cover x86-64 only.
 
 ## Ideas that did not make it
 

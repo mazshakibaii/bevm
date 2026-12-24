@@ -10,11 +10,13 @@ The engine passes **all 14,664** frozen Osaka `state_test` cases from EELS `test
 
 That is a result on one frozen selection. The [draft release notes](RELEASE_NOTES.md#test-coverage) list the test families, transaction types and gaps. It does not establish Ethereum equivalence.
 
-**REVM remains the recommended default.** The [comparison](evidence/comparison/report.md) used small synthetic tests and did not show a BEVM advantage that would justify adopting it. The planned speed test was inconclusive:
+**REVM remains the recommended default.** The optimized Blood interpreter took **26.3% less time than REVM** on a 1,000-turn arithmetic loop. The [direct comparison](evidence/performance/revm.md) covers four synthetic frames on one VM. Block throughput and production workloads remain unmeasured.
+
+The [original study](evidence/comparison/report.md) used the earlier engine. The [optimization study](evidence/performance/report.md) compares the two Blood versions. Its [build guide](evidence/performance/build.md) also explains how to keep a separate cache per executable.
 
 | Compared | Result |
 |---|---|
-| Speed against [REVM](https://github.com/bluealloy/revm) | **Planned test inconclusive.** An extra, exploratory run outside the plan had BEVM taking about 2.0 times as long on a loop and less time on three tiny frames |
+| Optimized Blood against [REVM](https://github.com/bluealloy/revm) | Less time on all four frames in the controlled retry. The first attempt failed a noise check |
 | Mistakes caught, Blood and Rust | The same 4 of 7 planted faults |
 | Agent time on two small tasks | Rust was shorter each time |
 | Clean build of those tasks | Rust 0.26 to 0.34 s, Blood 1.66 to 1.97 s. Blood also builds its standard library |
