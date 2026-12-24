@@ -31,6 +31,11 @@ priv enum Turn {
 /// state change is undone and the outcome has no gas and no output.
 pub fn execute_calls(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
+) -> Outcome { run_calls(move f, fork, code, ctx, env, CALL_HELD_LIMIT, mut s) }
+
+/// `execute_calls` with `limit` in place of CALL_HELD_LIMIT.
+priv fn run_calls(
+    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, limit: u64, mut s: State
 ) -> Outcome {
     let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
     let mark = s.checkpoint()
@@ -39,7 +44,7 @@ pub fn execute_calls(
     let suspended: Vec<ActiveCall> = []
     let held: u64 = 0
     loop {
-        match move take_turn(mut run, fork, env, suspended.len(), held, mut s) {
+        match move take_turn(mut run, fork, env, suspended.len(), held, limit, mut s) {
             .Continue => {}
             .Start { callee } => {
                 held += held_bytes(run)
@@ -62,8 +67,10 @@ pub fn execute_calls(
     }
 }
 
-/// Run one instruction of `run`, which has `depth` callers holding `held` bytes.
-priv fn take_turn(mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, mut s: State) -> Turn {
+/// Run one instruction of `run`, which has `depth` callers holding `held` of at most `limit` bytes.
+priv fn take_turn(
+    mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut s: State
+) -> Turn {
     let op = run.frame.opcode(run.code)
     if !is_call_op(op) {
         if run.frame.step_in(fork, run.code, run.ctx, env, mut s) is .Some(halt) { return .Halted { halt } }
@@ -72,7 +79,7 @@ priv fn take_turn(mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u
     run.frame.pc += 1
     try {
         let request = call_op(mut run.frame, fork, op, run.ctx, mut s)?
-        start(mut run, request, depth, held, mut s)?
+        start(mut run, request, depth, held, limit, mut s)?
     } catch {
         halt => .Halted { halt }
     }
@@ -80,7 +87,9 @@ priv fn take_turn(mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u
 
 /// Start the callee, or push 0 and give its gas back if the depth or the balance does not allow it.
 /// The only halt is `Unsupported`.
-priv fn start(mut run: ActiveCall, request: CallRequest, depth: u64, held: u64, mut s: State) -> Turn fails { Halt } {
+priv fn start(
+    mut run: ActiveCall, request: CallRequest, depth: u64, held: u64, limit: u64, mut s: State
+) -> Turn fails { Halt } {
     let op = request.op
     let value = request.value
     let has_value = value != Word.of(0)
@@ -90,7 +99,7 @@ priv fn start(mut run: ActiveCall, request: CallRequest, depth: u64, held: u64, 
         push(mut run.frame, Word.of(0))?
         return .Continue
     }
-    if held + held_bytes(run) > CALL_HELD_LIMIT { fail Halt.Unsupported { op } }
+    if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
     let code: Vec<u8> = []
     let found = s.account(request.target) catch { Missing {} => fail Halt.Unsupported { op } }
     if found is .Some(account) { code = account.code.clone() }

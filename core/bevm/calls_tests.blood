@@ -9,6 +9,14 @@ priv fn cl_run_frame(move f: Frame, code: [u8], mut s: State) -> Outcome {
     execute_calls(move f, .Osaka, code, ctx, env_at(10, []), mut s)
 }
 
+/// A 1 MiB limit. The VM cannot hold the real one, which the native hosted harness checks.
+priv fn cl_run_limited(size: u64, code: [u8], mut s: State) -> Outcome {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let data: Vec<u8> = []
+    data.resize_u8(size, 0)
+    run_calls(Frame.with_buffers(100000, move data, []), .Osaka, code, ctx, env_at(10, []), 1 << 20, mut s)
+}
+
 priv fn cl_account(mut s: State, address: u64, balance: u64, code: [u8]) {
     s.load_account(Word.of(address), .Some(Account { nonce: 0, balance: Word.of(balance), code: code.to_vec() }))
 }
@@ -332,9 +340,7 @@ test "suspended frames hold at most the limit" {
     assert code.len() == 16
     for over in [0u64, 1] {
         let s = State.new(true)
-        let data: Vec<u8> = []
-        data.resize_u8((256 << 20) - 32 + over, 0)
-        let done = cl_run_frame(Frame.with_buffers(100000, move data, []), code, mut s)
+        let done = cl_run_limited((1 << 20) - 32 + over, code, mut s)
         if over == 0 {
             assert done.halt == Halt.Stop
         } else {
@@ -351,7 +357,5 @@ test "a finished call no longer counts towards the limit" {
     let code: Vec<u8> = []
     cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
     cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
-    let data: Vec<u8> = []
-    data.resize_u8(200 << 20, 0)
-    assert cl_run_frame(Frame.with_buffers(100000, move data, []), code, mut s).halt == Halt.Stop
+    assert cl_run_limited(800 << 10, code, mut s).halt == Halt.Stop
 }
