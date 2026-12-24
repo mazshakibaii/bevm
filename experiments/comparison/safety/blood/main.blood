@@ -1,0 +1,11 @@
+namespace probe
+
+priv fn show(name: str, halt: probe.host.Halt) -> str {
+    let end = probe.flow.execute(probe.host.World { nonce: 7, balance: 100 }, halt)
+    "$name=${end.nonce},${end.balance}"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let line = "${show("stop", .Stop)} ${show("revert", .Revert)} ${show("oog", .OutOfGas)}\n"
+    std.sys.Stdio.write_out(line)?
+}
