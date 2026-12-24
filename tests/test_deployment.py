@@ -68,6 +68,15 @@ class SignedCreations(unittest.TestCase):
         self.check(creation("6160015ff3", 6000000), 6000000, success=False)
         self.check(creation("60015ff3", 53273), 53273, success=False)
 
+    def test_init_code_that_destroys_itself_leaves_no_account(self):
+        # ADDRESS SELFDESTRUCT burns the 5 (EIP-6780). 21000 + 32 + 32000 + 2, then 2 + 5000 for a warm, live beneficiary.
+        self.check(creation("30ff"), 58036, value=5)
+
+    def test_init_code_creates_a_child_that_destroys_itself(self):
+        # MSTORE(0, 0x30ff), CREATE(1, 30, 2), STOP. 21000 + 12 * 16 + 4 + 32000 + 2 = 53198.
+        # Frame: 3 + 2 + 3 + 3 (memory), 3 * 3, 32000 + 2, and 5002 in the child. The child burns 1.
+        self.check(creation("6130ff5f526002601e6001f000", 100000), 90222, value=5, created=(2, 4, "0x", {}))
+
     def test_init_code_size_limit(self):
         # 49152 zero bytes stop at once. 21000 + 196608 + 32000 + 3072 = 252680 is below the floor of 21000 + 491520.
         self.check(creation("00" * 49152, 600000), 512520, value=5, created=(1, 5, "0x", {}))
