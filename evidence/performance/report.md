@@ -44,7 +44,7 @@ The old engine ran every instruction through `Frame.step`. Its compiled code cop
 - **`pop`** no longer builds that result. PUSH data, MLOAD and CALLDATALOAD read 8 bytes at a time.
 - **MUL and EXP** compute only the low 256 bits.
 - **The jump table** is decoded up to the furthest target so far, not over the whole code. This changes the public `Frame`. `scanned` is a new field, and `starts` now marks only the valid JUMPDESTs found so far. See the [notes for callers](build.md#framestarts-and-framescanned).
-- **The stack is preallocated** with room for 32 words, 1 KiB per frame. Without it tiny frames took the same time. Its own benefit was not measured.
+- **The stack is preallocated** with room for 32 words, 1 KiB per frame. Without it tiny frames took the same time. The separate capacity check below could not establish its benefit.
 
 All bounds and overflow checks stay on. One caught a mistake during this work: PUSH9 on the 8-byte path trapped in an existing test. The price is a file of 373 lines, and the common opcodes now exist twice.
 
@@ -66,7 +66,20 @@ All bounds and overflow checks stay on. One caught a mistake during this work: P
 
 **The [host](host.md) also checked this engine, without the precompile backend.** All 14,664 frozen Osaka cases gave the same rows as the old engine. 11,160 pass, 3,504 are unsupported and there were no host errors. In the transaction program `bevm-tx`, one synthetic arithmetic transaction ran 5.13 times as fast as at `6c9ff69`. The storage transaction resolved no difference, and the control of the empty one failed. The 5.13 is for that program and that transaction only. It does not settle `sum-squares`.
 
-The [separate follow-up](revm.md) covers REVM and the backend replay. These measurements cover x86-64 only.
+The [separate follow-up](revm.md) covers REVM and the backend replay. These measurements cover x86-64 only. [Boat CI on the integrated engine and documentation](https://github.com/mazshakibaii/bevm/actions/runs/51522173085) passed `bash tools/ci/verify.sh` and the pinned Blood check.
+
+### Independent gas check after timing
+
+The original `token-calls` expectation came from the old engine. A separate count of the successful path through [the assembled code](../../experiments/performance/workloads.py) confirms 81,990 gas used and 118,010 left from 200,000. It checks the value after the experiment and leaves the original plan intact.
+
+- The root spends 29 before the loop, 15 to expand memory to five words, 61 per iteration excluding CALL, and 6 to return. The first call costs 2,600 for account access, then 19 cost 100 each. No value is sent.
+- Each child pays 2,070 before storage and expansion. Count one JUMPDEST, 13 operations at 2, 51 at 3, five JUMPI at 10, two 64-byte KECCAK256 at 42, and one 32-byte LOG3 at 1,756. Its two words of memory cost another 6.
+- The first two cold loads cost 2,100 each. Updating the nonzero balance costs 2,900, and the zero-to-nonzero write costs 20,000. Each of the next 19 calls pays 100 apiece for two warm reads and two dirty writes.
+
+```text
+29 + 15 + 20*61 + 6 + 2600 + 19*100 + 20*(2070+6)
++ 2*2100 + 2900 + 20000 + 19*400 = 81990
+```
 
 ## Ideas that did not make it
 
@@ -83,6 +96,10 @@ Exploration on a noisy VM, so rough. Fastest run of the loop in µs, against 72 
 | Start with 0, 4 or 16 stack words | No difference on tiny frames |
 
 **Not tried:** checking gas and stack once per block, which needs exact gas again at each fault. Fusing common pairs such as PUSH and JUMPI. Sharing jump tables between frames that run the same code. Faster division, the slowest case timed here.
+
+**Capacity check after selection.** On the saved `4ef5f62` binaries with only `STACK_START` varied, compare 32 words against zero for 1, 32 and 64 PUSH0s followed by STOP, with exactly 2 gas per push. CPU 7, 5,000 warmups, pilot target 90 ms, 30 alternating pairs after 30 zero-against-zero pairs. The 32/zero ratios were 1.039, 0.726 and 0.883. The first two controls were noisy and the last case had a batch under 50 ms. **No finding.** The 1 KiB reservation remains a cost. No tuning followed this check.
+
+Private `runs/blood-performance/variants47.tgz` (SHA-256 `9c4e74b61f3a3adb8c2397c0d8886d289d07c3e811f5e006ba72530bd1356900`) contains the capacity driver, raw pairs, binary hashes and surviving exploratory loop sources. Its first preflight stopped before measuring pairs because the driver gave a directory as a log path. With the saved variants under `~/sprint/work47`, run `taskset -c 7 python3 -B ~/sprint/work47/stack47.py` from the checkout with a fresh output directory. The earlier exploration did not retain every intermediate patch or raw observation. Its single figures are diagnostic only.
 
 ## Building
 

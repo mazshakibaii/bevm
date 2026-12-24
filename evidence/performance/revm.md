@@ -19,7 +19,7 @@ The host reused the [rule](../../experiments/comparison/runtime/RULE.md) and [ru
 
 Ratios are medians of the 50 individual paired time ratios, so they can differ from dividing the two medians. The 1,000-turn case had a REVM self-comparison interval of 0.969–1.019 in the second attempt. Different controls apply to the [earlier comparison with the old Blood engine](report.md), which remains inconclusive on that frame.
 
-The cases run individual synthetic frames without a host. They do not measure blocks, storage, signature verification or mixed application throughput. The [5.13× transaction result](host.md) compares two Blood versions. It has a different boundary from this comparison.
+Frame setup, including REVM code analysis, falls inside the adapter timing. Its share of the tiny-frame results was not isolated. The cases run individual synthetic frames without a host. They do not measure blocks, storage, signature verification or mixed application throughput. The [5.13× transaction result](host.md) compares two Blood versions. It has a different boundary from this comparison.
 
 ## Replay with precompiles
 
@@ -45,7 +45,9 @@ cmp "$OLD/full.jsonl" "$OUT/full.jsonl"
 BEVM_FRAME="$OUT/bin/bevm-frame" python3 -B -m unittest -v tests.test_frames tests.test_vm_arithmetic tests.test_vm_memory tests.test_vm_flow tests.test_vm_random
 ```
 
-Blood 0.0.21, Clang 18.1.3, rustc 1.97.1, Python 3.12.3, x86-64 Linux. The full replay ran in 143 s. The timing attempts recorded 81.0 s and 148.5 s. Token and billing totals were unavailable. Private archives under `runs/blood-performance/` contain the commands, logs, batch timings and replay outputs. SHA-256 identities follow.
+Blood 0.0.21, Clang 18.1.3, rustc 1.97.1, Python 3.12.3, x86-64 Linux. The [Blood build](../../experiments/performance/build.sh) used `--release`, libLLVM 20.1, the default x86-64-v3 target with overflow checks, and Clang 18 as linker driver with GNU ld 2.42 installed. The [pinned REVM build](../../experiments/comparison/runtime/build.sh) used `-C target-cpu=x86-64-v3 -C overflow-checks=on`, path remapping and the [release profile](../../adapters/bench/revm/Cargo.toml) with opt-level 3, 16 codegen units, thin LTO, panic abort and stripping. Its ELF comment identifies LLD 22.1.6. Both use glibc. No arm64 result is available.
+
+The full replay ran in 143 s. The timing attempts recorded 81.0 s and 148.5 s. Token and billing totals were unavailable. Private archives under `runs/blood-performance/` contain the commands, logs, batch timings and replay outputs. SHA-256 identities follow.
 
 ```text
 4e69310fbff19fa95549f06d429aa7a47bdddb00fdf45c9ad843976571ad6a00  bevm-bench

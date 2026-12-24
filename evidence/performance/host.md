@@ -1,6 +1,6 @@
 # Host checks of the new dispatcher (#47)
 
-The host ran these checks apart from the workers' [engine report](report.md) and [build study](build.md), on private Boat VMs with Blood 0.0.21, Clang 18 and LLVM 20. The numbers are copied from the host's brief. The archives and `txspeed.py` are private and not in this checkout, so nothing was recomputed here except the frame runs, which are read from the committed files.
+The host ran these checks apart from the workers' [engine report](report.md) and [build study](build.md), on private Boat VMs with Blood 0.0.21, Clang 18 and LLVM 20. The script and raw pairs below are from the host's archives. The full case logs remain private.
 
 **Main result, for the final engine `0c0700b`: every regression check matched, and one of three transaction timings resolved. The arithmetic program ran 5.13 times as fast as at `6c9ff69`.** That is one synthetic program. It is not a speedup of the EVM in general or in production, and no gate has passed.
 
@@ -32,6 +32,14 @@ All three new versions have the same sizes. `bevm-frame` went from 354,568 to 37
 The host reported matching results for both interim versions, except the last three rows, which it gave only for the final one. The unsupported cases are 2,782 CALL, 313 CALLCODE, 218 STATICCALL, 170 DELEGATECALL and 21 precompile targets. They are engine limits and not passes. These are regression checks, not a full replay with the precompile backend.
 
 ## Transaction timings
+
+Use the [original driver](../../experiments/performance/txspeed.py) from the repository root with absolute paths to the two `bevm-tx` binaries identified below. The base binary is from `6c9ff69`. Run on an otherwise idle x86-64 Linux guest with CPU 2 available.
+
+```bash
+python3 -B experiments/performance/txspeed.py "$OLD/bin/bevm-tx" "$NEW/bin/bevm-tx"
+```
+
+[Final pairs](txspeed-03.log) · [Interim 2](txspeed-02.log) · [Interim 1](txspeed-01.log). Each timing row gives the case, A/A or A/B, pair index, batch count and both elapsed times in ns in A, B order. Odd pairs execute B first. The archive scripts use host-specific paths.
 
 `txspeed.py` repeats one synthetic, already decoded transaction as JSONL through the old and new `bevm-tx`. The time includes the program's own input and output, but no sender recovery or external roots. Each version had one attempt on CPU 2: for each case 32 A/A pairs, then 32 alternating pairs, in batches of at least 50 ms. Output bytes, expected result and gas were checked. Intervals are percentile bootstraps with 5,000 resamples.
 
