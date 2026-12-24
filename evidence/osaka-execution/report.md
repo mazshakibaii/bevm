@@ -7,7 +7,6 @@
 **G2.** This is engineering evidence towards G2 only. It is **not a G2 approval**, and the unsupported 55.4% is open work.
 
 ## Results
-
 | Fixture expects | Cases | Pass | Unsupported | Fail, crash or missing |
 |---|---:|---:|---:|---:|
 | Accepted | 13,849 | 6,079 | 7,770 | 0 |
@@ -21,16 +20,17 @@ A pass needs matching status, gas, logs, post-state, log hash and state root. Py
 **Unsupported, by first reason reported.** Fixing one may expose another. `CALL` 2,583, in families that point mainly to precompiles. Contract creation 2,150. Type 4 transactions 796, type 3 699. `CREATE` 494, `CREATE2` 372. `CALLCODE` 303, `SELFDESTRUCT` 284, `STATICCALL` 211, `DELEGATECALL` 166. Nonzero `currentExcessBlobGas` 27, precompile as target 21, delegated sender 15.
 
 ## Issue criteria
-
 | Criterion | Result |
 |---|---|
-| Published signed transfer | Hand-worked state, gas 21,000 and recovered sender match, and REVM agrees |
+| Published signed transfer | EELS case `61bbdcf9c3ff51fd` (`test_non_zero_value_transaction_call`), details below |
+| Synthetic signed transfer | Toy-key vector `dynamic fee`: hand-worked state, gas 21,000 and recovered sender match, and REVM agrees |
 | Invalid nonce | Low and high are refused with no post-state. Neighbouring cases are unaffected |
 | Prague/Osaka CLZ | Prague rejects it, Osaka runs it, and REVM agrees. The corpus CLZ group passes 594 of 598, 4 unsupported |
 | Reverting child | Balances, storage, logs and refund are undone, also for a grandchild. REVM agrees |
 | #21 sample | 20 scored: 19 pass, 1 unsupported (creation, `032a04587b0b16cf`), exit 1. It was 16 and 4 |
 | Host and decoding faults | Fail closed: driver tests pass and spoiled replies are caught |
 
+**Published transfer, expected and observed equal:** success, gas 21,000, no logs. Sender `0xd719…5f6f` nonce 0 to 1, balance `0xe8d4a51000` to `0xe8d4a1dbaf`. Recipient `0xb94f…bf0b` gets 1, beneficiary `0x2adc…f9ba` `0xf618`. State root `0xff347d6e5e6fd3895dc81ae59d36e369213195e7a4dde7f7404ec7399d065cd1`. The gate and touch tests otherwise use synthetic vectors.
 ## Faults fixed, red then green
 
 | Fault | Red | Merged |
@@ -59,7 +59,7 @@ Skips: 4 need bench binaries, 2 private S05 pairs, 1 `DVP_RUNNER`. The pinned tr
 - **References:** EELS `tests@v21.0.3`, source `391d8a05d5cb182542ac7e7330c858b6ee03f990`. REVM v120 `6b2e655b91f21c3a21770bed78def5b379ed1d17`. Corpus digests are those of [#29](../osaka-corpus/report.md).
 - **SHA-256:** `bevm-tx` `29a7f56a6e799385dbbed0bd702c38108435319e86c56321b0f9cf0f9793c198`, `tx` `7a8be5a2488f912d28d1e1460499c98e4b8869808389d2ecc50f67c9fba5b4c9`, `eth-trie` `7cb500654bb133cdd5ffbf75367bda059addd41b374776afd412cabae8904709`, `state-reference` `b3d64ea32a9a9e8c490fdd3fa47f1c3e8ddf5261ce9b785188584bf04885fc16`, `full.jsonl` `391657f110f0820e2c5f83588d799f6788d311be9e36cb9d17fa15a79e0dd99c`, `full.json` `cac5a875b80bb8a0939f0f2b4acaf765b979a19f4ef7c08c6941b914feec7e11`.
 - **Toolchain:** Blood 0.0.21 (`ecd70744`), Clang and LLVM 18.1.3-1ubuntu1, GNU ld 2.42-4ubuntu2.10, glibc 2.39-0ubuntu8.8. `BLOOD_LIBLLVM` names 20.1.2. **Flags:** `blood build --release`, `BLOOD_CPU` unset. #29 traced the Clang and link flags, not traced again here.
-- **Host:** Ubuntu 24.04.4, Linux 7.0.0-44-generic, x86-64 AMD EPYC, 8 CPUs, Python 3.12.3. **Logs:** `runs/evm-sprint/evidence30.tgz` on the host, SHA-256 `13fe56389c30549179f05bd02e74c4fa80e66db652e91e307c6f7f9d96fc6a52`. Transfer is not confirmed here. It holds both runs' rows, lane logs and controls, without binaries or inputs.
+- **Host:** Ubuntu 24.04.4, Linux 7.0.0-44-generic, x86-64 AMD EPYC, 8 CPUs, Python 3.12.3. **Logs:** `runs/evm-sprint/evidence30.tgz` on the host, SHA-256 `13fe56389c30549179f05bd02e74c4fa80e66db652e91e307c6f7f9d96fc6a52`. The host verified and retained it, extracted both full results and confirmed only five changes, all from fail to pass. It holds both runs' rows, lane logs and controls, without binaries or inputs.
 
 ## Replay
 From the root, `~/sprint/env` sets the offline toolchain and `$d`. The [corpus report](../osaka-corpus/report.md) builds `$S/corpus29`, `$S/osaka` and `state-reference`.

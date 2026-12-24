@@ -2,7 +2,8 @@
 
 Set TX_DECODE and BEVM_TX as for test_state_exec. STATE_REFERENCE adds a complete comparison with pinned REVM, and
 OSAKA_CASES a comparison of the extracted sample with the state that the EELS fixtures publish.
-Expected values are worked by hand from the EIPs. The transactions are the public vectors of test_tx_vectors.json.
+Expected values are worked by hand from the EIPs. The transactions are synthetic,
+signed with public toy keys by adapters/tx/make_vectors.py. Only the OSAKA_CASES sample is independently published.
 """
 import json
 from pathlib import Path
