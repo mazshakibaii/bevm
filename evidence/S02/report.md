@@ -41,7 +41,7 @@
    | Two paths with `--remap-path-prefix` | `6495d9ab…`, `6495d9ab…` | 72/72 |
 
    **Correction.** Commit 7d69dcb said remapping did not help. That trial passed Cargo an unnormalised `revm-a/../cargo-a` home, so the prefix did not match. The digest at `/home/user/s02/canon` is `f139f899…`, because it is another path.
-4. **Blood 0.0.21 ignores `XDG_CACHE_HOME` for native objects.** With only the XDG variables set, 69 object and lock files still went to `HOME/.cache/blood`. The scripts set `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `BLOOD_OBJ_CACHE`, and leave `HOME` alone. The [log](blood-rebuild.log) shows separate object and state files for each build. One file still reaches `HOME`, a random 32-byte `plan.key` that authenticates cached plans. It holds no compiled code, and builds with different keys gave the same binary. The first rebuild in this spike shared an object cache. Isolating it did not change the digest.
+4. **Blood 0.0.21 ignores `XDG_CACHE_HOME` for native objects.** To repeat the cache check in a disposable Ubuntu container, omit the `BLOOD_OBJ_CACHE` export alone in a copy of `rebuild.sh`, run the two builds there, then inspect `.cache/blood/objs` under the container user's home. In the initial XDG-only trial native objects escaped to that location. The scripts set `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `BLOOD_OBJ_CACHE`, and leave `HOME` alone. The [log](blood-rebuild.log) shows separate object and state files for each build. One file still reaches `HOME`, a random 32-byte `plan.key` that authenticates cached plans. It holds no compiled code, and builds with different keys gave the same binary. The first rebuild in this spike shared an object cache. Isolating it did not change the digest.
 
 ## Reproduce
 
@@ -64,6 +64,12 @@ For S03 and S05, `revm.sh DIR` is the REVM setup. Use a path dependency on `DIR/
 
 The red run before the fixture checker existed is in [red.log](red.log), with 6 of 7 checks failing. The upstream doctest step first failed because this image has no `rustdoc` on `PATH`. It passed with 0 doctests after adding the toolchain's `bin` directory, which `paths.sh` now does. No download was blocked, so no retry is proposed.
 
+## Host repeat · 24 December
+
+At 70d88aa, `bash tools/ci/verify.sh` exited 0 (11 repository tests, 10 kit tests, 10,000 toy traces). The negative script reproduced all nine expected exit statuses. Re-inventorying the retained archive with the selectors above produced a byte-identical manifest. At the pinned REVM checkout `cargo build --release --locked -p revm` and `cargo test --release --locked -p revm-interpreter` passed (Rust 1.97.1, 43 tests, 0 doctests).
+
+A second x86-64 environment reproduced **within-host** equality but differed from Boat. In a fresh Ubuntu 24.04 container on EPYC 9645 with `BLOOD_CC=clang-18`, run `bash tools/blood/check.sh` and `bash tools/blood/rebuild.sh /home/user/s02/tiny` from the checkout copied to /tmp/bevm. Both exited 0 and both native programs printed 100000. The host retained `runs/S02/host/{one,two}.bin` with SHA-256 `0f827957d862b2c5acabadfbca7a9d7cc1a2cb50b46e51a59dfb71ca92818ccd` and package versions in `versions.txt`. libLLVM 20.1.2 and Clang 18.1.3 match the worker. glibc is 2.39-0ubuntu8.14. `readelf -SW` shows different .text sizes and `readelf -p .comment` shows GCC package revisions 24.04.2 versus 24.04.1. The cause remains unresolved. Restrict results to the recorded machine and build, and require a matched image and repeat before relying on cross-host identity.
+
 ## Assumptions
 
 - The pins in `baselines.json` and `release.json` are the intended revisions, and GitHub served the same content to the worker as to other users.
@@ -74,7 +80,7 @@ The red run before the fixture checker existed is in [red.log](red.log), with 6 
 
 ## Retained artifacts
 
-The host reports keeping these by Boat snapshot pull in its private, Git-ignored `runs/S02/home/user/s02/`. The digests were computed on the worker. The worker has not seen the host copies.
+The host verified all five files below with `sha256sum` after transfer from Boat to the private, Git-ignored `runs/S02/home/user/s02/`. The archive and tiny binaries came from the snapshot, the two rlibs through Boat exec.
 
 | Path | SHA-256 |
 |---|---|
