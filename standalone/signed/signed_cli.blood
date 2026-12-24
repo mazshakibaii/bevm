@@ -36,7 +36,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
             std.sys.Stdio.eprintln("line $number has no readable id")
             return 2
         }
-        out.push(bevm.signed_answer(id, line, chain_id))
+        out.push(provide { bevm.LinkedNative } { bevm.signed_answer(id, line, chain_id) })
         out.push("\n")
     }
     std.sys.Stdio.write_out(out)?

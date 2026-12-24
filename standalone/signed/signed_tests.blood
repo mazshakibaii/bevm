@@ -23,7 +23,7 @@ priv fn sg_line(txbytes: str) -> str {
     "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$SG_ENV,\"pre\":$SG_PRE,\"txbytes\":\"$txbytes\"}"
 }
 
-priv fn sg_on(chain_id: u64, txbytes: str) -> str { signed_answer("c1", sg_line(txbytes), chain_id) }
+priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { NativeBackend, CrLib } { signed_answer("c1", sg_line(txbytes), chain_id) }
 
 priv fn sg_stopped(status: str, reason: str) -> str {
     "{\"id\":\"c1\",\"status\":\"$status\",\"reason\":\"$reason\"}"
@@ -35,53 +35,65 @@ priv fn sg_ran(reply: str, chain: str) -> bool {
 }
 
 test "a legacy transaction runs on its own chain" {
-    let reply = sg_on(1337, SG_LEGACY)
-    assert sg_ran(reply, "539")
-    // 10000000 - 21015 * 10 = 9789850 = 0x95619a.
-    assert reply.contains("\"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf\":{\"nonce\":\"0x06\",\"balance\":\"0x95619a\"")
+    provide { LinkedNative } {
+        let reply = sg_on(1337, SG_LEGACY)
+        assert sg_ran(reply, "539")
+        // 10000000 - 21015 * 10 = 9789850 = 0x95619a.
+        assert reply.contains("\"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf\":{\"nonce\":\"0x06\",\"balance\":\"0x95619a\"")
+    }
 }
 
 test "typed transactions run on their own chain" {
-    for txbytes in [SG_ACCESS, SG_FEES, SG_BLOB] {
-        assert sg_ran(sg_on(1337, txbytes), "539")
+    provide { LinkedNative } {
+        for txbytes in [SG_ACCESS, SG_FEES, SG_BLOB] {
+            assert sg_ran(sg_on(1337, txbytes), "539")
+        }
     }
 }
 
 test "another chain is refused" {
-    let wrong = sg_stopped("invalid", "INVALID_CHAINID")
-    for txbytes in [SG_LEGACY, SG_ACCESS, SG_FEES, SG_BLOB, SG_CODE] { assert sg_on(1, txbytes) == wrong }
-    for txbytes in [SG_MAINNET, SG_MAINNET_FEES] {
-        assert sg_ran(sg_on(1, txbytes), "1")
-        assert sg_on(1337, txbytes) == wrong
+    provide { LinkedNative } {
+        let wrong = sg_stopped("invalid", "INVALID_CHAINID")
+        for txbytes in [SG_LEGACY, SG_ACCESS, SG_FEES, SG_BLOB, SG_CODE] { assert sg_on(1, txbytes) == wrong }
+        for txbytes in [SG_MAINNET, SG_MAINNET_FEES] {
+            assert sg_ran(sg_on(1, txbytes), "1")
+            assert sg_on(1337, txbytes) == wrong
+        }
     }
 }
 
 test "a legacy signature without a chain runs on every chain" {
-    assert sg_ran(sg_on(1, SG_PLAIN), "1")
-    assert sg_ran(sg_on(1337, SG_PLAIN), "539")
+    provide { LinkedNative } {
+        assert sg_ran(sg_on(1, SG_PLAIN), "1")
+        assert sg_ran(sg_on(1337, SG_PLAIN), "539")
+    }
 }
 
 /// 0xee is the delegate. The keys 2 and 3 sign for chain 1337 and for any chain. 4 signs for chain 1, 5 has a high `s`,
 /// 6 has parity 2 and the last signature is not on the curve.
 test "only valid authorizations for this chain or every chain apply" {
-    let reply = sg_on(1337, SG_CODE)
-    // 21000 + 6 * 25000 + 15. No authority existed, so nothing comes back.
-    assert reply.contains("\"gasUsed\":171015,\"success\":true")
-    for authority in ["2b5ad5c4795c026514f8317c7a215e218dccd6cf", "6813eb9362372eef6200f3b1dbc3f819671cba69"] {
-        assert reply.contains("\"0x$authority\":{\"nonce\":\"0x01\",\"balance\":\"0x00\",\"code\":\"0xef010000000000000000000000000000000000000000ee\"")
+    provide { LinkedNative } {
+        let reply = sg_on(1337, SG_CODE)
+        // 21000 + 6 * 25000 + 15. No authority existed, so nothing comes back.
+        assert reply.contains("\"gasUsed\":171015,\"success\":true")
+        for authority in ["2b5ad5c4795c026514f8317c7a215e218dccd6cf", "6813eb9362372eef6200f3b1dbc3f819671cba69"] {
+            assert reply.contains("\"0x$authority\":{\"nonce\":\"0x01\",\"balance\":\"0x00\",\"code\":\"0xef010000000000000000000000000000000000000000ee\"")
+        }
+        assert reply.split("0xef0100").len() == 3
     }
-    assert reply.split("0xef0100").len() == 3
 }
 
 test "a signature that names no key is refused before an empty authorization list" {
-    let unsigned = sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
-    assert sg_on(1337, SG_NO_SIGNER) == unsigned
-    assert sg_on(1337, SG_EMPTY_NO_SIGNER) == unsigned
-    assert sg_on(1337, SG_EMPTY) == sg_stopped("invalid", "TYPE_4_EMPTY_AUTHORIZATION_LIST")
+    provide { LinkedNative } {
+        let unsigned = sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+        assert sg_on(1337, SG_NO_SIGNER) == unsigned
+        assert sg_on(1337, SG_EMPTY_NO_SIGNER) == unsigned
+        assert sg_on(1337, SG_EMPTY) == sg_stopped("invalid", "TYPE_4_EMPTY_AUTHORIZATION_LIST")
+    }
 }
 
 /// The reply to the legacy case with one part of its line replaced.
-priv fn sg_with(from: str, to: str) -> str {
+priv fn sg_with(from: str, to: str) -> str needs { NativeBackend, CrLib } {
     let line = sg_line(SG_LEGACY)
     let changed = line.replace(from, to)
     assert changed != line
@@ -89,27 +101,33 @@ priv fn sg_with(from: str, to: str) -> str {
 }
 
 test "a state check comes after the signature" {
-    let low = sg_line(SG_NO_SIGNER).replace("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"")
-    assert signed_answer("c1", low, 1337) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
-    assert sg_with("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"") == sg_stopped("invalid", "NONCE_MISMATCH_TOO_LOW")
+    provide { LinkedNative } {
+        let low = sg_line(SG_NO_SIGNER).replace("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"")
+        assert signed_answer("c1", low, 1337) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+        assert sg_with("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"") == sg_stopped("invalid", "NONCE_MISMATCH_TOO_LOW")
+    }
 }
 
 test "a malformed line is an error and never a rejection" {
-    let malformed = sg_stopped("error", "malformed input")
-    assert sg_with("\"txbytes\"", "\"sender\":\"0x\",\"txbytes\"") == malformed
-    assert sg_with("\"fork\":\"Osaka\",", "") == malformed
-    assert sg_with("0xf862", "f862") == malformed
-    assert sg_with("0xf862", "0xf86") == malformed
-    assert signed_answer("c1", "${sg_line(SG_LEGACY)} {}", 1337) == malformed
-    // The bytes are for another chain, but the prestate cannot be read.
-    let broken = sg_line(SG_MAINNET).replace("\"storage\":{}", "\"storage\":{},\"x\":1")
-    assert signed_answer("c1", broken, 1337) == malformed
+    provide { LinkedNative } {
+        let malformed = sg_stopped("error", "malformed input")
+        assert sg_with("\"txbytes\"", "\"sender\":\"0x\",\"txbytes\"") == malformed
+        assert sg_with("\"fork\":\"Osaka\",", "") == malformed
+        assert sg_with("0xf862", "f862") == malformed
+        assert sg_with("0xf862", "0xf86") == malformed
+        assert signed_answer("c1", "${sg_line(SG_LEGACY)} {}", 1337) == malformed
+        // The bytes are for another chain, but the prestate cannot be read.
+        let broken = sg_line(SG_MAINNET).replace("\"storage\":{}", "\"storage\":{},\"x\":1")
+        assert signed_answer("c1", broken, 1337) == malformed
+    }
 }
 
 test "what the engine cannot hold is unsupported unless the bytes are invalid anyway" {
-    assert sg_with("Osaka", "Prague") == sg_stopped("unsupported", "fork is not Osaka")
-    let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
-    assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
-    let other = sg_line(SG_MAINNET).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
-    assert signed_answer("c1", other, 1337) == sg_stopped("invalid", "INVALID_CHAINID")
+    provide { LinkedNative } {
+        assert sg_with("Osaka", "Prague") == sg_stopped("unsupported", "fork is not Osaka")
+        let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
+        assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
+        let other = sg_line(SG_MAINNET).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
+        assert signed_answer("c1", other, 1337) == sg_stopped("invalid", "INVALID_CHAINID")
+    }
 }
