@@ -11,7 +11,7 @@ priv const STACK_START: u64 = 32
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
     let stack = Vec.with_capacity<Word>(STACK_START)
-    Frame { pc: 0, gas, stack: move stack, memory: [], output: [], calldata, returndata, starts: [], scanned: 0, nearby: 0 }
+    Frame { pc: 0, gas, stack: move stack, memory: [], output: [], calldata, returndata, starts: [], scanned: 0 }
 }
 
 /// Opcodes `memory_op` handles. MSTORE stays in the main dispatch.

@@ -19,7 +19,8 @@ priv struct Run {
 }
 
 /// Execute instructions up to the next one that needs `Frame.step`. That can be the first. Never halts.
-priv fn run_ahead(mut f: Frame, code: [u8]) {
+/// `jumps` starts out as `new_jumps()` and stays with the frame and its code.
+priv fn run_ahead(mut f: Frame, mut jumps: Jumps, code: [u8]) {
     let r = Run { pc: f.pc, gas: f.gas, top: Word.of(0), empty: false }
     let below = std.mem.take(mut f.stack)
     let more = r.settle(mut below, 0)
@@ -57,8 +58,8 @@ priv fn run_ahead(mut f: Frame, code: [u8]) {
                 0x51 => r.load(mut f.memory)
                 0x52 => r.store(mut below, mut f.memory)
                 0x53 => r.store_byte(mut below, mut f.memory)
-                0x56 => r.jump(mut below, mut f, code)
-                0x57 => r.branch(mut below, mut f, code)
+                0x56 => r.jump(mut below, mut jumps, f.starts, code)
+                0x57 => r.branch(mut below, mut jumps, f.starts, code)
                 0x58 => r.push_pc(mut below)
                 0x59 => r.push(mut below, 2, Word.of(f.memory.len()))
                 0x5a => r.push_gas(mut below)
@@ -312,8 +313,8 @@ priv fn Run.store_byte(mut r: Run, mut below: Vec<Word>, mut memory: Vec<u8>) ->
 
 /// Go to `target` if it is a destination, and past its JUMPDEST if there is gas left for that. `cost` is the jump's.
 @inline(always)
-priv fn Run.land(mut r: Run, mut f: Frame, code: [u8], target: Word, cost: u64) -> bool {
-    if target.a | target.b | target.c != 0 || !flow_lands(mut f, code, target.d) { return false }
+priv fn Run.land(mut r: Run, mut jumps: Jumps, starts: [u8], code: [u8], target: Word, cost: u64) -> bool {
+    if target.a | target.b | target.c != 0 || !flow_lands(mut jumps, starts, code, target.d) { return false }
     let left = r.gas - cost
     let next: u64 = if left > 0 { 1 } else { 0 }
     r.gas = left - next
@@ -322,17 +323,17 @@ priv fn Run.land(mut r: Run, mut f: Frame, code: [u8], target: Word, cost: u64) 
 }
 
 @inline(always)
-priv fn Run.jump(mut r: Run, mut below: Vec<Word>, mut f: Frame, code: [u8]) -> bool {
-    if r.gas < 8 || !r.land(mut f, code, r.top, 8) { return false }
+priv fn Run.jump(mut r: Run, mut below: Vec<Word>, mut jumps: Jumps, starts: [u8], code: [u8]) -> bool {
+    if r.gas < 8 || !r.land(mut jumps, starts, code, r.top, 8) { return false }
     r.settle(mut below, 0)
 }
 
 @inline(always)
-priv fn Run.branch(mut r: Run, mut below: Vec<Word>, mut f: Frame, code: [u8]) -> bool {
+priv fn Run.branch(mut r: Run, mut below: Vec<Word>, mut jumps: Jumps, starts: [u8], code: [u8]) -> bool {
     let n = below.len()
     if r.gas < 10 || n == 0 { return false }
     if run_is_set(below[n - 1]) {
-        if !r.land(mut f, code, r.top, 10) { return false }
+        if !r.land(mut jumps, starts, code, r.top, 10) { return false }
     } else {
         r.gas -= 10
     }

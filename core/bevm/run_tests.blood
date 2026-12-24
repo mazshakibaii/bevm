@@ -14,8 +14,9 @@ priv fn rt_frame(gas: u64) -> Frame {
 priv fn rt_agrees(fork: Fork, code: [u8], gas: u64) -> bool {
     let f = rt_frame(gas)
     let g = rt_frame(gas)
+    let jumps = new_jumps()
     loop {
-        run_ahead(mut f, code)
+        run_ahead(mut f, mut jumps, code)
         while g.gas > f.gas {
             if g.step(fork, code) is .Some(_) { return false }
         }
@@ -210,5 +211,55 @@ priv fn Word.rt_shifted(w: Word, n: u64) -> Word {
         2 => Word { a: 0, b: bit, c: 0, d: 0 }
         3 => Word { a: bit, b: 0, c: 0, d: 0 }
         _ => Word.of(0)
+    }
+}
+
+test "jumps past the first 32 bytes agree at every gas, also near push-like bytes" {
+    for like in [0x00u8, 0x5b, 0x60, 0x62, 0x7f, 0x80] {
+        for target in 38u8..48 {
+            for taken in [true, false] {
+                // JUMP, or JUMPI on 1. Both have `like` once as the data of PUSH1 and once as an instruction.
+                let code: Vec<u8> = if taken { [0x60, 1, 0x60, target, 0x57] } else { [0x60, target, 0x56] }
+                code.resize_u8(40, 0)
+                for b in [0x60u8, like, 0x5b, 0x5b, like, 0x5b, 0x5b, 0x5b] { code.push(b) }
+                assert rt_every_gas(code)
+            }
+        }
+    }
+}
+
+/// `count` blocks that each jump to the next, past `gap` times PUSH1 0x7f, and then a JUMPDEST at the end.
+priv fn rt_chain(count: u64, gap: u64) -> Vec<u8> {
+    let code: Vec<u8> = []
+    for i in 1..=count {
+        let next = i * (5 + 2 * gap)
+        for b in [0x5bu8, 0x61, (next >> 8).to_u8(), (next & 0xff).to_u8(), 0x56] { code.push(b) }
+        for _ in 0..gap {
+            code.push(0x60)
+            code.push(0x7f)
+        }
+    }
+    code.push(0x5b)
+    code
+}
+
+test "a long chain of jumps agrees after the fast path has used its allowance" {
+    for gap in [0u64, 1, 9, 70] {
+        let code = rt_chain(150, gap)
+        // JUMPDEST 1, PUSH2 3 and JUMP 8 for each block, then the last JUMPDEST.
+        let done = execute(.Osaka, code, 150 * 12 + 1 + 5)
+        assert done.halt == Halt.Stop && done.gas_left == 5
+        assert execute(.Osaka, code, 150 * 12).halt == Halt.OutOfGas
+        assert rt_agrees(.Osaka, code, 100000)
+        // Now the last target is data.
+        let bad = code.clone()
+        bad[bad.len() - 1] = 0x60
+        bad.push(0x5b)
+        let at = 149 * (5 + 2 * gap) + 2
+        let last = bad.len() - 1
+        bad[at] = (last >> 8).to_u8()
+        bad[at + 1] = (last & 0xff).to_u8()
+        assert execute(.Osaka, bad, 100000).halt == Halt.InvalidJump
+        assert rt_agrees(.Osaka, bad, 100000)
     }
 }

@@ -75,6 +75,7 @@ priv fn start_create(
     .Start {
         callee: ActiveCall {
             frame: Frame.new(request.gas)
+            jumps: new_jumps()
             code: request.init.clone()
             ctx: CallContext { address: request.address, caller: creator, value: request.value, is_static: false }
             mark

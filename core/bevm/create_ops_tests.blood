@@ -216,6 +216,7 @@ test "a creation obeys the depth and held limits" {
     let s = co_state(CO_ME)
     let run = ActiveCall {
         frame: Frame.with_buffers(50, [], [1, 2])
+        jumps: new_jumps()
         code: []
         ctx: co_ctx(CO_ME, false)
         mark: s.checkpoint()

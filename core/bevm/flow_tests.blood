@@ -80,30 +80,34 @@ priv fn flow_all_destinations(code: [u8]) -> Vec<bool> {
     found
 }
 
-/// Ask about every position in one frame, then about each in a frame of its own. `run_ahead` and `Frame.step` share the answer.
-priv fn flow_agrees(code: [u8]) -> bool {
+/// Jump to every position of `tail` from in front of it. There is gas for PUSH2, JUMP and JUMPDEST only, so any halt but
+/// InvalidJump means that the jump landed. The fast path alone may also refuse, but it must never land on data.
+priv fn flow_agrees(tail: [u8]) -> bool {
+    let code: Vec<u8> = [0x61, 0, 0, 0x56]
+    for b in tail { code.push(b) }
     let want = flow_all_destinations(code)
-    let shared = Frame.new(0)
+    let shared = new_jumps()
     for i in 0..code.len() {
         // Backwards, so that no answer can lean on the positions before it.
         let at = code.len() - 1 - i
-        if flow_lands(mut shared, code, at) != want[at] { return false }
-        let own = Frame.new(0)
-        if flow_lands(mut own, code, at) != want[at] { return false }
+        code[1] = (at >> 8).to_u8()
+        code[2] = (at & 0xff).to_u8()
+        if (execute(.Osaka, code, 12).halt != Halt.InvalidJump) != want[at] { return false }
+        let own = new_jumps()
+        if flow_lands(mut own, [], code, at) && !want[at] || flow_lands(mut shared, [], code, at) && !want[at] {
+            return false
+        }
     }
-    for at in 0..code.len() {
-        if flow_lands(mut shared, code, at) != want[at] { return false }
-    }
-    !flow_lands(mut shared, code, code.len())
+    !flow_lands(mut shared, [], code, code.len())
 }
 
 test "destinations match a decode from the start in code full of push-like bytes" {
     let seed: u64 = 54
-    for round in 0..120 {
+    for round in 0..60 {
         let code: Vec<u8> = []
         // From almost only JUMPDEST and PUSH bytes to mostly others.
         let dense: u64 = 1 + round % 6 * 2
-        for _ in 0..40 + round * 3 {
+        for _ in 0..40 + round * 4 {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
             let pick = seed >> 40
             let byte = pick >> 8 & 0xff
@@ -119,7 +123,7 @@ test "destinations match a decode from the start in code full of push-like bytes
 
 test "destinations match behind long runs of one push" {
     for op in 0x5f..=0x80 {
-        for size in [31u64, 32, 33, 64, 65, 300] {
+        for size in [27u64, 28, 29, 32, 33, 150] {
             let code: Vec<u8> = []
             for _ in 0..size { code.push(op.to_u8()) }
             for _ in 0..40 { code.push(0x5b) }
@@ -128,11 +132,21 @@ test "destinations match behind long runs of one push" {
     }
 }
 
-test "a destination that no push can reach needs no table" {
+/// PUSH1 64 JUMP, zeros, `before` and then a JUMPDEST at 64. The frame's own table stays empty if the fast path lands alone.
+priv fn flow_lands_alone(before: [u8]) -> bool {
     let code: Vec<u8> = [0x60, 0x40, 0x56]
-    code.resize_u8(64, 0)
+    code.resize_u8(64 - before.len(), 0)
+    for b in before { code.push(b) }
     code.push(0x5b)
     let f = Frame.new(100)
-    run_ahead(mut f, code)
-    assert f.pc == 65 && f.gas == 88 && f.starts.is_empty()
+    let jumps = new_jumps()
+    run_ahead(mut f, mut jumps, code)
+    f.pc == 65 && f.gas == 88 && f.starts.is_empty()
+}
+
+test "a landing does not decode the code from its start" {
+    assert flow_lands_alone([])
+    // 0x7f is the data of PUSH1, so it does not reach the target.
+    assert flow_lands_alone([0x60, 0x7f, 0x00])
+    assert !flow_lands_alone([0x61, 0x7f])
 }

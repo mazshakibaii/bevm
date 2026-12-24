@@ -77,13 +77,10 @@ pub struct Frame {
     pub calldata: Vec<u8>
     /// Output of the last call this frame made.
     pub returndata: Vec<u8>
-    /// 1 at each JUMPDEST known to be an instruction: all before `scanned`, and any other that a jump had to look up.
-    /// Empty until a jump cannot tell from the bytes just before its target.
+    /// 1 at each JUMPDEST that is an instruction, as far as `scanned`. Empty until a jump needs it.
     pub starts: Vec<u8>
-    /// Where the first instruction that decoding from the start has not reached begins.
+    /// Where the first instruction that is not in `starts` yet begins.
     pub scanned: u64
-    /// Bytes of code read so far to look up single targets.
-    priv nearby: u64
 }
 
 pub struct Outcome {
@@ -111,8 +108,9 @@ pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
 /// Run `code` in a fresh frame. No I/O, so S05 can call it directly.
 pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
     let f = Frame.new(gas)
+    let jumps = new_jumps()
     loop {
-        run_ahead(mut f, code)
+        run_ahead(mut f, mut jumps, code)
         if f.step(fork, code) is .Some(halt) {
             return Frame.finish(move f, halt)
         }

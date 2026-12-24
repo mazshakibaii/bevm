@@ -362,3 +362,24 @@ test "a finished call no longer counts towards the limit" {
     cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
     assert cl_run_limited(800 << 10, code, mut s).halt == Halt.Stop
 }
+
+test "a callee that jumps into push data loses its gas and its caller goes on" {
+    // The callee jumps to 40, behind STOP or as the data of PUSH1. It pays PUSH1 3, JUMP 8 and JUMPDEST 1.
+    for gas in [11u8, 12, 200] {
+        for before in [0x00u8, 0x60] {
+            let callee: Vec<u8> = [0x60, 40, 0x56]
+            callee.resize_u8(39, 0)
+            callee.push(before)
+            callee.push(0x5b)
+            let s = State.new(true)
+            cl_account(mut s, 0xbb, 1, callee)
+            // Seven pushes 21, cold access 2600, PUSH0 2 and TSTORE 100 for the result.
+            let code: [u8; 18] = [0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0xbb, 0x60, gas, 0xf1, 0x5f, 0x5d, 0x00]
+            let done = cl_run(code, 100000, mut s)
+            let lands = before == 0x00 && gas >= 12
+            let spent: u64 = if lands { 12 } else { gas.to_u64() }
+            assert done.halt == Halt.Stop && done.gas_left == 100000 - 2723 - spent
+            assert cl_transient(s, 0xaa) == (if lands { 1 } else { 0 })
+        }
+    }
+}
