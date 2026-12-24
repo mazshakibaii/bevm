@@ -1,0 +1,294 @@
+/// Expected gas and balances are worked by hand from EIPs 161, 1559, 2200, 2929, 3529, 3651 and 7623.
+/// Unless a test says otherwise the gas price is 10 and the tip is 3.
+namespace bevm
+
+priv const TXT_SENDER: u64 = 0x5e
+priv const TXT_TARGET: u64 = 0xaa
+priv const TXT_BENEFICIARY: u64 = 0xcb
+
+priv fn txt_env(beneficiary: u64) -> Env {
+    Env {
+        chain_id: Word.of(1)
+        number: 10
+        timestamp: 1000
+        beneficiary: Word.of(beneficiary)
+        gas_limit: 30000000
+        base_fee: Word.of(7)
+        prevrandao: Word.of(0)
+        blob_base_fee: Word.of(1)
+        hashes: []
+        origin: Word.of(0xdead)
+        gas_price: Word.of(0xbeef)
+        blob_hashes: []
+    }
+}
+
+priv fn txt_plan(intrinsic: u64, floor: u64) -> TxPlan {
+    TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic, floor }
+}
+
+priv fn txt_tx(to: u64, gas_limit: u64, value: u64) -> Tx {
+    Tx {
+        kind: 2
+        sender: Word.of(TXT_SENDER)
+        nonce: 4
+        gas_limit
+        to: .Some(Word.of(to))
+        value: Word.of(value)
+        data: []
+        max_fee: Word.of(10)
+        priority_fee: Word.of(3)
+        access_list: []
+    }
+}
+
+priv fn txt_account(nonce: u64, balance: u64, code: [u8]) -> Account {
+    let owned: Vec<u8> = []
+    for byte in code { owned.push(byte) }
+    Account { nonce, balance: Word.of(balance), code: move owned }
+}
+
+/// The sender with nonce 4, and the target with nonce 1 if it has code.
+priv fn txt_state(balance: u64, code: [u8]) -> State {
+    let s = State.new(true)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, balance, [])))
+    if code.len() > 0 { s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, code))) }
+    s
+}
+
+priv fn txt_key(address: u64, slot: u64) -> StorageKey {
+    StorageKey { address: Word.of(address), slot: Word.of(slot) }
+}
+
+/// Whether the account has exactly this nonce and balance.
+priv fn txt_has(s: State, address: u64, nonce: u64, balance: Word) -> bool {
+    let found = s.account(Word.of(address)) catch { Missing {} => return false }
+    let .Some(account) = found else { return false }
+    account.nonce == nonce && account.balance == balance
+}
+
+priv fn txt_absent(s: State, address: u64) -> bool {
+    let found = s.account(Word.of(address)) catch { Missing {} => return false }
+    found.is_none()
+}
+
+/// Why the transition stopped, or an empty string if it gave a receipt.
+priv fn txt_refusal(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> str {
+    try {
+        let _ = tx_transition(tx, plan, mut env, mut s)?
+        ""
+    } catch { TxUnsupported { reason } => reason }
+}
+
+test "a transfer pays the target, the fee and the tip" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(1000000, [])
+    let r = tx_transition(txt_tx(TXT_TARGET, 21000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    assert r.success && r.gas_used == 21000 && r.output.is_empty() && r.logs.is_empty()
+    // 1000000 - 21000 * 10 - 100. The other 7 per gas is burnt.
+    assert txt_has(s, TXT_SENDER, 5, Word.of(789900))
+    assert txt_has(s, TXT_TARGET, 0, Word.of(100))
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word.of(63000))
+    assert env.origin == Word.of(TXT_SENDER) && env.gas_price == Word.of(10)
+    assert s.journal.is_empty() && s.warm_accounts.len() == 0
+}
+
+test "a failed call keeps the nonce and fee and undoes the value" {
+    // SSTORE 7 at slot 1, MSTORE8 42 at 0, then REVERT one byte.
+    let code: [u8; 13] = [0x60, 7, 0x60, 1, 0x55, 0x60, 0x2a, 0x5f, 0x53, 0x60, 1, 0x5f, 0xfd]
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, code)
+    let r = tx_transition(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    // 21000 + 6 + 22100 + (3 + 2 + 3 + 3 memory) + 3 + 2.
+    assert !r.success && r.gas_used == 43122
+    assert r.output.len() == 1 && r.output[0] == 0x2a
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1568780))
+    assert txt_has(s, TXT_TARGET, 1, Word.of(0))
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word.of(129366))
+    assert (s.slot(txt_key(TXT_TARGET, 1))?).current == Word.of(0)
+}
+
+test "an exceptional halt uses all the gas" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, [0xfe])
+    let r = tx_transition(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    assert !r.success && r.gas_used == 100000 && r.output.is_empty()
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1000000))
+    assert txt_has(s, TXT_TARGET, 1, Word.of(0))
+}
+
+/// Gas used after running `code`, with slots 1 and 2 holding 1.
+priv fn txt_clearing(code: [u8], plan: TxPlan) -> u64 fails { TxUnsupported } {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, code)
+    s.load_slot(txt_key(TXT_TARGET, 1), Word.of(1))
+    s.load_slot(txt_key(TXT_TARGET, 2), Word.of(1))
+    (tx_transition(txt_tx(TXT_TARGET, 100000, 0), plan, mut env, mut s)?).gas_used
+}
+
+test "refunds stop at a fifth of the gas used" {
+    // Clearing a cold slot costs 3 + 3 + 5000 and refunds 4800. 26006 - 4800, below the cap of 5201.
+    assert txt_clearing([0x60, 0, 0x60, 1, 0x55], txt_plan(21000, 21000))? == 21206
+    // Twice is 31012 with 9600 to refund. The cap is 6202.
+    assert txt_clearing([0x60, 0, 0x60, 1, 0x55, 0x60, 0, 0x60, 2, 0x55], txt_plan(21000, 21000))? == 24810
+    // A revert loses the refund: 26006 + 4.
+    assert txt_clearing([0x60, 0, 0x60, 1, 0x55, 0x5f, 0x5f, 0xfd], txt_plan(21000, 21000))? == 26010
+}
+
+test "the floor applies after the refund" {
+    // 100 non-zero bytes: intrinsic 22600, floor 25000. 27606 - 4800 = 22806 is below the floor.
+    assert txt_clearing([0x60, 0, 0x60, 1, 0x55], txt_plan(22600, 25000))? == 25000
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(1000000, [])
+    let r = tx_transition(txt_tx(TXT_TARGET, 30000, 0), txt_plan(22600, 25000), mut env, mut s)?
+    assert r.gas_used == 25000
+    assert txt_has(s, TXT_SENDER, 5, Word.of(750000))
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word.of(75000))
+}
+
+/// Gas the frame uses, with 0x77 and its slot 5, and slot 5 of the target, in the access list.
+priv fn txt_probe(code: [u8]) -> u64 fails { TxUnsupported } {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, code)
+    let tx = txt_tx(TXT_TARGET, 100000, 0)
+    tx.access_list.push(TxAccess { address: Word.of(0x77), slots: [Word.of(5), Word.of(6)] })
+    tx.access_list.push(TxAccess { address: Word.of(TXT_TARGET), slots: [Word.of(5)] })
+    // 21000 + 2 * 2400 + 3 * 1900.
+    (tx_transition(tx, txt_plan(31500, 21000), mut env, mut s)?).gas_used - 31500
+}
+
+test "the transaction warms its own addresses and the access list" {
+    // PUSH, then BALANCE or SLOAD: 3 + 100 warm, 3 + 2600 or 3 + 2100 cold.
+    for warm in [0x5eu8, 0xaa, 0xcb, 0x77, 0x01, 0x0a, 0x11] {
+        assert txt_probe([0x60, warm, 0x31])? == 103
+    }
+    assert txt_probe([0x61, 1, 0, 0x31])? == 103
+    assert txt_probe([0x60, 0x12, 0x31])? == 2603
+    assert txt_probe([0x5f, 0x31])? == 2602
+    assert txt_probe([0x60, 5, 0x54])? == 103
+    // Slot 6 is warm at 0x77 only.
+    assert txt_probe([0x60, 6, 0x54])? == 2103
+}
+
+/// The state after a 21000 gas transfer of 100 from a sender with 1000000.
+priv fn txt_alias(to: u64, beneficiary: u64) -> State fails { TxUnsupported } {
+    let env = txt_env(beneficiary)
+    let s = txt_state(1000000, [])
+    let _ = tx_transition(txt_tx(to, 21000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    s
+}
+
+test "sender, target and beneficiary can be the same account" {
+    assert txt_has(txt_alias(TXT_SENDER, TXT_BENEFICIARY)?, TXT_SENDER, 5, Word.of(790000))
+    assert txt_has(txt_alias(TXT_TARGET, TXT_SENDER)?, TXT_SENDER, 5, Word.of(852900))
+    assert txt_has(txt_alias(TXT_TARGET, TXT_TARGET)?, TXT_TARGET, 0, Word.of(63100))
+    assert txt_has(txt_alias(TXT_SENDER, TXT_SENDER)?, TXT_SENDER, 5, Word.of(853000))
+}
+
+test "touched empty accounts go and untouched ones stay" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(1000000, [])
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(0, 0, [])))
+    s.load_account(Word.of(TXT_BENEFICIARY), .Some(txt_account(0, 0, [])))
+    s.load_account(Word.of(0x99), .Some(txt_account(0, 0, [])))
+    let plan = TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000 }
+    let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut s)?
+    assert txt_absent(s, TXT_TARGET) && txt_absent(s, TXT_BENEFICIARY)
+    assert txt_has(s, 0x99, 0, Word.of(0))
+    // Absent accounts are not created for nothing.
+    let t = txt_state(1000000, [])
+    let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut t)?
+    assert txt_absent(t, TXT_TARGET) && txt_absent(t, TXT_BENEFICIARY)
+}
+
+test "the frame sees the transaction and the balances after payment" {
+    // Each word goes to memory: CALLER, CALLVALUE, ORIGIN, GASPRICE, SELFBALANCE, BALANCE(CALLER), CALLDATALOAD(0).
+    let code: Vec<u8> = []
+    let at: u8 = 0
+    for op in [0x33u8, 0x34, 0x32, 0x3a, 0x47] {
+        for byte in [op, 0x60, at, 0x52] { code.push(byte) }
+        at += 32
+    }
+    for byte in [0x33u8, 0x31, 0x60, 160, 0x52, 0x5f, 0x35, 0x60, 192, 0x52, 0x60, 224, 0x5f, 0xf3] { code.push(byte) }
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, code)
+    let tx = txt_tx(TXT_TARGET, 100000, 100)
+    tx.data = [0xab]
+    let r = tx_transition(tx, txt_plan(21016, 21040), mut env, mut s)?
+    assert r.success && r.output.len() == 224
+    // 2000000 - 100000 * 10 - 100 before any gas comes back.
+    let want: [u64; 6] = [0x5e, 100, 0x5e, 10, 100, 999900]
+    for i in 0..6 { assert immediate(r.output, i * 32, 32) == Word.of(want[i]) }
+    assert immediate(r.output, 192, 32) == Word { a: 0xab00000000000000, b: 0, c: 0, d: 0 }
+}
+
+test "success keeps logs in the receipt and starts the next transaction clean" {
+    // SSTORE 7 at slot 1, then LOG1 with topic 9.
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, [0x60, 7, 0x60, 1, 0x55, 0x60, 9, 0x5f, 0x5f, 0xa1])
+    let r = tx_transition(txt_tx(TXT_TARGET, 100000, 0), txt_plan(21000, 21000), mut env, mut s)?
+    // 21000 + 22106 + 3 + 2 + 2 + 750.
+    assert r.success && r.gas_used == 43863
+    assert r.logs.len() == 1 && r.logs[0].address == Word.of(TXT_TARGET)
+    assert r.logs[0].topics.len() == 1 && r.logs[0].topics[0] == Word.of(9)
+    assert s.slot(txt_key(TXT_TARGET, 1))? == Slot { original: Word.of(7), current: Word.of(7) }
+    assert s.logs.is_empty() && s.refund == 0 && s.journal.is_empty() && s.warm_slots.len() == 0
+}
+
+/// Whether a refused transaction left the prestate of `txt_state(2000000, ..)` and `txt_env` alone.
+priv fn txt_untouched(env: Env, s: State) -> bool {
+    let slot = s.slot(txt_key(TXT_TARGET, 1)) catch { Missing {} => return false }
+    txt_has(s, TXT_SENDER, 4, Word.of(2000000)) && txt_has(s, TXT_TARGET, 1, Word.of(0))
+        && slot == Slot { original: Word.of(1), current: Word.of(1) }
+        && s.logs.is_empty() && s.journal.is_empty() && s.warm_accounts.len() == 0 && s.warm_slots.len() == 0
+        && env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef)
+}
+
+test "an unsupported opcode gives no receipt and changes nothing" {
+    let env = txt_env(TXT_BENEFICIARY)
+    // Clear slot 1, LOG0, then CALL.
+    let s = txt_state(2000000, [0x5f, 0x60, 1, 0x55, 0x5f, 0x5f, 0xa0, 0xf1])
+    s.load_slot(txt_key(TXT_TARGET, 1), Word.of(1))
+    assert txt_refusal(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s) == "opcode 0xf1"
+    assert txt_untouched(env, s) && s.refund == 0 && txt_absent(s, TXT_BENEFICIARY)
+}
+
+test "missing data gives no receipt and changes nothing" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, [0x5f, 0x60, 1, 0x55])
+    s.load_slot(txt_key(TXT_TARGET, 1), Word.of(1))
+    s.complete = false
+    // The frame succeeds. The beneficiary is not listed.
+    assert txt_refusal(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s) == "missing account"
+    assert txt_untouched(env, s) && s.refund == 0
+    // Nor is this target.
+    assert txt_refusal(txt_tx(0x99, 100000, 0), txt_plan(21000, 21000), mut env, mut s) == "missing account"
+    assert txt_untouched(env, s)
+}
+
+test "a broken plan or refund counter is refused" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, [0x00])
+    s.load_slot(txt_key(TXT_TARGET, 1), Word.of(1))
+    // 200001 * 10 is more than the balance. An intrinsic cost above the limit leaves no gas to run.
+    assert txt_refusal(txt_tx(TXT_TARGET, 200001, 0), txt_plan(21000, 21000), mut env, mut s) != ""
+    assert txt_refusal(txt_tx(TXT_TARGET, 20000, 0), txt_plan(21000, 21000), mut env, mut s) != ""
+    assert txt_untouched(env, s)
+    s.refund = -1
+    assert txt_refusal(txt_tx(TXT_TARGET, 100000, 0), txt_plan(21000, 21000), mut env, mut s) == "negative refund"
+    assert txt_untouched(env, s) && s.refund == -1
+}
+
+test "fees use all 256 bits" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = State.new(true)
+    // Balance 2^128, price and tip 2^64.
+    let rich = Account { nonce: 4, balance: Word { a: 0, b: 1, c: 0, d: 0 }, code: [] }
+    s.load_account(Word.of(TXT_SENDER), .Some(move rich))
+    let price = Word { a: 0, b: 0, c: 1, d: 0 }
+    let plan = TxPlan { gas_price: price, tip: price, intrinsic: 21000, floor: 21000 }
+    let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut s)?
+    // 2^64 - 21000 in the third limb.
+    assert txt_has(s, TXT_SENDER, 5, Word { a: 0, b: 0, c: 0xffffffffffffadf8, d: 0 })
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word { a: 0, b: 0, c: 21000, d: 0 })
+}
