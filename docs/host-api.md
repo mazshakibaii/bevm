@@ -20,3 +20,17 @@ s.end_transaction()                       // read s.logs and s.refund first
 - **Refund** is signed and uncapped. The transaction engine applies the EIP-3529 cap.
 - **Gas** in `done.gas_left` excludes the refund. Charge intrinsic gas before `Frame.new`.
 - **Not done here:** value transfer, nonces, EIP-7702 delegation, precompiles, CALL, CREATE and SELFDESTRUCT. A CREATE must also decide what the storage of a new account is: with partial prestate its unlisted slots become `Missing` once the account exists.
+
+## Nested calls
+
+`execute_calls` takes the same arguments as `execute_in` and also runs CALL, CALLCODE, DELEGATECALL and STATICCALL. Use it for a transaction's top frame.
+
+```text
+let done = execute_calls(Frame.new(gas), .Osaka, code, ctx, env, mut s)
+```
+
+- **The caller still prepares the root.** Move its value, warm the usual addresses and charge intrinsic gas first. The engine moves the value of nested CALLs only.
+- **Each callee has a checkpoint.** STOP and RETURN keep its changes until an enclosing frame fails. Any other EVM halt undoes them, including its value transfer and its own warm entries. The target stays warm, because the caller paid for it.
+- **Unsupported stops the whole run.** Every change is undone, and the outcome has no gas or output. This covers precompile targets, EIP-7702 delegated code, missing prestate, CREATE and SELFDESTRUCT. A static CREATE or SELFDESTRUCT is also `Unsupported`, not `StaticViolation`.
+- **Limits.** The root has depth 0 and frames run to depth 1024. Suspended frames may hold `CALL_HELD_LIMIT` (256 MiB) of memory, call data, return data and twice their code. That is an engine limit and gives `Unsupported`. The running frame is not counted.
+- `execute_in`, `execute` and the JSONL frame CLI still report the four opcodes as `Unsupported`.

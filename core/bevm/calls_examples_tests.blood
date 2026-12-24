@@ -1,0 +1,559 @@
+/// Worked nested call examples through the public API. Expected values are derived by hand from the EIPs.
+/// Prices: PUSH0, POP, GAS and RETURNDATASIZE 2, other PUSH 3, one-word MSTORE 3 + 3, cold account 2600, warm 100.
+/// The root frame is 0xaa, called by 0xcc with value 7. Most callees are 0xbb.
+namespace bevm
+
+priv const CX_ME: u64 = 0xaa
+priv const CX_CHILD: u64 = 0xbb
+priv const CX_INNER: u64 = 0xdd
+
+/// Zero value, no ranges, gas operand 65535, to 0xbb. 5 * 2 + 3 + 3 = 16 gas, then the access.
+priv const CX_CALL_CHILD: [u8; 11] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1]
+
+/// The same with value 5. 17 gas, then the access and 9000.
+priv const CX_PAY_CHILD: [u8; 12] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x05, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1]
+
+/// Return the top of the stack as one word. 13 gas on empty memory.
+priv const CX_RETURN_TOP: [u8; 6] = [0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+
+/// Return GAS. 2 + 13 = 15 gas, and the reading is the starting gas less 2.
+priv const CX_RETURN_GAS: [u8; 7] = [0x5a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+
+/// Slot 0 := 0, transient 0 := 5, an empty LOG0, then BALANCE of 0xee.
+priv const CX_EFFECTS: [u8; 13] = [0x5f, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0, 0x60, 0xee, 0x31]
+
+/// Call 0xdd with all gas and return the flag.
+priv const CX_FORWARD: [u8; 15] =
+    [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x5a, 0xf1, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+
+/// Every run sits inside an outer checkpoint that must still close, so none may be left open.
+priv fn cx_run_on(fork: Fork, code: [u8], gas: u64, mut s: State) -> Outcome {
+    let ctx = CallContext { address: Word.of(CX_ME), caller: Word.of(0xcc), value: Word.of(7), is_static: false }
+    let outer = s.checkpoint()
+    let o = execute_calls(Frame.new(gas), fork, code, ctx, hx_env(1000), mut s)
+    let closed = try {
+        s.release(outer)?
+        true
+    } catch { StaleCheckpoint {} => false }
+    assert closed
+    o
+}
+
+priv fn cx_run(code: [u8], gas: u64, mut s: State) -> Outcome { cx_run_on(.Osaka, code, gas, mut s) }
+
+/// 0xaa is warm with balance 100. 0xbb has `child` as code, balance 0 and nonce 1. Unlisted accounts are absent.
+priv fn cx_state(child: [u8]) -> State {
+    let s = State.new(true)
+    s.load_account(Word.of(CX_ME), hx_account(1, 100, []))
+    s.load_account(Word.of(CX_CHILD), hx_account(1, 0, hx_join(child, [])))
+    s.warm_account(Word.of(CX_ME))
+    s
+}
+
+priv fn cx_key(address: u64, slot: u64) -> StorageKey {
+    StorageKey { address: Word.of(address), slot: Word.of(slot) }
+}
+
+/// 999999 when missing.
+priv fn cx_slot(s: State, address: u64, slot: u64) -> u64 {
+    let found = s.slot(cx_key(address, slot)) catch { Missing {} => return 999999 }
+    found.current.d
+}
+
+/// 999999 when absent or missing.
+priv fn cx_balance(s: State, address: u64) -> u64 {
+    let found = s.account(Word.of(address)) catch { Missing {} => return 999999 }
+    let .Some(account) = found else { return 999999 }
+    account.balance.d
+}
+
+/// Word `i` of the output.
+priv fn cx_word(o: Outcome, i: u64) -> Word {
+    hx_word(Outcome { halt: o.halt, gas_left: 0, output: o.output.slice(i * 32, i * 32 + 32) })
+}
+
+priv fn cx_ones() -> Word { Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX } }
+
+// 1. Context
+
+/// `call` leaves 96 bytes in memory: ADDRESS, CALLER and CALLVALUE in the callee.
+priv fn cx_context(call: [u8], child: [u8], address: u64, caller: u64, value: u64) -> State {
+    let s = cx_state(child)
+    let o = cx_run(hx_join(call, [0x50, 0x60, 0x60, 0x5f, 0xf3]), 100000, mut s)
+    assert o.halt == Halt.Return
+    assert cx_word(o, 0) == Word.of(address)
+    assert cx_word(o, 1) == Word.of(caller)
+    assert cx_word(o, 2) == Word.of(value)
+    s
+}
+
+test "call example: each opcode sets address, caller, value and storage" {
+    // ADDRESS, CALLER, CALLVALUE to memory, return 96 bytes. The longer one also sets slot 0 to 1.
+    let look: [u8; 15] = [0x30, 0x5f, 0x52, 0x33, 0x60, 0x20, 0x52, 0x34, 0x60, 0x40, 0x52, 0x60, 0x60, 0x5f, 0xf3]
+    let store = hx_join([0x60, 0x01, 0x5f, 0x55], look)
+
+    let call = cx_context([0x60, 0x60, 0x5f, 0x5f, 0x5f, 0x60, 0x05, 0x60, 0xbb, 0x5a, 0xf1], store, 0xbb, 0xaa, 5)
+    assert cx_slot(call, CX_CHILD, 0) == 1 && cx_slot(call, CX_ME, 0) == 0
+    assert cx_balance(call, CX_ME) == 95 && cx_balance(call, CX_CHILD) == 5
+
+    let code = cx_context([0x60, 0x60, 0x5f, 0x5f, 0x5f, 0x60, 0x05, 0x60, 0xbb, 0x5a, 0xf2], store, 0xaa, 0xaa, 5)
+    assert cx_slot(code, CX_CHILD, 0) == 0 && cx_slot(code, CX_ME, 0) == 1
+    assert cx_balance(code, CX_ME) == 100 && cx_balance(code, CX_CHILD) == 0
+
+    let delegate = cx_context([0x60, 0x60, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf4], store, 0xaa, 0xcc, 7)
+    assert cx_slot(delegate, CX_CHILD, 0) == 0 && cx_slot(delegate, CX_ME, 0) == 1
+    assert cx_balance(delegate, CX_ME) == 100 && cx_balance(delegate, CX_CHILD) == 0
+
+    let fixed = cx_context([0x60, 0x60, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xfa], look, 0xbb, 0xaa, 0)
+    assert cx_balance(fixed, CX_ME) == 100 && cx_balance(fixed, CX_CHILD) == 0
+}
+
+// 2. Gas
+
+test "call example: a cold call to no code is 2616 gas exactly" {
+    // 5 * 2 + 3 + 3 + 2600.
+    let s = cx_state([])
+    let o = cx_run(CX_CALL_CHILD, 100000, mut s)
+    assert o.halt == Halt.Stop
+    assert o.gas_left == 97384
+    let exact = cx_state([])
+    let e = cx_run(CX_CALL_CHILD, 2616, mut exact)
+    assert e.halt == Halt.Stop
+    assert e.gas_left == 0
+    let short = cx_state([])
+    assert cx_run(CX_CALL_CHILD, 2615, mut short).halt == Halt.OutOfGas
+    // Zero value to an absent account has no 25000 and creates nothing.
+    let absent = cx_state([])
+    absent.load_account(Word.of(CX_CHILD), .None)
+    assert cx_run(CX_CALL_CHILD, 2616, mut absent).halt == Halt.Stop
+    assert cx_balance(absent, CX_CHILD) == 999999
+}
+
+test "call example: the callee gets at most all but one 64th" {
+    // Output range 32. 3 + 4 * 2 + 3 + 3 + memory 3 + 2600 = 2620.
+    let all: [u8; 9] = [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x7f]
+    let code = hx_join(all, [0xffu8; 32])
+    code = hx_join(code, [0xf1, 0x60, 0x20, 0x5f, 0xf3])
+    // 64000 left: 64000 - 1000 = 63000, read as 62998. The callee uses 15 and the final RETURN 5.
+    let s = cx_state(CX_RETURN_GAS)
+    let o = cx_run(code, 66620, mut s)
+    assert hx_word(o) == Word.of(62998)
+    assert o.gas_left == 63980
+    // 64063 left: the 64th rounds down to 1000, so 63063.
+    let t = cx_state(CX_RETURN_GAS)
+    assert hx_word(cx_run(code, 66683, mut t)) == Word.of(63061)
+    // An operand of 10000 is under the cap and the unused part comes back.
+    let small: [u8; 16] =
+        [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0x27, 0x10, 0xf1, 0x60, 0x20, 0x5f, 0xf3]
+    let u = cx_state(CX_RETURN_GAS)
+    let p = cx_run(small, 66620, mut u)
+    assert hx_word(p) == Word.of(9998)
+    assert p.gas_left == 63980
+}
+
+test "call example: value adds a 2300 stipend and 25000 for a new account" {
+    // 4 * 2 + 3 + 3 + 2 + 2600 + 9000 = 11616.
+    let code: [u8; 10] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xbb, 0x5f, 0xf1]
+    let s = cx_state([])
+    let o = cx_run(code, 11616, mut s)
+    assert o.halt == Halt.Stop
+    assert o.gas_left == 2300
+    assert cx_balance(s, CX_ME) == 99 && cx_balance(s, CX_CHILD) == 1
+    let short = cx_state([])
+    assert cx_run(code, 11615, mut short).halt == Halt.OutOfGas
+    assert cx_balance(short, CX_ME) == 100 && cx_balance(short, CX_CHILD) == 0
+
+    // Absent, or listed but empty under EIP-161: 11616 + 25000 = 36616.
+    for listed in [false, true] {
+        let new = cx_state([])
+        new.load_account(Word.of(CX_CHILD), if listed { hx_account(0, 0, []) } else { .None })
+        assert cx_run(code, 36615, mut new).halt == Halt.OutOfGas
+        assert cx_balance(new, CX_ME) == 100
+        let paid = cx_run(code, 36616, mut new)
+        assert paid.halt == Halt.Stop
+        assert paid.gas_left == 2300
+        assert cx_balance(new, CX_ME) == 99 && cx_balance(new, CX_CHILD) == 1
+    }
+
+    // CALLCODE creates nothing, so 11616 is enough.
+    let same = cx_state([])
+    same.load_account(Word.of(CX_CHILD), .None)
+    let c = cx_run([0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xbb, 0x5f, 0xf2], 11616, mut same)
+    assert c.halt == Halt.Stop
+    assert c.gas_left == 2300
+    assert cx_balance(same, CX_ME) == 100 && cx_balance(same, CX_CHILD) == 999999
+}
+
+test "call example: a callee can run on the stipend alone" {
+    // Operand 0, output 32: 3 + 3 * 2 + 3 + 3 + 2 + 3 + 2600 + 9000 = 11620. The callee reads 2300 - 2.
+    // 2300 - 15 = 2285 comes back and RETURN costs 5.
+    let code: [u8; 15] = [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xbb, 0x5f, 0xf1, 0x60, 0x20, 0x5f, 0xf3]
+    let s = cx_state(CX_RETURN_GAS)
+    let o = cx_run(code, 11620, mut s)
+    assert o.halt == Halt.Return
+    assert hx_word(o) == Word.of(2298)
+    assert o.gas_left == 2280
+}
+
+// 3. Warmth
+
+test "call example: the second call to a target is warm" {
+    // 2616 + POP 2 + 16 + 100 = 2734.
+    let code = hx_join(hx_join(CX_CALL_CHILD, [0x50]), CX_CALL_CHILD)
+    let s = cx_state([])
+    let o = cx_run(code, 100000, mut s)
+    assert o.halt == Halt.Stop
+    assert o.gas_left == 97266
+}
+
+test "call example: a reverted callee keeps the target warm but not its own accesses" {
+    // Callee: BALANCE of 0xee, REVERT. 3 + 2600 + 4 = 2607.
+    // Then BALANCE of 0xbb is warm, 103, and of 0xee cold again, 2603. 2616 + 2607 + 103 + 2603 = 7929.
+    let s = cx_state([0x60, 0xee, 0x31, 0x5f, 0x5f, 0xfd])
+    let o = cx_run(hx_join(CX_CALL_CHILD, [0x60, 0xbb, 0x31, 0x60, 0xee, 0x31]), 100000, mut s)
+    assert o.halt == Halt.Stop
+    assert o.gas_left == 92071
+}
+
+// 4. Output and memory bounds
+
+/// Fill two words with ones, call 0xbb with this output size, then return memory, the flag and RETURNDATASIZE.
+priv fn cx_output(size: u8, child: [u8]) -> Outcome {
+    let code: Vec<u8> = [0x5f, 0x19, 0x5f, 0x52, 0x5f, 0x19, 0x60, 0x20, 0x52]
+    code = hx_join(code, [0x60, size, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1])
+    code = hx_join(code, [0x60, 0x40, 0x52, 0x3d, 0x60, 0x60, 0x52, 0x60, 0x80, 0x5f, 0xf3])
+    let s = cx_state(child)
+    let o = cx_run(code, 100000, mut s)
+    assert o.halt == Halt.Return
+    o
+}
+
+test "call example: output fills only the part of the range it has" {
+    let elevens = Word { a: 0x1111111111111111, b: 0x1111111111111111, c: 0x1111111111111111, d: 0x1111111111111111 }
+    // 32 bytes of 0x11, then RETURN or REVERT.
+    for end in [0xf3u8, 0xfd] {
+        let child = hx_join(hx_join([0x7f], [0x11u8; 32]), [0x5f, 0x52, 0x60, 0x20, 0x5f, end])
+        let flag = Word.of(if end == 0xf3 { 1 } else { 0 })
+        let long = cx_output(64, child)
+        assert cx_word(long, 0) == elevens
+        assert cx_word(long, 1) == cx_ones()
+        assert cx_word(long, 2) == flag
+        assert cx_word(long, 3) == Word.of(32)
+        let short = cx_output(4, child)
+        assert cx_word(short, 0)
+            == Word { a: 0x11111111ffffffff, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+        assert cx_word(short, 1) == cx_ones()
+        assert cx_word(short, 2) == flag
+        assert cx_word(short, 3) == Word.of(32)
+    }
+    // STOP and a fault give no output.
+    for end in [0x00u8, 0xfe] {
+        let none = cx_output(64, [end])
+        assert cx_word(none, 0) == cx_ones() && cx_word(none, 1) == cx_ones()
+        assert cx_word(none, 2) == Word.of(if end == 0x00 { 1 } else { 0 })
+        assert cx_word(none, 3) == Word.of(0)
+    }
+}
+
+test "call example: returndatacopy reads the whole output and faults one byte past it" {
+    // The callee returns its 32 byte GAS word. The call names no output range.
+    let copy: [u8; 9] = [0x60, 0x20, 0x5f, 0x5f, 0x3e, 0x60, 0x20, 0x5f, 0xf3]
+    let s = cx_state(CX_RETURN_GAS)
+    let o = cx_run(hx_join(CX_CALL_CHILD, copy), 100000, mut s)
+    assert o.halt == Halt.Return
+    assert hx_word(o) == Word.of(65533)
+    let t = cx_state(CX_RETURN_GAS)
+    assert cx_run(hx_join(CX_CALL_CHILD, [0x60, 0x21, 0x5f, 0x5f, 0x3e]), 100000, mut t).halt
+        == Halt.ReturnDataOutOfBounds
+}
+
+test "call example: a later fault or unstarted call clears returndata" {
+    let first = hx_join(CX_CALL_CHILD, [0x50])
+    let size = hx_join([0x3d], CX_RETURN_TOP)
+    let before = cx_state(CX_RETURN_GAS)
+    assert hx_word(cx_run(hx_join(first, size), 100000, mut before)) == Word.of(32)
+    // 0xdd is INVALID. It burns its 1000 gas.
+    let fault: [u8; 11] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x61, 0x03, 0xe8, 0xf1]
+    let s = cx_state(CX_RETURN_GAS)
+    s.load_account(Word.of(CX_INNER), hx_account(1, 0, [0xfe]))
+    assert hx_word(cx_run(hx_join(hx_join(first, fault), size), 100000, mut s)) == Word.of(0)
+    // Value 101 is more than the balance.
+    let poor: [u8; 10] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x65, 0x60, 0xbb, 0x5a, 0xf1]
+    let t = cx_state(CX_RETURN_GAS)
+    assert hx_word(cx_run(hx_join(hx_join(first, poor), size), 100000, mut t)) == Word.of(0)
+}
+
+test "call example: call data is zero past the old memory and both ranges grow memory" {
+    // Callee: return its call data. CALLDATASIZE PUSH0 PUSH0 CALLDATACOPY CALLDATASIZE PUSH0 RETURN.
+    let echo: [u8; 7] = [0x36, 0x5f, 0x5f, 0x37, 0x36, 0x5f, 0xf3]
+    // Memory word 0 is ones. Input is 2 bytes at 31, output 2 bytes at 95, so MSIZE is 128.
+    let code: Vec<u8> = [0x5f, 0x19, 0x5f, 0x52, 0x60, 0x02, 0x60, 0x5f, 0x60, 0x02, 0x60, 0x1f, 0x5f, 0x60, 0xbb]
+    code = hx_join(code, [0x5a, 0xf1, 0x50, 0x59, 0x5f, 0x52, 0x60, 0x80, 0x5f, 0xf3])
+    let s = cx_state(echo)
+    let o = cx_run(code, 100000, mut s)
+    assert o.halt == Halt.Return
+    assert cx_word(o, 0) == Word.of(128)
+    assert cx_word(o, 1) == Word.of(0)
+    assert cx_word(o, 2) == Word.of(0xff)
+    assert cx_word(o, 3) == Word.of(0)
+}
+
+test "call example: a range past any payable memory is out of gas unless empty" {
+    // Output offset 2^256 - 1. PUSH0 NOT is the offset. Size 1, then size 0.
+    let tail: [u8; 7] = [0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf1]
+    let s = cx_state([])
+    assert cx_run(hx_join([0x60, 0x01, 0x5f, 0x19], tail), 1000000, mut s).halt == Halt.OutOfGas
+    // 2 + 2 + 3 + 3 * 2 + 3 + 2 + 2600 = 2618, and MSIZE 2 + 13 shows no growth.
+    let t = cx_state([])
+    let o = cx_run(hx_join(hx_join([0x5f, 0x5f, 0x19], tail), hx_join([0x59], CX_RETURN_TOP)), 100000, mut t)
+    assert o.halt == Halt.Return
+    assert hx_word(o) == Word.of(0)
+    assert o.gas_left == 97367
+}
+
+// 5. Calls that never start
+
+test "call example: too little balance gives zero and returns the gas" {
+    // 4 * 2 + 3 * 3 + 2600 + 9000 = 11617, 2300 back, 13 to return the flag: 100000 - 11617 + 2300 - 13 = 90670.
+    let code: [u8; 12] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x65, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1]
+    let s = cx_state([0xfe])
+    let o = cx_run(hx_join(code, CX_RETURN_TOP), 100000, mut s)
+    assert o.halt == Halt.Return
+    assert hx_word(o) == Word.of(0)
+    assert o.gas_left == 90670
+    assert cx_balance(s, CX_ME) == 100 && cx_balance(s, CX_CHILD) == 0
+    assert s.warm_accounts.contains(Word.of(CX_CHILD))
+    // The whole balance, 100, can move.
+    let t = cx_state([])
+    let all: [u8; 12] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x64, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1]
+    assert hx_word(cx_run(hx_join(all, CX_RETURN_TOP), 100000, mut t)) == Word.of(1)
+    assert cx_balance(t, CX_ME) == 0 && cx_balance(t, CX_CHILD) == 100
+}
+
+test "call example: depth 1024 runs and depth 1025 does not" {
+    // Slot 0 += 1, CALL self with all gas, slot 1 += flag. 2^50 gas is ample after 1024 cuts of one 64th.
+    let code: Vec<u8> = [0x60, 0x01, 0x5f, 0x54, 0x01, 0x5f, 0x55, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1]
+    code = hx_join(code, [0x60, 0x01, 0x54, 0x01, 0x60, 0x01, 0x55])
+    let s = cx_state([])
+    s.load_account(Word.of(CX_ME), hx_account(1, 100, hx_join(code, [])))
+    assert cx_run(code, 1 << 50, mut s).halt == Halt.Stop
+    // Frames at depth 0 to 1024 ran. All their calls but the deepest succeeded.
+    assert cx_slot(s, CX_ME, 0) == 1025
+    assert cx_slot(s, CX_ME, 1) == 1024
+}
+
+// 6. Static
+
+/// Call 0xbb with `op`, which takes no value, and return its first output word and the flag. 0xbb owns 5.
+priv fn cx_pair(op: u8, child: [u8], inner: [u8]) -> Vec<Word> {
+    let s = cx_state([])
+    s.load_account(Word.of(CX_CHILD), hx_account(1, 5, hx_join(child, [])))
+    s.load_account(Word.of(CX_INNER), hx_account(1, 0, hx_join(inner, [])))
+    let code: [u8; 16] =
+        [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, op, 0x60, 0x20, 0x52, 0x60, 0x40, 0x5f, 0xf3]
+    let o = cx_run(code, 1000000, mut s)
+    assert o.halt == Halt.Return
+    if op == 0xfa {
+        assert s.logs.is_empty()
+        assert cx_slot(s, CX_CHILD, 0) == 0 && cx_slot(s, CX_INNER, 0) == 0
+        assert s.transient_get(cx_key(CX_CHILD, 0)) == Word.of(0)
+        assert cx_balance(s, CX_CHILD) == 5
+    }
+    [cx_word(o, 0), cx_word(o, 1)]
+}
+
+test "call example: state changes fail in a static callee and below it" {
+    let changes: Vec<Vec<u8>> = [
+        [0x60, 0x01, 0x5f, 0x55]
+        [0x60, 0x01, 0x5f, 0x5d]
+        [0x5f, 0x5f, 0xa0]
+        [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xaa, 0x5f, 0xf1]
+    ]
+    for change in changes {
+        // DELEGATECALL is the control: the same code succeeds when it is not static.
+        assert cx_pair(0xf4, change, [])[1] == Word.of(1)
+        assert cx_pair(0xfa, change, [])[1] == Word.of(0)
+        // 0xbb survives and reports that 0xdd failed, through CALL and through DELEGATECALL.
+        let delegate: [u8; 14] =
+            [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x5a, 0xf4, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+        assert cx_pair(0xfa, CX_FORWARD, change) == [Word.of(0), Word.of(1)]
+        assert cx_pair(0xfa, delegate, change) == [Word.of(0), Word.of(1)]
+        assert cx_pair(0xf4, delegate, change) == [Word.of(1), Word.of(1)]
+    }
+}
+
+test "call example: zero-value call and value callcode are legal when static" {
+    assert cx_pair(0xfa, CX_FORWARD, []) == [Word.of(1), Word.of(1)]
+    let code: [u8; 16] =
+        [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xdd, 0x5a, 0xf2, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+    assert cx_pair(0xfa, code, []) == [Word.of(1), Word.of(1)]
+}
+
+// 7. Commit and rollback
+
+/// 0xbb and 0xdd start with slot 0 at 1, so CX_EFFECTS refunds 4800 in each.
+priv fn cx_effects_state(child: [u8], inner: [u8]) -> State {
+    let s = cx_state(child)
+    s.load_account(Word.of(CX_INNER), hx_account(1, 0, hx_join(inner, [])))
+    s.load_slot(cx_key(CX_CHILD, 0), Word.of(1))
+    s.load_slot(cx_key(CX_INNER, 0), Word.of(1))
+    s
+}
+
+/// Whether every effect of CX_EFFECTS at `address` is there. Fails when only some are.
+priv fn cx_applied(s: State, address: u64) -> bool {
+    let stored = cx_slot(s, address, 0) == 0
+    assert (s.transient_get(cx_key(address, 0)) == Word.of(5)) == stored
+    assert s.warm_slots.contains(cx_key(address, 0)) == stored
+    let logged = false
+    for log in s.logs { if log.address == Word.of(address) { logged = true } }
+    assert logged == stored
+    stored
+}
+
+test "call example: a callee keeps its effects only on success" {
+    // The caller sets slot 0 to 1, transient 0 to 5 and logs. Then it pays 5 to 0xbb.
+    let own: [u8; 12] = [0x60, 0x01, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0, 0x5b]
+    let code = hx_join(own, hx_join(CX_PAY_CHILD, CX_RETURN_TOP))
+    // STOP, REVERT of nothing, INVALID, and a stack underflow.
+    let ends: Vec<Vec<u8>> = [[0x00], [0x5f, 0x5f, 0xfd], [0xfe], [0x50, 0x50]]
+    for i in 0..ends.len() {
+        let kept = i == 0
+        let s = cx_effects_state(hx_join(CX_EFFECTS, ends[i]), [])
+        let o = cx_run(code, 200000, mut s)
+        assert o.halt == Halt.Return
+        assert hx_word(o) == Word.of(if kept { 1 } else { 0 })
+        assert cx_applied(s, CX_CHILD) == kept
+        assert s.refund == (if kept { 4800 } else { 0 })
+        assert s.warm_accounts.contains(Word.of(0xee)) == kept
+        assert cx_balance(s, CX_ME) == (if kept { 95 } else { 100 })
+        assert cx_balance(s, CX_CHILD) == (if kept { 5 } else { 0 })
+        // The caller's own changes and the target's warmth stay.
+        assert cx_slot(s, CX_ME, 0) == 1
+        assert s.transient_get(cx_key(CX_ME, 0)) == Word.of(5)
+        assert s.logs.len() == (if kept { 2 } else { 1 })
+        assert s.warm_accounts.contains(Word.of(CX_CHILD))
+    }
+}
+
+test "call example: a root revert or fault undoes a successful callee" {
+    for end in [0xfdu8, 0xfe] {
+        let s = cx_effects_state(CX_EFFECTS, [])
+        // The flag is returned as revert data, so the callee did succeed.
+        let code = hx_join(CX_PAY_CHILD, [0x5f, 0x52, 0x60, 0x20, 0x5f, end])
+        let o = cx_run(code, 200000, mut s)
+        assert o.halt == (if end == 0xfd { Halt.Revert } else { Halt.InvalidOpcode })
+        if end == 0xfd { assert hx_word(o) == Word.of(1) }
+        assert !cx_applied(s, CX_CHILD)
+        assert s.refund == 0
+        assert cx_balance(s, CX_ME) == 100 && cx_balance(s, CX_CHILD) == 0
+        assert !s.warm_accounts.contains(Word.of(CX_CHILD)) && !s.warm_accounts.contains(Word.of(0xee))
+        // Only the setup's own warming is left.
+        assert s.journal.len() == 1 && s.warm_slots.is_empty()
+    }
+}
+
+test "call example: a reverting middle frame undoes its successful callee but not a sibling" {
+    // The root calls 0xdd, which succeeds. Then 0xbb calls 0xef, which succeeds, and reverts with that flag.
+    let middle: [u8; 15] =
+        [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xef, 0x5a, 0xf1, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xfd]
+    let s = cx_effects_state(middle, CX_EFFECTS)
+    s.load_account(Word.of(0xef), hx_account(1, 0, hx_join(CX_EFFECTS, [])))
+    s.load_slot(cx_key(0xef, 0), Word.of(1))
+    let code: Vec<u8> = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x5a, 0xf1, 0x60, 0x20, 0x52]
+    // Memory: 0xbb's revert data, the sibling's flag, 0xbb's flag.
+    code = hx_join(code, [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf1, 0x60, 0x40, 0x52])
+    let o = cx_run(hx_join(code, [0x60, 0x60, 0x5f, 0xf3]), 200000, mut s)
+    assert o.halt == Halt.Return
+    assert cx_word(o, 0) == Word.of(1)
+    assert cx_word(o, 1) == Word.of(1)
+    assert cx_word(o, 2) == Word.of(0)
+    assert cx_applied(s, CX_INNER)
+    assert !cx_applied(s, 0xef)
+    assert s.refund == 4800
+    assert s.logs.len() == 1
+    assert s.warm_accounts.contains(Word.of(CX_CHILD)) && !s.warm_accounts.contains(Word.of(0xef))
+}
+
+// 8. Unsupported
+
+/// The root sets slot 0, then runs `call`. The whole run must stop as `Unsupported { op }` with nothing changed.
+priv fn cx_unsupported(call: [u8], op: u8, mut s: State) {
+    let o = cx_run(hx_join([0x60, 0x01, 0x5f, 0x55], call), 1000000, mut s)
+    assert o.halt == Halt.Unsupported { op }
+    assert o.gas_left == 0
+    assert o.output.is_empty()
+    assert cx_slot(s, CX_ME, 0) == 0
+    assert cx_balance(s, CX_ME) == 100
+    assert s.logs.is_empty() && s.refund == 0
+    // Only the setup's own warming is left.
+    assert s.warm_accounts.len() == 1 && s.warm_slots.is_empty()
+}
+
+test "call example: precompile targets are unsupported for every opcode" {
+    for target in [0x01u8, 0x11] {
+        for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+            // One spare zero is harmless for DELEGATECALL and STATICCALL.
+            let s = cx_state([])
+            cx_unsupported([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, target, 0x5a, op], op, mut s)
+        }
+    }
+    // 0x100 is P256VERIFY in Osaka (EIP-7951) and an ordinary absent account in Prague. So is 0x12 in both.
+    let p256: [u8; 10] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x61, 0x01, 0x00, 0x5a, 0xf1]
+    let s = cx_state([])
+    cx_unsupported(p256, 0xf1, mut s)
+    let t = cx_state([])
+    assert hx_word(cx_run_on(.Prague, hx_join(p256, CX_RETURN_TOP), 100000, mut t)) == Word.of(1)
+    let u = cx_state([])
+    let next: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x12, 0x5a, 0xf1]
+    assert hx_word(cx_run(hx_join(next, CX_RETURN_TOP), 100000, mut u)) == Word.of(1)
+}
+
+test "call example: delegated code and missing accounts are unsupported" {
+    // EIP-7702: ef 01 00 and an address, 23 bytes.
+    let s = cx_state(hx_join([0xef, 0x01, 0x00], [0x22u8; 20]))
+    cx_unsupported(CX_CALL_CHILD, 0xf1, mut s)
+    let t = State.new(false)
+    t.load_account(Word.of(CX_ME), hx_account(1, 100, []))
+    t.load_slot(cx_key(CX_ME, 0), Word.of(0))
+    t.warm_account(Word.of(CX_ME))
+    cx_unsupported(CX_CALL_CHILD, 0xf1, mut t)
+}
+
+test "call example: an unsupported opcode in a callee stops the whole run" {
+    for op in [0xf0u8, 0xf5, 0xff] {
+        // Effects first, one level down and then two.
+        let child = hx_join(CX_EFFECTS, [0x5f, 0x5f, 0x5f, 0x5f, op])
+        let s = cx_effects_state(child, [])
+        cx_unsupported(CX_PAY_CHILD, op, mut s)
+        assert !cx_applied(s, CX_CHILD)
+        assert cx_balance(s, CX_CHILD) == 0
+        let t = cx_effects_state(CX_FORWARD, child)
+        cx_unsupported(CX_PAY_CHILD, op, mut t)
+        assert !cx_applied(t, CX_INNER)
+        assert cx_balance(t, CX_CHILD) == 0
+    }
+}
+
+test "call example: the frame memory limit stops the whole run" {
+    // The callee stores a word at 2^26, just past MEMORY_LIMIT. 2^21 words cost about 2^33 gas, so 2^40 pays for it.
+    let all: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf1]
+    let s = cx_effects_state(hx_join(CX_EFFECTS, [0x5f, 0x63, 0x04, 0x00, 0x00, 0x00, 0x52]), [])
+    let o = cx_run(all, 1 << 40, mut s)
+    assert o.halt == Halt.Unsupported { op: 0x52 }
+    assert o.gas_left == 0
+    assert !cx_applied(s, CX_CHILD)
+
+    // A caller that holds 1 MiB may still call. CALL_HELD_LIMIT is past the VM's 64 MiB cap, so no example reaches it.
+    let big: [u8; 7] = [0x5f, 0x63, 0x00, 0x0f, 0xff, 0xe0, 0x52]
+    let u = cx_state([])
+    assert hx_word(cx_run(hx_join(hx_join(big, all), CX_RETURN_TOP), 1 << 40, mut u)) == Word.of(1)
+}
+
+// 9. Regression
+
+test "call example: execute_in still has no calls" {
+    let s = cx_state([])
+    let o = hx_run(CX_CALL_CHILD, 100000, mut s)
+    assert o.halt == Halt.Unsupported { op: 0xf1 }
+}

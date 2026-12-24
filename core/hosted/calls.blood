@@ -1,0 +1,107 @@
+/// Fixed nested calls through the public API of `bevm`, one line each.
+namespace hosted.cli
+
+/// Slot 0 := 0, transient 0 := 5, LOG0.
+priv const EFFECTS: [u8; 10] = [0x5f, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0]
+/// Return the top of the stack.
+priv const RETURN_TOP: [u8; 6] = [0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+/// CALL 0xee with value 0, no input or output, 0xffff gas.
+priv const PLAIN: [u8; 11] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x61, 0xff, 0xff, 0xf1]
+
+priv fn joined(first: [u8], second: [u8], third: [u8]) -> Vec<u8> {
+    let code = first.to_vec()
+    for b in second { code.push(b) }
+    for b in third { code.push(b) }
+    code
+}
+
+/// CALL with 0xffff gas and no input or output.
+priv fn value_call(to: u8, value: u8) -> Vec<u8> {
+    [0x5f, 0x5f, 0x5f, 0x5f, 0x60, value, 0x60, to, 0x61, 0xff, 0xff, 0xf1]
+}
+
+priv fn put(mut s: bevm.State, address: u64, balance: u64, code: [u8]) {
+    let account = bevm.Account { nonce: 1, balance: bevm.Word.of(balance), code: code.to_vec() }
+    s.load_account(bevm.Word.of(address), .Some(move account))
+}
+
+priv fn slot_of(address: u64) -> bevm.StorageKey {
+    bevm.StorageKey { address: bevm.Word.of(address), slot: bevm.Word.of(0) }
+}
+
+/// Everything the lines use. Any other account or slot is missing.
+priv fn world() -> bevm.State {
+    let s = bevm.State.new(false)
+    // Count frames in transient 0, then CALL itself with all gas.
+    put(mut s, ME, 9, [0x5f, 0x5c, 0x60, 0x01, 0x01, 0x5f, 0x5d, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1])
+    put(mut s, 0xbb, 1, EFFECTS)
+    put(mut s, 0xbd, 1, joined(EFFECTS, [0x5f, 0x5f, 0xfd], []))
+    // CALL 0xbb with value 0 and return the flag.
+    put(mut s, 0xdd, 0, joined([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1], RETURN_TOP, []))
+    // Return 42.
+    put(mut s, 0xde, 0, joined([0x60, 0x2a], RETURN_TOP, []))
+    put(mut s, 0xee, 0, [])
+    s.load_account(bevm.Word.of(0xef), .None)
+    s.load_slot(slot_of(0xbb), bevm.Word.of(1))
+    s.load_slot(slot_of(0xbd), bevm.Word.of(1))
+    s
+}
+
+priv fn balance_of(s: bevm.State, address: u64) -> str {
+    let found = s.account(bevm.Word.of(address)) catch { bevm.Missing {} => return "missing" }
+    if found is .Some(account) { "${account.balance.d}" } else { "absent" }
+}
+
+/// Run a frame that already has call data, then describe the root and `other`, the account the line watches.
+priv fn call_line(mut out: str, name: str, move f: bevm.Frame, code: [u8], other: u64, mut s: bevm.State) {
+    let done = bevm.execute_calls(move f, .Osaka, code, context(false), environment(), mut s)
+    let key = slot_of(other)
+    let slot = try { "${s.slot(key)?.original.d}/${s.slot(key)?.current.d}" } catch { bevm.Missing {} => "missing" }
+    let balance = "${balance_of(s, ME)}/${balance_of(s, other)}"
+    let transient = "${s.transient_get(slot_of(ME)).d}/${s.transient_get(key).d}"
+    out.push("call_$name ${std.text.show(done.halt)} gas=${done.gas_left} output=${std.enc.hex_str(done.output)} balance=$balance slot=$slot transient=$transient logs=${s.logs.len()} refund=${s.refund}\n")
+}
+
+/// One line on a fresh state.
+priv fn fresh(mut out: str, name: str, gas: u64, code: [u8], other: u64) {
+    let s = world()
+    call_line(mut out, name, bevm.Frame.new(gas), code, other, mut s)
+}
+
+priv fn with_data(size: u64) -> bevm.Frame {
+    let data: Vec<u8> = []
+    data.resize_u8(size, 0)
+    bevm.Frame.with_buffers(100000, move data, [])
+}
+
+priv fn call_lines(mut out: str) {
+    let good = value_call(0xbb, 1)
+    let bad = value_call(0xbd, 1)
+    fresh(mut out, "commit", 100000, joined(good, RETURN_TOP, []), 0xbb)
+    fresh(mut out, "revert", 100000, joined(bad, RETURN_TOP, []), 0xbd)
+    fresh(mut out, "retry", 100000, joined(bad, bad, RETURN_TOP), 0xbd)
+    fresh(mut out, "repeat", 100000, joined(good, good, RETURN_TOP), 0xbb)
+    let s = world()
+    call_line(mut out, "outer_revert", bevm.Frame.new(100000), joined(good, [0x5f, 0x5f, 0xfd], []), 0xbb, mut s)
+    call_line(mut out, "outer_after", bevm.Frame.new(2616), joined([0x60, 0xbb, 0x31], RETURN_TOP, []), 0xbb, mut s)
+    let to_static: [u8; 10] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xfa]
+    fresh(mut out, "static", 100000, joined(to_static, RETURN_TOP, []), 0xbb)
+    let deep: [u8; 15] = [0x60, 0x20, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x61, 0xff, 0xff, 0xfa, 0x60, 0x20, 0x5f, 0xf3]
+    fresh(mut out, "static_deep", 100000, deep, 0xbb)
+    // Copy all of the return data and return it.
+    let copied: [u8; 17] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xde, 0x61, 0xff, 0xff, 0xfa, 0x3d, 0x5f, 0x5f, 0x3e, 0x3d, 0x5f, 0xf3]
+    fresh(mut out, "output", 100000, copied, 0xbb)
+    fresh(mut out, "poor", 100000, joined(value_call(0xbb, 10), RETURN_TOP, []), 0xbb)
+    fresh(mut out, "stipend", 11616, [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xee, 0x5f, 0xf1], 0xbb)
+    fresh(mut out, "new_account", 36616, [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0x01, 0x60, 0xef, 0x5f, 0xf1], 0xbb)
+    let own: [u8; 15] = [0x5f, 0x5c, 0x60, 0x01, 0x01, 0x5f, 0x5d, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1]
+    fresh(mut out, "depth", 1000000000000, own, 0xbb)
+    fresh(mut out, "unsupported", 100000, joined(good, value_call(0x01, 0), []), 0xbb)
+    // Code counts twice: 22 bytes.
+    let at = world()
+    call_line(mut out, "limit_at", with_data(bevm.CALL_HELD_LIMIT - 22), PLAIN, 0xbb, mut at)
+    let over = world()
+    call_line(mut out, "limit_over", with_data(bevm.CALL_HELD_LIMIT - 21), PLAIN, 0xbb, mut over)
+    let again = world()
+    call_line(mut out, "limit_again", with_data(200 << 20), joined(PLAIN, PLAIN, []), 0xbb, mut again)
+}
