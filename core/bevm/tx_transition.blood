@@ -46,7 +46,9 @@ priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails {
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
-    for address in [tx.sender, to, env.beneficiary] { txt_clear_empty(mut s, address)? }
+    let touched: Vec<Word> = [tx.sender, to, env.beneficiary]
+    for address in s.touched.items_view() { touched.push(address) }
+    for address in touched { txt_clear_empty(mut s, address)? }
 
     let logs: Vec<Log> = []
     for log in s.logs { logs.push(log.clone()) }
