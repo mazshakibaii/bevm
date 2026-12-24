@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --no-audit --no-fund",
-  "buildCommand": "npm run build && npm run typecheck",
+  "installCommand": "bun install --frozen-lockfile",
+  "buildCommand": "bun run build && bun run typecheck",
   "outputDirectory": "out",
   "cleanUrls": true,
   "trailingSlash": false,

@@ -6,7 +6,7 @@ It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as b
 
 ## Build
 
-You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18`, the C++ headers and static runtime of GCC 13, and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18`, `libstdc++-13-dev` and `libllvm20`). The build downloads Blood 0.0.21 and the pinned library sources, checks their SHA-256 and installs nothing. It uses neither Python nor Rust.
+You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18`, the C++ headers and static runtime of GCC 13, and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18`, `libstdc++-13-dev` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It uses neither Python nor Rust.
 
 ```bash
 bash standalone/build.sh ./bevm-signed

@@ -18,7 +18,7 @@ for name in one two; do
   mkdir "$out/$name-cache" "$out/$name-state"
   (
     cd "$out/$name"
-    # XDG_CACHE_HOME does not move native objects in 0.0.21. BLOOD_OBJ_CACHE does.
+    # XDG_CACHE_HOME does not move native objects in 0.0.22. BLOOD_OBJ_CACHE does.
     export BLOOD_DB="$out/$name-store" BLOOD_OBJ_CACHE="$out/$name-cache/objs"
     export XDG_CACHE_HOME="$out/$name-cache" XDG_STATE_HOME="$out/$name-state"
     "$bin/blood" check

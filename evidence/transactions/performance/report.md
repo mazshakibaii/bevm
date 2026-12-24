@@ -4,7 +4,7 @@
 
 How much faster can BEVM run the four frozen transaction workloads without changing a result? **On one Boat VM the new engine ran the 256-transaction block 1.62× as fast as REVM, with a 95% interval of 1.56–1.67.** It ran the same block 2.55× as fast as the previous Blood engine. Both comparisons were valid on the first attempt and no row is inconclusive.
 
-The [#51 report](../../workloads/report.md) holds the earlier result, where REVM led on all four workloads. It describes the engine before these changes.
+The [Blood 0.0.22 report](../../benchmarks-0.0.22/report.md) holds the current result. The [#51 report](../../workloads/report.md) holds the earlier one, where REVM led on all four workloads. It describes the engine before these changes.
 
 ## Against REVM
 

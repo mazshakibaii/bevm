@@ -37,7 +37,7 @@ class Scope(unittest.TestCase):
             return run("bash", ROOT / "tools/ci/scope.sh", base, head, cwd=temp).stdout
 
     def test_documents_alone_need_no_native_run(self):
-        self.assertEqual(self.scope("README.md", "docs/adr/0009-x.md", ".agents/skills/x/run.sh"), "native=false\n")
+        self.assertEqual(self.scope("README.md", "docs/adr/0009-x.md"), "native=false\n")
 
     def test_anything_else_does(self):
         for path in ("core/b.blood", "core/a.blood", "adapters/x.py", "tests/x.py", "tools/ci/scope.sh", ".github/workflows/boat.yml",

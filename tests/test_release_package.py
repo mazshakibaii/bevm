@@ -80,7 +80,7 @@ class Package(unittest.TestCase):
             (run / f"{name}.jsonl").write_text(lines(
                 {**r, "status": "fail", "class": why} if n == case else r for n, r in enumerate(rows[:20])))
         (run / "toolchain.txt").write_text(
-            f"{cls.head}\nblood 0.0.21 (#ecd70744, store vintage #84dcf744)\nUbuntu clang version 18.1.3 (1ubuntu1)\n"
+            f"{cls.head}\nblood 0.0.22 (#22a8a91f, store vintage #97d9c993)\nUbuntu clang version 18.1.3 (1ubuntu1)\n"
             "rustc 1.97.1 (8bab26f4f 2026-07-14)\nPython 3.12.3\nLinux 7.0.0-44-generic x86_64\n")
         (run / "steps.log").write_text("[0 s] build\n[124 s] full corpus exit 0\n" + STEPS)
         for name in [*BLOOD, "native-precompile"]:
@@ -212,7 +212,7 @@ class Replay(Package):
             ("failed sample, digests redone", edit("sample.jsonl", '"pass"', '"fail"'), True, "sample"),
             ("control that did not fail", edit("wrong-gas.jsonl", '"fail"', '"pass"'), False, "wrong-gas"),
             ("stopped early", edit("steps.log", STEPS, ""), False, "steps.log"),
-            ("other compiler", edit("toolchain.txt", "ecd70744", "00000000"), False, "toolchain"),
+            ("other compiler", edit("toolchain.txt", "22a8a91f", "00000000"), False, "toolchain"),
         ]
         for name, change, reseal, why in cases:
             with self.subTest(name):

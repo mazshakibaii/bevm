@@ -6,23 +6,23 @@ Built with TanStack Start (file routes on Vite), Fumadocs UI, Core and MDX. Ever
 
 ## Commands
 
-Use Node 24 and run these in `apps/docs`.
+Use Node 24 and [Bun](https://bun.com) 1.3.14, and run these in `apps/docs`.
 
 | Command | What it does |
 |---|---|
-| `npm ci` | Installs the locked dependencies |
-| `npm run build` | Production build, prerender and export to `out/`. Works offline after `npm ci`. Fails if the export is incomplete |
-| `npm run typecheck` | Generates the route tree, then runs `tsc --noEmit` |
-| `npm run test:browser` | Serves `out/` with a plain file server and drives Chrome through every route |
-| `npm run check:sources` | Checks that repository links resolve at the pinned source revision |
-| `npm run preview` | Serves `out/` on port 4173. Set `PORT` to change the preview port. It binds to loopback by default |
-| `npm run dev` | Local development server on port 3000 |
+| `bun install --frozen-lockfile` | Installs the locked dependencies |
+| `bun run build` | Production build, prerender and export to `out/`. Works offline after `bun install --frozen-lockfile`. Fails if the export is incomplete |
+| `bun run typecheck` | Generates the route tree, then runs `tsc --noEmit` |
+| `bun run test:browser` | Serves `out/` with a plain file server and drives Chrome through every route |
+| `bun run check:sources` | Checks that repository links resolve at the pinned source revision |
+| `bun run preview` | Serves `out/` on port 4173. Set `PORT` to change the preview port. It binds to loopback by default |
+| `bun run dev` | Local development server on port 3000 |
 
 `test:browser` uses `playwright-core` and a Chrome or Chromium that is already installed. It looks in the usual Linux paths, or set `CHROMIUM`. Set `SHOTS` to a directory to keep screenshots, and `DOCS_URL` to test a deployed site instead of `out/`.
 
 ## Output contract
 
-`npm run build` writes a standalone static site to `apps/docs/out/`. Serve that directory at the root of `https://bevm.aorta.network`. On Vercel, set the root directory to `apps/docs`. `vercel.json` has the rest.
+`bun run build` writes a standalone static site to `apps/docs/out/`. Serve that directory at the root of `https://bevm.aorta.network`. On Vercel, set the root directory to `apps/docs`. `vercel.json` has the rest.
 
 ```
 out/index.html            the home page, /
@@ -44,7 +44,7 @@ out/assets/*              hashed JS, CSS, fonts and two images
 
 ## Source links
 
-Every link into the repository goes through the `Src` component and is pinned to one revision, `sourceCommit` in `src/lib/shared.ts`. When the pages are updated for a newer revision, change that value and `sourceDate`, then run `npm run check:sources` from a full clone.
+Every link into the repository goes through the `Src` component and is pinned to one revision, `sourceCommit` in `src/lib/shared.ts`. When the pages are updated for a newer revision, change that value and `sourceDate`, then run `bun run check:sources` from a full clone.
 
 ```mdx
 <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src>
@@ -56,7 +56,7 @@ A path that ends in `/` links to a directory.
 
 1. Add `content/docs/<slug>.mdx` with a `title` and a `description` in the frontmatter. Keep both on one line and free of colons.
 2. Add the slug to `content/docs/meta.json`. Lines such as `---Internals---` start a sidebar group.
-3. Run `npm run build`. The page list, sidebar, routes, sitemap and search index all come from those two files.
+3. Run `bun run build`. The page list, sidebar, routes, sitemap and search index all come from those two files.
 
 Diagrams are React components in `src/components/diagrams.tsx`, registered for MDX in `src/components/mdx.tsx`. They are built from text so they reflow on a phone. Rows alternate between boxes and connectors, and the browser test checks that every wire meets the centre of its box. The `ao-` class names are shared with the Aorta docs so that the same checks apply to both sites.
 

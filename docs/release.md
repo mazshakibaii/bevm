@@ -19,7 +19,9 @@ bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/relea
 
 On GitHub-hosted Ubuntu 24.04, Blood can pick LLVM's LLD in place of GNU ld, and Clang can select newer GCC startup files. Both change the binary hashes. CI adds `--pin-linker` to the verification command above. It selects GNU ld.bfd and [downloads verified GCC 13 files](../tools/release/pin-linker.sh) into the output directory without changing the host. Use that flag to reproduce CI on Ubuntu 24.04 x86-64. It requires network access.
 
-CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
+CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`). [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require, because GitHub counts a skipped `native` as passed.
+
+Jobs run on GitHub-hosted runners. The Actions variable `BEVM_RUNNER=boat` moves them to Boat. Deleting it moves them back.
 
 After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and CI does not compare its digest.
 
@@ -68,6 +70,6 @@ Directories and binaries have mode 0700, other files 0600. A copy may lose these
 
 - **Trust.** The checks catch partial, stale and accidentally changed runs. Someone who can rewrite the whole verification directory can make a consistent false one. Run the verification yourself on a machine you trust. The seal shows that a copy is unchanged. It is not a signature.
 - **Rust paths.** `native-precompile` embeds build paths, which can show a user name. Its hash can differ between build directories.
-- **Licences.** BEVM uses the [MIT License](../LICENSE). The vendored skills carry separate [MIT notices](../.agents/README.md). Before distributing binaries, use the [inventory](dependencies.md) to collect the notices for the crates in `native-precompile` and the code that Blood and Rust link in.
+- **Licences.** BEVM uses the [MIT License](../LICENSE). Before distributing binaries, use the [inventory](dependencies.md) to collect the notices for the crates in `native-precompile` and the code that Blood and Rust link in.
 
 `python3 -B -m unittest tests.test_release_package` runs the packer and the real strict check on invented data. It needs no corpus or binaries.

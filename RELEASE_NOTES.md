@@ -2,7 +2,7 @@
 
 **We recommend BEVM for simulating Osaka transactions, tracing bytecode and testing EVM behaviour in Blood.** Supply the starting state, run a transaction and inspect the gas, logs and state changes. You can also step through execution one instruction at a time.
 
-The [MIT-licensed source](LICENSE) is available on [GitHub](https://github.com/mazshakibaii/bevm). With Blood 0.0.21 installed, run the [transfer example](core/transfer/transfer.blood) from the repository root.
+The [MIT-licensed source](LICENSE) is available on [GitHub](https://github.com/mazshakibaii/bevm). With Blood 0.0.22 installed, run the [transfer example](core/transfer/transfer.blood) from the repository root.
 
 ```bash
 blood run transfer.main
@@ -24,16 +24,16 @@ blood run transfer.main
 
 ## Performance
 
-BEVM ran a mixed block of 256 synthetic transactions in **0.77 ms**. REVM took **1.26 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+BEVM ran a mixed block of 256 synthetic transactions in **1.20 ms**. REVM took **1.94 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
 
 | Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
 |---|---:|---:|---:|
-| ETH transfer | 0.40 µs | 0.77 µs | 1.92× |
-| ERC-20 transfer | 1.87 µs | 2.47 µs | 1.33× |
-| Token swap | 9.16 µs | 12.42 µs | 1.34× |
-| Mixed block | 0.77 ms | 1.26 ms | 1.62× |
+| ETH transfer | 0.57 µs | 1.39 µs | 2.34× |
+| ERC-20 transfer | 2.91 µs | 4.24 µs | 1.43× |
+| Token swap | 15.09 µs | 19.70 µs | 1.30× |
+| Mixed block | 1.20 ms | 1.94 ms | 1.60× |
 
-Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer covered transaction checks, execution and in-memory commits. It excluded signature recovery, block validation and trie roots. [Reproduce the benchmarks](evidence/transactions/performance/report.md).
+Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer covered transaction checks, execution and in-memory commits. It excluded signature recovery, block validation and trie roots. [Reproduce the benchmarks](evidence/benchmarks-0.0.22/report.md).
 
 ## Test coverage
 

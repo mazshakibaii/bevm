@@ -1,5 +1,5 @@
 // Browser checks against the static export. Serves out/ with a plain file server, or set DOCS_URL to a deployed site.
-//   npm run build && npm run test:browser
+//   bun run build && bun run test:browser
 // Set CHROMIUM to a Chrome or Chromium binary. Set SHOTS to a directory to keep screenshots.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';

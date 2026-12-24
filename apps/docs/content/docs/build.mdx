@@ -19,13 +19,13 @@ Run every command from the repository root on Linux.
 bash tools/ci/verify.sh
 ```
 
-This checks the frozen parity kit, the pinned skills, the Python harnesses and a toy model. It skips the native tests when no binaries are set, so a green result here does not show that the engine works. It is a quick sanity check and an honest one, provided you remember what it skipped.
+This checks the frozen parity kit, the Python harnesses and a toy model. It skips the native tests when no binaries are set, so a green result here does not show that the engine works. It is a quick sanity check and an honest one, provided you remember what it skipped.
 
 To run signed transactions, build the optional [standalone program](/standalone). It has its own script and prerequisites.
 
 ## Pinned Blood
 
-Blood 0.0.21 is pinned in <Src path="workspace.blood">`workspace.blood`</Src>. The <Src path="tools/blood/install.sh">installer</Src> checks the release SHA-256 before unpacking and leaves your global toolchain untouched.
+Blood 0.0.22 is pinned in <Src path="workspace.blood">`workspace.blood`</Src>. The <Src path="tools/blood/install.sh">installer</Src> checks the release SHA-256 before unpacking and leaves your global toolchain untouched.
 
 ```bash
 bash tools/blood/check.sh

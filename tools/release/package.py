@@ -28,7 +28,7 @@ RESULTS = ("full.jsonl", "full.json", "bridge.jsonl", "transactions.jsonl", "sam
 CONTROLS = {"wrong-gas.jsonl": "gas-used", "wrong-reason.jsonl": "wrong-exception"}
 TEXTS = ("toolchain.txt", "steps.log", "binaries.sha256", "results.sha256")
 DONE = "all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames"
-TOOLCHAIN = (r"blood 0\.0\.21 \(#ecd70744\b.*\)", r".*clang version 18\..*", r"rustc 1\.97\.1 .*", r"Python 3\..*",
+TOOLCHAIN = (r"blood 0\.0\.22 \(#22a8a91f\b.*\)", r".*clang version 18\..*", r"rustc 1\.97\.1 .*", r"Python 3\..*",
              r"Linux \S+ x86_64")
 ENGINES = {"vm", "native", "release"}  # Where the Blood tests run.
 POLICY = "tools/release/tests.json"

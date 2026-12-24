@@ -8,7 +8,7 @@ Licences below are the ones each project declares in its package metadata. Nobod
 
 | Component | Where | Declared licence | Notice status |
 |---|---|---|---|
-| Blood 0.0.21 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [bundled copy](../.agents/licenses/blood.txt) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
+| Blood 0.0.22 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [bundled copy](../licenses/blood.txt) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
 | Rust 1.97.1 standard library | `native-precompile` | Not inspected here | Not collected |
 | 107 crates, including `revm-precompile` from REVM v120 | `native-precompile` | Per crate in [native-precompile.tsv](native-precompile.tsv) | Not collected. Nine crates ship no notice file |
 
@@ -28,7 +28,7 @@ The optional [standalone program](standalone.md) is not in the package. Its buil
 
 | Component | Used for | Pin | Declared licence |
 |---|---|---|---|
-| Blood 0.0.21 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
+| Blood 0.0.22 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
 | libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2`, [crypto](../standalone/crypto/build.sh) | MIT |
 | OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18`, [crypto](../standalone/crypto/build.sh) | Apache-2.0 |
 | evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179`, [crypto](../standalone/crypto/build.sh) and [curves](../standalone/curves/build.sh) | Apache-2.0 |
@@ -43,7 +43,7 @@ Anyone who distributes the program must include the notices of these projects. T
 
 | Component | Pin | Declared licence |
 |---|---|---|
-| Blood 0.0.21 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
+| Blood 0.0.22 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
 | Clang 18, libLLVM 20.1, GNU binutils. Clang also builds the C and C++ of the standalone program | Ubuntu packages. The digest of libLLVM is in [engine.sha256](../evidence/release-readiness/engine.sha256) | Not inspected here |
 | REVM reference programs | v120 at `6b2e655b` and the Cargo lock files | Their crates are not listed here |
 | EELS fixtures `tests@v21.0.3` | Size and SHA-256 in [release.json](../parity/data/release.json) | Not inspected here. The archive is not in the repository |
@@ -61,6 +61,6 @@ Anyone who distributes the program must include the notices of these projects. T
 | Apache-2.0 | `sortedcontainers` |
 | PSF-2.0 | `typing-extensions` |
 
-## Copied into the source
+## Not covered
 
-The [bundled agent skills](../.agents/README.md) from Matt Pocock and Blood carry MIT licences, which do not cover BEVM. This list does not cover other material in `parity/`, `experiments/` and `evidence/`.
+This list does not cover other material in `parity/`, `experiments/` and `evidence/`.

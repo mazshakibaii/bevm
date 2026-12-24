@@ -10,7 +10,7 @@
 
 - The README runs `core/transfer`, a new example that uses the existing `bevm.tx_apply`. Its setup commands run in a subshell.
 - `discovery/`, its queue, workflow and helpers, and 11 unused skills are gone. Links point to the original revision.
-- `third_party/` is gone. Licences and skill pins are in [.agents](../../.agents/README.md), and the inventory is in [docs](../../docs/dependencies.md).
+- `third_party/` is gone. Licences and skill pins are in [.agents](https://github.com/mazshakibaii/bevm/blob/4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0/.agents/README.md), and the inventory is in [docs](../../docs/dependencies.md).
 - The queue tests went with the queue. The skill pin check moved to `tests/test_skills.py`.
 
 ## Checks
@@ -34,5 +34,5 @@ Boat VM with 8 vCPUs, Ubuntu x86-64, Blood 0.0.21, Clang 18 and libLLVM 20.1. Th
 - The full suite, native verification and corpus replay were not run here. Host CI and review are separate.
 - No automated test runs the example or compares it with the README. `blood check` and `blood lint` cover its source.
 - The clone command was not run.
-- The pinned `code-review` skill still names a removed setup skill. The [skill record](../../.agents/README.md) explains it.
+- The pinned `code-review` skill still names a removed setup skill. The [skill record](https://github.com/mazshakibaii/bevm/blob/4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0/.agents/README.md) explains it.
 - Three example links inside the pinned `domain-modeling` skill have no target, as upstream.

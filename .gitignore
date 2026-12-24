@@ -4,6 +4,7 @@
 !.env.example
 /.codex/
 .claude/settings.local.json
+/.claude/worktrees/
 .venv/
 __pycache__/
 *.py[co]

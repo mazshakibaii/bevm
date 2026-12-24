@@ -85,7 +85,7 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 - The engine's maps use an unseeded, noncryptographic hash of `Word`. Hostile load has not been tested.
 - State is in memory. Nothing measures how time grows with state size.
 - The precompile bridge reruns the whole case after each answer. It suits tests only. The standalone program does not use it.
-- Blood 0.0.21 is pre-alpha, and it compiles the engine.
+- Blood 0.0.22 is pre-alpha, and it compiles the engine.
 - One of five deliberate faults survived the committed tests at engine `9b908ce`. A test for it was added afterwards in <Src path="core/bevm/hashes_tests.blood">`hashes_tests.blood`</Src>.
 
 See the <Src path="RELEASE_NOTES.md">release notes</Src> for the recommended use cases and compatibility changes.
