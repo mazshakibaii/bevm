@@ -1,0 +1,19 @@
+RED start 01:42:45
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: built bevm.cli.main -> /tmp/op.LDuH/red/frame
+build_seconds 4.361505241
+FAIL 16/Prague {'id': '16/Prague', 'status': 'unsupported', 'opcode': '0x16'} want ('success', 0, '0xf000f000f000f000012345670000000000000000000000008000000000000001')
+FAIL 16/Osaka {'id': '16/Osaka', 'status': 'unsupported', 'opcode': '0x16'} want ('success', 0, '0xf000f000f000f000012345670000000000000000000000008000000000000001')
+FAIL 16-spare/Prague {'id': '16-spare/Prague', 'status': 'unsupported', 'opcode': '0x16'} want ('success', 1000, '0xf000f000f000f000012345670000000000000000000000008000000000000001')
+FAIL 16-spare/Osaka {'id': '16-spare/Osaka', 'status': 'unsupported', 'opcode': '0x16'} want ('success', 1000, '0xf000f000f000f000012345670000000000000000000000008000000000000001')
+0/104 pass
+check exit 1
+GREEN start 01:43:03
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: built bevm.cli.main -> /tmp/op.LDuH/green/frame
+build_seconds 2.991339025
+104/104 pass
+check exit 0
+ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0
+ok: check
+ok: 0 lint findings
