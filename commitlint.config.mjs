@@ -1,4 +1,5 @@
-const credit = /^[a-z-]+-by:.*(\bclaude *(code|opus|sonnet|haiku|fable|[\d.]+| )*(<|$)|@anthropic\.com)|^claude-session:|generated (with|by) .{0,3}claude|claude\.ai\/code/im;
+// "Claude" alone or with a product word is the tool. "Claude Dupont" is a person.
+const credit = /^[a-z-]+-by: *(claude([^a-z<\n]|code|opus|sonnet|haiku|fable|ai|bot|agent)*(<|$)|.*(@anthropic\.com|claude\[bot\]))|^claude-session:|generated (with|by) .{0,3}claude|claude\.ai\/code/im;
 
 export default {
   extends: ['@commitlint/config-conventional'],
