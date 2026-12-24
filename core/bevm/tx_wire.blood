@@ -168,12 +168,18 @@ priv fn txw_tx(c: std.json.Cursor) -> Tx fails { TxUnsupported, std.json.Bad, st
 }
 
 /// One engine input line. `TxUnsupported` is a limit of this engine. The other failures are a malformed line.
-pub fn tx_parse(line: str) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed } {
+pub fn tx_parse(line: str) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed } { txw_case(txw_doc(line)?)? }
+
+/// The only JSON value of a line.
+priv fn txw_doc(line: str) -> std.json.Cursor fails { std.json.Bad, std.Malformed } {
     let docs = std.json.Cursor.new(line)
     let count: u64 = 0
     while docs.next_doc()?.is_some() { count += 1 }
     if count != 1 { fail txw_shape() }
-    let row = std.json.Cursor.new(line)
+    std.json.Cursor.new(line)
+}
+
+priv fn txw_case(row: std.json.Cursor) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed } {
     txw_exact(row, ["id", "fork", "env", "pre", "tx"])?
     let id = row.field("id")?.as_str()?
     if row.field("fork")?.as_str()? != "Osaka" { fail TxUnsupported { reason: "fork is not Osaka" } }

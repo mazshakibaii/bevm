@@ -1,0 +1,58 @@
+/// A transaction straight to a precompile. SHA-256 costs 60 plus 12 per word. Gas price 10, tip 3.
+namespace bevm
+
+/// 30000 gas and value 5 to SHA-256 with one non-zero byte: intrinsic 21016, so the callee has 8984.
+priv fn nt_tx() -> Tx {
+    let tx = txt_tx(2, 30000, 5)
+    tx.data = [1]
+    tx
+}
+
+test "a transaction to a precompile asks once and changes nothing" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = Native.with_answers([])
+    let reason = try {
+        let _ = tx_apply_with(nt_tx(), mut env, mut native, mut s)?
+        ""
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+    assert reason == "precompile target"
+    assert native.pending == .Some(NativeRequest { address: Word.of(2), gas: 8984, input: [1] })
+    assert txt_has(s, TXT_SENDER, 4, Word.of(1000000))
+    assert txt_absent(s, 2) && s.warm_accounts.len() == 0
+    assert env.origin == Word.of(0xdead)
+}
+
+test "a transaction to a precompile pays for what the precompile used" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = nc_answer(2, 8984, [1], .Done { gas_used: 72, output: [9, 8] })
+    let r = tx_apply_with(nt_tx(), mut env, mut native, mut s)?
+    assert r.success && r.gas_used == 21088
+    assert r.output.len() == 2 && r.output[0] == 9 && r.output[1] == 8
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1000000 - 210880 - 5))
+    assert txt_has(s, 2, 0, Word.of(5))
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word.of(63264))
+}
+
+test "the EIP-7623 floor applies to a cheap precompile" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = nc_answer(2, 8984, [1], .Done { gas_used: 0, output: [] })
+    // 21000 + 10 * 4, above the intrinsic 21016.
+    assert tx_apply_with(nt_tx(), mut env, mut native, mut s)?.gas_used == 21040
+}
+
+test "a halted precompile fails the transaction and uses all its gas" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = nc_answer(2, 8984, [1], .Halted)
+    let r = tx_apply_with(nt_tx(), mut env, mut native, mut s)?
+    assert !r.success && r.gas_used == 30000 && r.output.len() == 0
+    assert txt_has(s, TXT_SENDER, 5, Word.of(700000))
+    assert txt_absent(s, 2)
+    assert txt_has(s, TXT_BENEFICIARY, 0, Word.of(90000))
+}

@@ -14,7 +14,8 @@ priv fn cl_run_limited(size: u64, code: [u8], mut s: State) -> Outcome {
     let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
     let data: Vec<u8> = []
     data.resize_u8(size, 0)
-    run_calls(Frame.with_buffers(100000, move data, []), .Osaka, code, ctx, env_at(10, []), 1 << 20, mut s)
+    let native = Native.off()
+    run_calls(Frame.with_buffers(100000, move data, []), .Osaka, code, ctx, env_at(10, []), 1 << 20, mut native, mut s)
 }
 
 priv fn cl_account(mut s: State, address: u64, balance: u64, code: [u8]) {

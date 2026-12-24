@@ -15,10 +15,31 @@ priv fn answer(id: str, line: str) -> str {
     }
 }
 
-/// Exit status 2 and no replies if a line has no readable id, because a reply could not name its case.
+/// As `answer` for a `--native` line. A run that stopped for want of an answer asks for it.
+priv fn answer_native(id: str, line: str) -> str {
+    try {
+        let c = bevm.native_parse(line)?
+        let r = bevm.tx_apply_with(c.case.tx, mut c.case.env, mut c.native, mut c.case.state) catch {
+            bevm.TxInvalid { name } => return bevm.tx_stopped(id, "invalid", name)
+            bevm.TxUnsupported { reason } => {
+                if c.native.pending is .Some(request) { return bevm.native_pending(id, request) }
+                return bevm.tx_stopped(id, "unsupported", reason)
+            }
+        }
+        bevm.tx_accepted(id, r, c.case.state)
+    } catch {
+        bevm.TxUnsupported { reason } => bevm.tx_stopped(id, "unsupported", reason)
+        std.json.Bad { at, expected, .. } => bevm.tx_stopped(id, "error", "bad JSON at byte $at, expected $expected")
+        std.Malformed { .. } => bevm.tx_stopped(id, "error", "malformed engine input")
+    }
+}
+
+/// With `--native` each line also has precompile answers, see native_wire.blood. Exit status 2 and no replies if a line has no readable id, because a reply could not name its case.
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    if std.os.args().len() > 0 {
-        std.sys.Stdio.eprintln("usage: bevm-tx < cases.jsonl")
+    let args = std.os.args()
+    let native = args.len() == 1 && args[0] == "--native"
+    if args.len() > 0 && !native {
+        std.sys.Stdio.eprintln("usage: bevm-tx [--native] < cases.jsonl")
         return 2
     }
     let input = std.bytes.Bytes.new()
@@ -37,7 +58,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
             std.sys.Stdio.eprintln("line $number has no readable id")
             return 2
         }
-        out.push(answer(id, line))
+        out.push(if native { answer_native(id, line) } else { answer(id, line) })
         out.push("\n")
     }
     std.sys.Stdio.write_out(out)?
