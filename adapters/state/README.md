@@ -22,6 +22,27 @@ Add `--check-roots ./eth-trie`, built with `blood build eth_trie.cli.main --rele
 
 `python3 -B -m unittest tests.test_state_baseline` runs offline. The root test is skipped without `~/sprint/stateenv` or `BEVM_STATE_PYTHON`.
 
+## Blood engine
+
+[blood.py](blood.py) joins the transaction decoder, sender recovery from [adapters/tx](../tx/README.md) and the Blood engine into one `--engine` command. It needs the Python environment described there.
+
+```sh
+blood build eth_tx.cli.main --release -o ./tx
+blood build bevm.tx_cli.main --release -o ./bevm-tx
+blood build eth_trie.cli.main --release -o ./eth-trie
+python3 -B adapters/state/harness.py ~/sprint/osaka \
+  --engine "$HOME/sprint/txenv/bin/python -B adapters/state/blood.py --decoder ./tx --engine ./bevm-tx" \
+  --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" --check-roots ./eth-trie --out results.jsonl
+```
+
+- The decoder sees `txbytes` only. The engine sees `id`, `fork`, `env`, `pre` and an explicit `tx` with the recovered sender. For types 0 and 1 the gas price fills both fee fields.
+- Decoder refusals and bad signatures are `invalid`. Types 3 and 4 and forks other than Osaka are `unsupported`. Decoded fields that differ from the bytes, or have a wrong width, are `error`.
+- Unknown input fields, a crash, a timeout, or a missing, extra or reordered reply exit 2 with no output. The harness scores that as `crash` for every case.
+- `--timeout` (25 s) applies to each program. Keep twice that under the harness timeout.
+- The decoder's replies carry no id. A swap of two decoded replies is an `error`, because they are checked against the bytes. A swap of two refusals would not be noticed.
+
+`TX_DECODE=./tx python3 -B -m unittest tests.test_state_blood` runs offline with stand-in programs, plus one check with the real decoder.
+
 ## Scoring
 
 | Reply | Result |
