@@ -1,0 +1,65 @@
+# perf cycles:u at 9 kHz on CPU 6, whole adapter process. Entries of at least 2%. base is 1380d7b, v1 to v5 are development steps.
+== base eth
+15.13% std.Map.put_6ed1e9dcc83a6068cf36e4a9db65f3c2cf42da4de034bb82a72c
+5.97% std.rt.buf_free_bytes
+4.93% std.rt.buf_copy_val_aligned
+3.92% std.swap_out_val_0e69a1bdd63ae927505177fbad6c9b9bb7e0d3eee52492f
+3.30% bevm_bevm.txt_credit
+2.84% bevm_bevm.txt_run
+2.78% std.seek_8ae2989f70b83634240f4bb24381135cc767dd81891563ec9edba3b
+2.59% std.rt.buf_free_sized
+2.35% bevm_bevm.arith_product
+2.35% workloads_workloads.cli.answer
+2.32% bevm_bevm.txt_debit
+2.20% std.rt.cache_take
+2.16% std.rt.buf_resize_aligned
+2.11% std.reindex_index
+== base transfer
+27.66% bevm_bevm.Frame.flow_is_destination
+14.32% bevm_bevm.run_ahead
+10.88% std.crypto.keccak_f1600
+3.72% std.Map.put_6ed1e9dcc83a6068cf36e4a9db65f3c2cf42da4de034bb82a72c
+2.93% std.rt.buf_free_bytes
+== base swap
+38.09% bevm_bevm.Frame.flow_is_destination
+22.74% bevm_bevm.run_ahead
+9.20% std.crypto.keccak_f1600
+== base block
+30.69% bevm_bevm.Frame.flow_is_destination
+21.54% bevm_bevm.run_ahead
+9.86% std.crypto.keccak_f1600
+2.34% std.u64.div_rem_wide
+== v1 block
+26.94% bevm_bevm.run_ahead
+17.07% std.crypto.keccak_f1600
+3.66% std.u64.div_rem_wide
+3.12% bevm_bevm.flow_decode
+2.94% std.Map.put_6ed1e9dcc83a6068cf36e4a9db65f3c2cf42da4de034bb82a72c
+2.33% std.seek_8ae2989f70b83634240f4bb24381135cc767dd81891563ec9edba3b
+2.07% std.seek_88b2794d2d3db079b7f4d823a8b9d57fb8e649f87b7c595ed896547
+== v2 block
+27.53% bevm_bevm.run_ahead
+18.52% std.crypto.keccak_f1600
+2.83% bevm_bevm.flow_decode
+2.75% std.seek_8ae2989f70b83634240f4bb24381135cc767dd81891563ec9edba3b
+2.67% std.crypto.keccak256
+2.46% std.seek_88b2794d2d3db079b7f4d823a8b9d57fb8e649f87b7c595ed896547
+2.38% bevm_bevm.arith_divide
+== v4 block
+32.44% bevm_bevm.run_ahead
+4.30% bevm_bevm.flow_nearby
+3.46% std.crypto.keccak_f1600
+3.34% bevm_bevm.arith_divide
+3.30% std.seek_88b2794d2d3db079b7f4d823a8b9d57fb8e649f87b7c595ed896547
+2.63% bevm_bevm.state_op
+2.31% std.seek_8ae2989f70b83634240f4bb24381135cc767dd81891563ec9edba3b
+2.17% bevm_bevm.Eq_for_Word_9b7295f82528a172fdf22f24d33c32e1e339eb77c3
+2.09% bevm_bevm.run_calls
+2.03% bevm_bevm.append_log
+== v5 block
+39.77% bevm_bevm.run_ahead
+3.30% std.seek_88b2794d2d3db079b7f4d823a8b9d57fb8e649f87b7c595ed896547
+3.02% std.seek_8ae2989f70b83634240f4bb24381135cc767dd81891563ec9edba3b
+2.88% bevm_bevm.flow_nearby
+2.84% std.crypto.keccak_f1600
+2.64% bevm_bevm.arith_divide

@@ -1,0 +1,19 @@
+1380d7b86dbcb0075894fb57a7dcaf588e99d4df
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built workloads.cli.main -> /home/user/base54/bevm-bench
+smoke: ok
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/base54/bevm-bench
+4c575b0f0902f900e075a58ff018ddc24fc724c4b878d5ad75eac2e67b892426  /home/user/cases54/block.jsonl
+eeefc315f1444636c683ecdc5e23a11f83f85d876f7f7b72da5d11dd626aa109  /home/user/cases54/eth.jsonl
+d11445a20eadaa53e089acf8398dcb9eed20367eeb3a5c5be6d50feb22e5c685  /home/user/cases54/swap.jsonl
+03a08faafc4bd1e52db550c4c8c21109b72d8f1ed4b0c93f70e04e86f229df49  /home/user/cases54/transfer.jsonl
+b3abe5a69a14d7a9db06f59f5417a57a733366b910795bf96d33f01316d115bc  /home/user/native51/rust/revm-bench
+2026-12-24T07:13:41Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T07:13:41Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T07:13:41Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T07:13:42Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T07:13:42Z ready both engines did the same checked work. Nothing was timed
+READY

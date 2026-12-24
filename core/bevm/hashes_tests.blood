@@ -57,3 +57,12 @@ test "a hash costs the same and lands on the stack the same, known or not" {
         assert short.step_in(.Osaka, code, ctx, env_at(10, []), mut s) == .Some(Halt.OutOfGas)
     }
 }
+
+test "inputs that share one half have their own hashes" {
+    let h = new_hashes()
+    for i in 0u64..200 {
+        for input in [hs_input(Word.of(5), Word.of(i)), hs_input(Word.of(i), Word.of(5))] {
+            assert known_hash(mut h, input) == immediate(std.crypto.keccak256(input), 0, 32)
+        }
+    }
+}

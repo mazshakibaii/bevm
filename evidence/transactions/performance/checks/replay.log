@@ -1,0 +1,69 @@
+[0 s] build
+[47 s] full corpus
+[155 s] full corpus exit 0
+{
+ "outcomes": {
+  "accepted": {
+   "pass": 13849
+  },
+  "invalid": {
+   "pass": 815
+  }
+ },
+ "notPassing": [],
+ "missing": [],
+ "backendRequests": 4266,
+ "revmLimitations": [
+  {
+   "key": "c04b14a99611ebafb2b492a05631bcf9a38fc835a4861c7e4ce1244481abc223",
+   "caseId": "88dc96277bcdc622",
+   "status": "fail",
+   "class": "unclassified-rejection",
+   "actual": "transaction decode: unexpected length",
+   "expected": [
+    "TYPE_3_TX_CONTRACT_CREATION"
+   ],
+   "id": "tests/ported_static/stEIP4844_blobtransactions/test_create_blobhash_tx.py::test_create_blobhash_tx[fork_Osaka-state_test]",
+   "blood": "pass"
+  },
+  {
+   "key": "4d3a727845bea3331557059e768239874449373cb72851de3418fb8397d2a096",
+   "caseId": "014025ea05443e09",
+   "status": "unsupported",
+   "class": "unsupported",
+   "actual": "transaction decode: overflow",
+   "expected": null,
+   "id": "tests/ported_static/stTransactionTest/test_high_gas_price_paris.py::test_high_gas_price_paris[fork_Osaka-state_test]",
+   "blood": "pass"
+  },
+  {
+   "key": "03db44afdcf9f1f8fa770ad00662ffd971082cdb3f15e6c7c65af5202fe6a21b",
+   "caseId": "22447a5476612b59",
+   "status": "fail",
+   "class": "unclassified-rejection",
+   "actual": "transaction decode: unexpected length",
+   "expected": [
+    "TYPE_4_TX_CONTRACT_CREATION"
+   ],
+   "id": "tests/prague/eip7702_set_code_tx/test_set_code_txs.py::test_contract_create[fork_Osaka-state_test]",
+   "blood": "pass"
+  }
+ ],
+ "base": {
+  "sha256": "33667809a75d705a306d8e0e54021c0385088a2cfac0e00d9a2b156112642f64",
+  "changes": {
+   "pass -> pass": 14664
+  },
+  "changed": []
+ },
+ "problems": []
+}
+[156 s] transactions, 94
+[156 s] sample, 20, and controls
+[160 s] frames, 235
+[160 s] all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames
+33667809a75d705a306d8e0e54021c0385088a2cfac0e00d9a2b156112642f64  full.jsonl
+6436c67736ec3f6ab5a66ab789a8d9811578af25c290bf0ed7c9a8262b517e16  full.json
+37dd955229c46f48d448e575df031c4457772b6b9bd561345fe8df4dc30fceef  bridge.jsonl
+16bdf8f33ddc897c48a1de166b33421b4a6ef0d33263a0b5d00eeb288eb67727  transactions.jsonl
+e153e531c7c7bcd4a2c5d7c7d06d9a216682bd81816428d17f0775c761eb91e7  sample.jsonl
