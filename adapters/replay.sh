@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Build both frame engines from clean state, then run the S03 checks against the committed evidence.
 # Usage: replay.sh NEW_DIR. Needs rustc 1.97.1, Clang 18, libLLVM 20.1, jq, curl and Python 3.11+.
-# Exits 0 only when the S03 traces equal evidence/S03/traces.jsonl and the full smoke matches adapters/smoke.py.
-# BEVM's 79 known gaps still fail the kit's smoke command, and that failure is printed.
+# Exits 0 only when the S03 traces equal evidence/S03/traces.jsonl, the opcode tests pass and both engines pass 235/235.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -43,5 +42,5 @@ bevm=$out/bevm-frame revm=$out/revm-frame
 echo '## S03 cases'
 python3 -B adapters/compare.py "$bevm" "$revm" adapters/frames.jsonl --out "$out/traces.jsonl"
 cmp "$out/traces.jsonl" evidence/S03/traces.jsonl
-BEVM_FRAME=$bevm REVM_FRAME=$revm python3 -B -m unittest tests/test_frames.py
+BEVM_FRAME=$bevm REVM_FRAME=$revm python3 -B -m unittest tests/test_frames.py tests/test_vm_*.py
 python3 -B adapters/smoke.py "$bevm" "$revm" "$out"

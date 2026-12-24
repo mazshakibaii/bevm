@@ -37,11 +37,11 @@ test "return data copies stop exactly at the end of the buffer" {
     assert run_to_halt(mut end, [0x5f, 0x60, 3, 0x5f, 0x3e]) == Halt.Stop
     let past = Frame.with_buffers(100, [], abc())
     let fault = run_to_halt(mut past, [0x5f, 0x60, 4, 0x5f, 0x3e])
-    assert !(fault is .Stop | .Return | .Revert | .Unsupported { .. })
+    assert fault == Halt.ReturnDataOutOfBounds
     assert Frame.finish(move past, fault).gas_left == 0
     let long = Frame.with_buffers(100, [], abc())
     let halt = run_to_halt(mut long, [0x60, 3, 0x60, 1, 0x5f, 0x3e])
-    assert !(halt is .Stop | .Return | .Revert | .Unsupported { .. })
+    assert halt == Halt.ReturnDataOutOfBounds
     assert long.memory.is_empty()
 }
 

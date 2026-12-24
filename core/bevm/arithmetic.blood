@@ -17,65 +17,36 @@ priv struct ArithDivided {
 
 /// Execute one opcode from 0x01 to 0x0b. The caller has already matched the range.
 pub fn Frame.arith(mut f: Frame, op: u8) fails { Halt } {
-    arith_charge(mut f, arith_static_gas(op))?
-    let x = arith_pop(mut f)?
-    let y = arith_pop(mut f)?
+    charge(mut f, arith_static_gas(op))?
+    let x = pop(mut f)?
+    let y = pop(mut f)?
     if op == 0x01 {
-        arith_push(mut f, arith_add(x, y))
+        push(mut f, arith_add(x, y))?
     } else if op == 0x02 {
-        arith_push(mut f, arith_low(arith_product(x, y)))
+        push(mut f, arith_low(arith_product(x, y)))?
     } else if op == 0x03 {
-        arith_push(mut f, arith_sub(x, y))
+        push(mut f, arith_sub(x, y))?
     } else if op == 0x04 {
-        arith_push(mut f, arith_div_rem(x, y).quotient)
+        push(mut f, arith_div_rem(x, y).quotient)?
     } else if op == 0x05 {
         let q = arith_div_rem(arith_abs(x), arith_abs(y)).quotient
-        arith_push(mut f, if arith_is_negative(x) != arith_is_negative(y) { arith_negate(q) } else { q })
+        push(mut f, if arith_is_negative(x) != arith_is_negative(y) { arith_negate(q) } else { q })?
     } else if op == 0x06 {
-        arith_push(mut f, arith_div_rem(x, y).remainder)
+        push(mut f, arith_div_rem(x, y).remainder)?
     } else if op == 0x07 {
         let r = arith_div_rem(arith_abs(x), arith_abs(y)).remainder
-        arith_push(mut f, if arith_is_negative(x) { arith_negate(r) } else { r })
+        push(mut f, if arith_is_negative(x) { arith_negate(r) } else { r })?
     } else if op == 0x08 {
-        let n = arith_pop(mut f)?
-        arith_push(mut f, arith_divide(arith_sum(x, y), n).remainder)
+        let n = pop(mut f)?
+        push(mut f, arith_divide(arith_sum(x, y), n).remainder)?
     } else if op == 0x09 {
-        let n = arith_pop(mut f)?
-        arith_push(mut f, arith_divide(arith_product(x, y), n).remainder)
+        let n = pop(mut f)?
+        push(mut f, arith_divide(arith_product(x, y), n).remainder)?
     } else if op == 0x0a {
-        arith_charge(mut f, ARITH_EXP_BYTE_GAS * ((256 - arith_leading_zeros(y) + 7) / 8))?
-        arith_push(mut f, arith_exp(x, y))
+        charge(mut f, ARITH_EXP_BYTE_GAS * ((256 - leading_zeros(y) + 7) / 8))?
+        push(mut f, arith_exp(x, y))?
     } else {
-        arith_push(mut f, arith_sign_extend(x, y))
-    }
-}
-
-// `Frame.charge`, `Frame.pop`, `Frame.push` and `Word.leading_zeros` are private to frame.blood. The next four functions
-// repeat them so that this file needs only one new branch there.
-
-priv fn arith_charge(mut f: Frame, cost: u64) fails { Halt } {
-    if f.gas < cost { fail Halt.OutOfGas }
-    f.gas -= cost
-}
-
-priv fn arith_pop(mut f: Frame) -> Word fails { Halt } {
-    f.stack.pop() catch { NotFound {} => fail Halt.StackUnderflow }
-}
-
-/// Every opcode here pops at least two words first, so the stack limit cannot be reached.
-priv fn arith_push(mut f: Frame, w: Word) {
-    f.stack.push(w)
-}
-
-priv fn arith_leading_zeros(w: Word) -> u64 {
-    if w.a != 0 {
-        w.a.leading_zeros()
-    } else if w.b != 0 {
-        64 + w.b.leading_zeros()
-    } else if w.c != 0 {
-        128 + w.c.leading_zeros()
-    } else {
-        192 + w.d.leading_zeros()
+        push(mut f, arith_sign_extend(x, y))?
     }
 }
 
@@ -280,7 +251,7 @@ priv fn arith_divide(num: [u64; 9], den: Word) -> ArithDivided {
 priv fn arith_exp(base: Word, exponent: Word) -> Word {
     let limbs: [u64; 4] = [exponent.d, exponent.c, exponent.b, exponent.a]
     let result = Word.of(1)
-    let bit = 256 - arith_leading_zeros(exponent)
+    let bit = 256 - leading_zeros(exponent)
     while bit > 0 {
         bit -= 1
         result = arith_low(arith_product(result, result))

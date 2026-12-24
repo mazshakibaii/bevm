@@ -158,8 +158,25 @@ class Flow(unittest.TestCase):
 
     def test_jumps_in_the_largest_code_end(self):
         # Worst case for the destination check: PUSH-looking bytes all the way to the last JUMPDEST.
-        code = "615fff56" + "60" * (0x5fff - 4) + "5b" + "615fff56"
-        self.check({"far": (code, 200_000, FAIL)})
+        # The filler is PUSH1 pairs. One byte more turns the JUMPDEST into data.
+        self.check({"far": ("615ffa56" + "60" * (0x5ffa - 4) + "5b", 12, ("success", 0, "0x")),
+                    "far-data": ("615ffb56" + "60" * (0x5ffb - 4) + "5b", GAS, FAIL)})
+
+    def test_a_hostile_jump_loop_is_cheap(self):
+        # 24,576 bytes. PUSH1 pairs fill the space up to the JUMPDEST at 0x5ff6, then:
+        # JUMPDEST GAS PUSH2 0xffff LT PUSH2 0x5ff6 JUMPI, 22 gas a turn, while the gas left exceeds 0xffff.
+        code = "615ff656" + "60" * (0x5ff6 - 4) + "5b5a61ffff10615ff657"
+        self.assertEqual(len(code), 2 * 24576)
+        left, turns = 3_000_000 - 11, 0
+        while True:
+            seen, left, turns = left - 3, left - 22, turns + 1
+            if seen <= 0xffff: break
+        self.assertGreater(turns, 130_000)
+        row = json.dumps({"id": "x", "fork": "Osaka", "code": "0x" + code, "gas": 3_000_000}) + "\n"
+        for engine, path in ENGINES.items():
+            done = subprocess.run([path], input=row, text=True, capture_output=True, timeout=5)
+            self.assertEqual(json.loads(done.stdout), {"id": "x", "status": "success", "gasLeft": left, "output": "0x"},
+                             engine)
 
     def test_bit_literals(self):
         ones = MAX

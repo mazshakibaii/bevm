@@ -7,7 +7,7 @@ pub const MEMORY_LIMIT: u64 = 64 << 20
 
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
-    Frame { pc: 0, gas, stack: [], memory: [], output: [], calldata, returndata }
+    Frame { pc: 0, gas, stack: [], memory: [], output: [], calldata, returndata, starts: [] }
 }
 
 /// Opcodes `memory_op` handles. MSTORE stays in the main dispatch.
@@ -91,10 +91,9 @@ priv fn copy_args(mut f: Frame, op: u8) -> CopyArgs fails { Halt } {
     let size = pop(mut f)?
     charge_words(mut f, 3, size)?
     if op == 0x3e {
-        // EIP-211: reading past the end faults, even for zero bytes. `Halt` has no variant for it, so this reports the
-        // exceptional halt with the same result, all gas consumed and no output.
+        // EIP-211: reading past the end faults, even for zero bytes.
         let len = f.returndata.len()
-        if source != Word.of(source.d) || source.d > len || size.d > len - source.d { fail Halt.OutOfGas }
+        if source != Word.of(source.d) || source.d > len || size.d > len - source.d { fail Halt.ReturnDataOutOfBounds }
     }
     let at = expand(mut f, op, target, size)?
     CopyArgs { target: at, source, size: size.d }

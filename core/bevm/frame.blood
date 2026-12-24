@@ -1,5 +1,6 @@
-/// PROTOTYPE for S03. Enough of the EVM for exact-42, short-42, revert-42 and CLZ.
+/// PROTOTYPE. Every opcode that needs no host: stack, arithmetic, bit logic, control flow, memory, copies and KECCAK256.
 /// Every other assigned opcode halts as `Unsupported`, which is a limit of this engine and not an EVM result.
+/// This file has the frame, dispatch and shared checks. arithmetic, flow and memory have the other handlers.
 namespace bevm
 
 pub const STACK_LIMIT: u64 = 1024
@@ -20,14 +21,15 @@ pub enum Halt {
     StackUnderflow
     StackOverflow
     InvalidOpcode
+    InvalidJump
+    ReturnDataOutOfBounds
     Unsupported { op: u8 }
 }
 
 /// A 256-bit word as four 64-bit limbs, most significant first.
 ///
 /// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
-/// and a package fetch, which the offline workspace check refuses. This slice only needs NOT, CLZ and byte order.
-/// Replace this type with `uint.U256` before adding arithmetic handlers.
+/// and a package fetch, which the offline workspace check refuses. arithmetic.blood works on these limbs instead.
 @derive(Copy, Eq, Show)
 pub struct Word {
     pub a: u64
@@ -63,7 +65,7 @@ priv fn Word.leading_zeros(w: Word) -> u64 {
     }
 }
 
-/// One non-static frame. The caller keeps the code.
+/// One non-static frame. The caller keeps the code and passes the same code to every step.
 pub struct Frame {
     pub pc: u64
     pub gas: u64
@@ -73,6 +75,8 @@ pub struct Frame {
     pub calldata: Vec<u8>
     /// Output of the last call this frame made.
     pub returndata: Vec<u8>
+    /// 1 where an instruction starts. Empty until a jump needs it.
+    pub starts: Vec<u8>
 }
 
 pub struct Outcome {
@@ -209,6 +213,8 @@ priv fn charge(mut f: Frame, cost: u64) fails { Halt } { f.charge(cost)? }
 priv fn pop(mut f: Frame) -> Word fails { Halt } { f.pop()? }
 
 priv fn push(mut f: Frame, w: Word) fails { Halt } { f.push(w)? }
+
+priv fn leading_zeros(w: Word) -> u64 { w.leading_zeros() }
 
 /// No u64 gas budget can pay for 2^43 bytes. This bound also keeps offset and word arithmetic in range.
 priv const UNPAYABLE: u64 = 1 << 43

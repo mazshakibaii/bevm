@@ -40,8 +40,8 @@ wait "$a" || bad=1
 wait "$b" || bad=1
 wait "$c" || bad=1
 cat "$out"/[123].log
-# DUP1 is unsupported, so the kit cannot see the wrong gas before it. The step comparison must.
-echo '## push0-gas before a known gap: PUSH0 DUP1'
-echo '{"id":"early","fork":"Osaka","code":"0x5f80","gas":100}' > "$out/early.jsonl"
+# SLOAD has no host, so the kit cannot see the wrong gas before it. The step comparison must.
+echo '## push0-gas before a known gap: PUSH0 SLOAD'
+echo '{"id":"early","fork":"Osaka","code":"0x5f54","gas":100}' > "$out/early.jsonl"
 diverges "$out/push0-gas/frame" "$out/early.jsonl" || bad=1
 exit "$bad"

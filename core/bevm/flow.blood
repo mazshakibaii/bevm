@@ -8,46 +8,44 @@ priv fn flow_handles(op: u8) -> bool {
 }
 
 /// Execute one handled opcode. The program counter is already past it.
-///
-/// A bad destination halts as `InvalidOpcode`, because `Halt` has no variant for it. Both are EVM exceptions.
 priv fn flow_step(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
     if op <= 0x1d {
-        f.flow_charge(3)?
-        let x = f.flow_pop()?
+        charge(mut f, 3)?
+        let x = pop(mut f)?
         if op == 0x15 {
-            f.flow_push(Word.flow_bool(x == Word.of(0)))?
+            push(mut f, Word.flow_bool(x == Word.of(0)))?
         } else {
-            let y = f.flow_pop()?
-            f.flow_push(flow_binary(op, x, y))?
+            let y = pop(mut f)?
+            push(mut f, flow_binary(op, x, y))?
         }
     } else if op == 0x50 {
-        f.flow_charge(2)?
-        let _ = f.flow_pop()?
+        charge(mut f, 2)?
+        let _ = pop(mut f)?
     } else if op == 0x56 {
-        f.flow_charge(8)?
-        let target = f.flow_pop()?
+        charge(mut f, 8)?
+        let target = pop(mut f)?
         f.flow_jump(target, code)?
     } else if op == 0x57 {
-        f.flow_charge(10)?
-        let target = f.flow_pop()?
-        let condition = f.flow_pop()?
+        charge(mut f, 10)?
+        let target = pop(mut f)?
+        let condition = pop(mut f)?
         if condition != Word.of(0) { f.flow_jump(target, code)? }
     } else if op == 0x58 {
-        f.flow_charge(2)?
-        f.flow_push(Word.of(f.pc - 1))?
+        charge(mut f, 2)?
+        push(mut f, Word.of(f.pc - 1))?
     } else if op == 0x5a {
-        f.flow_charge(2)?
-        f.flow_push(Word.of(f.gas))?
+        charge(mut f, 2)?
+        push(mut f, Word.of(f.gas))?
     } else if op == 0x5b {
-        f.flow_charge(1)?
+        charge(mut f, 1)?
     } else if op <= 0x8f {
-        f.flow_charge(3)?
+        charge(mut f, 3)?
         let depth = (op - 0x7f).to_u64()
         let height = f.stack.len()
         if height < depth { fail Halt.StackUnderflow }
-        f.flow_push(f.stack[height - depth])?
+        push(mut f, f.stack[height - depth])?
     } else {
-        f.flow_charge(3)?
+        charge(mut f, 3)?
         let depth = (op - 0x8f).to_u64()
         let height = f.stack.len()
         if height <= depth { fail Halt.StackUnderflow }
@@ -57,45 +55,24 @@ priv fn flow_step(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
     }
 }
 
-// `Frame.charge`, `pop` and `push` are private to frame.blood, so these three repeat them.
-
-priv fn Frame.flow_charge(mut f: Frame, cost: u64) fails { Halt } {
-    if f.gas < cost { fail Halt.OutOfGas }
-    f.gas -= cost
-}
-
-priv fn Frame.flow_pop(mut f: Frame) -> Word fails { Halt } {
-    f.stack.pop() catch { NotFound {} => fail Halt.StackUnderflow }
-}
-
-priv fn Frame.flow_push(mut f: Frame, w: Word) fails { Halt } {
-    if f.stack.len() >= STACK_LIMIT { fail Halt.StackOverflow }
-    f.stack.push(w)
-}
-
 priv fn Frame.flow_jump(mut f: Frame, target: Word, code: [u8]) fails { Halt } {
-    if target != Word.of(target.d) || !flow_is_destination(code, target.d) { fail Halt.InvalidOpcode }
+    if target != Word.of(target.d) || !f.flow_is_destination(code, target.d) { fail Halt.InvalidJump }
     f.pc = target.d
 }
 
-/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data.
-///
-/// Walks back to a byte that no earlier PUSH can reach, which must start an instruction, then decodes forward. Ordinary
-/// code needs a short walk. Code full of PUSH-like bytes can need all of it on every jump.
-priv fn flow_is_destination(code: [u8], at: u64) -> bool {
+/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data. The first jump to a JUMPDEST byte decodes the
+/// whole code once, so later jumps cost one lookup however the code is laid out.
+priv fn Frame.flow_is_destination(mut f: Frame, code: [u8], at: u64) -> bool {
     if at >= code.len() || code[at] != 0x5b { return false }
-    let start = at
-    let back: u64 = 1
-    while back <= 32 && back <= start {
-        if flow_push_size(code[start - back]) >= back {
-            start -= back
-            back = 1
-        } else {
-            back += 1
+    if f.starts.is_empty() {
+        f.starts.resize_u8(code.len(), 0)
+        let i: u64 = 0
+        while i < code.len() {
+            f.starts[i] = 1
+            i += 1 + flow_push_size(code[i])
         }
     }
-    while start < at { start += 1 + flow_push_size(code[start]) }
-    start == at
+    f.starts[at] == 1
 }
 
 priv fn flow_push_size(op: u8) -> u64 {
