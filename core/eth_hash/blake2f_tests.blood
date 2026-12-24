@@ -1,0 +1,49 @@
+/// F with 12 rounds is what BLAKE2b runs on each block, so whole digests check it. The one of "abc" is in RFC 7693,
+/// appendix A. The others are those of Python's hashlib. bevm_pure has the vectors of EIP-152.
+namespace eth_hash
+
+/// An unkeyed BLAKE2b-512, as RFC 7693, section 3.3 builds it from F.
+priv fn b2_digest(data: [u8]) -> str {
+    let h = B2_IV
+    h[0] = h[0] ^ 0x01010040
+    let at: u64 = 0
+    loop {
+        let end = std.num.min(at + 128, data.len())
+        let block: Vec<u8> = Vec.filled(128, 0)
+        for i in at..end { block[i - at] = data[i] }
+        let m: [u64; 16] = [0; 16]
+        for i in 0..16 { m[i] = std.bytes.load_u64_le(block, 8 * i) }
+        blake2f(12, mut h, m, end, 0, end == data.len())
+        if end == data.len() { break }
+        at = end
+    }
+    let out: Vec<u8> = []
+    for word in h { out.push_u64_le(word) }
+    std.enc.hex_str(out)
+}
+
+test "F gives the BLAKE2b digest of one block" {
+    assert b2_digest("abc") == "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"
+}
+
+/// Only the last block sets the final flag.
+test "F gives the BLAKE2b digest of several blocks" {
+    assert b2_digest(rmd_pattern(129)) == "19d0ad91b99eaac8253dc6b6bc3dce6b769e76976c956ac3051169847681b2c9677c399c73a3602e787962cb773ec69d01a968216d3c0f5085c397809c229fc0"
+    assert b2_digest(rmd_pattern(300)) == "214097065e1a94692e57a5a498c33df6dffc0d56c26ed2e0f082647198b7b480bc62f50e8aad560d43b7bb3820b83590fa2f546f9be59c016be725387279e43a"
+}
+
+/// Without a round the state cancels out. What stays is the IV with the counter in words 4 and 5 and the flag in word 6.
+/// The IV words are those of RFC 7693, section 2.6. No digest reaches the high half of the counter.
+test "F mixes in both halves of the counter and the final flag" {
+    let m: [u64; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    for last in [false, true] {
+        let h: [u64; 8] = [8, 7, 6, 5, 4, 3, 2, 1]
+        blake2f(0, mut h, m, 0xfedcba9876543210, 0x0123456789abcdef, last)
+        assert h[0] == 0x6a09e667f3bcc908 && h[1] == 0xbb67ae8584caa73b && h[2] == 0x3c6ef372fe94f82b
+        assert h[3] == 0xa54ff53a5f1d36f1
+        assert h[4] == 0x510e527fade682d1 ^ 0xfedcba9876543210
+        assert h[5] == 0x9b05688c2b3e6c1f ^ 0x0123456789abcdef
+        assert h[6] == (if last { 0xe07c265404be4294 } else { 0x1f83d9abfb41bd6b })
+        assert h[7] == 0x5be0cd19137e2179
+    }
+}
