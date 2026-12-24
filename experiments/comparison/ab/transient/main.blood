@@ -1,0 +1,46 @@
+/// Synthetic EIP-1153 model: four transient slots under nested child scopes.
+namespace transient
+
+/// Runs valid commands and returns one digit per read, or `-` when there are none.
+pub fn run(commands: str) -> str {
+    // Top level plus four children, four slots each. Opening a child copies its parent.
+    let slots: [u8; 20] = [0; 20]
+    let base: u64 = 0
+    let out = ""
+    let i: u64 = 0
+    while i < commands.len() {
+        let op = commands.byte(i)
+        i += 1
+        if op == 'W' {
+            slots[base + slot_at(commands, i)] = commands.byte(i + 1) - '0'
+            i += 2
+        } else if op == 'R' {
+            let value = slots[base + slot_at(commands, i)]
+            out.push("$value")
+            i += 1
+        } else if op == 'B' {
+            for s in 0..4 { slots[base + 4 + s] = slots[base + s] }
+            base += 4
+        } else if op == 'C' {
+            base -= 4
+            for s in 0..4 { slots[base + s] = slots[base + 4 + s] }
+        } else if op == 'D' {
+            base -= 4
+        } else if op == 'X' {
+            for s in 0..4 { slots[s] = 0 }
+        }
+    }
+    if out.is_empty() { "-" } else { out }
+}
+
+priv fn slot_at(commands: str, i: u64) -> u64 { (commands.byte(i) - '0').to_u64() }
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: transient COMMANDS")
+        return 2
+    }
+    std.sys.Stdio.write_out("${run(args[0])}\n")?
+    0
+}
