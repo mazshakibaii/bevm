@@ -1,6 +1,6 @@
 # #22 · Can Blood frames use state, logs and an environment, and undo them exactly?
 
-24 December 2026 · issue #22 · base aec313a (#19 merged) · types 2b9081d · lanes: state 318e2ac, ops 54b85dd, env 715239b, examples 4a009cf · tested code: the commit that adds this report
+24 December 2026 · issue #22 · base aec313a (#19 merged) · types 2b9081d · lanes: state 318e2ac, ops 54b85dd, env 715239b, examples 4a009cf · merged 95359fb · tested code: 16bb3ea
 
 **Yes, for single synthetic frames checked against hand-derived values.** REVM did not run any hosted frame, so this has no independent engine comparison. It is not transaction execution or Ethereum parity.
 
@@ -8,9 +8,9 @@
 
 | Check | Expected | Observed |
 |---|---|---|
-| Blood tests: VM, native, native release | 88/88 each | 88/88 each |
-| Native hosted harness, `hosted.cli.main` | 7/7 literal lines | 7/7 |
-| Deliberate faults, `mutants.sh` | 10 caught, control passes | 11/11 as expected |
+| Blood tests: VM, native, native release | 92/92 each | 92/92 each |
+| Native hosted harness, `hosted.cli.main` | 9/9 literal lines, two on Prague | 9/9 |
+| Deliberate faults, `mutants.sh` | 13 caught, control passes | 14/14 as expected |
 | Kit smoke, BEVM and REVM, no host | 235/235 each | 235/235 each, all steps agree |
 | S03 traces | identical to the committed file | byte-identical |
 | Random frames without a host, seeds 1 and 2 | no divergence in 10,000 | 9,847 agree, 153 unsupported by both |
@@ -24,25 +24,27 @@ The skips need the S05 batch engines, private S05 pairs, the DvP runner or `BEVM
 - Prague and Osaka block, transaction and call context: 0x30, 0x32–0x34, 0x3a, 0x40–0x46, 0x48–0x4a.
 - Accounts and code: BALANCE, SELFBALANCE, EXTCODESIZE, EXTCODECOPY, EXTCODEHASH.
 - SLOAD, SSTORE, TLOAD, TSTORE and LOG0–4, with warm sets, original values, signed refunds and static rules.
-- Nested checkpoints. A halt other than STOP or RETURN undoes the frame. An outer rollback undoes a successful one.
+- Nested checkpoints that close once, newest first, by `release` or `rollback`. A halt other than STOP or RETURN undoes the frame. An outer rollback undoes a successful one.
 - Missing accounts, slots and block hashes halt as `Unsupported { op }`, never as zero or an EVM failure.
 
 The JSONL frame CLI and hostless `execute` still report these opcodes as unsupported. The [host API guide](../../docs/host-api.md) is for #24 and #26.
 
 ## Independent expectations
 
-Gas, words and logs are literals summed by hand from EIP-2200, 2929, 3529, 1153, 1052 and 214 in [host examples](../../core/bevm/host_examples_tests.blood) and the [native harness test](../../tests/test_vm_hosted.py). They include 22,105 gas for a cold 0 to 1 SSTORE and one less, the 2,300 sentry, and refunds of 4,800 and 19,900. The same people wrote plan, code and tests, so a shared misreading of an EIP could survive.
+Gas, words and logs are literals summed by hand from EIP-2200, 2929, 3529, 1153, 1052 and 214 in [host examples](../../core/bevm/host_examples_tests.blood) and the [native harness test](../../tests/test_vm_hosted.py). They include 22,105 gas for a cold 0 to 1 SSTORE and one less, the 2,300 sentry, and refunds of 4,800 and 19,900. The lanes shared one plan, so a shared misreading of an EIP could survive.
 
 ## Red and green
 
 - **Address mask.** The first run of the merged lanes was 86/87. The plan and ops lane kept 96 address bits, not 160. The mask is fixed, and a test now covers all four opcodes that take an address with two addresses that differ only in the top byte.
 - **Lint gate.** `blood lint` exited 1 with 18 `unwired_export` findings, which would have failed CI. The harness now calls the API natively. The gate is unchanged. `experiments/bench/build.sh` copies the harness as well, because it lints the same engine.
+- **Stale checkpoints, found in review.** A checkpoint was a plain journal length. After an outer rollback and new writes, an old inner mark rewound live state. A test showed this on 95359fb. Checkpoints now have an identity that is never reused. A stale, repeated or out-of-order close fails with `StaleCheckpoint` and changes nothing, and `end_transaction` closes them all. Three of the faults attack this.
 - **Wrong expectation.** One harness line expected 4,512 gas left and got 6,612. The previous successful SLOAD leaves the slot warm, so SSTORE costs 2,100 less under EIP-2929. The literal was corrected by that sum, not the engine.
 
 ## Limitations and remaining gaps
 
 - No differential run for hosted opcodes. The pinned REVM adapter disables them. This is the main gap.
 - No CALL, CREATE, SELFDESTRUCT, precompiles, value transfer, EIP-7702 delegation, refund cap or intrinsic gas.
+- Checkpoint use is checked at run time, not by the compiler. One that is never closed blocks its parents until `end_transaction`, and one used on another `State` is not detected.
 - `State` does not check that an address has its top 96 bits clear. Callers must.
 - With partial prestate, creating an absent account makes its unlisted slots `Missing`. CREATE must settle this.
 - `Map` hashing is unseeded, so chosen keys could collide. `set_account` stores a full copy of the code on each edit.
@@ -71,4 +73,4 @@ bash tools/ci/verify.sh
 
 ## Spend and approvals
 
-Issue wall time: about 11 minutes from 02:08:53 UTC. Worker effort is about 8 minutes in total, estimated from the lanes' own notes. Tokens and cost are unknown. CI, host review, and scope, security and release approvals are pending with their owners.
+Issue wall time: about 14 minutes from 02:08:53 UTC, including about 3 for the review fix. Worker effort is about 8 minutes in total, estimated from the lanes' own notes. Tokens and cost are unknown. CI, host review, and scope, security and release approvals are pending with their owners.
