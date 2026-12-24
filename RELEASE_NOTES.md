@@ -40,6 +40,7 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Check | Result |
 |---|---:|
 | Osaka state tests, including 815 invalid transactions | 14,664 / 14,664 |
+| The same state tests through the [standalone program](evidence/S72/report.md) | 14,664 / 14,664 |
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 

@@ -21,7 +21,7 @@ On GitHub-hosted Ubuntu 24.04, Blood can pick LLVM's LLD in place of GNU ld, and
 
 CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
 
-After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and no digest of it is recorded.
+After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and CI does not compare its digest.
 
 ## Pack
 
