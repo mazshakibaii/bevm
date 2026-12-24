@@ -126,6 +126,31 @@ test "a push at the end of the code happens once" {
     }
 }
 
+test "a push reads only its own bytes when more code follows" {
+    for size in 1..=32 {
+        let code: Vec<u8> = [(0x5f + size).to_u8()]
+        for i in 0..size { code.push((i * 5 + 131 & 0xff).to_u8()) }
+        for _ in 0..40 { code.push(0x5b) }
+        // Once onto an empty stack and once onto a word.
+        assert rt_every_gas(code)
+        code.insert(0, 0x5f) catch { NotFound {} => assert false }
+        assert rt_every_gas(code)
+    }
+}
+
+test "a target with a high limb is refused after the jump table is known" {
+    // PUSH1 3 JUMP, JUMPDEST at 3, then a target whose low limb is 3, for JUMP and for a taken JUMPI.
+    for w in [Word { a: 0, b: 0, c: 1, d: 3 }, Word { a: 0, b: 1, c: 0, d: 3 }, Word { a: 1, b: 0, c: 0, d: 3 }] {
+        for op in [0x56u64, 0x57] {
+            let code: Vec<u8> = [0x60, 3, 0x56, 0x5b, 0x60, 1, 0x7f]
+            w.push_to(mut code)
+            code.push(op.to_u8())
+            assert execute(.Osaka, code, 1000).halt == Halt.InvalidJump
+            assert rt_every_gas(code)
+        }
+    }
+}
+
 test "jumps agree, also to 0, into PUSH data and past the end" {
     // JUMPDEST GAS PUSH1 9 LT PUSH1 0 JUMPI: back to 0 until the gas runs low.
     for gas in 0..100 { assert rt_agrees(.Osaka, [0x5b, 0x5a, 0x60, 9, 0x10, 0x60, 0, 0x57], gas) }
