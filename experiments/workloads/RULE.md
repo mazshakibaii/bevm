@@ -14,3 +14,13 @@
 - **Retry:** only a failed control allows one repeat of the whole run, pilot included, with the same binaries, inputs and limits. There is no third run. A batch under 50 ms in the A/B stage makes the result `inconclusive` and is not retried, because the ratios have been seen.
 - **Records:** no pair is dropped. Raw batches of every run, failed ones included, are kept with hashes of the binaries, inputs, runner, checker and this rule. If the driver is started again, every results directory is reported.
 - **Meaning:** a `valid` result is a warm, in-memory comparison of two adapters on one VM. It says nothing about cold starts, disk, state roots, signatures, real chain traffic, arm64, tail latency or memory use. It does not meet the G3 rule and is not an adoption, language or gate result.
+
+## Post-run disclosure, added after all timing had finished
+
+Everything above this heading is the text frozen before any timed pair, unchanged. The [original frozen version](https://github.com/mazshakibaii/bevm/blob/46f809e3db182e956d4dd787280e7fd5222dd5ee/experiments/workloads/RULE.md) is in commit `46f809e`. This section changes no threshold, statistic or result.
+
+The timings measure the normal warm path of each adapter, and the two paths handle code differently. REVM analyses each contract's bytecode once per process, outside the timer. The REVM README already said so when the timings ran. BEVM scans for jump destinations lazily in each frame and copies the callee's code on a call, both inside the timer. The ratios therefore include these differences and do not isolate the cost of the interpreter.
+
+Each timed sequence has one clock interval around all its transactions. The `block` workload runs only a block's transactions. Block headers, system calls, withdrawals and requests are excluded.
+
+After the run, `run.py` was changed to close `/proc/stat`, `/proc/cpuinfo` and `/proc/meminfo` after reading them, because its unit tests emitted `ResourceWarning`. Those reads happen outside the measured intervals. The timings used the frozen runner, and nothing was timed again.

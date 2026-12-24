@@ -1,5 +1,5 @@
-/// One synthetic block, run many times from the same prestate. Only execution and commits are timed.
-/// Keep the timed region equal to that of the REVM adapter in experiments/workloads.
+/// One synthetic block, run many times from the same prestate. The timer covers validation, execution and commits.
+/// It includes BEVM's jump scans and code copies, while REVM analyses code outside its timer. See RULE.md.
 namespace workloads
 
 /// The workload is outside the shared shape, a transaction did not succeed, or two runs differ.

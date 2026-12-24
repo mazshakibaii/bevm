@@ -259,7 +259,7 @@ def run_once(exes, cases, core, one, save):
 
 def ticks():
     """Busy, total and stolen ticks for each CPU."""
-    rows = [x.split() for x in open("/proc/stat") if x.startswith("cpu") and x[3] != " "]
+    rows = [x.split() for x in Path("/proc/stat").read_text().splitlines() if x.startswith("cpu") and x[3] != " "]
     return {r[0]: (sum(map(int, r[1:9])) - int(r[4]) - int(r[5]), sum(map(int, r[1:9])), int(r[8])) for r in rows}
 
 
@@ -283,7 +283,8 @@ def quiet(core):
 
 
 def machine(core):
-    first = lambda path, key: next((x.split(":")[1].strip() for x in open(path) if x.startswith(key)), None)
+    first = lambda path, key: next((x.split(":")[1].strip() for x in Path(path).read_text().splitlines()
+                                   if x.startswith(key)), None)
     governor = Path(f"/sys/devices/system/cpu/{core}/cpufreq/scaling_governor")
     return {"cpu": first("/proc/cpuinfo", "model name"), "arch": platform.machine(), "cpus": os.cpu_count(), "core": core,
             "memory": first("/proc/meminfo", "MemTotal"), "kernel": platform.release(), "python": platform.python_version(),
