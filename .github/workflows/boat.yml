@@ -84,6 +84,7 @@ jobs:
         run: >-
           bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$RUNNER_TEMP/bevm-env"
           --expect evidence/release-readiness/engine.sha256
+          ${{ runner.environment == 'github-hosted' && '--pin-linker' || '' }}
       - name: Show the summary
         run: |
           { echo '```json'; cat "$RUNNER_TEMP/verified/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

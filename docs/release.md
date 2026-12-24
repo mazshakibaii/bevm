@@ -17,6 +17,8 @@ bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/relea
 
 ## CI
 
+On GitHub-hosted Ubuntu 24.04, Blood can pick LLVM's LLD in place of GNU ld, and Clang can select newer GCC startup files. Both change the binary hashes. CI adds `--pin-linker` to the verification command above. It selects GNU ld.bfd and [downloads verified GCC 13 files](../tools/release/pin-linker.sh) into the output directory without changing the host. Use that flag to reproduce CI on Ubuntu 24.04 x86-64. It requires network access.
+
 CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
 
 ## Pack

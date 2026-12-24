@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the release binaries from one clean commit, run every required check on exactly those files and write a summary.
-# Usage: bash tools/release/verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--offline] [prepare.sh options]
+# Usage: bash tools/release/verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--pin-linker] [--offline] [prepare.sh options]
 # It prepares the pinned dependencies in S and sets every path itself. Exit 0 and NEW_DIR/summary.json only if all of it
 # ran and passed. --expect also requires the four Blood binaries to have the listed digests. See docs/release.md.
 set -euo pipefail
@@ -8,19 +8,21 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 . tools/release/clean-env.sh
 root=$PWD
 die() { echo "NOT VERIFIED: $*" >&2; exit 1; }
-usage='Usage: verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--archive FILE] [--blood DIR] [--offline]'
+usage='Usage: verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--pin-linker] [--archive FILE] [--blood DIR] [--offline]'
 [[ $# -ge 1 && $1 != -* ]] || { echo "$usage" >&2; exit 2; }
 out=$(realpath -m "$1"); shift
-S=/tmp/bevm-env expect='' prepare=()
+S=/tmp/bevm-env expect='' prepare=() pin_linker=false offline=false
 while (($#)); do
   case $1 in
     --prepared) S=$(realpath -m "${2:?$usage}"); shift 2 ;;
     --expect) expect=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --archive | --blood) prepare+=("$1" "${2:?$usage}"); shift 2 ;;
-    --offline) prepare+=("$1"); shift ;;
+    --pin-linker) pin_linker=true; shift ;;
+    --offline) offline=true; prepare+=("$1"); shift ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
+if $pin_linker && $offline; then die '--pin-linker requires a download and cannot be used with --offline'; fi
 [[ ! -e $out ]] || die "$out exists. Use a new directory"
 [[ $out/ != "$root"/* ]] || die 'Use a directory outside the checkout'
 clean() { [[ -z $(git status --porcelain --untracked-files=all) ]]; }
@@ -34,6 +36,10 @@ bash tools/evm/prepare.sh "$S" "${prepare[@]}" || die 'The pinned dependencies a
 . "$S/env"
 export S
 mkdir -p "$out/logs"
+if $pin_linker; then
+  bash tools/release/pin-linker.sh "$out/linker"
+  export BLOOD_CC="$out/linker/bevm-cc"
+fi
 
 # Each part has its own Blood store and log.
 store() {
