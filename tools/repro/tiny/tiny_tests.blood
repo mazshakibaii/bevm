@@ -1,0 +1,5 @@
+namespace tiny
+
+test "one hundred units at ten pounds is one hundred thousand pence" {
+    assert total_pence(100, 1000) == 100000
+}

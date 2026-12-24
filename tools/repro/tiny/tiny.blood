@@ -1,0 +1,10 @@
+namespace tiny
+
+/// Reproducibility probe only. The synthetic cash leg from S01, in pence.
+pub fn total_pence(units: u64, price: u64) -> u64 {
+    units * price
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total_pence(100, 1000)}\n")?
+}

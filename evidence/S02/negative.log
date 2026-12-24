@@ -1,0 +1,54 @@
+## Control, complete synthetic statuses
+$ python3 -B tools/repro/gate.py score evidence/S02/osaka-transaction.jsonl evidence/S02/fixtures NEW_DIR/complete.jsonl
+94 fixtures match the frozen index. None executed.
+Osaka transaction_test 94/94 {'pass': 94, 'missing': 0}
+All selected cases passed.
+exit 0, expected 0
+## Missing result
+$ python3 -B tools/repro/gate.py score evidence/S02/osaka-transaction.jsonl evidence/S02/fixtures NEW_DIR/missing.jsonl
+94 fixtures match the frozen index. None executed.
+Osaka transaction_test 93/94 {'pass': 93, 'missing': 1}
+Incomplete or failed selection.
+exit 1, expected 1
+## Duplicate result
+$ python3 -B tools/repro/gate.py score evidence/S02/osaka-transaction.jsonl evidence/S02/fixtures NEW_DIR/duplicate.jsonl
+ERROR Unknown or duplicate result: 7502a9eccbbe3657df077f50fbd9493239314389cb6d7d766ad0daf9f9039f01
+94 fixtures match the frozen index. None executed.
+exit 2, expected 2
+## Unsupported case
+$ python3 -B tools/repro/gate.py score evidence/S02/osaka-transaction.jsonl evidence/S02/fixtures NEW_DIR/unsupported.jsonl
+94 fixtures match the frozen index. None executed.
+Osaka transaction_test 93/94 {'unsupported': 1, 'pass': 93, 'missing': 0}
+Incomplete or failed selection.
+exit 1, expected 1
+## Changed expected output
+$ python3 -B tools/repro/gate.py score evidence/S02/osaka-transaction.jsonl NEW_DIR/changed-fixtures NEW_DIR/complete.jsonl
+ERROR Fixture content differs: tests/frontier/validation/test_transaction_rlp.py::test_to_address_size[fork_Osaka-transaction_test-size_21-error_TransactionException.ADDRESS_TOO_LONG]
+exit 2, expected 2
+## Shortened selection
+$ python3 -B tools/repro/gate.py score NEW_DIR/short-manifest.jsonl evidence/S02/fixtures NEW_DIR/short.jsonl
+ERROR Manifest differs from the frozen selection
+exit 2, expected 2
+## Known gap, the kit alone accepts the shortened selection
+$ python3 -B parity/tools/parity.py score NEW_DIR/short-manifest.jsonl NEW_DIR/short.jsonl
+Osaka transaction_test 1/1 {'pass': 1, 'missing': 0}
+All selected cases passed.
+exit 0, expected 0
+## Control, untouched smoke expectations
+$ python3 -B NEW_DIR/kit/tools/parity.py smoke -- python3 -B tools/repro/echo.py parity/data/smoke.jsonl
+Smoke: 235/235 passed. Missing 0.
+exit 0, expected 0
+## Changed smoke expectation, exact-42 ends 2b in place of 2a
+$ python3 -B NEW_DIR/kit/tools/parity.py smoke -- python3 -B tools/repro/echo.py parity/data/smoke.jsonl
+FAIL exact-42 output expected 0x000000000000000000000000000000000000000000000000000000000000002b got 0x000000000000000000000000000000000000000000000000000000000000002a
+Smoke: 234/235 passed. Missing 0.
+exit 1, expected 1
+## Input digests
+caf16ce2d567f0a980e499a45c3e75ab36e9cec39772e39cbadbb87dd2ee0a8f  complete.jsonl
+ffd665a372a989ef1a93be871b6503e774f9ab7117f7903736488aa5236f6618  duplicate.jsonl
+f4a1510241f90985fca318cd43d247c3a02b956f41f89e5409e3fc2fbdaf50c9  missing.jsonl
+c6ae3b1125b1db59fae077d0a32e6bcc7716434df3b8cc106e3148f312c13884  short.jsonl
+ceee156f236d17c215074ad6bf4e3304bb6966a9c5ab177bd4d2824ab850456e  short-manifest.jsonl
+d48228fa3a0f9fd00dfed048669f000dbc78857c81f280cf11ccddd4cd3b3e7c  unsupported.jsonl
+aa8b478dd784c61f6e0abe29c6e4ef4e192dfba69dac01580138df64ac7649d8  changed-fixtures/transaction_tests/for_osaka/frontier/validation/transaction_rlp/to_address_size.json
+b5c2cf49ef21653f246336dd5b780928750e6ad162b606b1068fb93e55e93952  kit/data/smoke.jsonl
