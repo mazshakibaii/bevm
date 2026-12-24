@@ -1,0 +1,124 @@
+---
+title: Benchmarks
+description: The latest comparison with REVM on four synthetic transaction workloads, its uncertainty, what the timer left out and the earlier results that disagree.
+---
+
+REVM remains the recommended default. BEVM was faster in the current transaction test, and that test is four synthetic workloads on one machine. Read the scope before the numbers.
+
+## Scope
+
+| Property | Value |
+|---|---|
+| Workloads | Four, all synthetic. ETH transfer, ERC-20 transfer, token swap, and a mixed block of 256 transactions |
+| Machine | One VM. An AMD EPYC guest with 8 vCPUs, pinned to CPU 7 |
+| Engines | BEVM at `9b908ce` and REVM 43.0.3 from the pinned v120 revision |
+| Runs | 36 paired runs for each workload |
+| Date | 24 December 2026 |
+| Correctness | Both engines match Geth v1.17.12 on gas, logs, state root and receipts root for all four |
+
+## Results
+
+| Workload | REVM (Rust) | BEVM (Blood) | Measured median speedup | 95% interval |
+|---|---:|---:|---:|---:|
+| ETH transfer | 0.77 µs | 0.40 µs | 1.92× | 1.87–1.96 |
+| ERC-20 transfer | 2.47 µs | 1.87 µs | 1.33× | 1.31–1.35 |
+| Token swap | 12.42 µs | 9.16 µs | 1.34× | 1.31–1.35 |
+| Mixed block, 256 transactions | 1.26 ms | 0.77 ms | 1.62× | 1.56–1.67 |
+
+The mixed block has 64 ETH transfers, 128 ERC-20 transfers and 64 swaps through a constant-product pool. Each transaction sees the changes made by earlier ones.
+
+### Speedup and the ratio of the times
+
+The two are different numbers. Each time is the median for one sequence. Each speedup is the median of 36 paired time ratios, REVM over BEVM. A median of ratios need not equal the ratio of two medians, so dividing one column by the other gives a slightly different figure. For the block, 1.26 divided by 0.77 is about 1.64, and the measured median speedup is 1.62.
+
+Intervals come from 5,000 bootstrap resamples of whole pairs.
+
+## What the timer covers
+
+| Inside the timer | Outside the timer |
+|---|---|
+| Transaction validation | Signature recovery |
+| Execution | Block validation and headers |
+| Fees and logs | System calls and withdrawals |
+| In-memory commits | Trie roots |
+| BEVM's jump checks and copies of called code | REVM's bytecode analysis, done once beforehand |
+| | Disk, memory use and cold starts |
+
+So these are not block import times. They measure in-memory execution of a sequence of transactions and nothing else.
+
+The last full row cuts in REVM's favour as a comparison of design, and it is each engine's usual policy. REVM analyses bytecode once outside the timer. BEVM checks jump targets and copies called code inside it.
+
+Each batch starts a process, makes one untimed pass, then times a number of passes from fresh copies of the starting state.
+
+## Uncertainty
+
+The protocol first times an engine against itself. Every 95% interval must lie within 0.95 to 1.05 and every batch must last at least 50 ms. All eight controls passed, and both comparisons were valid on the first attempt.
+
+| Control, time ratio | ETH | ERC-20 | Swap | Block |
+|---|---:|---:|---:|---:|
+| REVM against itself | 0.987–1.016 | 0.996–1.009 | 0.980–1.003 | 1.002–1.034 |
+| Previous BEVM against itself | 0.964–1.014 | 0.980–1.013 | 0.963–1.018 | 0.979–1.008 |
+
+Four caveats come with the table.
+
+- The REVM block control stayed inside the limits, but its interval excludes 1. A small bias on that row cannot be ruled out.
+- The block ratio drifted during the run. BEVM took 0.658 of REVM's time in the first 18 pairs and 0.593 in the last 18. Both halves favour BEVM.
+- Absolute times move between runs. The same REVM binary took 1.55 ms for the block in the earlier test and 1.26 ms here. Only paired ratios within a run are comparable.
+- It was a shared VM. Steal time rose during both runs.
+
+## Why the result may not transfer
+
+- **Input reuse.** BEVM remembers recent mapping-key hashes. The block has 32 users and two tokens, and 981 of 1,152 lookups hit, as reported by the engineer. Workloads with less repetition will gain less. Whether REVM has an equivalent was not checked.
+- **Fixed storage.** The contracts, accounts and slots are fixed and preloaded in memory. Nothing measures how time grows with state size.
+- **Hardware.** One x86-64 machine. arm64 is untested.
+- **No precompiles or signatures.** The workloads do not exercise the parts of BEVM that leave Blood.
+
+[Performance design](/performance-design) describes the changes behind the numbers, including two that are not proven to help on their own.
+
+## Earlier results
+
+Three earlier measurements exist. They used older engines or a different protocol and they do not agree with the table above, which is the reason to keep them visible.
+
+| When | Engine | What was measured | Result |
+|---|---|---|---|
+| First comparison | Before the optimised interpreter | A planned frame speed test | Inconclusive. Neither allowed attempt gave a usable ratio. An extra exploratory run had BEVM take about 2.0 times as long on a 1,000-turn loop and less time on three tiny frames |
+| Frame timings | A previous engine | Four standalone frames, no calls or storage | BEVM faster on all four, from 1.36× to 2.81×. The first noise check failed and the planned retry passed. Not repeated with the current engine |
+| First transaction test | Before the changes at `9b908ce` | The same four transaction workloads | REVM faster on all four. It ran the block 1.72× as fast as BEVM, interval 1.68–1.77 |
+| Current transaction test | `9b908ce` | The same four transaction workloads | The table above |
+
+The frame timings include frame setup and REVM's bytecode analysis, which may account for some of the difference on tiny frames. Those costs were not isolated.
+
+Sources, in the same order, are the <Src path="evidence/comparison/report.md">comparison report</Src>, the <Src path="evidence/performance/revm.md">frame timing report</Src>, the <Src path="evidence/workloads/report.md">first transaction report</Src> and the <Src path="evidence/transactions/performance/report.md">current performance report</Src>.
+
+The first comparison also looked at two things besides speed. The Blood and Rust compilers caught the same 4 of 7 planted faults. On two small tasks Rust was quicker to write and build, and the Blood programs were about 35% smaller.
+
+## Reproduce
+
+Start in a full clone on a quiet x86-64-v3 Linux machine with the [replay prerequisites](/replay#prerequisites).
+
+```bash
+W=$(mktemp -d)
+d=experiments/workloads
+git worktree add --detach "$W/old" 1380d7b
+git worktree add --detach "$W/new" 9b908ce
+(cd "$W/old" && bash $d/blood/build.sh "$W/base" && bash $d/revm/build.sh "$W/rust" && python3 -B $d/fixtures/generate.py "$W/cases")
+cd "$W/new"
+bash $d/blood/build.sh "$W/engine"
+taskset -c 7 python3 -B $d/run.py "$W/engine/bevm-bench" "$W/base/bevm-bench" "$W/cases" "$W/previous"
+taskset -c 7 python3 -B $d/run.py "$W/engine/bevm-bench" "$W/rust/revm-bench" "$W/cases" "$W/revm"
+bash $d/oracle/run.sh "$W/oracle" "$W/engine/bevm-bench" "$W/rust/revm-bench"
+```
+
+The oracle step also needs Go and uv. The workload contracts are in <Src path="experiments/workloads/fixtures/contracts/Workload.sol">`Workload.sol`</Src> and the acceptance rule for a timing run is in <Src path="experiments/workloads/RULE.md">`RULE.md`</Src>.
+
+## Comparing fairly
+
+If you run your own comparison, a few habits keep it honest.
+
+- Pair the runs and report ratios within a run. Absolute times on a shared machine wander.
+- Time each engine against itself first. If that control does not sit near 1, the machine is too noisy to say anything.
+- Say what the timer covers for each engine, especially bytecode analysis and caching.
+- Check outputs against an independent reference before timing. A fast wrong answer is still wrong.
+- Report the hit rate of BEVM's hash table for your workload.
+
+No adoption, release or gate decision follows from these results.

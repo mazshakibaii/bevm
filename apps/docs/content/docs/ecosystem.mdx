@@ -1,0 +1,63 @@
+---
+title: Ecosystem
+description: How BEVM relates to Blood, REVM, Aorta and the two optional projects named Beth and BloodVM.
+---
+
+BEVM is an independent library. It executes Ethereum transactions and stops there. Several neighbouring names come up in the repository, and they are easy to run together.
+
+## At a glance
+
+| Name | What it is | Relation to BEVM |
+|---|---|---|
+| BEVM | The Blood Ethereum Virtual Machine. An embeddable execution library | This project |
+| Blood | The programming language BEVM is written in | Compiler and standard library. Pinned at 0.0.21 |
+| REVM | The Rust EVM | Pinned comparator for tests and benchmarks. Its precompile library does BEVM's precompile arithmetic |
+| EELS | The Ethereum Execution Layer Specification | Source of the fixtures that define a pass |
+| Beth | An optional Ethereum execution client that could be built around BEVM | A separate idea. Not part of this library |
+| BloodVM | An optional native guest runtime with its own resource and permission rules | A separate idea. Disabled in Ethereum mode |
+| Aorta | An independent blockchain in development | A separate project. BEVM does not depend on it |
+
+## Blood
+
+[Blood](https://github.com/anomalyco/blood) is the language and toolchain. BEVM uses release 0.0.21, checked by SHA-256 in the <Src path="tools/blood/install.sh">installer</Src>. Blood is pre-alpha, which is one reason BEVM calls itself experimental.
+
+The engine uses only the Blood standard library. Capabilities are declared for each package, and the library functions need none. The command-line programs ask for standard input and output and the process arguments.
+
+## REVM
+
+REVM is the reference the project measures itself against, at v120, commit `6b2e655b`. The repository's guidance is to preserve REVM as a viable outcome, and the release notes say plainly that REVM remains the recommended default.
+
+REVM plays three roles here. It is the comparator for the 235 frames. It is the opponent in the [benchmarks](/benchmarks). And its `revm-precompile` crate is the backend that computes precompiles for BEVM, which means agreement between the two engines is no evidence about that arithmetic.
+
+The official fixtures remain the oracle for parity. REVM's results aid diagnosis.
+
+## Beth and BloodVM
+
+The <Src path="GLOSSARY.md">glossary</Src> defines both, and <Src path="docs/adr/0001-discovery.md">ADR 0001</Src> keeps them apart on purpose.
+
+**Beth** is the name for an optional Ethereum execution client built around BEVM, which would pair with a consensus client. A client needs networking, a database, block processing and RPC. BEVM has none of those and Beth is not in this repository's library.
+
+**BloodVM** is the name for an optional guest runtime with new native resource and permission semantics. It is disabled in Ethereum mode, and the Ethereum profile is kept free of proprietary state transitions.
+
+The decision record funds the execution library, the client and the native runtime as separately gated investments, so that a negative result can stop one track without blocking the others. No gate has been approved. Treat both names as plans.
+
+The <Src path="parity/BEVM-Handover.md">original handover</Src> describes the wider roadmap these names come from. It is a planning document and predates the engine. Where it and the current source differ, the source is right.
+
+## Aorta
+
+[Aorta](https://docs.aorta.network/) is an independent blockchain in development, with its own documentation. This site lives under its domain and borrows its typeface and colours.
+
+The relationship is loose. BEVM is not Aorta's consensus, not its client and not a component Aorta has adopted. Aorta's documentation describes its own execution plans. BEVM can be read, built and tested without knowing anything about Aorta, and nothing in the engine refers to it.
+
+## The fixtures and the parity kit
+
+Expected results come from EELS `tests@v21.0.3`, commit `391d8a05`. The archive's size and SHA-256 are in <Src path="parity/data/release.json">`release.json`</Src> and are checked before use. The archive is not in the repository.
+
+The <Src path="parity/README.md">parity kit</Src> is a frozen set of tools and baselines for comparing frame engines. Its 235 smoke frames are the third headline number. New adapters, fixtures and reports live outside it.
+
+## Contributing
+
+Work happens through GitHub issues, one branch per issue. <Src path="CONTRIBUTING.md">CONTRIBUTING.md</Src> lists which check fits which change, and <Src path="AGENTS.md">AGENTS.md</Src> is the guide for coding agents. The rule that matters most is in both. Record unsupported inputs, uncertainty and failures as carefully as successes.
+
+- [Source on GitHub](https://github.com/mazshakibaii/bevm)
+- [Issues](https://github.com/mazshakibaii/bevm/issues)

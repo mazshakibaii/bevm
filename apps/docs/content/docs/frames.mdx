@@ -1,0 +1,98 @@
+---
+title: Run frames and nested calls
+description: Run bytecode directly with execute, execute_in and execute_calls, or single-step it with Frame.step.
+---
+
+A frame is one invocation with its own code, stack, memory, gas and outcome. Frame gas excludes the transaction's intrinsic cost. BEVM offers three ways to run one, each adding a layer.
+
+| Function | Adds | Still reports as `Unsupported` |
+|---|---|---|
+| <Src path="core/bevm/frame.blood">`execute`</Src> | Nothing. Pure bytecode | Every opcode that needs a host, such as `SLOAD`, `CALL` and `LOG0` |
+| <Src path="core/bevm/execution.blood">`execute_in`</Src> | State, logs, the call context and the block environment | `CALL`, `CALLCODE`, `DELEGATECALL`, `STATICCALL`, `CREATE`, `CREATE2` |
+| <Src path="core/bevm/calls.blood">`execute_calls`</Src> | Nested calls and creations | Precompile targets, unless you use `execute_calls_with` |
+
+## A frame with no host
+
+```rust
+// PUSH1 42, PUSH0, MSTORE, PUSH1 32, PUSH0, RETURN
+let code: [u8; 8] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+let done = bevm.execute(.Osaka, code, 16)
+// done.halt is .Return, done.gas_left is 0, done.output is the word 42
+```
+
+This is the first row of <Src path="adapters/frames.jsonl">`adapters/frames.jsonl`</Src>. The program needs exactly 16 gas. With 15 it halts as `OutOfGas`, which is an EVM result and a perfectly respectable one.
+
+An `Outcome` has three fields.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `halt` | `Halt` | Why the frame stopped |
+| `gas_left` | `u64` | Kept only for `Stop`, `Return` and `Revert`. Otherwise 0. Excludes any refund |
+| `output` | `Vec<u8>` | Return or revert data |
+
+## Single-step
+
+`Frame.step` executes one instruction and returns `.None` while the frame continues. It is the reference definition of every opcode that needs no host.
+
+```rust
+let f = bevm.Frame.new(gas)
+loop {
+    // inspect f.pc, f.gas, f.stack and f.memory here
+    if f.step(fork, code) is .Some(halt) {
+        return bevm.Frame.finish(move f, halt)
+    }
+}
+```
+
+This is how `bevm-frame --trace` works, in <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src>. `Frame.step_in` is the same with a host. It never rolls back, so a caller that steps must take its own checkpoint.
+
+## A frame with state
+
+```rust
+let s = State.new(false)                  // false means unlisted data is Missing
+s.load_account(address, .Some(account))   // prestate, not journaled
+s.load_slot(key, value)                   // sets original and current
+let _ = s.warm_account(address)           // you warm sender, target, coinbase and the access list
+let mark = s.checkpoint()
+let done = execute_in(Frame.new(gas), .Osaka, code, ctx, env, mut s)
+s.release(mark)?                          // commit. Or s.rollback(mark)? to undo
+s.end_transaction()                       // read s.logs, s.refund and s.touched first
+```
+
+`ctx` is a `CallContext` with the executing `address`, the `caller`, the `value` and `is_static`. The worked examples in <Src path="core/bevm/host_examples_tests.blood">`host_examples_tests.blood`</Src> build one, with expected gas derived by hand from the EIPs.
+
+`execute_in` keeps the frame's changes on `Stop` and `Return` only. Every other halt, `Unsupported` included, undoes the frame's accounts, storage, transient storage, logs, refund, warm entries and touches.
+
+It leaves a fair amount to you. It does not move value, change nonces, apply EIP-7702 delegations or run precompiles. `SELFDESTRUCT` runs, but you must delete the accounts in `State.destroyed` yourself. [State and host duties](/state) has the checklist.
+
+## Nested calls
+
+`execute_calls` takes the same arguments and also runs the four call opcodes, `CREATE` and `CREATE2`. Use it for a transaction's top frame.
+
+```rust
+let done = execute_calls(Frame.new(gas), .Osaka, code, ctx, env, mut s)
+```
+
+The worked examples in <Src path="core/bevm/calls_examples_tests.blood">`calls_examples_tests.blood`</Src> wrap each run in an outer checkpoint, which is a good habit.
+
+```rust title="core/bevm/calls_examples_tests.blood"
+let ctx = CallContext { address: Word.of(CX_ME), caller: Word.of(0xcc), value: Word.of(7), is_static: false }
+let outer = s.checkpoint()
+let o = execute_calls(Frame.new(gas), fork, code, ctx, hx_env(1000), mut s)
+let closed = try {
+    s.release(outer)?
+    true
+} catch { StaleCheckpoint {} => false }
+```
+
+You still prepare the root frame. Move its value, warm the usual addresses and charge intrinsic gas first. The engine moves the value of nested calls and creations only. If the root target has an EIP-7702 delegation, resolve it first, warm the delegate at no charge and pass the delegate's code. `tx_transition` does all of this, which is the best argument for using [`tx_apply`](/transactions) when you can.
+
+[Nested calls and reverts](/calls) describes what happens inside.
+
+## Call data and return data
+
+`Frame.new(gas)` starts with empty buffers. `Frame.with_buffers(gas, calldata, returndata)`, in <Src path="core/bevm/memory.blood">`core/bevm/memory.blood`</Src>, supplies call data and the return data of a previous call. Create frames with one of these two functions. The `starts` and `scanned` fields are jump bookkeeping and should start empty.
+
+## Forks
+
+`Fork` has two variants, `Prague` and `Osaka`. The transaction engine accepts Osaka only. The frame interpreter has some Prague rules with small tests and no scored corpus, so treat `.Prague` as a development aid. [Fork support and limits](/support) has the detail.

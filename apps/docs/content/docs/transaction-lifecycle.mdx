@@ -1,0 +1,82 @@
+---
+title: Transaction acceptance and state effects
+description: What happens between signed bytes and a receipt. Decoding, validation order, payment, execution, refunds and the cleanup at the end.
+---
+
+<TransactionFlow />
+
+## Before the engine
+
+Two steps happen outside `tx_apply`.
+
+**Decoding.** The `eth_tx` package turns bytes into fields for legacy transactions and types 1 to 4. It checks the RLP shape, canonical integers, signature ranges and the chain ID. It does no hashing, no sender recovery and no intrinsic gas. The <Src path="core/eth_tx/README.md">`eth_tx` README</Src> lists every error name it reports. A type 3 network wrapper that carries the blobs themselves is `unsupported`.
+
+**Recovery.** Something must recover the sender from the signature, and for type 4 the authority of each tuple. BEVM has no secp256k1 in Blood. In the replay, <Src path="adapters/tx/oracle.py">`oracle.py`</Src> does it in Python with pinned libraries. An embedder must bring their own.
+
+The result is a `Tx` with a `sender`, which is where the engine starts.
+
+## Validation
+
+<Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> decides whether Osaka accepts the transaction and at what price. It reads the state and changes nothing. The first failure wins.
+
+| Order | Check | Failure |
+|---|---|---|
+| 1 | The engine can run it. Type at most 4, sender and target listed in the prestate, no precompile target without a backend | `TxUnsupported` |
+| 2 | Gas limit covers the intrinsic gas | `INTRINSIC_GAS_TOO_LOW` |
+| 3 | Gas limit covers the EIP-7623 floor | `INTRINSIC_GAS_BELOW_FLOOR_GAS_COST` |
+| 4 | Init code within 49,152 bytes | `INITCODE_SIZE_EXCEEDED` |
+| 5 | Gas limit within 16,777,216, the EIP-7825 cap | `GAS_LIMIT_EXCEEDS_MAXIMUM` |
+| 6 | Nonce below its maximum | `NONCE_IS_MAX` |
+| 7 | Fee ordering and base fee | `PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS`, `INSUFFICIENT_MAX_FEE_PER_GAS` |
+| 8 | Gas limit within the block's | `GAS_ALLOWANCE_EXCEEDED` |
+| 9 | Blob and set-code rules | The type 3 and type 4 names |
+| 10 | Sender's nonce, balance and code | `NONCE_MISMATCH_TOO_LOW`, `NONCE_MISMATCH_TOO_HIGH`, `INSUFFICIENT_ACCOUNT_FUNDS`, `SENDER_NOT_EOA` |
+
+The table groups the checks for reading. The exact order is the source's, and the source follows the Osaka specification.
+
+### Intrinsic gas
+
+| Part | Gas |
+|---|---|
+| Base | 21,000 |
+| Each zero byte of data | 4 |
+| Each other byte of data | 16 |
+| Each access-list address | 2,400 |
+| Each access-list storage key | 1,900 |
+| A creation | 32,000, plus 2 for each 32-byte word of init code |
+| Each authorisation tuple | 25,000, charged even if the tuple is skipped |
+
+The EIP-7623 floor is 21,000 plus 10 for each zero byte and 40 for each other byte. It is the minimum the transaction pays whatever execution uses.
+
+### The plan
+
+Validation returns a `TxPlan` with the sender's `gas_price`, the beneficiary's `tip`, the `intrinsic` gas, the `floor` and the whole `blob_fee` in wei. The blob fee is burned and never refunded. `blob_price` in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> computes the EIP-4844 price in exact integers, with at most 6 blobs in one transaction.
+
+The sender's balance check compares gas limit times maximum fee, plus blob gas times maximum blob fee, plus value, at full width. A cost over 256 bits cannot wrap round to something affordable.
+
+## Transition
+
+<Src path="core/bevm/tx_transition.blood">`tx_transition`</Src> runs a transaction that validation accepted on the same state. Everything happens inside one outer checkpoint.
+
+1. **Charge the sender.** Raise the nonce, then take gas limit times gas price and the blob fee from the balance. A creation derives its address from the nonce before the increment.
+2. **Warm addresses.** The sender, the target, the beneficiary and the access list, under EIP-2929, EIP-2930 and EIP-3651. Precompiles are warm through a flag.
+3. **Apply authorisations.** For type 4, write each valid delegation. This sits outside the frame's checkpoint, so a failed call keeps the delegations and their refund. An authority that already exists gives back 12,500 of the 25,000 gas its tuple paid.
+4. **Run the root frame.** A call moves the value and runs the target's code with every call it makes. If the target has a delegation, the delegate's code runs. A creation runs the data as init code and stores what it returns. The frame gets the gas limit less the intrinsic gas.
+5. **Work out gas used.** Gas limit less what the frame left. Then subtract the refund, capped at a fifth of gas used under EIP-3529. Then raise the result to the floor if it is below.
+6. **Settle.** Return the unused gas to the sender at the gas price. Pay the beneficiary gas used times the tip. The base fee part is burned by simply not being paid to anyone.
+7. **Clean up.** Delete accounts in `destroyed`. Then delete the sender, the beneficiary, the target and every touched account that is empty, under EIP-161.
+8. **Return the receipt.** `success` is true for `Stop` and `Return`. `output` is kept for `Return` and `Revert`. The logs move into the receipt and the transaction ends in the state.
+
+## When the root frame fails
+
+A revert or an exceptional halt in the root frame is still an accepted transaction. The value moves back and the frame's changes are undone. The sender keeps the raised nonce and pays for the gas, and the receipt says `success: false`.
+
+## When the engine cannot continue
+
+If anything inside ends as `Unsupported`, or a read hits `Missing`, `tx_transition` fails with `TxUnsupported`. The outer checkpoint rolls back, and `env.origin`, `env.gas_price` and `env.blob_hashes` are restored. A failure changes neither the state nor the environment.
+
+The transition also refuses a few states that validation should have made impossible, with reasons such as `gas limit below the plan` and `negative refund`. They are guards against a caller passing a plan that belongs to a different state.
+
+## What the fixtures can check
+
+The state tests compare the status, the gas used, the logs and the post-state root. They publish no return data, so the `output` field is checked for form only. [Verification](/verification#state-tests) has the detail.

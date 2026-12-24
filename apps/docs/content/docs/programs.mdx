@@ -1,0 +1,131 @@
+---
+title: Programs and wire formats
+description: The command-line programs built from the workspace, their only flags and the JSON lines they read and write.
+---
+
+Each program reads JSON lines on standard input and writes one reply line for each input line, in order. The flags below are all the flags there are. Any other argument prints a usage line and exits 2.
+
+| Program | Usage | Source |
+|---|---|---|
+| `bevm-frame` | `bevm-frame [--trace] < frames.jsonl` | <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src> |
+| `bevm-tx` | `bevm-tx [--native] < cases.jsonl` | <Src path="core/bevm_tx/cli.blood">`core/bevm_tx/cli.blood`</Src> |
+| `eth-tx` | `tx < transactions.jsonl` | <Src path="core/eth_tx/cli.blood">`core/eth_tx/cli.blood`</Src> |
+| `eth-trie` | Reads post-states, writes roots | <Src path="core/eth_trie/cli.blood">`core/eth_trie/cli.blood`</Src> |
+| `native-precompile` | One precompile call per line. Rust | <Src path="adapters/precompile/README.md">`adapters/precompile`</Src> |
+
+[Build and test](/build#the-programs) has the build commands.
+
+## bevm-frame
+
+Runs one frame with no host. Each input line has exactly four fields, so an expected value cannot reach the engine.
+
+```json
+{"id":"exact-42","fork":"Osaka","code":"0x602a5f5260205ff3","gas":16}
+```
+
+```json
+{"id":"exact-42","status":"success","gasLeft":0,"output":"0x000000000000000000000000000000000000000000000000000000000000002a"}
+```
+
+| Field | In | Meaning |
+|---|---|---|
+| `id` | Both | Echoed |
+| `fork` | Input | `"Osaka"` or `"Prague"` |
+| `code` | Input | Hex with `0x` |
+| `gas` | Input | Gas for the frame |
+| `status` | Reply | `success`, `revert`, `exception` or `unsupported` |
+| `gasLeft`, `output` | Reply | Present unless `unsupported` |
+| `opcode` | Reply | Only for `unsupported`. The opcode the engine could not run |
+| `halt` | Reply | Only with `--trace`. The `Halt` variant |
+
+With `--trace` the program writes one line per step before each result, with `pc`, `op`, `gas`, `depth`, `top` and `memory`. The trace uses `Frame.step` alone. The plain command uses the fast path.
+
+```bash
+printf '%s\n' '{"id":"exact-42","fork":"Osaka","code":"0x602a5f5260205ff3","gas":16}' | ./bevm-frame --trace
+```
+
+Through this program, opcodes that need a host report `unsupported`. So does memory above 64 MiB. <Src path="adapters/frames.jsonl">`adapters/frames.jsonl`</Src> has more sample rows.
+
+## bevm-tx
+
+Runs one transaction case per line through `tx_apply`. The input has an `id`, a `fork`, an `env`, a `pre` state and an explicit `tx` with the recovered sender. <Src path="core/bevm/tx_wire.blood">`tx_wire.blood`</Src> defines both shapes.
+
+| Input field | Contents |
+|---|---|
+| `id` | A string. A line with no readable id makes the program exit 2 with no replies |
+| `fork` | Must be `"Osaka"`. Anything else is `unsupported` with reason `fork is not Osaka` |
+| `env` | The block environment, in the fixture's naming, such as `currentCoinbase` |
+| `pre` | Accounts by address, each with its balance, nonce, `code` and `storage` |
+| `tx` | `type`, `sender`, `to`, `data`, `accessList` and the fee fields. Type 3 adds `maxFeePerBlobGas` and `blobVersionedHashes`. Type 4 adds `authorizationList` |
+
+For types 0 and 1 the gas price fills both fee fields. Each `authorizationList` entry holds `chainId`, `address`, `nonce` and `authority`, where `authority` is the recovered signer or `0x` if the signature names none. The signature itself is not sent. The engine requires the type-specific fields for their type and refuses them for any other.
+
+An executed transaction gets an `accepted` reply.
+
+```json
+{"id":"...","status":"accepted","output":"0x","gasUsed":21000,"success":true,"logs":[],"post":{}}
+```
+
+The values above show the shape only. `post` holds the state after the transaction. A transaction with no receipt gets a `status` and a `reason`.
+
+| `status` | `reason` holds | Meaning |
+|---|---|---|
+| `invalid` | The EELS exception name | Osaka rejects the transaction |
+| `unsupported` | The engine's reason | Never an Ethereum result |
+| `error` | Such as `malformed engine input` | The input line was bad |
+
+### Native mode
+
+With `--native` each line also carries precompile answers, in the shape <Src path="core/bevm/native_wire.blood">`native_wire.blood`</Src> defines. A run that stopped for want of an answer replies `pending` with the address, gas and input of the request. <Src path="adapters/precompile/bridge.py">`bridge.py`</Src> is the program that speaks this protocol.
+
+## eth-tx
+
+Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}` with no other field.
+
+| Reply | Shape |
+|---|---|
+| Decoded | `{"status":"decoded","type":0,...}` with `nonce`, `gasLimit`, `to`, `value`, `data`, `v`, `r`, `s` as raw hex |
+| Invalid | `{"status":"invalid","error":"TransactionException.NAME"}` |
+| Unsupported | `{"status":"unsupported","reason":"..."}` for a malformed input line or a type 3 network wrapper with blobs |
+
+Zero and an empty `to` are `0x`. Typed transactions put the y parity in `v`. Input that is not UTF-8 exits 2 with no output lines.
+
+| Type | Extra fields |
+|---|---|
+| 0 | `gasPrice` |
+| 1 | `gasPrice`, `chainId`, `accessList` with `address` and `storageKeys` |
+| 2 | `chainId`, `maxPriorityFeePerGas`, `maxFeePerGas`, `accessList` |
+| 3 | Type 2 fields, `maxFeePerBlobGas`, `blobVersionedHashes` |
+| 4 | Type 2 fields, `authorizationList` with `chainId`, `address`, `nonce`, `yParity`, `r`, `s` |
+
+The decoder does no hashing, sender recovery or intrinsic gas. Chain 1 is a constant. The <Src path="core/eth_tx/README.md">`eth_tx` README</Src> lists every error name and two known deviations.
+
+## native-precompile
+
+The Rust backend runs one Osaka precompile per JSON line through `revm-precompile`. It has no EVM and no `revm` dependency.
+
+```json
+{"id":"x","address":"0x0000000000000000000000000000000000000004","gas":60,"input":"0x01"}
+{"gasUsed":18,"id":"x","output":"0x01","status":"done"}
+```
+
+| `status` | Other fields | Meaning |
+|---|---|---|
+| `done` | `gasUsed`, `output` | Success. A failed ecrecover or P256VERIFY is `done` with output `0x` |
+| `halted` | `reason` | Exceptional halt, out of gas included. The caller loses all the gas |
+| `unsupported` | `reason` | Not an Osaka precompile, gas over 16,777,216 or input over 4 MiB |
+| `error` | `reason` | Host fault. Never an EVM result |
+
+An unreadable line exits 2 after the earlier replies.
+
+## Scripts
+
+These are the documented entry points for building and checking. Their options are described on the pages linked.
+
+| Script | Purpose | Page |
+|---|---|---|
+| <Src path="tools/ci/verify.sh">`tools/ci/verify.sh`</Src> | Offline checks. Skips native tests without binaries | [Build and test](/build#offline-checks) |
+| <Src path="tools/blood/check.sh">`tools/blood/check.sh`</Src> | Install and verify Blood 0.0.21, run workspace checks | [Build and test](/build#pinned-blood) |
+| <Src path="tools/evm/prepare.sh">`tools/evm/prepare.sh`</Src> | Prepare pinned dependencies | [Replay](/replay#prepare-and-replay) |
+| <Src path="evidence/sprint/replay.sh">`evidence/sprint/replay.sh`</Src> | Run every frozen Osaka case | [Replay](/replay#prepare-and-replay) |
+| <Src path="tools/release/verify.sh">`tools/release/verify.sh`</Src> | Build, test and replay in one command | [Build and test](/build#one-command-for-a-native-result) |
