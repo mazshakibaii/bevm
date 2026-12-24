@@ -1,0 +1,447 @@
+/// The BEVM lockup: a ruby glass Ethereum mark, path traced, beside flat drawn letters.
+/// Everything outside the two is transparent. Geometry, light, type and alpha are computed here.
+namespace ruby
+
+@derive(Copy)
+pub struct V { x: f64, y: f64, z: f64 }
+
+@inline
+priv fn v(x: f64, y: f64, z: f64) -> V { V { x, y, z } }
+
+@inline
+priv fn V.add(a: V, b: V) -> V { v(a.x + b.x, a.y + b.y, a.z + b.z) }
+
+@inline
+priv fn V.sub(a: V, b: V) -> V { v(a.x - b.x, a.y - b.y, a.z - b.z) }
+
+@inline
+priv fn V.mul(a: V, b: V) -> V { v(a.x * b.x, a.y * b.y, a.z * b.z) }
+
+@inline
+priv fn V.scale(a: V, s: f64) -> V { v(a.x * s, a.y * s, a.z * s) }
+
+@inline
+priv fn V.dot(a: V, b: V) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+@inline
+priv fn V.unit(a: V) -> V { a.scale(1.0 / std.f64.sqrt(a.dot(a))) }
+
+@inline
+priv fn V.cross(a: V, b: V) -> V {
+    v(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+@inline
+priv fn V.reflect(d: V, n: V) -> V { d.sub(n.scale(2.0 * d.dot(n))) }
+
+// ---- Random numbers -------------------------------------------------------------------------
+
+@overflow(wrap)
+@inline
+priv fn rand(mut s: u64) -> f64 {
+    s = s + 0x9E3779B97F4A7C15
+    let z: u64 = (s ^ (s >> 30)) * 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    ((z ^ (z >> 31)) >> 11).to_f64() * 1.1102230246251565e-16
+}
+
+// ---- Scene ----------------------------------------------------------------------------------
+
+/// The half space `n . p <= d`.
+@derive(Copy)
+pub struct Plane { n: V, d: f64 }
+
+/// A softbox: centre, half axes, colour. Brightness ramps along `b`; edges are feathered.
+pub struct Light { c: V, a: V, b: V, rgb: V, ramp: f64, feather: f64 }
+
+pub struct Scene { top: Vec<Plane>, left: Vec<Plane>, right: Vec<Plane>, lights: Vec<Light> }
+
+/// The part of a ray inside a convex solid.
+@derive(Copy)
+pub struct Span { t0: f64, t1: f64, n0: V, n1: V }
+
+/// `dye` is how strongly the solid that was hit colours light.
+@derive(Copy)
+pub struct Hit { t: f64, n: V, enter: bool, dye: f64 = 1.0 }
+
+const EYE: V = V { x: 0.35, y: 1.5, z: 7.5 }
+const GEM: V = V { x: -1.62, y: 0.15, z: -0.6 }
+const GEM_SCALE: f64 = 0.00365
+const GEM_HIGH: f64 = 421.0
+const IOR: f64 = 1.72
+const FAR: f64 = 1.0e9
+
+/// A plane with normal `n` cut `bevel` below the point `p`.
+priv fn cut(n: V, p: V, bevel: f64) -> Plane {
+    let u = n.unit()
+    Plane { n: u, d: u.dot(p) - bevel }
+}
+
+/// The outward normal of a face through three points, facing away from `inside`.
+priv fn face(a: V, b: V, c: V, inside: V) -> V {
+    let n = b.sub(a).cross(c.sub(a)).unit()
+    if n.dot(a.sub(inside)) < 0.0 { n.scale(-1.0) } else { n }
+}
+
+/// A point of the emblem, in the units of its flat drawing (256 wide, 417 high).
+priv fn gem(x: f64, y: f64, z: f64) -> V { GEM.add(v(x, y, z).scale(GEM_SCALE)) }
+
+/// The upper solid: a kite with a raised centre, bevelled along every edge.
+priv fn upper() -> Vec<Plane> {
+    let out: Vec<Plane> = []
+    let apex = gem(0.0, GEM_HIGH, 0.0)
+    let foot = gem(0.0, 131.0, 0.0)
+    let core = gem(0.0, 220.0, 0.0)
+    for sx in [-1.0f64, 1.0] {
+        let side = gem(128.0 * sx, 208.0, 0.0)
+        for sz in [-1.0f64, 1.0] {
+            let mid = gem(0.0, 266.0, 74.0 * sz)
+            let hi = face(apex, side, mid, core)
+            let lo = face(foot, side, mid, core)
+            out.push(cut(hi, side, 0.0))
+            out.push(cut(lo, side, 0.0))
+            out.push(cut(hi.add(lo), side, 0.0045))
+            if sz > 0.0 {
+                out.push(cut(v(hi.x, hi.y, 0.0), side, 0.0075))
+                out.push(cut(v(lo.x, lo.y, 0.0), side, 0.0075))
+            }
+            if sx > 0.0 {
+                out.push(cut(v(0.0, hi.y, hi.z), apex, 0.0045))
+                out.push(cut(v(0.0, lo.y, lo.z), foot, 0.0045))
+            }
+        }
+    }
+    out
+}
+
+/// Half of the lower chevron. The two halves meet at the plane through the centre.
+priv fn lower(sx: f64) -> Vec<Plane> {
+    let out: Vec<Plane> = []
+    let side = gem(128.0 * sx, 170.0, 0.0)
+    let foot = gem(0.0, 0.0, 0.0)
+    let core = gem(30.0 * sx, 90.0, 0.0)
+    // The lid falls away to the back, so the notch reads as one clean edge from the camera.
+    let front = gem(0.0, 90.0, 50.0)
+    let back = gem(0.0, 78.0, -34.0)
+    let lid = face(side, front, back, core)
+    out.push(cut(lid, side, 0.0))
+    out.push(cut(v(0.0 - sx, 0.0, 0.0), foot, 0.0))
+    for sz in [-1.0f64, 1.0] {
+        let wall = face(side, foot, if sz > 0.0 { front } else { back }, core)
+        out.push(cut(wall, side, 0.0))
+        out.push(cut(wall.add(lid), side, 0.0045))
+        out.push(cut(v(0.0, wall.y, wall.z), foot, 0.0045))
+        if sz > 0.0 { out.push(cut(v(wall.x, wall.y, 0.0), foot, 0.006)) }
+    }
+    out
+}
+
+priv fn studio() -> Vec<Light> {
+    [
+        // The broad key behind the camera, then a tall strip to either side for the glints.
+        Light { c: v(1.0, 4.4, 10.0), a: v(9.0, 0.0, 0.0), b: v(0.0, 4.6, 0.0), rgb: v(1.40, 0.62, 0.56), ramp: 0.75, feather: 0.25 },
+        Light { c: v(-6.5, 2.6, 1.5), a: v(0.0, 0.0, 0.8), b: v(0.0, 3.2, 0.0), rgb: v(11.0, 9.0, 8.4), ramp: 0.55, feather: 0.12 },
+        Light { c: v(7.5, 3.0, 0.5), a: v(0.0, 0.0, 1.3), b: v(0.0, 3.0, 0.0), rgb: v(7.0, 6.7, 6.5), ramp: 0.3, feather: 0.15 },
+        // An overhead bar.
+        Light { c: v(0.0, 6.5, -2.0), a: v(6.5, 0.0, 0.0), b: v(0.0, 0.0, 0.9), rgb: v(6.0, 5.6, 5.2), ramp: 0.0, feather: 0.2 },
+        // Hot red panels behind the glass.
+        Light { c: v(-4.6, 2.2, -6.0), a: v(1.3, 0.0, 0.5), b: v(0.0, 2.4, 0.0), rgb: v(13.0, 2.2, 1.0), ramp: 0.5, feather: 0.4 },
+        Light { c: v(1.4, 3.2, -7.0), a: v(1.2, 0.0, -0.4), b: v(0.0, 1.8, 0.0), rgb: v(9.0, 1.0, 0.7), ramp: 0.4, feather: 0.5 },
+    ]
+}
+
+// ---- Glass ----------------------------------------------------------------------------------
+
+priv fn clip(planes: [Plane], o: V, d: V) -> Span {
+    let s = Span { t0: 0.0 - FAR, t1: FAR, n0: d, n1: d }
+    for p in planes {
+        let along = p.n.dot(d)
+        let gap = p.d - p.n.dot(o)
+        if std.f64.abs(along) < 1.0e-12 {
+            if gap < 0.0 { return Span { t0: FAR, ..s } }
+        } else {
+            let t = gap / along
+            if along < 0.0 {
+                if t > s.t0 { s.t0 = t; s.n0 = p.n }
+            } else if t < s.t1 { s.t1 = t; s.n1 = p.n }
+        }
+    }
+    if s.t0 >= s.t1 { s.t0 = FAR }
+    s
+}
+
+/// The first boundary of a span ahead of the ray's origin.
+@inline
+priv fn Span.ahead(s: Span) -> Hit {
+    if s.t0 >= FAR || s.t1 < 1.0e-7 { return Hit { t: FAR, n: s.n0, enter: true } }
+    if s.t0 > 1.0e-7 { Hit { t: s.t0, n: s.n0, enter: true } } else { Hit { t: s.t1, n: s.n1, enter: false } }
+}
+
+priv fn hit_gem(w: Scene, o: V, d: V) -> Hit {
+    // Bounding sphere around both solids.
+    let m = o.sub(gem(0.0, GEM_HIGH * 0.5, 0.0))
+    let b = m.dot(d)
+    if b * b - m.dot(m) + 0.62 < 0.0 { return Hit { t: FAR, n: d, enter: true } }
+    let a = clip(w.top, o, d).ahead()
+    let l = clip(w.left, o, d)
+    let r = clip(w.right, o, d)
+    let c = l.ahead()
+    if l.t0 < FAR && r.t0 < FAR && std.f64.max(l.t0, r.t0) <= std.f64.min(l.t1, r.t1) + 1.0e-7 {
+        // The halves touch along this ray, so they act as one solid.
+        let first = if l.t0 < r.t0 { l } else { r }
+        let last = if l.t1 > r.t1 { l } else { r }
+        c = Span { t0: first.t0, n0: first.n0, t1: last.t1, n1: last.n1 }.ahead()
+    } else {
+        let e = r.ahead()
+        if e.t < c.t { c = e }
+    }
+    // The lower solid is thinner, so its glass is dyed deeper to match.
+    if a.t < c.t { a } else { Hit { dye: 2.6, ..c } }
+}
+
+// ---- Light ----------------------------------------------------------------------------------
+
+priv fn sky(w: Scene, o: V, d: V, through: bool) -> V {
+    // Light that came through the glass also sees a warm tent, so no facet falls to plain black.
+    // Mirror reflections do not, which keeps the outer faces red instead of milky.
+    let up = std.f64.smoothstep(-0.5, 0.9, d.y)
+    let sum = if through { v(0.95, 0.36, 0.30).scale(0.22 + 1.1 * up * up) } else { v(0.05, 0.002, 0.004) }
+    for l in w.lights {
+        let n = l.a.cross(l.b)
+        let along = n.dot(d)
+        let m = l.c.sub(o)
+        let t = n.dot(m) / along
+        if t > 0.0 && t < FAR {
+            let q = d.scale(t).sub(m)
+            let a = q.dot(l.a) / l.a.dot(l.a)
+            let b = q.dot(l.b) / l.b.dot(l.b)
+            let ea = 1.0 - std.f64.abs(a)
+            let eb = 1.0 - std.f64.abs(b)
+            if ea > 0.0 && eb > 0.0 {
+                let soft = std.f64.smoothstep(0.0, l.feather, ea) * std.f64.smoothstep(0.0, l.feather, eb)
+                sum = sum.add(l.rgb.scale(soft * (1.0 + l.ramp * b)))
+            }
+        }
+    }
+    sum
+}
+
+priv fn fresnel(cos: f64, eta: f64) -> f64 {
+    let k = 1.0 - eta * eta * (1.0 - cos * cos)
+    if k <= 0.0 { return 1.0 }
+    let c = std.f64.sqrt(k)
+    let s = (eta * cos - c) / (eta * cos + c)
+    let p = (cos - eta * c) / (cos + eta * c)
+    (s * s + p * p) * 0.5
+}
+
+/// Follows one path that starts by meeting the glass at `first`. `r0` is a well spread number
+/// for the first choice between reflection and refraction.
+priv fn trace(w: Scene, eye: V, dir: V, first: Hit, r0: f64, mut seed: u64) -> V {
+    let o = eye
+    let d = dir
+    let g = first
+    let gain = v(1.0, 1.0, 1.0)
+    let through = false
+    for bounce in 0..24 {
+        if g.t >= FAR { break }
+        if !g.enter {
+            // Beer-Lambert absorption: thin glass stays cherry, deep glass goes to blood.
+            let depth = 0.0 - g.t * g.dye
+            gain = gain.mul(v(std.f64.exp(depth * 0.2), std.f64.exp(depth * 4.8), std.f64.exp(depth * 3.9)))
+        }
+        let n = if g.enter { g.n } else { g.n.scale(-1.0) }
+        let eta = if g.enter { 1.0 / IOR } else { IOR }
+        let cos = 0.0 - d.dot(n)
+        let f = fresnel(cos, eta)
+        // Sample outer reflections more often than their share, to keep glints clean.
+        let pick = if g.enter { std.f64.max(f, 0.4) } else { f }
+        o = o.add(d.scale(g.t))
+        if (if bounce == 0 { r0 } else { rand(mut seed) }) < pick {
+            gain = gain.scale(f / pick)
+            d = d.reflect(n).unit()
+            o = o.add(n.scale(1.0e-6))
+            through = false
+        } else {
+            gain = gain.scale((1.0 - f) / (1.0 - pick))
+            let k = 1.0 - eta * eta * (1.0 - cos * cos)
+            d = d.scale(eta).add(n.scale(eta * cos - std.f64.sqrt(std.f64.max(k, 0.0)))).unit()
+            o = o.sub(n.scale(1.0e-6))
+            through = true
+        }
+        g = hit_gem(w, o, d)
+    }
+    gain.mul(sky(w, o, d, through))
+}
+
+// ---- Letters --------------------------------------------------------------------------------
+
+priv fn box2(x: f64, y: f64, x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> f64 {
+    let dx = std.f64.abs(x - (x0 + x1) * 0.5) - (x1 - x0) * 0.5 + r
+    let dy = std.f64.abs(y - (y0 + y1) * 0.5) - (y1 - y0) * 0.5 + r
+    let ox = std.f64.max(dx, 0.0)
+    let oy = std.f64.max(dy, 0.0)
+    std.f64.sqrt(ox * ox + oy * oy) + std.f64.min(std.f64.max(dx, dy), 0.0) - r
+}
+
+/// A box whose right corners are round and whose left corners are square.
+priv fn bowl(x: f64, y: f64, x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> f64 {
+    box2(x, y, x0, y0, x1, y1, if x > (x0 + x1) * 0.5 { r } else { 0.0 })
+}
+
+priv fn letter_b(x: f64, y: f64) -> f64 {
+    let body = std.f64.min(bowl(x, y, 0.0, 0.45, 0.93, 1.0, 0.25), bowl(x, y, 0.0, 0.0, 0.98, 0.55, 0.265))
+    let eyes = std.f64.min(bowl(x, y, 0.225, 0.59, 0.715, 0.815, 0.1), bowl(x, y, 0.225, 0.185, 0.76, 0.41, 0.105))
+    std.f64.max(body, 0.0 - eyes)
+}
+
+const E_SHAPE: [(f64, f64); 12] = [(0.0, 0.0), (0.0, 1.0), (0.87, 1.0), (0.87, 0.81), (0.225, 0.81), (0.225, 0.595), (0.81, 0.595), (0.81, 0.41), (0.225, 0.41), (0.225, 0.19), (0.87, 0.19), (0.87, 0.0)]
+const V_SHAPE: [(f64, f64); 7] = [(0.0, 1.0), (0.25, 1.0), (0.56, 0.265), (0.87, 1.0), (1.12, 1.0), (0.69, 0.0), (0.43, 0.0)]
+const M_SHAPE: [(f64, f64); 12] = [(0.0, 0.0), (0.0, 1.0), (0.25, 1.0), (0.61, 0.45), (0.97, 1.0), (1.22, 1.0), (1.22, 0.0), (1.0, 0.0), (1.0, 0.67), (0.61, 0.08), (0.22, 0.67), (0.22, 0.0)]
+
+/// The signed distance to a polygon.
+priv fn poly(pts: [(f64, f64)], x: f64, y: f64) -> f64 {
+    let best: f64 = FAR
+    let inside = false
+    let j = pts.len() - 1
+    for i in 0..pts.len() {
+        let (ax, ay) = pts[i]
+        let (bx, by) = pts[j]
+        let ex = bx - ax
+        let ey = by - ay
+        let px = x - ax
+        let py = y - ay
+        let k = std.f64.max(0.0, std.f64.min(1.0, (px * ex + py * ey) / (ex * ex + ey * ey)))
+        let qx = px - ex * k
+        let qy = py - ey * k
+        best = std.f64.min(best, qx * qx + qy * qy)
+        if (ay > y) != (by > y) && px < ex * py / ey { inside = !inside }
+        j = i
+    }
+    let d = std.f64.sqrt(best)
+    if inside { 0.0 - d } else { d }
+}
+
+/// BEVM as a flat distance field: cap height 1, kerned by eye.
+priv fn word(x: f64, y: f64) -> f64 {
+    if x < 1.075 {
+        letter_b(x, y)
+    } else if x < 2.095 {
+        poly(E_SHAPE, x - 1.17, y)
+    } else if x < 3.335 {
+        poly(V_SHAPE, x - 2.15, y)
+    } else {
+        poly(M_SHAPE, x - 3.40, y)
+    }
+}
+
+const WORD_WIDE: f64 = 4.62
+
+// ---- Film -----------------------------------------------------------------------------------
+
+/// A filmic curve followed by the sRGB transfer function, as a byte.
+priv fn develop(x: f64) -> u8 {
+    let f = std.f64.min(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 1.0)
+    let s = if f <= 0.0031308 { f * 12.92 } else { 1.055 * std.f64.pow(f, 1.0 / 2.4) - 0.055 }
+    (s * 255.0 + 0.5).to_u8()
+}
+
+/// Straight alpha: `rgb` averages only the samples that land on something.
+@derive(Copy)
+pub struct Pixel { rgb: V, alpha: f64, text: bool }
+
+// The lockup, in image heights: the mark is 1.65 times the cap height, and both share a centre.
+const MARK: f64 = 0.86
+const CAP: f64 = MARK / 1.65
+const GAP: f64 = 0.34
+
+priv fn render(w: u64, h: u64, spp: u64) -> Vec<Pixel> needs { std.tasks.Tasks } {
+    let scene = Scene { top: upper(), left: lower(-1.0), right: lower(1.0), lights: studio() }
+    let film = std.Vec.filled(w * h, Pixel { rgb: v(0.0, 0.0, 0.0), alpha: 0.0, text: false })
+    let unit = GEM_HIGH / MARK
+    let mark_wide = 256.0 / unit
+    let left = (w.to_f64() / h.to_f64() - mark_wide - GAP - WORD_WIDE * CAP) * 0.5
+    let split = left + mark_wide + GAP * 0.5
+    let cells = std.f64.ceil(std.f64.sqrt(spp.to_f64())).to_u64()
+    let grid = cells.to_f64()
+    std.tasks.par_for_chunks_mut(mut film, w) { y, row =>
+        for x in 0..w {
+            let seed: u64 = (y * w + x) * 7919 + 17
+            let spin = rand(mut seed)
+            let sum = v(0.0, 0.0, 0.0)
+            let hits: f64 = 0.0
+            let text = (x.to_f64() + 0.5) / h.to_f64() > split
+            for i in 0..cells * cells {
+                let sx = (x.to_f64() + ((i % cells).to_f64() + rand(mut seed)) / grid) / h.to_f64()
+                let sy = 0.5 - (y.to_f64() + ((i / cells).to_f64() + rand(mut seed)) / grid) / h.to_f64()
+                if text {
+                    if word((sx - split - GAP * 0.5) / CAP, sy / CAP + 0.5) < 0.0 { hits += 1.0 }
+                    continue
+                }
+                let aim = gem((sx - left) * unit - 128.0, sy * unit + GEM_HIGH * 0.5, 0.0)
+                let d = aim.sub(EYE).unit()
+                let g = hit_gem(scene, EYE, d)
+                if g.t >= FAR { continue }
+                let c = trace(scene, EYE, d, g, std.f64.fract(spin + i.to_f64() * 0.6180339887498949), mut seed)
+                // Tame rare fireflies before they reach the average.
+                let peak = std.f64.max(c.x, std.f64.max(c.y, c.z))
+                sum = sum.add(if peak > 7.0 { c.scale(7.0 / peak) } else { c })
+                hits += 1.0
+            }
+            if hits > 0.0 { row[x] = Pixel { rgb: sum.scale(1.0 / hits), alpha: hits / (grid * grid), text } }
+        }
+    }
+    film
+}
+
+/// Encodes the film as an RGBA PAM, with the letters in one flat colour.
+priv fn encode(film: [Pixel], w: u64, h: u64, ink: [u8; 3]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(w * h * 4 + 96)
+    out.push_str("P7\nWIDTH $w\nHEIGHT $h\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+    for p in film {
+        let a = (p.alpha * 255.0 + 0.5).to_u8()
+        if a == 0 {
+            out.push_u32_le(0)
+        } else {
+            out.push_byte(if p.text { ink[0] } else { develop(p.rgb.x) })
+            out.push_byte(if p.text { ink[1] } else { develop(p.rgb.y) })
+            out.push_byte(if p.text { ink[2] } else { develop(p.rgb.z) })
+            out.push_byte(a)
+        }
+    }
+    out.into_vec()
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try {
+            let args = std.os.args()
+            if args.len() != 4 {
+                std.sys.Stdio.eprintln("usage: ruby WIDTH HEIGHT SAMPLES NAME, for NAME-light.pam and NAME-dark.pam")
+                return 2
+            }
+            let w = std.num.parse_u64(args[0])?
+            let h = std.num.parse_u64(args[1])?
+            let spp = std.num.parse_u64(args[2])?
+            // The lockup is 3.27 image heights wide, so a narrower image would crop it.
+            if h == 0 || spp == 0 || w > 10000 || w.to_f64() < h.to_f64() * 3.3 {
+                std.sys.Stdio.eprintln("need SAMPLES of 1 or more and WIDTH from 3.3 times HEIGHT up to 10000")
+                return 2
+            }
+            let film = render(w, h, spp)
+            let name = args[3]
+            std.sys.Fs.write("$name-light.pam", encode(film, w, h, [0x16, 0x19, 0x1e]))?
+            std.sys.Fs.write("$name-dark.pam", encode(film, w, h, [0xf0, 0xf3, 0xf6]))?
+            0
+        } catch {
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("cannot write $path")
+                1
+            },
+            _ => {
+                std.sys.Stdio.eprintln("WIDTH, HEIGHT and SAMPLES must be whole numbers")
+                2
+            },
+        }
+    }
+}

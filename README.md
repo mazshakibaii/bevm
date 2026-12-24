@@ -1,4 +1,9 @@
-# BEVM
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/bevm-dark.png">
+    <img alt="BEVM" src="docs/art/bevm-light.png" width="480">
+  </picture>
+</h1>
 
 [Get started](#get-started) · [Benchmarks](#benchmarks) · [Inside the engine](#inside-the-engine) · [Build guide](docs/build.md) · [CI](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml)
 
@@ -109,6 +114,6 @@ BEVM is the execution library. [Beth and BloodVM](GLOSSARY.md) are separate idea
 
 ## Development
 
-- [Build and test locally](docs/build.md). [Reuse build caches across edits](evidence/performance/build.md#use).
+- [Build and test locally](docs/build.md). [Reuse build caches across edits](evidence/performance/build.md#use). [Render the logo in Blood](docs/art/).
 - [Read the handover](parity/BEVM-Handover.md), [draft release notes](RELEASE_NOTES.md) or [design decisions](docs/adr/).
 - [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Agent guide](AGENTS.md) · [Boat runbook](docs/agents/boat.md)
