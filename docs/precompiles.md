@@ -13,6 +13,8 @@ blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, val
 
 `bevm-tx` without `--native`, and the bridge without `--backend`, report precompile calls as `unsupported`. In Blood, use `tx_apply_with` or `execute_calls_with` and a `Native`. After an unsupported result, `native.pending` holds the request. The plain functions pass `Native.off()`.
 
+The optional [standalone program](standalone.md#precompiles) answers the calls in its own process instead. The rest of this page is about the backend.
+
 ## Outcomes
 
 | Backend | Blood |

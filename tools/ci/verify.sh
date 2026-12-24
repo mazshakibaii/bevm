@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-for script in tools/{ci,blood,evm,release}/*.sh evidence/sprint/*.sh; do bash -n "$script"; done
+for script in tools/{ci,blood,evm,release}/*.sh evidence/sprint/*.sh $(git ls-files "standalone/*.sh"); do bash -n "$script"; done
 # The tests skip without native programs. A path that leads nowhere, such as BEVM_FRAME from a prepared env before
 # `framebuild`, would only fail later and unclearly.
 for name in BEVM_FRAME REVM_FRAME BEVM_TX TX_DECODE ETH_TRIE NATIVE_PRECOMPILE BEVM_HOSTED STATE_REFERENCE BEVM_BENCH REVM_BENCH DVP_RUNNER; do

@@ -12,7 +12,8 @@ blood run transfer.main
 
 ## What's included
 
-- Legacy and type 1–4 transactions under Osaka rules on chain ID 1.
+- Legacy and type 1–4 transactions under Osaka rules. The chain ID is 1 unless you set another.
+- An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
 - All 18 Osaka precompile addresses through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.

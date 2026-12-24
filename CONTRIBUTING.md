@@ -10,6 +10,7 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 | Blood code | `. "$S/env"`, then `blood test FILE_tests.blood --engine native`. Before a commit `blood check`, `blood lint` and `blood test` | Seconds, the last under a minute |
 | An opcode | Also `framebuild` and `python3 -B -m unittest tests.test_vm_random tests.test_frames`, against REVM | Seconds |
 | `core/`, `adapters/`, `tools/` or `tests/`, before a review | `bash tools/release/verify.sh NEW_DIR` on a clean commit | About 3 minutes once prepared |
+| `standalone/` or the engine, before a review | Also `bash tools/release/standalone.sh NEW_DIR --prepared "$S"` on a clean commit | See the [guide](docs/standalone.md#test) |
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes about two minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
@@ -25,6 +26,7 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 | `core/eth_tx`, `core/eth_trie` | Transaction decoder, state roots |
 | `core/transfer` | The runnable example in the README |
 | `core/hosted`, `core/probe` | A test harness for the host API, a compiler check |
+| `standalone/` | The optional [standalone program](docs/standalone.md) and its native bindings |
 | `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |
