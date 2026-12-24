@@ -1,0 +1,164 @@
+/// Expected values are written out by hand from the JSON text. EIP-4844 gives a blob base fee of 1 for no excess.
+namespace bevm
+
+priv const TXW_ENV: str = r#"{"currentCoinbase":"0x00000000000000000000000000000000000000cb","currentGasLimit":"0x07270e00","currentNumber":"0x01","currentTimestamp":"0x3e8","currentRandom":"0x0100000000000000000000000000000000000000000000000000000000000002","currentDifficulty":"0x00","currentBaseFee":"0x07","currentExcessBlobGas":"0x00"}"#
+
+priv const TXW_PRE: str = r#"{"0x00000000000000000000000000000000000000AA":{"nonce":"0x5","balance":"0x10000000000000000","code":"0x6001","storage":{"0x01":"0x0102"}}}"#
+
+priv const TXW_TX: str = r#"{"type":2,"sender":"0x00000000000000000000000000000000000000aa","nonce":"0x05","gasLimit":"0x5208","to":"0x01000000000000000000000000000000000000bb","value":"0x","data":"0x00ff","maxFeePerGas":"0x0a","maxPriorityFeePerGas":"0x02","accessList":[{"address":"0x00000000000000000000000000000000000000cc","storageKeys":["0x0000000000000000000000000000000000000000000000000000000000000003"]}]}"#
+
+priv fn txw_line(env: str, pre: str, tx: str) -> str {
+    "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$env,\"pre\":$pre,\"tx\":$tx}"
+}
+
+/// How a line is refused: the engine's reason, `shape` for malformed input, or `parsed`.
+priv fn txw_refusal(line: str) -> str {
+    try {
+        let _ = tx_parse(line)?
+        "parsed"
+    } catch {
+        TxUnsupported { reason } => reason
+        std.json.Bad { .. } | std.Malformed { .. } => "shape"
+    }
+}
+
+priv fn txw_with_tx(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX.replace(from, to))) }
+
+priv fn txw_with_env(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV.replace(from, to), TXW_PRE, TXW_TX)) }
+
+priv fn txw_with_pre(from: str, to: str) -> str { txw_refusal(txw_line(TXW_ENV, TXW_PRE.replace(from, to), TXW_TX)) }
+
+test "a case becomes a transaction, an environment and a prestate" {
+    let c = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX))?
+    assert c.id == "c1"
+    assert c.tx.kind == 2
+    assert c.tx.sender == Word.of(0xaa)
+    assert c.tx.nonce == 5
+    assert c.tx.gas_limit == 21000
+    let .Some(to) = c.tx.to else {
+        assert false
+        return
+    }
+    assert to == Word { a: 0, b: 0x01000000, c: 0, d: 0xbb }
+    assert c.tx.value == Word.of(0)
+    assert std.enc.hex_str(c.tx.data) == "00ff"
+    assert c.tx.max_fee == Word.of(10)
+    assert c.tx.priority_fee == Word.of(2)
+    assert c.tx.access_list.len() == 1
+    assert c.tx.access_list[0].address == Word.of(0xcc)
+    assert c.tx.access_list[0].slots.len() == 1 && c.tx.access_list[0].slots[0] == Word.of(3)
+    assert c.env.chain_id == Word.of(1)
+    assert c.env.number == 1
+    assert c.env.timestamp == 1000
+    assert c.env.beneficiary == Word.of(0xcb)
+    assert c.env.gas_limit == 120000000
+    assert c.env.base_fee == Word.of(7)
+    assert c.env.prevrandao == Word { a: 0x0100000000000000, b: 0, c: 0, d: 2 }
+    assert c.env.blob_base_fee == Word.of(1)
+    assert c.env.blob_hashes.len() == 0
+    assert c.env.hashes.len() == 0
+    let .Some(account) = c.state.account(Word.of(0xaa))? else {
+        assert false
+        return
+    }
+    assert account.nonce == 5
+    assert account.balance == Word { a: 0, b: 0, c: 1, d: 0 }
+    assert std.enc.hex_str(account.code) == "6001"
+    assert (c.state.slot(StorageKey { address: Word.of(0xaa), slot: Word.of(1) })?).original == Word.of(0x0102)
+    assert (c.state.account(Word.of(0xdd))?).is_none()
+}
+
+test "every level refuses a missing, unknown or repeated field" {
+    let whole = txw_line(TXW_ENV, TXW_PRE, TXW_TX)
+    assert txw_refusal(whole) == "parsed"
+    assert txw_refusal(whole.replace("\"id\":\"c1\",", "")) == "shape"
+    assert txw_refusal(whole.replace("\"id\":\"c1\",", "\"id\":\"c1\",\"id\":\"c1\",")) == "shape"
+    assert txw_refusal(whole.replace("\"id\":\"c1\",", "\"id\":\"c1\",\"stateRoot\":\"0x\",")) == "shape"
+    assert txw_with_env("\"currentNumber\":\"0x01\",", "") == "shape"
+    assert txw_with_env("\"currentNumber\"", "\"currentBaseFee\"") == "shape"
+    assert txw_with_env("\"currentNumber\"", "\"parentHash\"") == "shape"
+    assert txw_with_pre("\"code\":\"0x6001\",", "") == "shape"
+    assert txw_with_pre("\"code\"", "\"nonce\"") == "shape"
+    assert txw_with_pre("\"code\"", "\"codeHash\"") == "shape"
+    assert txw_with_tx("\"value\":\"0x\",", "") == "shape"
+    assert txw_with_tx("\"value\"", "\"data\"") == "shape"
+    assert txw_with_tx("\"value\"", "\"intrinsicGas\"") == "shape"
+    assert txw_with_tx("\"storageKeys\"", "\"keys\"") == "shape"
+}
+
+test "bad JSON, a second value and wrong lengths are malformed" {
+    let whole = txw_line(TXW_ENV, TXW_PRE, TXW_TX)
+    assert txw_refusal("") == "shape"
+    assert txw_refusal(whole[..whole.len() - 1]) == "shape"
+    assert txw_refusal("$whole $whole") == "shape"
+    assert txw_refusal("$whole x") == "shape"
+    assert txw_with_tx("00000000000000000000000000000000000000aa", "aa") == "shape"
+    assert txw_with_tx("0x01000000000000000000000000000000000000bb", "0xbb") == "shape"
+    assert txw_with_tx("\"0x00ff\"", "\"0x0ff\"") == "shape"
+    assert txw_with_tx("\"0x00ff\"", "\"00ff\"") == "shape"
+    assert txw_with_tx("\"0x00ff\"", "\"0xzz\"") == "shape"
+    assert txw_with_tx("\"type\":2", "\"type\":\"2\"") == "shape"
+    assert txw_with_tx("0x0000000000000000000000000000000000000000000000000000000000000003", "0x03") == "shape"
+    assert txw_with_pre("\"0x5\"", "\"0x\"") == "shape"
+    assert txw_with_pre("\"0x0102\"", "\"0x00000000000000000000000000000000000000000000000000000000000000102\"") == "shape"
+}
+
+test "two spellings of one address or slot are refused" {
+    let account = r#"{"nonce":"0x0","balance":"0x0","code":"0x","storage":{}}"#
+    let twice = "{\"0x00000000000000000000000000000000000000aa\":$account,\"0x00000000000000000000000000000000000000AA\":$account}"
+    assert txw_refusal(txw_line(TXW_ENV, twice, TXW_TX)) == "shape"
+    assert txw_with_pre("{\"0x01\":\"0x0102\"}", "{\"0x01\":\"0x2\",\"0x1\":\"0x2\"}") == "shape"
+}
+
+test "values this engine cannot hold are unsupported, not malformed" {
+    assert txw_with_tx("\"nonce\":\"0x05\"", "\"nonce\":\"0xffffffffffffffff\"") == "parsed"
+    assert txw_with_tx("\"nonce\":\"0x05\"", "\"nonce\":\"0x010000000000000000\"") == "nonce is over 64 bits"
+    assert txw_with_tx("\"gasLimit\":\"0x5208\"", "\"gasLimit\":\"0x010000000000000000\"") == "gasLimit is over 64 bits"
+    let over = "0x010000000000000000000000000000000000000000000000000000000000000000"
+    assert txw_with_tx("\"value\":\"0x\"", "\"value\":\"$over\"") == "value is over 256 bits"
+    assert txw_with_pre("\"nonce\":\"0x5\"", "\"nonce\":\"0x10000000000000000\"") == "account nonce is over 64 bits"
+    assert txw_with_env("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x1\"") == "currentDifficulty is not zero"
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x20000\"") == "currentExcessBlobGas is not zero"
+    assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "Prague")) == "fork is not Osaka"
+}
+
+test "only 0x is a creation" {
+    let c = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX.replace("0x01000000000000000000000000000000000000bb", "0x")))?
+    assert c.tx.to.is_none()
+    let zero = tx_parse(txw_line(TXW_ENV, TXW_PRE, TXW_TX.replace("0x01000000000000000000000000000000000000bb", "0x0000000000000000000000000000000000000000")))?
+    assert zero.tx.to.is_some()
+}
+
+test "an accepted reply lists the logs and the state that is present" {
+    let s = State.new(true)
+    let top = Word { a: 0, b: 0x01000000, c: 0, d: 0xbb }
+    s.load_account(top, .Some(Account { nonce: 1, balance: Word { a: 0, b: 0, c: 1, d: 0 }, code: [0x60, 0x01] }))
+    s.load_account(Word.of(0xcc), .None)
+    s.load_account(Word.of(0xdd), .Some(Account { nonce: 0, balance: Word.of(0), code: [] }))
+    s.load_slot(StorageKey { address: top, slot: Word.of(1) }, Word.of(0x0102))
+    s.load_slot(StorageKey { address: top, slot: Word.of(2) }, Word.of(9))
+    s.set_slot(StorageKey { address: top, slot: Word.of(2) }, Word.of(0))?
+    s.load_slot(StorageKey { address: Word.of(0xcc), slot: Word.of(3) }, Word.of(3))
+    let r = Receipt { success: true, gas_used: 21000, output: [0xab], logs: [Log { address: top, topics: [Word.of(5)], data: [0x00, 0x01] }] }
+    let want = r#"{"id":"a\"b","status":"accepted","output":"0xab","gasUsed":21000,"success":true,"logs":[{"address":"0x01000000000000000000000000000000000000bb","topics":["0x0000000000000000000000000000000000000000000000000000000000000005"],"data":"0x0001"}],"post":{"0x01000000000000000000000000000000000000bb":{"nonce":"0x01","balance":"0x010000000000000000","code":"0x6001","storage":{"0x0000000000000000000000000000000000000000000000000000000000000001":"0x0102"}},"0x00000000000000000000000000000000000000dd":{"nonce":"0x00","balance":"0x00","code":"0x","storage":{}}}}"#
+    assert tx_accepted("a\"b", r, s) == want
+}
+
+test "a reverted reply with no logs or accounts" {
+    let r = Receipt { success: false, gas_used: 0, output: [], logs: [] }
+    assert tx_accepted("c", r, State.new(true)) == r#"{"id":"c","status":"accepted","output":"0x","gasUsed":0,"success":false,"logs":[],"post":{}}"#
+}
+
+test "a stopped reply escapes its reason" {
+    assert tx_stopped("c", "invalid", "NONCE_MISMATCH_TOO_LOW") == r#"{"id":"c","status":"invalid","reason":"NONCE_MISMATCH_TOO_LOW"}"#
+    assert tx_stopped("c", "error", "a\"b") == r#"{"id":"c","status":"error","reason":"a\"b"}"#
+}
+
+test "an id is read from a malformed line but never guessed" {
+    assert (tx_id(r#"{"id":"c1","fork":7}"#) ?? "none") == "c1"
+    assert (tx_id(r#"{"id":"c1","fork":}"#) ?? "none") == "c1"
+    assert (tx_id(r#"{"fork":"Osaka"}"#) ?? "none") == "none"
+    assert (tx_id(r#"{"id":7}"#) ?? "none") == "none"
+    assert (tx_id(r#"{"id":"c1","id":"c2"}"#) ?? "none") == "none"
+    assert (tx_id("") ?? "none") == "none"
+}
