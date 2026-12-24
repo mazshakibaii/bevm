@@ -76,6 +76,15 @@ class SignedTransactions(unittest.TestCase):
                        VECTORS["legacy EIP-155 call data"]["sender"]: (1, 608187, "0x", {}),
                        TARGET: (1, 7, CONTRACT, {0: 3}), MINER: (0, 87068, "0x", {})})
 
+    def test_type_1_clears_a_warm_slot_for_a_refund(self):
+        # The list costs 2400 + 1900, so intrinsic is 25300. SSTORE(1, 0) over 5 on a warm slot: 2 + 3 + 2900.
+        # 28205 less the EIP-3529 refund of 4800 is 23405 at price 9. 1000000 - 210645 - 5 = 789350, and the tip is 2 each.
+        code = "0x5f600155"
+        self.check(case("access list", 1, account("0x01", "0x00", code, {"0x01": "0x05"})),
+                   status="accepted", success=True, gasUsed=23405, output="0x", logs=[], post={
+                       VECTORS["access list"]["sender"]: (2, 789350, "0x", {}),
+                       TARGET: (1, 5, code, {}), MINER: (0, 46810, "0x", {})})
+
     def test_refusals_carry_no_state(self):
         rows = [case("dynamic fee", 3), case("dynamic fee", 1), case("dynamic fee", 2, balance=189004),
                 case("legacy pre-155 create", 3), case("blob", 0), case("set code", 0),
