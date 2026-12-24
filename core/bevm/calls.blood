@@ -31,11 +31,19 @@ priv enum Turn {
 /// state change is undone and the outcome has no gas and no output.
 pub fn execute_calls(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
-) -> Outcome { run_calls(move f, fork, code, ctx, env, CALL_HELD_LIMIT, mut s) }
+) -> Outcome {
+    let native = Native.off()
+    execute_calls_with(move f, fork, code, ctx, env, mut native, mut s)
+}
 
-/// `execute_calls` with `limit` in place of CALL_HELD_LIMIT.
+/// `execute_calls` with precompiles from `native`. If the outcome is `Unsupported`, look at `native.pending`.
+pub fn execute_calls_with(
+    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut native: Native, mut s: State
+) -> Outcome { run_calls(move f, fork, code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
+
+/// `execute_calls_with` with `limit` in place of CALL_HELD_LIMIT.
 priv fn run_calls(
-    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, limit: u64, mut s: State
+    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, limit: u64, mut native: Native, mut s: State
 ) -> Outcome {
     let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
     let mark = s.checkpoint()
@@ -44,7 +52,7 @@ priv fn run_calls(
     let suspended: Vec<ActiveCall> = []
     let held: u64 = 0
     loop {
-        match move take_turn(mut run, fork, env, suspended.len(), held, limit, mut s) {
+        match move take_turn(mut run, fork, env, suspended.len(), held, limit, mut native, mut s) {
             .Continue => {}
             .Start { callee } => {
                 held += held_bytes(run)
@@ -69,7 +77,7 @@ priv fn run_calls(
 
 /// Run one instruction of `run`, which has `depth` callers holding `held` of at most `limit` bytes.
 priv fn take_turn(
-    mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut s: State
+    mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut native: Native, mut s: State
 ) -> Turn {
     let op = run.frame.opcode(run.code)
     if !is_call_op(op) {
@@ -78,17 +86,18 @@ priv fn take_turn(
     }
     run.frame.pc += 1
     try {
-        let request = call_op(mut run.frame, fork, op, run.ctx, mut s)?
-        start(mut run, request, depth, held, limit, mut s)?
+        let request = call_op(mut run.frame, fork, op, run.ctx, native.on, mut s)?
+        start(mut run, fork, request, depth, held, limit, mut native, mut s)?
     } catch {
         halt => .Halted { halt }
     }
 }
 
-/// Start the callee, or push 0 and give its gas back if the depth or the balance does not allow it.
+/// Start the callee, run a precompile to its end, or push 0 and give its gas back if the depth or the balance does not allow it.
 /// The only halt is `Unsupported`.
 priv fn start(
-    mut run: ActiveCall, request: CallRequest, depth: u64, held: u64, limit: u64, mut s: State
+    mut run: ActiveCall, fork: Fork, request: CallRequest, depth: u64, held: u64, limit: u64, mut native: Native
+    mut s: State
 ) -> Turn fails { Halt } {
     let op = request.op
     let value = request.value
@@ -114,6 +123,17 @@ priv fn start(
                 fail halt
             }
         }
+    }
+    // The address called, not one that EIP-7702 delegates to: a delegation to a precompile runs empty code.
+    if is_precompile(fork, request.target) {
+        let asked = NativeRequest { address: request.target, gas: request.gas, input: move input }
+        let .Some(done) = native_call(mut native, fork, move asked) else {
+            close(mark, false, mut s)
+            fail Halt.Unsupported { op }
+        }
+        close(mark, done.halt is .Return, mut s)
+        resume(mut run.frame, move done, request.output_at, request.output_size)
+        return .Continue
     }
     .Start {
         callee: ActiveCall {

@@ -1,0 +1,33 @@
+/// Native precompile requests and answers. A backend outside Blood computes the answers. See #35.
+namespace bevm
+
+/// One precompile call. An answer applies only to exactly this address, gas and input.
+@derive(Eq, Show)
+pub struct NativeRequest {
+    pub address: Word
+    /// Gas the callee has, including any stipend.
+    pub gas: u64
+    pub input: Vec<u8>
+}
+
+/// What the precompile did. A backend fault is neither of these and must never become an answer.
+@derive(Eq, Show)
+pub enum NativeResult {
+    Done { gas_used: u64, output: Vec<u8> }
+    /// Out of gas or invalid input. The callee loses all its gas and has no output.
+    Halted
+}
+
+pub struct NativeAnswer {
+    pub request: NativeRequest
+    pub result: NativeResult
+}
+
+/// The precompile side of one run.
+pub struct Native {
+    /// Without a backend every precompile call is `Unsupported`.
+    pub on: bool
+    pub answers: Vec<NativeAnswer>
+    /// The first request without an answer. When set, the run has no Ethereum result and must start again with it answered.
+    pub pending: Option<NativeRequest>
+}

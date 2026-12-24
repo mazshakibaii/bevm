@@ -43,7 +43,11 @@
 | Engine without the tuple nonce check | 1 failure, `wrong nonce` | 9/9 |
 | Spoiled gas, post-state or log in one type 3 and one type 4 case | Exactly 1 failure each, 6 of 6 runs | 632/814 and 533/758 pass, 0 fail |
 
-**Changed expectation:** the test for nonzero `currentExcessBlobGas` now expects it to parse. It gained two refusals: over 64 bits, and a price too large.
+**Changed expectations.** These tests expected `unsupported` for what #36 now runs:
+- `tx_wire_tests`: nonzero `currentExcessBlobGas` now parses. Two refusals were added: over 64 bits, and a price too large.
+- `tx_validate_tests`: type 3 is no longer an unsupported type. A malformed `ef0100aa` sender is now `SENDER_NOT_EOA`, and such a target is ordinary code. Neither is a delegation, which needs 23 bytes.
+- `call_gas_tests` and `calls_examples_tests`: a call to delegated code now pays for the delegate and runs it. Missing accounts are still refused.
+- `test_state_exec` and `test_state_blood`: signed type 3 and 4 transactions now reach the engine and get EVM results.
 
 ## Checks on the merged code
 

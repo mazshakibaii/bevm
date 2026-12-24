@@ -2,13 +2,18 @@
 namespace bevm
 
 /// The EIP-7825 limit, 2^24.
-const TXV_MAX_GAS: u64 = 16777216
+priv const TXV_MAX_GAS: u64 = 16777216
 /// EIP-7702 `PER_EMPTY_ACCOUNT_COST`, charged for each tuple even if it is skipped.
-const TXV_AUTHORIZATION_GAS: u64 = 25000
+priv const TXV_AUTHORIZATION_GAS: u64 = 25000
 
 /// The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification.
 pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
-    txv_supported(tx, s)?
+    tx_validate_with(tx, env, s, false)?
+}
+
+/// `tx_validate`, where `native` also allows a precompile as the target.
+pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported } {
+    txv_supported(tx, s, native)?
     let zeros: u64 = 0
     for byte in tx.data {
         if byte == 0 { zeros += 1 }
@@ -37,12 +42,10 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
     TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee }
 }
 
-priv fn txv_supported(tx: Tx, s: State) fails { TxUnsupported } {
+priv fn txv_supported(tx: Tx, s: State, native: bool) fails { TxUnsupported } {
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
     if tx.to is .Some(to) {
-        if to == Word.of(to.d) && (to.d >= 1 && to.d <= 0x11 || to.d == 0x100) {
-            fail TxUnsupported { reason: "precompile target" }
-        }
+        if !native && is_precompile(.Osaka, to) { fail TxUnsupported { reason: "precompile target" } }
     } else if tx.kind < 3 {
         // Types 3 and 4 cannot create, so Ethereum refuses those itself.
         fail TxUnsupported { reason: "contract creation" }

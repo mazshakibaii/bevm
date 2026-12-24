@@ -1,0 +1,56 @@
+/// Answers a precompile call from the backend's results, or records what the run still needs. See #35.
+namespace bevm
+
+/// Limits of this engine, not EVM rules. Past one the run is `Unsupported` and asks for nothing.
+priv const NATIVE_INPUT_LIMIT: u64 = 4 << 20
+/// The EIP-7825 transaction cap.
+priv const NATIVE_GAS_LIMIT: u64 = 16777216
+priv const NATIVE_ANSWER_LIMIT: u64 = 1024
+/// Input and output bytes of all requests in one case.
+priv const NATIVE_BYTES_LIMIT: u64 = 64 << 20
+
+/// No backend: a precompile call is `Unsupported`.
+pub fn Native.off() -> Native { Native { on: false, answers: [], pending: .None } }
+
+/// A backend gave `answers` so far. A call without one becomes `pending`.
+pub fn Native.with_answers(move answers: Vec<NativeAnswer>) -> Native {
+    Native { on: true, answers: move answers, pending: .None }
+}
+
+/// What the callee returns. `.None` stops the run as `Unsupported`, with `pending` set if an answer would help.
+/// An `OutOfGas` outcome stands for any exceptional halt.
+priv fn native_call(mut native: Native, fork: Fork, move request: NativeRequest) -> Option<Outcome> {
+    if !native.on || fork != .Osaka || !native_within(request) { return .None }
+    let bytes = request.input.len()
+    for answer in native.answers {
+        if answer.request == request {
+            return match answer.result {
+                .Halted => .Some(Outcome { halt: .OutOfGas, gas_left: 0, output: [] })
+                .Done { gas_used, output } => {
+                    if gas_used > request.gas { return .None }
+                    .Some(Outcome { halt: .Return, gas_left: request.gas - gas_used, output: output.clone() })
+                }
+            }
+        }
+        bytes += native_bytes(answer)
+    }
+    if !native_room(native.answers.len(), bytes) { return .None }
+    native.pending = .Some(move request)
+    .None
+}
+
+/// Whether one request is small enough to ask for.
+priv fn native_within(request: NativeRequest) -> bool {
+    request.gas <= NATIVE_GAS_LIMIT && request.input.len() <= NATIVE_INPUT_LIMIT
+}
+
+/// Whether a case with `answers` can take one more. `bytes` counts the new one too.
+priv fn native_room(answers: u64, bytes: u64) -> bool { answers < NATIVE_ANSWER_LIMIT && bytes <= NATIVE_BYTES_LIMIT }
+
+priv fn native_bytes(answer: NativeAnswer) -> u64 {
+    let output: u64 = match answer.result {
+        .Done { output, .. } => output.len()
+        .Halted => 0
+    }
+    answer.request.input.len() + output
+}
