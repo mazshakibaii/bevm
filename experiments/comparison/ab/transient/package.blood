@@ -1,0 +1,7 @@
+Package {
+    name: "transient"
+    version: "0.0.1"
+    entry: "transient.main"
+    deps: []
+    caps: [.Env, .Stdio]
+}

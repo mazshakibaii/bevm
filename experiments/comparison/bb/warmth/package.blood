@@ -1,0 +1,6 @@
+Package {
+    name: "warmth"
+    version: "0.0.1"
+    entry: "warmth.main"
+    caps: [.Env, .Stdio]
+}

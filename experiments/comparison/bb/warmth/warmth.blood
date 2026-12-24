@@ -1,0 +1,48 @@
+/// Synthetic EIP-2929 account warmth over nested scopes. Input is assumed valid.
+namespace warmth
+
+/// Only account 0 starts warm. Bit i is account i.
+priv const INITIAL: u64 = 1
+
+/// Price of touching one account, given as its bit in the warm set.
+priv fn price(warm: u64, account: u64) -> u64 {
+    if warm & account == 0 { 2600 } else { 100 }
+}
+
+/// Total gas for a command string. Rollback restores warmth, never gas.
+pub fn total_gas(commands: str) -> u64 {
+    let gas: u64 = 0
+    let warm = INITIAL
+    // Parent warm sets, one byte per open scope, innermost lowest.
+    let saved: u64 = 0
+    let i: u64 = 0
+    while i < commands.len() {
+        match commands.byte(i) {
+            'A' => {
+                i += 1
+                let account = 1 << (commands.byte(i) - '0').to_u64()
+                gas += price(warm, account)
+                warm = warm | account
+            }
+            'Q' => {
+                i += 1
+                gas += price(warm, 1 << (commands.byte(i) - '0').to_u64())
+            }
+            'B' => { saved = saved << 8 | warm }
+            'C' => { saved = saved >> 8 }
+            'D' => {
+                warm = saved & 255
+                saved = saved >> 8
+            }
+            _ => { warm = INITIAL }
+        }
+        i += 1
+    }
+    gas
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    std.sys.Stdio.write_out("${total_gas(args[0])}\n")?
+    0
+}
