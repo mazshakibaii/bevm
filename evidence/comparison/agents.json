@@ -1,0 +1,84 @@
+{
+ "issue": 45,
+ "model": "Claude Opus 5.6",
+ "host": "one shared x86-64 machine, sessions in parallel",
+ "source": "reported by the dispatching host, not remeasured here",
+ "tokens": null,
+ "billing": null,
+ "initial": {
+  "cap_s": 360,
+  "clock": "wall time from dispatch to finish, including tools and final reply",
+  "sessions": {
+   "ab": {
+    "task": "A",
+    "language": "Blood",
+    "seconds": 58.046,
+    "commit": "fadf926",
+    "notes": "also ran 2,000 random local tests; no compiler mistakes reported"
+   },
+   "ar": {
+    "task": "A",
+    "language": "Rust",
+    "seconds": 38.619,
+    "commit": "fc0dc05",
+    "notes": "fixed unused_mut under -D warnings; corrected one hand-written expected value"
+   },
+   "bb": {
+    "task": "B",
+    "language": "Blood",
+    "seconds": 62.002,
+    "commit": "d6930fe",
+    "notes": "no compiler mistakes reported"
+   },
+   "br": {
+    "task": "B",
+    "language": "Rust",
+    "seconds": 31.748,
+    "commit": "8557d47",
+    "notes": "corrected one hand-written expected value"
+   }
+  }
+ },
+ "maintenance": {
+  "cap_s": 240,
+  "clock": "agent-reported, 1-second timestamps",
+  "sessions": {
+   "edit1": [
+    {
+     "order": 1,
+     "entry": "ab",
+     "language": "Blood",
+     "seconds": 19,
+     "commit": "a3552b8",
+     "notes": "includes setup"
+    },
+    {
+     "order": 2,
+     "entry": "br",
+     "language": "Rust",
+     "seconds": 10,
+     "commit": "646a6be"
+    }
+   ],
+   "edit2": [
+    {
+     "order": 1,
+     "entry": "ar",
+     "language": "Rust",
+     "seconds": 11,
+     "commit": "8a8e5fd",
+     "notes": "includes setup"
+    },
+    {
+     "order": 2,
+     "entry": "bb",
+     "language": "Blood",
+     "seconds": 31,
+     "commit": "4830f72",
+     "notes": "includes lint"
+    }
+   ]
+  },
+  "attempts_after_red_test": 1
+ }
+}
