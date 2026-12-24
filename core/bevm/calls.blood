@@ -1,0 +1,194 @@
+/// Nested message calls, run in one loop with an explicit stack of suspended frames.
+namespace bevm
+
+/// EIP-150: the root frame has depth 0 and no frame may be deeper than this.
+pub const CALL_DEPTH_LIMIT: u64 = 1024
+
+/// Most bytes the suspended frames of one run may hold. An engine limit, not an EVM rule: a call that would pass it
+/// stops the whole run as `Unsupported`.
+pub const CALL_HELD_LIMIT: u64 = 256 << 20
+
+/// A frame with everything it needs to run, and where its caller wants the output.
+priv struct ActiveCall {
+    frame: Frame
+    code: Vec<u8>
+    ctx: CallContext
+    mark: Checkpoint
+    output_at: u64
+    output_size: u64
+}
+
+/// What one turn of the loop leads to.
+priv enum Turn {
+    Continue
+    Start { callee: ActiveCall }
+    Halted { halt: Halt }
+}
+
+/// Run `f` and every call it makes. Only STOP and RETURN keep a frame's state changes.
+///
+/// The arguments and the root frame behave as in `execute_in`. `Unsupported` anywhere stops the whole run: every
+/// state change is undone and the outcome has no gas and no output.
+pub fn execute_calls(
+    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
+) -> Outcome {
+    let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
+    let mark = s.checkpoint()
+    let run = ActiveCall { frame: move f, code: code.to_vec(), ctx: root_ctx, mark, output_at: 0, output_size: 0 }
+    // Callers of `run`, oldest first, and the bytes they hold.
+    let suspended: Vec<ActiveCall> = []
+    let held: u64 = 0
+    loop {
+        match move take_turn(mut run, fork, env, suspended.len(), held, mut s) {
+            .Continue => {}
+            .Start { callee } => {
+                held += held_bytes(run)
+                suspended.push(std.mem.replace(mut run, move callee))
+            }
+            .Halted { halt } => {
+                close(run.mark, halt is .Stop | .Return, mut s)
+                if halt is .Unsupported { op: _ } {
+                    while suspended.try_pop() is .Some(caller) { close(caller.mark, false, mut s) }
+                    return Outcome { halt, gas_left: 0, output: [] }
+                }
+                let .Some(caller) = suspended.try_pop() else { return Frame.finish(move run.frame, halt) }
+                held -= held_bytes(caller)
+                let callee = std.mem.replace(mut run, move caller)
+                let output_at = callee.output_at
+                let output_size = callee.output_size
+                resume(mut run.frame, Frame.finish(move callee.frame, halt), output_at, output_size)
+            }
+        }
+    }
+}
+
+/// Run one instruction of `run`, which has `depth` callers holding `held` bytes.
+priv fn take_turn(mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, mut s: State) -> Turn {
+    let op = run.frame.opcode(run.code)
+    if !is_call_op(op) {
+        if run.frame.step_in(fork, run.code, run.ctx, env, mut s) is .Some(halt) { return .Halted { halt } }
+        return .Continue
+    }
+    run.frame.pc += 1
+    try {
+        let request = call_op(mut run.frame, fork, op, run.ctx, mut s)?
+        start(mut run, request, depth, held, mut s)?
+    } catch {
+        halt => .Halted { halt }
+    }
+}
+
+/// Start the callee, or push 0 and give its gas back if the depth or the balance does not allow it.
+/// The only halt is `Unsupported`.
+priv fn start(mut run: ActiveCall, request: CallRequest, depth: u64, held: u64, mut s: State) -> Turn fails { Halt } {
+    let op = request.op
+    let value = request.value
+    let has_value = value != Word.of(0)
+    run.frame.returndata = []
+    if depth >= CALL_DEPTH_LIMIT || has_value && word_below(balance_at(s, run.ctx.address, op)?, value) {
+        run.frame.gas += request.gas
+        push(mut run.frame, Word.of(0))?
+        return .Continue
+    }
+    if held + held_bytes(run) > CALL_HELD_LIMIT { fail Halt.Unsupported { op } }
+    let code: Vec<u8> = []
+    let found = s.account(request.target) catch { Missing {} => fail Halt.Unsupported { op } }
+    if found is .Some(account) { code = account.code.clone() }
+    let input = run.frame.memory.slice(request.input_at, request.input_at + request.input_size)
+    let mark = s.checkpoint()
+    if op == 0xf1 && has_value {
+        transfer(run.ctx.address, request.target, value, op, mut s) catch {
+            halt => {
+                close(mark, false, mut s)
+                fail halt
+            }
+        }
+    }
+    .Start {
+        callee: ActiveCall {
+            frame: Frame.with_buffers(request.gas, move input, [])
+            code: move code
+            ctx: callee_context(request, run.ctx)
+            mark
+            output_at: request.output_at
+            output_size: request.output_size
+        }
+    }
+}
+
+priv fn callee_context(request: CallRequest, ctx: CallContext) -> CallContext {
+    let op = request.op
+    let own_account = op == 0xf1 || op == 0xfa
+    let delegated = op == 0xf4
+    CallContext {
+        address: if own_account { request.target } else { ctx.address }
+        caller: if delegated { ctx.caller } else { ctx.address }
+        value: if delegated { ctx.value } else { request.value }
+        is_static: ctx.is_static || op == 0xfa
+    }
+}
+
+/// Give a caller the result of its callee. Bytes of the output range past the end of the output do not change.
+priv fn resume(mut caller: Frame, move done: Outcome, output_at: u64, output_size: u64) {
+    let success = done.halt is .Stop | .Return
+    caller.gas += done.gas_left
+    let count = std.num.min(output_size, done.output.len())
+    if count > 0 { caller.memory.copy_from_slice(output_at, done.output, 0, count) }
+    caller.returndata = move done.output
+    // The call popped at least six words, so there is room.
+    caller.stack.push(Word.of(if success { 1 } else { 0 }))
+}
+
+/// Close the newest checkpoint.
+priv fn close(mark: Checkpoint, keep: bool, mut s: State) {
+    let closed = try {
+        if keep { s.release(mark)? } else { s.rollback(mark)? }
+        true
+    } catch { StaleCheckpoint {} => false }
+    // Each frame closes its own checkpoint once, callees before callers.
+    assert closed
+}
+
+/// Code counts twice, for its jump table.
+priv fn held_bytes(run: ActiveCall) -> u64 {
+    let f = run.frame
+    f.memory.len() + f.calldata.len() + f.returndata.len() + 2 * run.code.len()
+}
+
+/// An absent account has no balance.
+priv fn balance_at(s: State, address: Word, op: u8) -> Word fails { Halt } {
+    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    if found is .Some(account) { account.balance } else { Word.of(0) }
+}
+
+/// The sender can pay. A receiver balance past 2^256 cannot happen on a real chain, so it is refused.
+priv fn transfer(from: Word, to: Word, value: Word, op: u8, mut s: State) fails { Halt } {
+    if from == to { return }
+    let sum = arith_add(balance_at(s, to, op)?, value)
+    if word_below(sum, value) { fail Halt.Unsupported { op } }
+    set_balance(from, arith_sub(balance_at(s, from, op)?, value), op, mut s)?
+    set_balance(to, sum, op, mut s)?
+}
+
+/// An absent account starts with nonce 0 and no code.
+priv fn set_balance(address: Word, balance: Word, op: u8, mut s: State) fails { Halt } {
+    let next = Account { nonce: 0, balance, code: [] }
+    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    if found is .Some(account) {
+        next.nonce = account.nonce
+        next.code = account.code.clone()
+    }
+    s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
+}
+
+priv fn word_below(x: Word, y: Word) -> bool {
+    if x.a != y.a {
+        x.a < y.a
+    } else if x.b != y.b {
+        x.b < y.b
+    } else if x.c != y.c {
+        x.c < y.c
+    } else {
+        x.d < y.d
+    }
+}
