@@ -39,7 +39,7 @@ jobs:
           else
             echo native=true | tee -a "$GITHUB_OUTPUT"
           fi
-      - name: Check frozen inputs, skills and harness
+      - name: Check frozen inputs and harness
         run: bash tools/ci/verify.sh
       - name: Check the pinned Blood compiler
         run: bash tools/blood/check.sh

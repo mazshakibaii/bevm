@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the crypto precompiles in a throwaway workspace and check them. Needs Blood 0.0.21 on PATH, and python3 for the tests only.
+# Build the crypto precompiles in a throwaway workspace and check them. Needs Blood 0.0.22 on PATH, and python3 for the tests only.
 # Usage: standalone/crypto/test.sh NEW_DIR
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,7 +34,7 @@ Package {
     ffi: Ffi { symbols: ["bevm_*"], linux: Link { lib_dirs: ["lib"], libs: ["bevm_crypto"] } }
 }
 PACKAGE
-echo 'Workspace { members: ["bevm"], toolchain: "0.0.21" }' >"$dir/work/workspace.blood"
+echo 'Workspace { members: ["bevm"], toolchain: "0.0.22" }' >"$dir/work/workspace.blood"
 cd "$dir/work"
 export BLOOD_DB=$dir/store BLOOD_OBJ_CACHE=$dir/objs
 blood build bevm.crypto_vectors.main --release -o "$dir/vectors"

@@ -24,7 +24,7 @@ Source `$S/env` in bash, from the root of each checkout, in every new shell. It 
 | Option | Effect |
 |---|---|
 | `--archive FILE` | Link a local EELS `fixtures.tar.gz` (945 MB) instead of downloading it. Keep the file in place. |
-| `--blood DIR` | Copy an unpacked Blood 0.0.21 release instead of running [install.sh](../tools/blood/install.sh). |
+| `--blood DIR` | Copy an unpacked Blood 0.0.22 release instead of running [install.sh](../tools/blood/install.sh). |
 | `--offline` | Use no network. A first run then needs both options above and filled uv and Cargo caches. `UV_CACHE_DIR` and `CARGO_HOME` are respected. |
 
 ## What it makes

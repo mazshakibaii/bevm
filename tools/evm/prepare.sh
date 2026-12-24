@@ -39,19 +39,19 @@ trap 'jobs -p | xargs -r kill 2>/dev/null || :; wait; rm -rf "$stage"' EXIT
 step() { echo "[$(date +%T)] $*"; }
 
 step blood
-# Digest of every file in the 0.0.21 linux-x86_64 release that tools/blood/install.sh verifies.
-tree=36037e45ca2d336ad270d0cd7a11374663fbf05f7d4f781252fb52ef20e8610d
+# Digest of every file in the 0.0.22 linux-x86_64 release that tools/blood/install.sh verifies.
+tree=4211b747e5549ad9f620f1ab16139b1681d27f7b45eefe3d1e7f8732118dcc02
 is_blood() {
   [[ -x $1/blood && -z $(find "$1" ! -type f ! -type d -print -quit) ]] &&
     [[ $(cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum) == "$tree  -" ]]
 }
 if [[ ! -e $S/blood ]]; then
   if [[ -z $blood ]]; then
-    [[ -z $offline ]] || die 'Offline needs --blood DIR, an unpacked Blood 0.0.21 release'
+    [[ -z $offline ]] || die 'Offline needs --blood DIR, an unpacked Blood 0.0.22 release'
     blood=$(bash tools/blood/install.sh)
   fi
   cp -R --preserve=mode,timestamps "$blood" "$stage/blood"
-  is_blood "$stage/blood" || die "$blood is not the pinned Blood 0.0.21 release"
+  is_blood "$stage/blood" || die "$blood is not the pinned Blood 0.0.22 release"
   mv -T "$stage/blood" "$S/blood"
 fi
 is_blood "$S/blood" || die "$S/blood differs from the pinned release"

@@ -26,7 +26,7 @@ export function serve(port = 0, host = '127.0.0.1') {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (!existsSync(join(out, 'index.html'))) throw new Error('Run npm run build first');
+  if (!existsSync(join(out, 'index.html'))) throw new Error('Run bun run build first');
   const server = await serve(Number(process.env.PORT || 4173), process.env.HOST || '127.0.0.1');
   console.log(`Serving out/ on port ${server.address().port}`);
 }

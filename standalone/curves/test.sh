@@ -28,7 +28,7 @@ Package {
     ffi: Ffi { symbols: ["bevm_curves_*"], linux: Link { libs: [${libs%, }], lib_dirs: ["native"] } }
 }
 P
-printf 'Workspace {\n    members: ["bevm"]\n    toolchain: "0.0.21"\n}\n' > "$ws/workspace.blood"
+printf 'Workspace {\n    members: ["bevm"]\n    toolchain: "0.0.22"\n}\n' > "$ws/workspace.blood"
 export BLOOD_DB="$work/store" BLOOD_OBJ_CACHE="$work/objs"
 cd "$ws"
 blood check

@@ -10,7 +10,7 @@ BEVM is an independent library. It executes Ethereum transactions and stops ther
 | Name | What it is | Relation to BEVM |
 |---|---|---|
 | BEVM | The Blood Ethereum Virtual Machine. An embeddable execution library | This project |
-| Blood | The programming language BEVM is written in | Compiler and standard library. Pinned at 0.0.21 |
+| Blood | The programming language BEVM is written in | Compiler and standard library. Pinned at 0.0.22 |
 | REVM | The Rust EVM | Pinned comparator for tests and benchmarks. Its precompile library also does the arithmetic in BEVM's replay |
 | EELS | The Ethereum Execution Layer Specification | Source of the fixtures that define a pass |
 | Beth | An optional Ethereum execution client that could be built around BEVM | A separate idea. Not part of this library |
@@ -19,7 +19,7 @@ BEVM is an independent library. It executes Ethereum transactions and stops ther
 
 ## Blood
 
-[Blood](https://github.com/anomalyco/blood) is the language and toolchain. BEVM uses release 0.0.21, checked by SHA-256 in the <Src path="tools/blood/install.sh">installer</Src>. Blood is pre-alpha, which is one reason BEVM calls itself experimental.
+[Blood](https://github.com/anomalyco/blood) is the language and toolchain. BEVM uses release 0.0.22, checked by SHA-256 in the <Src path="tools/blood/install.sh">installer</Src>. Blood is pre-alpha, which is one reason BEVM calls itself experimental.
 
 The engine uses only the Blood standard library. Capabilities are declared for each package, and the library functions need none. The command-line programs ask for standard input and output and the process arguments.
 

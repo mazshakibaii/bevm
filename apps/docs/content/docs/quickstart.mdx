@@ -7,7 +7,7 @@ description: Run one synthetic ETH transfer through BEVM from a fresh clone and 
 
 The example needs Linux on x86-64 with an x86-64-v3 CPU, plus Bash, Git, curl, jq, Clang 18 and libLLVM 20.1. On Ubuntu 24.04 the last two are the packages `clang-18` and `libllvm20`.
 
-You do not install Blood yourself. The setup script downloads Blood 0.0.21, checks its SHA-256 and leaves any global toolchain alone. No account or credential is needed.
+You do not install Blood yourself. The setup script downloads Blood 0.0.22, checks its SHA-256 and leaves any global toolchain alone. No account or credential is needed.
 
 ## Run the transfer
 
@@ -26,7 +26,7 @@ Bob received 1 ETH
 Gas used: 21000
 ```
 
-If Blood 0.0.21 is already on your `PATH`, run `blood run transfer.main` from the repository root.
+If Blood 0.0.22 is already on your `PATH`, run `blood run transfer.main` from the repository root.
 
 Alice and Bob are the numbers 1001 and 1002. The example supplies their addresses directly.
 

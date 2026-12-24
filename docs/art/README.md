@@ -6,7 +6,7 @@
 
 ## Reproduce
 
-You need [Blood 0.0.21](../build.md), Clang 18, libLLVM 20.1 and ImageMagick 6. Run this from `docs/art` in Bash. ImageMagick only encodes the PNGs.
+You need [Blood 0.0.22](../build.md), Clang 18, libLLVM 20.1 and ImageMagick 6. Run this from `docs/art` in Bash. ImageMagick only encodes the PNGs.
 
 ```bash
 work=$(mktemp -d)

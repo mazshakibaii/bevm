@@ -1,42 +1,47 @@
 # BEVM
 
-BEVM is a public, MIT-licensed Ethereum execution library for Osaka, written in Blood. Use synthetic data, no real assets, accounts, credentials or live deployments. Separate BEVM, the Ethereum execution library, from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
+BEVM is a public, MIT-licensed Ethereum execution library for Osaka. Use synthetic data only: no real assets, accounts, credentials or live deployments. Keep BEVM, the execution library, apart from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
 
-## Start here
+It is written in Blood (`.blood`), a pre-alpha language newer than your training data. Take syntax from `blood guide` and signatures from `blood guide std`; both match the installed compiler. `apps/docs` is JavaScript: use Bun for packages and scripts, never npm, npx, pnpm or yarn.
 
-1. Start with the assigned GitHub issue, [release notes](RELEASE_NOTES.md) and [contributor guide](CONTRIBUTING.md). If no issue is given, ask the host. Check dependencies before claiming.
-2. Read the [glossary](GLOSSARY.md) and applicable [ADRs](docs/adr/). Read prerequisite reports and identify which claim this issue can test.
-3. Work on one issue in `slice/<GitHub number>`. Respect its path ownership and total effort cap. Commit only intended paths. A Boat worker uses the reviewed host brief and a checkout without a push remote. The host owns live issue state, integration, reviews, credentials and CI.
-4. Establish one failing check, make the smallest change, then rerun it. Use independent expected values. Record unsupported inputs, uncertainty and failures just as carefully as successes.
+## Loop
+
+- Work on one issue at a time. Establish one failing check, make the smallest change, then rerun it. Take expected values from the specification, EELS or plain integers, never from an engine.
+- Edit, then `blood test`. It type-checks what the tests reach and skips tests whose results can't have changed, so run it after every edit.
+- Done means `blood check`, `blood lint`, `blood test` and `bash tools/ci/verify.sh` all pass. Update the affected guide in the same change.
+- After a change to `core/`, `adapters/`, `tools/`, `tests/` or the compiler pin, also run `bash tools/release/verify.sh NEW_DIR` on a clean commit. It is the only proof of a native result, because `tools/ci/verify.sh` skips the native tests without binaries. [CONTRIBUTING.md](CONTRIBUTING.md) lists which check fits which change.
+
+## Parallel work
+
+Split tasks so no two edit the same file, and give each one the test that proves it. Run up to 4 at once on this machine, one git worktree each, managed with Worktrunk (`wt`):
+
+1. Commit your own work first. Worktrees start from the last commit.
+2. Create one per task: `wt switch -c NAME -b @ --no-cd`. `-b @` branches from the current branch; without it you get the default branch, which may lack current work.
+3. Start one subagent per worktree, all in one message. Give each the printed path, tell it to work only there and to commit when `blood test` passes. Leave out `isolation: "worktree"`, which would make a second worktree.
+4. From the main checkout, merge one at a time: `wt merge "$(git branch --show-current)" -b NAME --no-squash -y`. It rebases, runs the checks in `.config/wt.toml`, merges, and removes the worktree.
+5. If a merge stops, fix the cause in that worktree (finish the rebase if there was a conflict) and run the merge again. `--no-hooks` would skip the checks, so leave it off.
+
+For engine work, prepare the [replay tools](docs/evm-replay.md) once and source `$S/env` from each worktree's root, which gives each its own Blood store. A branch that changes a Rust adapter needs its own prepared directory. Never build or replay beside a benchmark.
+
+For more than 4 tasks, use Claude cloud sessions on the `vena` environment, which all four repos share, one branch each. They draw on the user's Claude usage, so get the user's go-ahead on the number first.
+
+## Evidence
+
+- The [parity kit](parity/README.md) is frozen. Never edit it. New adapters, fixtures, reports and experiments live outside it. The compiler pin is separate from it, per [ADR 0006](docs/adr/0006-compiler-pin.md).
+- Write a short `evidence/NAME/report.md` with the question, inputs, commits, commands, environment, expected and observed results, failures, limits and next decision. Use the [templates](parity/evidence/). Keep archives and large traces out of Git and record their hashes.
+- Missing data or a host error is not an EVM rejection. A smoke test, model trace or timing screen does not establish Ethereum parity, native safety or readiness. Record unsupported inputs, uncertainty and failures as carefully as successes. Never invent an approval or silently change a denominator.
+- Report findings separately from decisions, which belong to the project owners.
 
 ## Agent skills
 
 ### Issue tracker
 
-GitHub Issues in `mazshakibaii/bevm` is the source of truth. See [issue-tracker.md](docs/agents/issue-tracker.md). The host uses `gh issue list` and writes the brief. A checkout with no GitHub access uses that brief.
+GitHub Issues on this repo, through `gh api`. The repo is public, so an issue is too. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Use the five roles in [triage-labels.md](docs/agents/triage-labels.md). Recheck assignment and dependency state before claiming.
+The five default labels. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-One [glossary](GLOSSARY.md) and one [ADR directory](docs/adr/). See [domain.md](docs/agents/domain.md). Update the affected guide with the behaviour and test in the same change.
-
-### Local skills
-
-The checkout contains the [pinned engineering skills and Blood guide](.agents/skills/). For experiments start with `research` or `prototype`, for implementation use `tdd`, and for review use `code-review`. Read `.agents/skills/blood/SKILL.md` before editing Blood code. Use [provenance](.agents/README.md) for versions. Avoid installing duplicates. Repository boundaries and explicit user instructions control scope.
-
-## Commands and evidence
-
-- `bash tools/ci/verify.sh` checks the immutable kit, pinned skills, Python harnesses and toy model. It needs Python 3.11+ and GNU coreutils. Run it from the repository root.
-- `bash tools/release/verify.sh NEW_DIR` is the one command for a native result. It prepares the pinned dependencies, builds the release binaries from a clean commit, sets every path, runs all required tests and the whole Osaka replay, and fails if a required test did not run. Use it after an engine, adapter or tool change. [CONTRIBUTING.md](CONTRIBUTING.md) lists the faster checks for the work before that.
-- `bash tools/blood/check.sh` downloads and verifies Blood 0.0.21 on supported Linux machines and runs workspace checks. For binaries add the corresponding native build and tests. Record the exact toolchain. See [build.md](docs/build.md).
-- `bash tools/release/standalone.sh NEW_DIR --prepared S` builds and tests the optional [standalone program](docs/standalone.md). It does not replace the release verification.
-- [EVM replay](docs/evm-replay.md) describes the prepared dependencies and the replay of all 14,664 frozen Osaka cases on its own. `tools/ci/verify.sh` skips the native tests without binaries. Source the prepared `env` from each checkout root to keep parallel Blood caches apart.
-- The [parity kit](parity/README.md) is frozen. Run its documented commands inside `parity/`. New adapters, fixtures, reports and experiments live outside it. Treat a baseline change as an explicit reviewed revision.
-- Store a concise `evidence/Sxx/report.md` with the question, inputs, commits, commands, environment, expected vs observed results, failures, spend, limitations and next decision. Use [templates](parity/evidence/). Keep archives and large traces out of Git. Record durable private locations and hashes.
-- Missing data or host errors cannot count as EVM rejections. A smoke test, model trace or timing screen cannot establish Ethereum parity, native safety or deployment readiness. Never fabricate an approval or silently change a denominator.
-- Return **READY** with issue, commit, scope, commands and results, evidence and residual risks. For an unresolved dependency return **QUESTION** with the smallest decision needed, impact and recommendation after completing independent work. A failed experiment can be complete evidence. Report findings separately from decisions made by the project owners.
-
-See the [Boat runbook](docs/agents/boat.md) for dispatch, collection, review and recovery. No worker should assign issues, alter host settings, publish artifacts or merge on its own.
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.

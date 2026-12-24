@@ -15,7 +15,7 @@ We recommend BEVM for Osaka simulation, tracing and testing in Blood. It is expe
 
 ## Get started
 
-With Blood 0.0.21 installed, run the example from the repository root.
+With Blood 0.0.22 installed, run the example from the repository root.
 
 ```bash
 blood run transfer.main
@@ -41,7 +41,7 @@ std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
 <details>
 <summary>Install what you need and run it from a fresh clone</summary>
 
-On Linux x86-64-v3, install Bash, Git, curl, jq, Clang 18 and libLLVM 20.1. The setup script downloads and verifies Blood 0.0.21.
+On Linux x86-64-v3, install Bash, Git, curl, jq, Clang 18 and libLLVM 20.1. The setup script downloads and verifies Blood 0.0.22.
 
 ```bash
 git clone https://github.com/mazshakibaii/bevm.git

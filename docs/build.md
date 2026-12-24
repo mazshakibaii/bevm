@@ -12,7 +12,7 @@ Run every command from the repository root on Linux.
 
 To build the optional program that executes signed transactions, see the [standalone guide](standalone.md).
 
-Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md) and the [local Blood skill](../.agents/skills/blood/SKILL.md) before editing Blood code, and give each parallel checkout its own store. `$S/env` from the replay setup does that.
+Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md) and `blood guide` before editing Blood code, and give each parallel checkout its own store. `$S/env` from the replay setup does that.
 
 ```bash
 bash tools/ci/verify.sh
@@ -20,7 +20,7 @@ bash tools/ci/verify.sh
 
 ## Pinned Blood
 
-[Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) is pinned in [workspace.blood](../workspace.blood) and the [baseline metadata](../parity/data/baselines.json). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The quick CI job checks the compiler, VM test and lint. The [native job](release.md#ci) builds and tests the release binaries. Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. Record Clang, linker, target and code-generation flags with any native result.
+[Blood 0.0.22](https://github.com/anomalyco/blood/releases/tag/v0.0.22) is pinned in [workspace.blood](../workspace.blood). The frozen kit records an [older baseline](adr/0006-compiler-pin.md). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The quick CI job checks the compiler, VM test and lint. The [native job](release.md#ci) builds and tests the release binaries. Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. Record Clang, linker, target and code-generation flags with any native result.
 
 ```bash
 bash tools/blood/check.sh

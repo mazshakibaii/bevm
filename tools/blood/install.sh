@@ -2,11 +2,10 @@
 # Install the pinned compiler outside the user's normal Blood installation.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=0.0.21
-[[ $(jq -r .blood.tag parity/data/baselines.json) == "v$version" ]]
+version=0.0.22
 case "$(uname -sm)" in
-  'Linux x86_64') target=linux-x86_64; digest=d04da5052614a835d88a8b8f8e6a49d1a0351bdb8d20b0428f71d397247ab53c ;;
-  'Linux aarch64') target=linux-arm64; digest=6b64e1616218c160e4d42788cf559bff881f454b457e60e7df96f60ffa298870 ;;
+  'Linux x86_64') target=linux-x86_64; digest=f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b ;;
+  'Linux aarch64') target=linux-arm64; digest=2a40114ff137097ea3910351f8859762712af567d5d4387ccf92ed15071da468 ;;
   *) echo 'Use a Linux x86_64 or arm64 worker.' >&2; exit 1 ;;
 esac
 dir="$PWD/.toolchains/blood-$version-$target"

@@ -1,5 +1,5 @@
 # Sourced by build.sh and test.sh with `work` set: the pinned compiler with caches of its own under $work.
-if ! blood=$(command -v blood) || [[ $(BLOOD_TOOLCHAIN=local blood --version) != 'blood 0.0.21 '* ]]; then
+if ! blood=$(command -v blood) || [[ $(BLOOD_TOOLCHAIN=local blood --version) != 'blood 0.0.22 '* ]]; then
   PATH="$(bash "$root/tools/blood/install.sh"):$PATH"
 fi
 unset BLOOD_CPU BLOOD_STD_STORE BLOOD_DAEMON
