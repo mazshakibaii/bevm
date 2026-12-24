@@ -1,0 +1,48 @@
+/// Shared shapes for running one signed transaction. Decoding and sender recovery happen before this.
+/// An address is a `Word` whose top 96 bits are zero.
+namespace bevm
+
+pub struct TxAccess {
+    pub address: Word
+    pub slots: Vec<Word>
+}
+
+/// A decoded call with a recovered sender. For types 0 and 1 both fee fields are the gas price.
+pub struct Tx {
+    pub kind: u8
+    pub sender: Word
+    pub nonce: u64
+    pub gas_limit: u64
+    /// `.None` is a creation.
+    pub to: Option<Word>
+    pub value: Word
+    pub data: Vec<u8>
+    pub max_fee: Word
+    pub priority_fee: Word
+    pub access_list: Vec<TxAccess>
+}
+
+/// What validation worked out. Prices are per unit of gas.
+@derive(Eq, Show)
+pub struct TxPlan {
+    /// What the sender pays.
+    pub gas_price: Word
+    /// What the beneficiary receives.
+    pub tip: Word
+    pub intrinsic: u64
+    /// EIP-7623 minimum for gas used.
+    pub floor: u64
+}
+
+pub struct Receipt {
+    pub success: bool
+    pub gas_used: u64
+    pub output: Vec<u8>
+    pub logs: Vec<Log>
+}
+
+/// Ethereum refuses the transaction. `name` is the EELS exception, such as `NONCE_MISMATCH_TOO_LOW`.
+pub struct TxInvalid { pub name: str }
+
+/// A limit of this engine or missing data. Never an Ethereum result.
+pub struct TxUnsupported { pub reason: str }
