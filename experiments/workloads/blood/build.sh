@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check, test and build the Blood workload adapter as NEW_DIR/bevm-bench. Usage: build.sh ABSOLUTE_NEW_DIR
-# Each build has its own workspace, store and caches in NEW_DIR/work. BLOOD may name an installed 0.0.21 binary.
+# Each build has its own workspace, store and caches in NEW_DIR/work. BLOOD may name an installed 0.0.22 binary.
 # Without it tools/blood/install.sh downloads the pinned one.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -22,7 +22,7 @@ export BLOOD_DB="$work/store" XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work
 export BLOOD_LIBLLVM="$llvm" BLOOD_CC=${BLOOD_CC:-clang-18}
 export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_TOOLCHAIN=local BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1
 unset BLOOD_CPU BLOOD_STD_STORE BLOOD_DAEMON BLOOD_JOBS
-[[ $("$blood" --version) == 'blood 0.0.21 '* ]] || { echo 'Need Blood 0.0.21' >&2; exit 2; }
+[[ $("$blood" --version) == 'blood 0.0.22 '* ]] || { echo 'Need Blood 0.0.22' >&2; exit 2; }
 "$blood" --version
 "$blood" check
 "$blood" lint
