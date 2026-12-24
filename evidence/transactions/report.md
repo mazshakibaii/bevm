@@ -48,11 +48,9 @@ The first parallel `blood` run was refused because the commands shared one store
 
 ## Environment
 
-- Ubuntu 24.04.4, Linux 7.0.0-44, x86-64, AMD EPYC, 8 CPUs.
-- Clang 18.1.3 (`1:18.1.3-1ubuntu1`), libLLVM 20.1.2 (`1:20.1.2-0ubuntu1~24.04.3`), GNU ld 2.42 through Clang.
+- Ubuntu 24.04.4, Linux 7.0.0-44, x86-64, AMD EPYC, 8 CPUs. Clang 18.1.3 (`1:18.1.3-1ubuntu1`), libLLVM 20.1.2 (`1:20.1.2-0ubuntu1~24.04.3`), GNU ld 2.42 through Clang.
 - Target `x86_64-unknown-linux-gnu`. Compile: `-O3 -march=x86-64-v3 -ffp-contract=off -Wno-override-module -ffunction-sections -fdata-sections -faddrsig -Werror=frame-larger-than -fPIC`.
-- Link, with no explicit target: `-Wl,--gc-sections -Wl,--build-id=none -Wl,-z,relro,-z,now -Wl,--push-state -Wl,--as-needed -lm -ldl -lpthread -Wl,--pop-state -Wl,-z,pack-relative-relocs -Wl,-s`.
-- The flags come from a logging `BLOOD_CC` wrapper around `clang-18`. That build, from an empty store, gave the scored decoder's hash.
+- Link, with no explicit target: `-Wl,--gc-sections -Wl,--build-id=none -Wl,-z,relro,-z,now -Wl,--push-state -Wl,--as-needed -lm -ldl -lpthread -Wl,--pop-state -Wl,-z,pack-relative-relocs -Wl,-s`. The flags come from a logging `BLOOD_CC` wrapper around `clang-18`. That build, from an empty store, gave the scored decoder's hash.
 
 ## Replay
 
@@ -75,16 +73,11 @@ TX_DECODE=/tmp/tx bash tools/ci/verify.sh
 - The frozen rows hold one valid transaction, no type 1 to 3 and no accepted type 4. Those rest on synthetic controls.
 - A type 4 envelope that is cut short or has trailing bytes reports `TYPE_4_INVALID_AUTHORIZATION_FORMAT`, because the fixtures use that name. Other types report the RLP error. This rule follows the fixtures, not a specification.
 - Some error names outside the selection were written from memory. `core/eth_tx/README.md` lists them. Check them before scoring more rows.
-- Chain 1 is a constant. Type 3 network wrappers with blobs are `unsupported`.
-- Not checked: gas limit against intrinsic gas, the EIP-7623 floor, the Osaka gas cap, fee order, init code size, blob count, and state rules such as balance and nonce.
-- Authority signers are not recovered. Bad authority signatures within range decode, because execution skips the tuple.
-- No independent transaction decoder was compared beyond the `rlp` split. The REVM comparison covers frames only.
-- No fuzzing or timing was done. Without the Python libraries or `TX_DECODE`, the transaction tests skip in CI, which is not a pass.
+- Chain 1 is a constant. Type 3 network wrappers with blobs are `unsupported`. Not checked: gas limit against intrinsic gas, the EIP-7623 floor, the Osaka gas cap, fee order, init code size, blob count, and state rules such as balance and nonce. Authority signers are not recovered. Bad authority signatures within range decode, because execution skips the tuple.
+- No independent transaction decoder was compared beyond the `rlp` split. The REVM comparison covers frames only. No fuzzing or timing was done. Without the Python libraries or `TX_DECODE`, the transaction tests skip in CI, which is not a pass.
 
 ## Spend
 
 Wall time was 11.3 minutes of the 28 allowed, from 01:58:26 to 02:09:45 UTC on 24 December 2026, when this report was committed. Aggregate worker time is about 14 minutes, estimated from commit times and worker notes: decoder 5.5, oracle 4, integration 3, review fixes 1.5. Reviewer and host time is not included. Money and token cost are unknown.
 
-**Approvals pending.** Host PR, CI and review, then the named gate owner. This report approves nothing.
-
-**Next.** Reuse `inspect()` and the decoded fields for signed synthetic transfers, and add intrinsic validity checks there.
+**Approvals pending.** Host PR, CI and review, then the named gate owner. This report approves nothing. **Next.** Reuse `inspect()` and the decoded fields for signed synthetic transfers, and add intrinsic validity checks there.
