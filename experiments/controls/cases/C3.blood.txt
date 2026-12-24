@@ -1,0 +1,10 @@
+namespace frame
+
+pub fn execute() needs { host.Host } {
+    host.Host.store(stamp())
+}
+
+fn stamp() -> u64 needs { host.Host } {
+    host.Host.block_time() //@valid
+    provide { std.sys.Clock.Live } { host.Host.block_time() + std.sys.Clock.now() } //@mutant
+}

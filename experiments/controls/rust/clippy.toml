@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "use Host::block_time" },
+    { path = "std::time::SystemTime::now", reason = "use Host::block_time" },
+]

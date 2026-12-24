@@ -1,0 +1,16 @@
+# C3.blood.valid
+$ blood check
+ok: check
+# exit 0
+
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+
+$ blood lint
+ok: 0 lint findings
+# exit 0
+
+$ ./case.bin
+slot=1700000000
+# exit 0

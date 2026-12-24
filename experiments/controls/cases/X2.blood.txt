@@ -1,0 +1,6 @@
+namespace helper
+
+pub fn stamp(time: u64) -> u64 {
+    time //@valid
+    time + std.perf.now_ns() //@mutant
+}

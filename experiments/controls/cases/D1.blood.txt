@@ -1,0 +1,11 @@
+namespace frame
+
+pub fn execute() needs { host.Host } {
+    let child = host.open()
+    host.Host.store(99)
+    if host.Host.load() > 50 {
+        host.discard(move child) //@valid
+        return
+    }
+    host.commit(move child)
+}

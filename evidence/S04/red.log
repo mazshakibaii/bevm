@@ -1,0 +1,20 @@
+$ python3 -B -m unittest tests/test_controls.py
+E
+======================================================================
+ERROR: test_controls (unittest.loader._FailedTest.test_controls)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_controls
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/bevm/tests/test_controls.py", line 14, in <module>
+    import controls
+ModuleNotFoundError: No module named 'controls'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)
+exit 1

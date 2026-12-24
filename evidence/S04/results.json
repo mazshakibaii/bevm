@@ -1,0 +1,1006 @@
+{
+ "results": [
+  {
+   "case": "D1",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D1",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit (frame:frame.execute) at frame/frame.blood:7:9 (expr 12)\n --> frame/frame.blood:7:9\n  |\n7 |         return\n at frame/frame.blood:4:17 (expr 1): `child` bound here\n --> frame/frame.blood:4:17\n  |\n4 |     let child = host.open()\n  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit (frame:frame.execute) at frame/frame.blood:7:9 (expr 12)\n --> frame/frame.blood:7:9\n  |\n7 |         return\n at frame/frame.blood:4:17 (expr 1): `child` bound here\n --> frame/frame.blood:4:17\n  |\n4 |     let child = host.open()\n  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "D1",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.17s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D1",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D1",
+   "implementation": "rust_typestate",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.18s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D1",
+   "implementation": "rust_typestate",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n --> frame/src/lib.rs:9:13\n  |\n6 |     scope(host, |mut child| {\n  |                            - expected `` because of this return type\n...\n9 |             return;\n  |             ^^^^^^ return type is not `()`\n  |\nhelp: give the `return` a value of the expected type\n  |\n9 |             return /* value */;\n  |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n --> frame/src/lib.rs:9:13\n  |\n6 |     scope(host, |mut child| {\n  |                            - expected `` because of this return type\n...\n9 |             return;\n  |             ^^^^^^ return type is not `()`\n  |\nhelp: give the `return` a value of the expected type\n  |\n9 |             return /* value */;\n  |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n --> frame/src/lib.rs:9:13\n  |\n6 |     scope(host, |mut child| {\n  |                            - expected `` because of this return type\n...\n9 |             return;\n  |             ^^^^^^ return type is not `()`\n  |\nhelp: give the `return` a value of the expected type\n  |\n9 |             return /* value */;\n  |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit; a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:4:17 (expr 1)\n --> frame/frame.blood:4:17\n  |\n4 |     let child = host.open()\n  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit; a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:4:17 (expr 1)\n --> frame/frame.blood:4:17\n  |\n4 |     let child = host.open()\n  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.22s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on shared package cache\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "rust_typestate",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.23s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "D2",
+   "implementation": "rust_typestate",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0308]: mismatched types\n --> frame/src/lib.rs:6:29\n  |\n6 |       scope(host, |mut child| {\n  |  _____________________________^\n7 | |         child.store(42);\n8 | |     });\n  | |_____^ expected `Closed<'_>`, found `()`\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0308]: mismatched types\n --> frame/src/lib.rs:6:29\n  |\n6 |       scope(host, |mut child| {\n  |  _____________________________^\n7 | |         child.store(42);\n8 | |     });\n  | |_____^ expected `Closed<'_>`, found `()`\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0308]: mismatched types\n --> frame/src/lib.rs:6:29\n  |\n6 |       scope(host, |mut child| {\n  |  _____________________________^\n7 | |         child.store(42);\n8 | |     });\n  | |_____^ expected `Closed<'_>`, found `()`\n\nFor more information about this error, try `rustc --explain E0308`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:7:22 (expr 13)\n --> frame/frame.blood:7:22\n  |\n7 |         let _ = move child\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected linear_not_consumed: a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:7:22 (expr 13)\n --> frame/frame.blood:7:22\n  |\n7 |         let _ = move child\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.20s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror: usage of `mem::forget` on `Drop` type\n --> frame/src/lib.rs:9:9\n  |\n9 |         core::mem::forget(child);\n  |         ^^^^^^^^^^^^^^^^^^^^^^^^\n  |\n  = note: argument has type `host::Checkpoint<'_, H>`\n  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#mem_forget\nnote: the lint level is defined here\n --> frame/src/lib.rs:2:52\n  |\n2 | #![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]\n  |                                                    ^^^^^^^^^^^^^^^^^^\n\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=99\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "rust_typestate",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.22s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "D3",
+   "implementation": "rust_typestate",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n  --> frame/src/lib.rs:10:13\n   |\n 6 |     scope(host, |mut child| {\n   |                            - expected `` because of this return type\n...\n10 |             return;\n   |             ^^^^^^ return type is not `()`\n   |\nhelp: give the `return` a value of the expected type\n   |\n10 |             return /* value */;\n   |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n  --> frame/src/lib.rs:10:13\n   |\n 6 |     scope(host, |mut child| {\n   |                            - expected `` because of this return type\n...\n10 |             return;\n   |             ^^^^^^ return type is not `()`\n   |\nhelp: give the `return` a value of the expected type\n   |\n10 |             return /* value */;\n   |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0069]: `return;` in a function whose return type is not `()`\n  --> frame/src/lib.rs:10:13\n   |\n 6 |     scope(host, |mut child| {\n   |                            - expected `` because of this return type\n...\n10 |             return;\n   |             ^^^^^^ return type is not `()`\n   |\nhelp: give the `return` a value of the expected type\n   |\n10 |             return /* value */;\n   |                    +++++++++++\n\nFor more information about this error, try `rustc --explain E0069`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "R1",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "R1",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected use_after_move: use of moved value `child` (moved at expr 7) \u2014 `.clone()` `child` before moving it (frame:frame.execute) at frame/frame.blood:7:23 (expr 9)\n --> frame/frame.blood:7:23\n  |\n7 |     host.discard(move child)\n at frame/frame.blood:6:22 (expr 7): `child` moved here\n --> frame/frame.blood:6:22\n  |\n6 |     host.commit(move child)\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected use_after_move: use of moved value `child` (moved at expr 7) \u2014 `.clone()` `child` before moving it (frame:frame.execute) at frame/frame.blood:7:23 (expr 9)\n --> frame/frame.blood:7:23\n  |\n7 |     host.discard(move child)\n at frame/frame.blood:6:22 (expr 7): `child` moved here\n --> frame/frame.blood:6:22\n  |\n6 |     host.commit(move child)\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "R1",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.20s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=42\n"
+    }
+   }
+  },
+  {
+   "case": "R1",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0382]: use of moved value: `child`\n  --> frame/src/lib.rs:9:5\n   |\n 6 |     let mut child = Checkpoint::open(host);\n   |         --------- move occurs because `child` has type `Checkpoint<'_, H>`, which does not implement the `Copy` trait\n 7 |     child.store(42);\n 8 |     child.commit();\n   |           -------- `child` moved due to this method call\n 9 |     child.discard();\n   |     ^^^^^ value used here after move\n   |\nnote: `Checkpoint::<'a, H>::commit` takes ownership of the receiver `self`, which moves `child`\n  --> host/src/lib.rs:53:23\n   |\n53 |     pub fn commit(mut self) -> Closed<'a> {\n   |                       ^^^^\n\nFor more information about this error, try `rustc --explain E0382`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0382]: use of moved value: `child`\n  --> frame/src/lib.rs:9:5\n   |\n 6 |     let mut child = Checkpoint::open(host);\n   |         --------- move occurs because `child` has type `Checkpoint<'_, H>`, which does not implement the `Copy` trait\n 7 |     child.store(42);\n 8 |     child.commit();\n   |           -------- `child` moved due to this method call\n 9 |     child.discard();\n   |     ^^^^^ value used here after move\n   |\nnote: `Checkpoint::<'a, H>::commit` takes ownership of the receiver `self`, which moves `child`\n  --> host/src/lib.rs:53:23\n   |\n53 |     pub fn commit(mut self) -> Closed<'a> {\n   |                       ^^^^\n\nFor more information about this error, try `rustc --explain E0382`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0382]: use of moved value: `child`\n  --> frame/src/lib.rs:9:5\n   |\n 6 |     let mut child = Checkpoint::open(host);\n   |         --------- move occurs because `child` has type `host::Checkpoint<'_, H>`, which does not implement the `Copy` trait\n 7 |     child.store(42);\n 8 |     child.commit();\n   |           -------- `child` moved due to this method call\n 9 |     child.discard();\n   |     ^^^^^ value used here after move\n   |\nnote: `host::Checkpoint::<'a, H>::commit` takes ownership of the receiver `self`, which moves `child`\n  --> host/src/lib.rs:53:23\n   |\n53 |     pub fn commit(mut self) -> Closed<'a> {\n   |                       ^^^^\n\nFor more information about this error, try `rustc --explain E0382`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "C1",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C1",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold \u2014 write `needs { std.sys.Clock }` on it, or provide it at the root (frame.stamp) at frame/frame.blood:8:30 (expr 3)\n --> frame/frame.blood:8:30\n  |\n8 |     host.Host.block_time() + std.sys.Clock.now()\n  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold \u2014 write `needs { std.sys.Clock }` on it, or provide it at the root (frame.stamp) at frame/frame.blood:8:30 (expr 3)\n --> frame/frame.blood:8:30\n  |\n8 |     host.Host.block_time() + std.sys.Clock.now()\n  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "C1",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.19s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C1",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:15\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |               ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:59\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |                                                           ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nFor more information about this error, try `rustc --explain E0433`.\nerror: could not compile `frame` (lib) due to 2 previous errors\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:15\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |               ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:59\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |                                                           ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nFor more information about this error, try `rustc --explain E0433`.\nerror: could not compile `frame` (lib) due to 2 previous errors\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:15\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |               ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nerror[E0433]: cannot find module or crate `std` in this scope\n  --> frame/src/lib.rs:10:59\n   |\n10 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |                                                           ^^^ use of unresolved module or unlinked crate `std`\n   |\n   = help: if you wanted to use a crate named `std`, use `cargo add std` to add it to your `Cargo.toml`\n\nFor more information about this error, try `rustc --explain E0433`.\nerror: could not compile `frame` (lib) due to 2 previous errors\n"
+    }
+   }
+  },
+  {
+   "case": "C2",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C2",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold \u2014 write `needs { std.sys.Clock }` on it, or provide it at the root (frame.execute) at frame/frame.blood:5:21 (expr 2)\n --> frame/frame.blood:5:21\n  |\n5 |     host.Host.store(helper.stamp(host.Host.block_time()))\n  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold \u2014 write `needs { std.sys.Clock }` on it, or provide it at the root (frame.execute) at frame/frame.blood:5:21 (expr 2)\n --> frame/frame.blood:5:21\n  |\n5 |     host.Host.store(helper.stamp(host.Host.block_time()))\n  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "C2",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.17s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C2",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\nerror[E0463]: can't find crate for `std`\n  |\n  = note: the `x86_64-unknown-none` target may not support the standard library\n  = note: `std` is required by `helper` because it does not declare `#![no_std]`\n\nerror: cannot resolve a prelude import\n\nerror[E0463]: can't find crate for `std`\n --> helper/src/lib.rs:3:15\n  |\n3 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n  |               ^^^ can't find crate\n  |\n  = note: the `x86_64-unknown-none` target may not support the standard library\n\nFor more information about this error, try `rustc --explain E0463`.\nerror: could not compile `helper` (lib) due to 3 previous errors\nwarning: build failed, waiting for other jobs to finish...\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=3498073939\n"
+    }
+   }
+  },
+  {
+   "case": "C3",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C3",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected service_wiring: cannot provide `std.sys.Clock.Live`: package does not declare capability `.Clock` (frame:frame.stamp) at frame/frame.blood:8:5 (expr 0)\n --> frame/frame.blood:8:5\n  |\n8 |     provide { std.sys.Clock.Live } { host.Host.block_time() + std.sys.Clock.now() }\n  hint: add the missing capability to `caps: [...]` in `package.blood`, or provide only the needed layers\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected service_wiring: cannot provide `std.sys.Clock.Live`: package does not declare capability `.Clock` (frame:frame.stamp) at frame/frame.blood:8:5 (expr 0)\n --> frame/frame.blood:8:5\n  |\n8 |     provide { std.sys.Clock.Live } { host.Host.block_time() + std.sys.Clock.now() }\n  hint: add the missing capability to `caps: [...]` in `package.blood`, or provide only the needed layers\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "C3",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.22s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "C3",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.20s\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0463]: can't find crate for `std`\n --> frame/src/lib.rs:5:1\n  |\n5 | extern crate std;\n  | ^^^^^^^^^^^^^^^^^ can't find crate\n  |\n  = note: the `x86_64-unknown-none` target may not support the standard library\n\nFor more information about this error, try `rustc --explain E0463`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror: use of a disallowed method `std::time::SystemTime::now`\n  --> frame/src/lib.rs:12:15\n   |\n12 |     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n   |\n   = note: use Host::block_time\n   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.97.0/index.html#disallowed_methods\nnote: the lint level is defined here\n  --> frame/src/lib.rs:2:24\n   |\n 2 | #![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]\n   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=3498073940\n"
+    }
+   }
+  },
+  {
+   "case": "W1",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=10\n"
+    }
+   }
+  },
+  {
+   "case": "W1",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "W1",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.18s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=10\n"
+    }
+   }
+  },
+  {
+   "case": "W1",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.25s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=5\n"
+    }
+   }
+  },
+  {
+   "case": "W2",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=10\n"
+    }
+   }
+  },
+  {
+   "case": "W2",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 1,
+     "log": "[access] rejected use_after_move: use of moved value `parent` (moved at expr 8) \u2014 `.clone()` `parent` before moving it (frame:frame.execute) at frame/frame.blood:8:23 (expr 14)\n --> frame/frame.blood:8:23\n  |\n8 |     host.discard(move parent)\n at frame/frame.blood:6:32 (expr 8): `parent` moved here\n --> frame/frame.blood:6:32\n  |\n6 |     let child = host.nest(move parent)\nerror: 1 definition(s) refused\n"
+    },
+    "lint": {
+     "exit": 1,
+     "log": "[access] rejected use_after_move: use of moved value `parent` (moved at expr 8) \u2014 `.clone()` `parent` before moving it (frame:frame.execute) at frame/frame.blood:8:23 (expr 14)\n --> frame/frame.blood:8:23\n  |\n8 |     host.discard(move parent)\n at frame/frame.blood:6:32 (expr 8): `parent` moved here\n --> frame/frame.blood:6:32\n  |\n6 |     let child = host.nest(move parent)\nerror: 1 definition(s) refused\n"
+    }
+   }
+  },
+  {
+   "case": "W2",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=10\n"
+    }
+   }
+  },
+  {
+   "case": "W2",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "    Blocking waiting for file lock on package cache\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror[E0505]: cannot move out of `parent` because it is borrowed\n  --> frame/src/lib.rs:10:5\n   |\n 6 |     let mut parent = Checkpoint::open(host);\n   |         ---------- binding `parent` declared here\n 7 |     parent.store(10);\n 8 |     let mut child = parent.nest();\n   |                     ------ borrow of `parent` occurs here\n 9 |     child.store(99);\n10 |     parent.discard();\n   |     ^^^^^^ move out of `parent` occurs here\n11 |     child.discard();\n   |     ----- borrow later used here\n\nFor more information about this error, try `rustc --explain E0505`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0505]: cannot move out of `parent` because it is borrowed\n  --> frame/src/lib.rs:10:5\n   |\n 6 |     let mut parent = Checkpoint::open(host);\n   |         ---------- binding `parent` declared here\n 7 |     parent.store(10);\n 8 |     let mut child = parent.nest();\n   |                     ------ borrow of `parent` occurs here\n 9 |     child.store(99);\n10 |     parent.discard();\n   |     ^^^^^^ move out of `parent` occurs here\n11 |     child.discard();\n   |     ----- borrow later used here\n\nFor more information about this error, try `rustc --explain E0505`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror[E0505]: cannot move out of `parent` because it is borrowed\n  --> frame/src/lib.rs:10:5\n   |\n 6 |     let mut parent = Checkpoint::open(host);\n   |         ---------- binding `parent` declared here\n 7 |     parent.store(10);\n 8 |     let mut child = parent.nest();\n   |                     ------ borrow of `parent` occurs here\n 9 |     child.store(99);\n10 |     parent.discard();\n   |     ^^^^^^ move out of `parent` occurs here\n11 |     child.discard();\n   |     ----- borrow later used here\n\nFor more information about this error, try `rustc --explain E0505`.\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "X1",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "X1",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=503262089836\n"
+    }
+   }
+  },
+  {
+   "case": "X1",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.19s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "X1",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 101,
+     "log": "   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\nerror: usage of an `unsafe` block\n  --> frame/src/lib.rs:10:25\n   |\n10 |     host.block_time() + unsafe { core::arch::x86_64::_rdtsc() }\n   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   |\nnote: the lint level is defined here\n  --> frame/src/lib.rs:2:11\n   |\n 2 | #![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]\n   |           ^^^^^^^^^^^\n\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "compile_bare": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror: usage of an `unsafe` block\n  --> frame/src/lib.rs:10:25\n   |\n10 |     host.block_time() + unsafe { core::arch::x86_64::_rdtsc() }\n   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   |\nnote: the lint level is defined here\n  --> frame/src/lib.rs:2:11\n   |\n 2 | #![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]\n   |           ^^^^^^^^^^^\n\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    },
+    "lint": {
+     "exit": 101,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\nerror: usage of an `unsafe` block\n  --> frame/src/lib.rs:10:25\n   |\n10 |     host.block_time() + unsafe { core::arch::x86_64::_rdtsc() }\n   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   |\nnote: the lint level is defined here\n  --> frame/src/lib.rs:2:11\n   |\n 2 | #![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]\n   |           ^^^^^^^^^^^\n\nerror: could not compile `frame` (lib) due to 1 previous error\n"
+    }
+   }
+  },
+  {
+   "case": "X2",
+   "implementation": "blood",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "X2",
+   "implementation": "blood",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "ok: check\nok: built run.main -> case.bin\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "ok: 0 lint findings\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=504076897248\n"
+    }
+   }
+  },
+  {
+   "case": "X2",
+   "implementation": "rust_raii",
+   "variant": "valid",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.22s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1700000000\n"
+    }
+   }
+  },
+  {
+   "case": "X2",
+   "implementation": "rust_raii",
+   "variant": "mutant",
+   "stages": {
+    "compile": {
+     "exit": 0,
+     "log": "   Compiling helper v0.1.0 ($WORK/tree/helper)\n   Compiling host v0.1.0 ($WORK/tree/host)\n   Compiling frame v0.1.0 ($WORK/tree/frame)\n   Compiling run v0.1.0 ($WORK/tree/run)\n    Finished `release` profile [optimized] target(s) in 0.22s\n"
+    },
+    "compile_bare": {
+     "exit": 0,
+     "log": "    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking host v0.1.0 ($WORK/tree/host)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s\n"
+    },
+    "lint": {
+     "exit": 0,
+     "log": "    Checking host v0.1.0 ($WORK/tree/host)\n    Checking helper v0.1.0 ($WORK/tree/helper)\n    Checking frame v0.1.0 ($WORK/tree/frame)\n    Checking run v0.1.0 ($WORK/tree/run)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s\n"
+    },
+    "run": {
+     "exit": 0,
+     "log": "slot=1785519774354\n"
+    }
+   }
+  }
+ ]
+}

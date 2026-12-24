@@ -1,0 +1,15 @@
+#![no_std]
+#![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]
+use host::{Host, scope};
+
+pub fn execute<H: Host>(host: &mut H) {
+    scope(host, |mut child| {
+        child.store(99);
+        if child.load() > 50 {
+            return child.discard(); //@valid
+            core::mem::forget(child); //@mutant
+            return; //@mutant
+        }
+        child.commit()
+    });
+}

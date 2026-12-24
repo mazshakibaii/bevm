@@ -1,0 +1,20 @@
+# C3.blood.mutant
+$ blood check
+[access] rejected service_wiring: cannot provide `std.sys.Clock.Live`: package does not declare capability `.Clock` (frame:frame.stamp) at frame/frame.blood:8:5 (expr 0)
+ --> frame/frame.blood:8:5
+  |
+8 |     provide { std.sys.Clock.Live } { host.Host.block_time() + std.sys.Clock.now() }
+  hint: add the missing capability to `caps: [...]` in `package.blood`, or provide only the needed layers
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[access] rejected service_wiring: cannot provide `std.sys.Clock.Live`: package does not declare capability `.Clock` (frame:frame.stamp) at frame/frame.blood:8:5 (expr 0)
+ --> frame/frame.blood:8:5
+  |
+8 |     provide { std.sys.Clock.Live } { host.Host.block_time() + std.sys.Clock.now() }
+  hint: add the missing capability to `caps: [...]` in `package.blood`, or provide only the needed layers
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

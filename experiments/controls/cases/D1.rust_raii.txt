@@ -1,0 +1,13 @@
+#![no_std]
+#![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]
+use host::{Checkpoint, Host};
+
+pub fn execute<H: Host>(host: &mut H) {
+    let mut child = Checkpoint::open(host);
+    child.store(99);
+    if child.load() > 50 {
+        child.discard(); //@valid
+        return;
+    }
+    child.commit();
+}

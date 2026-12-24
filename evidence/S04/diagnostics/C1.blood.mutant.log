@@ -1,0 +1,20 @@
+# C1.blood.mutant
+$ blood check
+[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (frame.stamp) at frame/frame.blood:8:30 (expr 3)
+ --> frame/frame.blood:8:30
+  |
+8 |     host.Host.block_time() + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[check] rejected service_wiring: this call needs `std.sys.Clock`, which the enclosing definition does not hold — write `needs { std.sys.Clock }` on it, or provide it at the root (frame.stamp) at frame/frame.blood:8:30 (expr 3)
+ --> frame/frame.blood:8:30
+  |
+8 |     host.Host.block_time() + std.sys.Clock.now()
+  hint: add `needs { std.sys.Clock }` after the return type (`fn f(...) -> R needs { std.sys.Clock }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built
