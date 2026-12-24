@@ -1,0 +1,72 @@
+/// Batch adapter for parity/docs/Benchmark.md. One JSON request in, one timed result out. `--control` times the check alone.
+namespace bench.cli
+
+priv struct Input {
+    id: str
+    fork: bevm.Fork
+    code: Vec<u8>
+    gas: u64
+    iterations: u64
+    warmup: u64
+}
+
+/// Six known fields exactly, so an expected value cannot reach the engine.
+priv fn parse(text: str) -> Input fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(text)
+    let id = row.field("id")?.as_str()?
+    let name = row.field("fork")?.as_str()?
+    let hex = row.field("code")?.as_str()?
+    let gas = row.field("gas")?.as_u64()?
+    let iterations = row.field("iterations")?.as_u64()?
+    let warmup = row.field("warmup")?.as_u64()?
+    let fields: u64 = 0
+    let rest = row
+    while rest.next_field()? is .Some(_) { fields += 1 }
+    let fork = if name == "Osaka" {
+        bevm.Fork.Osaka
+    } else if name == "Prague" {
+        bevm.Fork.Prague
+    } else {
+        fail std.Malformed { at: 0 }
+    }
+    if fields != 6 || !hex.starts_with("0x") || iterations == 0 || warmup == 0 { fail std.Malformed { at: 0 } }
+    Input { id, fork, code: std.enc.hex_decode_vec(hex[2..])?, gas, iterations, warmup }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let control = args.len() == 1 && args[0] == "--control"
+    if args.len() > 0 && !control {
+        std.sys.Stdio.eprintln("usage: bevm-bench [--control] < request.json")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let x = try { parse(input.to_str()?)? } catch {
+        std.json.Bad { .. } | std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("bad request")
+            return 2
+        }
+    }
+    let id = std.json.encode(x.id)
+    if control {
+        let first = bevm.execute(x.fork, x.code, x.gas)
+        let copies: Vec<bevm.Outcome> = [bevm.execute(x.fork, x.code, x.gas), bevm.execute(x.fork, x.code, x.gas)]
+        let done = bench.check_cost(x.iterations, first, copies)
+        std.sys.Stdio.write_out("{\"id\":$id,\"control\":\"check-only\",\"consistent\":${done.consistent},\"iterations\":${x.iterations},\"elapsedNs\":${done.elapsed_ns}}\n")?
+        return 0
+    }
+    let done = bench.batch(x.iterations, x.warmup) { bevm.execute(x.fork, x.code, x.gas.black_box()) }
+    let status = match done.first.halt {
+        .Unsupported { op } => {
+            std.sys.Stdio.eprintln("unsupported opcode $op")
+            return 2
+        }
+        .Stop => "success"
+        .Return => "success"
+        .Revert => "revert"
+        _ => "exception"
+    }
+    std.sys.Stdio.write_out("{\"id\":$id,\"status\":\"$status\",\"gasLeft\":${done.first.gas_left},\"output\":\"0x${std.enc.hex_str(done.first.output)}\",\"consistent\":${done.consistent},\"iterations\":${x.iterations},\"elapsedNs\":${done.elapsed_ns}}\n")?
+    0
+}

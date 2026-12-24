@@ -1,0 +1,21 @@
+[package]
+name = "revm-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+revm-frame = { path = "../../revm" }
+revm-interpreter = { git = "https://github.com/bluealloy/revm", rev = "6b2e655b91f21c3a21770bed78def5b379ed1d17" }
+serde_json = "=1.0.149"
+
+# As in adapters/revm. build.sh adds the CPU target and overflow checks that match Blood's release build.
+[profile.release]
+codegen-units = 16
+debug = "line-tables-only"
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = true

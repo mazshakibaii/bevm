@@ -1,0 +1,33 @@
+namespace bench
+
+priv const RETURN_42: [u8; 8] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+
+/// Ten warm-up frames and the first observation come before the timed ones.
+priv fn run(fault_at: u64, field: u64, mut calls: u64) -> bool {
+    let done = batch(5, 10) {
+        calls += 1
+        let out = bevm.execute(.Osaka, RETURN_42, 16)
+        if calls == fault_at {
+            if field == 0 { out.gas_left = 1 }
+            if field == 1 { out.halt = bevm.Halt.Revert }
+            if field == 2 { out.output[31] = 0 }
+        }
+        out
+    }
+    done.consistent
+}
+
+test "runs the exact count" {
+    let calls: u64 = 0
+    assert run(0, 0, mut calls)
+    assert calls == 16
+}
+
+test "notices one wrong frame in each field" {
+    for field in 0..3 {
+        let calls: u64 = 0
+        assert !run(12, field, mut calls)
+        calls = 0
+        assert !run(16, field, mut calls)
+    }
+}
