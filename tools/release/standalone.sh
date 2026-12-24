@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Build the standalone executable from one clean commit, run all its tests and the whole Osaka corpus on exactly that file.
+# Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
+# It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. tools/release/clean-env.sh
+root=$PWD
+die() { echo "NOT VERIFIED: $*" >&2; exit 1; }
+[[ $# == 3 && $1 != -* && $2 == --prepared ]] || { echo 'Usage: standalone.sh NEW_DIR --prepared S' >&2; exit 2; }
+out=$(realpath -m "$1") S=$(realpath -m "$3")
+[[ ! -e $out ]] || die "$out exists. Use a new directory"
+[[ $out/ != "$root"/* ]] || die 'Use a directory outside the checkout'
+[[ -f $S/env ]] || die "$S is not prepared. Run bash tools/evm/prepare.sh $S first"
+clean() { [[ -z $(git status --porcelain --untracked-files=all) ]]; }
+clean || die 'The checkout has local changes. Commit them first, so that the summary names what was tested'
+commit=$(git rev-parse HEAD)
+. "$S/env"
+export S
+mkdir -p "$out/logs"
+# An empty Blood store, so that nothing from an earlier build is reused.
+export BLOOD_DB=$out/build/store BLOOD_OBJ_CACHE=$out/build/objs XDG_CACHE_HOME=$out/build/cache XDG_STATE_HOME=$out/build/state
+mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+began=$SECONDS
+part() { # NAME COMMAND...
+  local name=$1; shift
+  echo "[$((SECONDS - began)) s] $name"
+  "$@" > "$out/logs/$name.log" 2> "$out/logs/$name.err" ||
+    { tail -40 "$out/logs/$name.log" "$out/logs/$name.err" >&2; die "$name failed. The logs are in $out/logs"; }
+}
+
+bin=$out/bevm-signed
+part build bash standalone/build.sh "$bin"
+[[ -f $bin && -x $bin ]] || die 'The build made no program'
+built=$(sha256sum < "$bin")
+for name in crypto curves pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
+for script in standalone/*/test.sh; do
+  name=$(basename "$(dirname "$script")")
+  part "test-$name" bash "$script" "$out/$name"
+done
+part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
+[[ $(sha256sum < "$bin") == "$built" ]] || die 'The program changed while it was tested'
+clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
+python3 -I -B tools/release/standalone_check.py "$out" "$S/corpus29/manifest.jsonl" "$commit" $((SECONDS - began)) > "$out/summary.part"
+mv "$out/summary.part" "$out/summary.json"
+cat "$out/summary.json"
+echo "VERIFIED standalone $commit in $((SECONDS - began)) s"
