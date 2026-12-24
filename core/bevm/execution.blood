@@ -32,7 +32,13 @@ pub fn execute_in(
     let mark = s.checkpoint()
     loop {
         if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
-            if !(halt is .Stop | .Return) { s.rollback(mark) }
+            let keep = halt is .Stop | .Return
+            let closed = try {
+                if keep { s.release(mark)? } else { s.rollback(mark)? }
+                true
+            } catch { StaleCheckpoint {} => false }
+            // Opcodes open no checkpoints, so `mark` is the newest.
+            assert closed
             return Frame.finish(move f, halt)
         }
     }

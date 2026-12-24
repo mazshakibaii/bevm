@@ -36,20 +36,20 @@ test "stop and return keep state changes" {
 test "every other halt undoes only this frame" {
     let s = State.new(true)
     s.transient_set(StorageKey { address: Word.of(0xaa), slot: Word.of(1) }, Word.of(5))
-    let before = s.checkpoint()
+    let before = s.journal.len()
     let revert = host_run([0x5f, 0x5f, 0xfd], 500, mut s)
     assert revert.halt == Halt.Revert
     assert revert.gas_left == 11
-    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.journal.len() == before
     let short = host_run([0x5f], 486, mut s)
     assert short.halt == Halt.OutOfGas
     assert short.gas_left == 0
-    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.journal.len() == before
     assert host_run([0xfe], 500, mut s).halt == Halt.InvalidOpcode
-    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.journal.len() == before
     // CALL needs an engine that can call.
     assert host_run([0xf1], 500, mut s).halt == Halt.Unsupported { op: 0xf1 }
-    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.journal.len() == before
 }
 
 test "a host changes nothing for pure code" {

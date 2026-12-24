@@ -5,6 +5,7 @@ Gas is derived by hand from EIP-2929, EIP-3529, EIP-1153 and the Yellow Paper ti
   load: PUSH0 SLOAD cold 2102, return one word 13 = 2115
   again: effects with the slot still warm from the load that succeeded, 5488 - 2100 = 3388
   next: SELFBALANCE 5, return one word 13 = 18
+  prague: SSTORE 0 to NUMBER, cold (4 + 22100), SLOAD warm 102, return one word 13 = 22219
 """
 import os
 import subprocess
@@ -20,6 +21,8 @@ EXPECTED = [
     ("missing", "Halt.Unsupported", CLEAN),
     ("again", "Halt.Stop", "gas=6612 output= slot=1/0 transient=5 logs=1 refund=4800"),
     ("next", "Halt.Return", f"gas=9982 output={7:064x} slot=0/0 transient=0 logs=0 refund=0"),
+    ("prague_clz", "Halt.InvalidOpcode", "gas=0 output= slot=0/0 transient=0 logs=0 refund=0"),
+    ("prague", "Halt.Return", f"gas=0 output={1000:064x} slot=0/1000 transient=0 logs=0 refund=0"),
 ]
 
 

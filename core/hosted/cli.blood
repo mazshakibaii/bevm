@@ -27,9 +27,9 @@ priv fn environment() -> bevm.Env {
     }
 }
 
-/// Run one Osaka frame, then describe its result and what it left in the state.
-priv fn report(mut out: str, name: str, code: [u8], gas: u64, is_static: bool, mut s: bevm.State) {
-    let done = bevm.execute_in(bevm.Frame.new(gas), .Osaka, code, context(is_static), environment(), mut s)
+/// Run one frame, then describe its result and what it left in the state.
+priv fn report(mut out: str, name: str, fork: bevm.Fork, code: [u8], gas: u64, is_static: bool, mut s: bevm.State) {
+    let done = bevm.execute_in(bevm.Frame.new(gas), fork, code, context(is_static), environment(), mut s)
     let key = bevm.StorageKey { address: bevm.Word.of(ME), slot: bevm.Word.of(0) }
     let slot = try { "${s.slot(key)?.original.d}/${s.slot(key)?.current.d}" } catch { bevm.Missing {} => "missing" }
     out.push("$name ${std.text.show(done.halt)} gas=${done.gas_left} output=${std.enc.hex_str(done.output)} slot=$slot transient=${s.transient_get(key).d} logs=${s.logs.len()} refund=${s.refund}\n")
@@ -44,22 +44,27 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     s.load_slot(key, bevm.Word.of(1))
     // Slot 0 := 0, transient 0 := 5, LOG0.
     let effects: [u8; 10] = [0x5f, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0]
-    report(mut out, "static", effects, 10000, true, mut s)
-    report(mut out, "short", effects, 5487, false, mut s)
+    report(mut out, "static", .Osaka, effects, 10000, true, mut s)
+    report(mut out, "short", .Osaka, effects, 5487, false, mut s)
     let outer = s.checkpoint()
-    report(mut out, "exact", effects, 5488, false, mut s)
-    s.rollback(outer)
+    report(mut out, "exact", .Osaka, effects, 5488, false, mut s)
+    s.rollback(outer) catch { bevm.StaleCheckpoint {} => return 1 }
     // SLOAD 0 then return it: cold again after the outer rollback.
     let load: [u8; 8] = [0x5f, 0x54, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
-    report(mut out, "undone", load, 2115, false, mut s)
+    report(mut out, "undone", .Osaka, load, 2115, false, mut s)
     // SLOAD 1 is not in the prestate.
-    report(mut out, "missing", [0x60, 0x01, 0x54], 10000, false, mut s)
-    report(mut out, "again", effects, 10000, false, mut s)
+    report(mut out, "missing", .Osaka, [0x60, 0x01, 0x54], 10000, false, mut s)
+    report(mut out, "again", .Osaka, effects, 10000, false, mut s)
     s.end_transaction()
     // The caller can change an account between frames. SELFBALANCE then returns the new balance.
     let account = bevm.Account { nonce: 1, balance: bevm.Word.of(7), code: [] }
     s.set_account(me, .Some(move account)) catch { bevm.Missing {} => return 1 }
-    report(mut out, "next", [0x47, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3], 10000, false, mut s)
+    report(mut out, "next", .Osaka, [0x47, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3], 10000, false, mut s)
+    // Slot 0 := NUMBER, then CLZ, which Prague does not have.
+    report(mut out, "prague_clz", .Prague, [0x43, 0x5f, 0x55, 0x5f, 0x1e], 50000, false, mut s)
+    // Slot 0 := NUMBER, then load and return it.
+    let number: [u8; 11] = [0x43, 0x5f, 0x55, 0x5f, 0x54, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+    report(mut out, "prague", .Prague, number, 22219, false, mut s)
     std.sys.Stdio.write_out(out)?
     0
 }

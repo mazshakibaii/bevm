@@ -326,7 +326,7 @@ test "host example: a static frame cannot write or log" {
     s.transient_set(hx_key(0), Word.of(9))
     s.add_log(Log { address: Word.of(HX_OTHER), topics: [], data: [] })
     s.add_refund(7)
-    let mark = s.checkpoint()
+    let mark = s.journal.len()
     let sstore = hx_run_static([0x5f, 0x5f, 0x55], 100000, mut s)
     assert sstore.halt == Halt.StaticViolation
     assert sstore.gas_left == 0
@@ -337,7 +337,7 @@ test "host example: a static frame cannot write or log" {
     assert s.transient_get(hx_key(0)) == Word.of(9)
     assert s.logs.len() == 1
     assert s.refund == 7
-    assert s.checkpoint() == mark
+    assert s.journal.len() == mark
     assert s.warm_slot(hx_key(0))
     // Reads are still allowed.
     assert hx_run_static([0x5f, 0x54, 0x5f, 0x5c], 100000, mut s).halt == Halt.Stop
@@ -348,7 +348,7 @@ test "host example: a static frame cannot write or log" {
 /// The caller had transient 9, one log and refund 7 before the frame. Warm sets are checked last because asking warms.
 priv fn hx_is_untouched(mut s: State, mark: u64) -> bool {
     hx_slot(s) == 1001 && s.transient_get(hx_key(0)) == Word.of(9) && s.logs.len() == 1 && s.refund == 7
-        && s.checkpoint() == mark && s.warm_slot(hx_key(0)) && s.warm_account(Word.of(HX_OTHER))
+        && s.journal.len() == mark && s.warm_slot(hx_key(0)) && s.warm_account(Word.of(HX_OTHER))
 }
 
 priv fn hx_caller_state() -> State {
@@ -362,7 +362,7 @@ priv fn hx_caller_state() -> State {
 test "host example: a failed frame undoes every effect" {
     // PUSH0 PUSH0 REVERT adds 4 to 8091.
     let reverted = hx_caller_state()
-    let mark = reverted.checkpoint()
+    let mark = reverted.journal.len()
     let done = hx_run(hx_join(HX_EFFECTS, [0x5f, 0x5f, 0xfd]), 10000, mut reverted)
     assert done.halt == Halt.Revert
     assert done.gas_left == 1905
@@ -382,7 +382,8 @@ test "host example: a failed frame undoes every effect" {
 
 test "host example: an outer checkpoint undoes a successful frame" {
     let s = hx_caller_state()
-    let mark = s.checkpoint()
+    let mark = s.journal.len()
+    let outer = s.checkpoint()
     let done = hx_run(HX_EFFECTS, 8091, mut s)
     assert done.halt == Halt.Stop
     assert done.gas_left == 0
@@ -391,7 +392,7 @@ test "host example: an outer checkpoint undoes a successful frame" {
     assert s.logs.len() == 2
     assert s.refund == 4807
     assert !s.warm_account(Word.of(HX_OTHER))
-    s.rollback(mark)
+    s.rollback(outer)?
     assert hx_is_untouched(mut s, mark)
 }
 
@@ -504,7 +505,7 @@ test "host example: the next transaction keeps storage only" {
     assert hx_slot(s) == 1001
     assert s.logs.is_empty()
     assert s.refund == 0
-    assert s.checkpoint() == 0
+    assert s.journal.len() == 0
     // PUSH0 TLOAD: 2 + 100 + 13.
     assert hx_word(hx_run(hx_join([0x5f, 0x5c], HX_RETURN_TOP), 115, mut s)) == Word.of(0)
     // A clean, cold 1 -> 0 again: 5004 and 4800, not the 100 and 19900 of a dirty slot.
@@ -530,4 +531,20 @@ test "host example: step_in advances past a host opcode" {
     assert f.pc == 2
     assert f.gas == 2898
     assert f.stack == [Word.of(7)]
+}
+
+test "host example: prague reads its environment and storage and has no clz" {
+    // NUMBER PUSH0 SSTORE 0 to 1000 cold: 4 + 22100. PUSH0 SLOAD warm: 102. Return the word: 13. Total 22219.
+    let code = hx_join([0x43, 0x5f, 0x55, 0x5f, 0x54], HX_RETURN_TOP)
+    let s = State.new(true)
+    let done = execute_in(Frame.new(22219), .Prague, code, hx_ctx(false), hx_env(1000), mut s)
+    assert done.halt == Halt.Return && done.gas_left == 0
+    assert hx_word(done) == Word.of(1000)
+    // CLZ arrives in Osaka. In Prague it fails and undoes the store.
+    let clz: [u8; 5] = [0x43, 0x5f, 0x55, 0x5f, 0x1e]
+    let t = State.new(true)
+    assert execute_in(Frame.new(50000), .Prague, clz, hx_ctx(false), hx_env(1000), mut t).halt == Halt.InvalidOpcode
+    assert t.slot(hx_key(0))?.current == Word.of(0)
+    assert execute_in(Frame.new(50000), .Osaka, clz, hx_ctx(false), hx_env(1000), mut t).halt == Halt.Stop
+    assert t.slot(hx_key(0))?.current == Word.of(1000)
 }

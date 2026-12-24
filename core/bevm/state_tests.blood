@@ -67,7 +67,7 @@ test "a partial prestate knows what was loaded and that an absent account has no
     assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(9) }
     assert slot_missing(s, slot_key(1, 8))
     assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(0) }
-    assert s.checkpoint() == 0
+    assert s.journal.len() == 0
 }
 
 test "setting an unknown entry fails and changes nothing" {
@@ -88,7 +88,7 @@ test "setting an unknown entry fails and changes nothing" {
     assert slot_failed
     assert account_missing(s, 1)
     assert slot_missing(s, slot_key(1, 2))
-    assert s.checkpoint() == 0
+    assert s.journal.len() == 0
 }
 
 test "nested marks undo accounts" {
@@ -100,10 +100,10 @@ test "nested marks undo accounts" {
     let inner = s.checkpoint()
     s.set_account(Word.of(1), .None)?
     s.set_account(Word.of(2), .Some(funded(6)))?
-    s.rollback(inner)
+    s.rollback(inner)?
     assert balance_of(s, 1)? == Word.of(20)
     assert balance_of(s, 2)? == Word.of(5)
-    s.rollback(outer)
+    s.rollback(outer)?
     let first = s.account(Word.of(1))?
     assert first is .Some(account) && account == funded(10)
     assert (s.account(Word.of(2))?).is_none()
@@ -120,10 +120,10 @@ test "nested marks undo storage and the original survives" {
     s.set_slot(slot_key(1, 7), Word.of(5))?
     s.set_slot(slot_key(1, 7), Word.of(6))?
     assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(6) }
-    s.rollback(inner)
+    s.rollback(inner)?
     assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(4) }
     assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(1) }
-    s.rollback(outer)
+    s.rollback(outer)?
     assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(9) }
     assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(0) }
 }
@@ -138,9 +138,9 @@ test "nested marks undo transient storage" {
     s.transient_set(key, Word.of(4))
     assert s.transient_get(key) == Word.of(4)
     assert s.transient_get(slot_key(2, 7)) == Word.of(0)
-    s.rollback(inner)
+    s.rollback(inner)?
     assert s.transient_get(key) == Word.of(3)
-    s.rollback(outer)
+    s.rollback(outer)?
     assert s.transient_get(key) == Word.of(0)
 }
 
@@ -149,17 +149,17 @@ test "nested marks make entries cold again" {
     assert s.warm_account(Word.of(1))
     assert s.warm_slot(slot_key(1, 1))
     let mark = s.checkpoint()
-    assert mark == 2
+    assert s.journal.len() == 2
     assert !s.warm_account(Word.of(1))
     assert !s.warm_slot(slot_key(1, 1))
-    assert s.checkpoint() == 2
+    assert s.journal.len() == 2
     assert s.warm_account(Word.of(2))
     assert s.warm_slot(slot_key(1, 2))
     let inner = s.checkpoint()
     assert s.warm_account(Word.of(3))
-    s.rollback(inner)
+    s.rollback(inner)?
     assert !s.warm_account(Word.of(2))
-    s.rollback(mark)
+    s.rollback(mark)?
     assert !s.warm_account(Word.of(1))
     assert !s.warm_slot(slot_key(1, 1))
     assert s.warm_account(Word.of(2))
@@ -178,16 +178,15 @@ test "nested marks undo logs and refunds" {
     s.add_log(note(3))
     s.add_refund(19900)
     assert s.refund == 15100
-    s.rollback(inner)
+    s.rollback(inner)?
     assert s.refund == -4800
     assert s.logs.len() == 2
     assert s.logs[1] == note(2)
-    s.rollback(outer)
+    s.rollback(outer)?
     assert s.refund == 4800
     assert s.logs.len() == 1
     assert s.logs[0] == note(1)
-    s.rollback(outer)
-    assert s.checkpoint() == 2
+    assert s.journal.len() == 2
     assert s.logs.len() == 1
 }
 
@@ -210,7 +209,65 @@ test "the next transaction keeps storage and accounts and starts cold" {
     assert s.transient_get(key) == Word.of(0)
     assert s.logs.is_empty()
     assert s.refund == 0
-    assert s.checkpoint() == 0
+    assert s.journal.len() == 0
     assert s.warm_account(Word.of(1))
     assert s.warm_slot(key)
+}
+
+priv fn is_stale(mut s: State, c: Checkpoint, undo: bool) -> bool {
+    try {
+        if undo { s.rollback(c)? } else { s.release(c)? }
+        false
+    } catch { StaleCheckpoint {} => true }
+}
+
+test "a stale inner checkpoint cannot rewind later writes" {
+    let s = State.new(true)
+    let key = slot_key(1, 1)
+    let outer = s.checkpoint()
+    s.transient_set(key, Word.of(1))
+    let inner = s.checkpoint()
+    s.release(inner)?
+    s.rollback(outer)?
+    s.transient_set(key, Word.of(2))
+    s.transient_set(key, Word.of(3))
+    // A new checkpoint at the same depth and journal length does not revive an old one.
+    let fresh = s.checkpoint()
+    s.transient_set(key, Word.of(4))
+    assert is_stale(mut s, inner, true) && is_stale(mut s, inner, false)
+    assert is_stale(mut s, outer, true) && is_stale(mut s, outer, false)
+    assert s.transient_get(key) == Word.of(4) && s.journal.len() == 3
+    s.rollback(fresh)?
+    assert s.transient_get(key) == Word.of(3)
+    assert is_stale(mut s, fresh, true)
+    assert s.transient_get(key) == Word.of(3) && s.journal.len() == 2
+}
+
+test "checkpoints close newest first" {
+    let s = State.new(true)
+    let key = slot_key(1, 1)
+    let outer = s.checkpoint()
+    s.transient_set(key, Word.of(1))
+    let inner = s.checkpoint()
+    s.transient_set(key, Word.of(2))
+    assert is_stale(mut s, outer, true) && is_stale(mut s, outer, false)
+    assert s.transient_get(key) == Word.of(2) && s.journal.len() == 2
+    // The refusal closed neither. A released child is still undone by its parent.
+    s.release(inner)?
+    assert s.transient_get(key) == Word.of(2)
+    s.rollback(outer)?
+    assert s.transient_get(key) == Word.of(0) && s.journal.is_empty()
+}
+
+test "the end of a transaction closes every checkpoint" {
+    let s = State.new(true)
+    let old = s.checkpoint()
+    s.end_transaction()
+    assert is_stale(mut s, old, true)
+    let next = s.checkpoint()
+    s.transient_set(slot_key(1, 1), Word.of(1))
+    assert is_stale(mut s, old, true) && is_stale(mut s, old, false)
+    assert s.transient_get(slot_key(1, 1)) == Word.of(1)
+    s.rollback(next)?
+    assert s.transient_get(slot_key(1, 1)) == Word.of(0)
 }

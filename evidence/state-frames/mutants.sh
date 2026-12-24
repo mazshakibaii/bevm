@@ -35,11 +35,14 @@ try refund_reset yes $o '19900' '20000'
 try static_tstore yes $o 'op == 0x55 || op == 0x5d || op >= 0xa0' 'op == 0x55 || op >= 0xa0'
 try original yes $s 'Slot { original: slot.original, current: value }' 'Slot { original: value, current: value }'
 try keep_log yes $s '.Log => s.logs.truncate(s.logs.len() - 1)' '.Log => {}'
-try no_rollback yes execution.blood 's.rollback(mark)' '()'
-try keep_revert yes execution.blood '.Stop | .Return)' '.Stop | .Return | .Revert)'
+try no_rollback yes execution.blood 'if keep { s.release(mark)? } else { s.rollback(mark)? }' 's.release(mark)?'
+try keep_revert yes execution.blood '.Stop | .Return' '.Stop | .Return | .Revert'
+try stale_mark yes $s 'if open == 0 || s.marks[open - 1].id != c.id' 'if open == 0'
+try reused_id yes $s '    s.next_id += 1' '    s.next_id += 0'
+try end_keeps_marks yes $s '    s.marks.clear()' ''
 try hash_zero yes env.blood '    fail Halt.Unsupported { op: 0x40 }' '    Word.of(0)'
 wait
 # A fault that never reported also fails here.
 passed=$(find "$out" -maxdepth 1 -name '*.ok' | wc -l)
-echo "$passed/11 as expected"
-[[ $passed == 11 ]]
+echo "$passed/14 as expected"
+[[ $passed == 14 ]]

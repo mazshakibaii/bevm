@@ -32,6 +32,23 @@ pub struct Log {
 @derive(Copy)
 pub struct Missing {}
 
+/// Names one open checkpoint of the `State` that made it. Pass it to `rollback` or `release` once.
+@derive(Copy)
+pub struct Checkpoint {
+    priv id: u64
+}
+
+/// The checkpoint is already closed, or a newer one is still open. The state did not change.
+@derive(Copy)
+pub struct StaleCheckpoint {}
+
+/// An open checkpoint and the journal length when it was made.
+@derive(Copy)
+priv struct Mark {
+    id: u64
+    length: u64
+}
+
 /// How to undo one change.
 pub enum Change {
     Account { address: Word, previous: Option<Account> }
@@ -56,6 +73,10 @@ pub struct State {
     /// Signed, because a nested frame can take back a refund from its caller.
     pub refund: i64
     pub journal: Vec<Change>
+    /// Open checkpoints, newest last.
+    priv marks: Vec<Mark>
+    /// Never reused, not even after `end_transaction`.
+    priv next_id: u64
 }
 
 /// Reads of an unlisted account or slot are empty if `complete`, and `Missing` otherwise.
@@ -70,6 +91,8 @@ pub fn State.new(complete: bool) -> State {
         logs: []
         refund: 0
         journal: []
+        marks: []
+        next_id: 0
     }
 }
 
@@ -162,16 +185,32 @@ pub fn State.add_refund(mut s: State, delta: i64) {
     s.journal.push(.Refund { previous })
 }
 
-/// A mark for `rollback`. To commit, drop it.
-pub fn State.checkpoint(s: State) -> u64 {
-    s.journal.len()
+/// Opens a checkpoint. Close it with `rollback` or `release`, newest first.
+pub fn State.checkpoint(mut s: State) -> Checkpoint {
+    let id = s.next_id
+    s.next_id += 1
+    s.marks.push(Mark { id, length: s.journal.len() })
+    Checkpoint { id }
 }
 
-/// Undoes every change since `mark`, newest first. Traps if `mark` is ahead of the journal,
-/// which means that an outer rollback or `end_transaction` already used it up.
-pub fn State.rollback(mut s: State, mark: u64) {
-    assert mark <= s.journal.len()
-    while s.journal.len() > mark {
+/// Closes the newest checkpoint and returns its journal length.
+priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint } {
+    let open = s.marks.len()
+    if open == 0 || s.marks[open - 1].id != c.id { fail StaleCheckpoint {} }
+    let length = s.marks[open - 1].length
+    s.marks.truncate(open - 1)
+    length
+}
+
+/// Keeps the changes since `c` and closes it. An enclosing checkpoint can still undo them.
+pub fn State.release(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
+    let _ = close_mark(mut s, c)?
+}
+
+/// Undoes every change since `c`, newest first, and closes it.
+pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
+    let length = close_mark(mut s, c)?
+    while s.journal.len() > length {
         let .Some(change) = s.journal.try_pop() else { return }
         match move change {
             .Account { address, previous } => {
@@ -200,7 +239,7 @@ pub fn State.rollback(mut s: State, mark: u64) {
     }
 }
 
-/// Keeps accounts and storage for the next transaction and clears the rest. Read logs and the refund first.
+/// Keeps accounts and storage for the next transaction, clears the rest and closes every checkpoint. Read logs and the refund first.
 pub fn State.end_transaction(mut s: State) {
     for i in 0..s.storage.len() {
         s.storage.with_value_mut(i) { slot => slot.original = slot.current }
@@ -211,4 +250,5 @@ pub fn State.end_transaction(mut s: State) {
     s.logs.clear()
     s.refund = 0
     s.journal.clear()
+    s.marks.clear()
 }
