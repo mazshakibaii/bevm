@@ -14,8 +14,8 @@ Use Node 24 and run these in `apps/docs`.
 | `npm run build` | Production build, prerender and export to `out/`. Works offline after `npm ci`. Fails if the export is incomplete |
 | `npm run typecheck` | Generates the route tree, then runs `tsc --noEmit` |
 | `npm run test:browser` | Serves `out/` with a plain file server and drives Chrome through every route |
-| `npm run check:sources` | Checks that every repository path the pages link to exists in this checkout, and the prose rules |
-| `npm run preview` | Serves `out/` on port 4173. Set `HOST=0.0.0.0` and `PORT` as needed |
+| `npm run check:sources` | Checks that repository links resolve at the pinned source revision |
+| `npm run preview` | Serves `out/` on port 4173. Set `PORT` to change the preview port. It binds to loopback by default |
 | `npm run dev` | Local development server on port 3000 |
 
 `test:browser` uses `playwright-core` and a Chrome or Chromium that is already installed. It looks in the usual Linux paths, or set `CHROMIUM`. Set `SHOTS` to a directory to keep screenshots, and `DOCS_URL` to test a deployed site instead of `out/`.
