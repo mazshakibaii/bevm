@@ -1,0 +1,7 @@
+namespace bevm
+
+/// Run one transaction. On any failure the accounts, storage and logs are as before.
+pub fn tx_apply(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid, TxUnsupported } {
+    let plan = tx_validate(tx, env, s)?
+    tx_transition(tx, plan, mut env, mut s)?
+}

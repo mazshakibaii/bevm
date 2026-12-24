@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Join the Blood decoder, sender recovery and the Blood engine into one harness --engine command. See blood.md.
+
+Reads inputs.jsonl on stdin and writes one reply per case, in order. Needs the libraries of adapters/tx/requirements.txt.
+A fault in a child program or in the input exits 2 with no replies, so it cannot look like a rejection.
+"""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import harness
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tx"))
+import oracle
+
+INPUT = {"id", "fork", "env", "pre", "txbytes"}
+WIDTHS = {"nonce": 8, "gasLimit": 8, "value": 32, "maxFeePerGas": 32, "maxPriorityFeePerGas": 32}
+
+
+def child(name, command, rows, timeout):
+    if not rows:
+        return ""
+    state, text = harness.execute(command, rows, timeout)
+    harness.require(state == "ok", f"{name} {state}: {text}")
+    return text
+
+
+def read_cases(text):
+    cases = list(harness.parse(text, "input").values())
+    for row in cases:
+        harness.require(set(row) == INPUT, f"Input fields of {row['id']} are {sorted(row)}")
+        harness.require(isinstance(row["txbytes"], str) and harness.HEX.fullmatch(row["txbytes"]),
+                        f"txbytes of {row['id']} is not hex bytes")
+    return cases
+
+
+def decode(command, cases, timeout):
+    lines = child("decoder", command, [{"txbytes": c["txbytes"]} for c in cases], timeout).splitlines()
+    harness.require(len(lines) == len(cases), f"decoder gave {len(lines)} replies for {len(cases)} cases")
+    return [oracle.parse(line) for line in lines]
+
+
+def engine_tx(decoded, sender):
+    """Name every field. inspect() has already matched them with the bytes."""
+    kind = decoded["type"]
+    fees = ("maxFeePerGas", "maxPriorityFeePerGas") if kind == 2 else ("gasPrice", "gasPrice")
+    tx = {"type": kind, "sender": sender, "nonce": decoded["nonce"], "gasLimit": decoded["gasLimit"], "to": decoded["to"],
+          "value": decoded["value"], "data": decoded["data"], "maxFeePerGas": decoded[fees[0]],
+          "maxPriorityFeePerGas": decoded[fees[1]],
+          "accessList": [{"address": a["address"], "storageKeys": a["storageKeys"]} for a in decoded["accessList"]] if kind else []}
+    for name, width in WIDTHS.items():
+        raw = oracle.unhex(tx[name])
+        if len(raw) > width or raw[:1] == b"\0":
+            raise oracle.Disagree(f"Decoder accepted a bad integer as {name}")
+    sizes = [(tx["to"], (0, 20))]
+    for item in tx["accessList"]:
+        sizes += [(item["address"], (20,)), *((key, (32,)) for key in item["storageKeys"])]
+    if any(len(oracle.unhex(text)) not in allowed for text, allowed in sizes):
+        raise oracle.Disagree("Decoder accepted an address or storage key of the wrong length")
+    return tx
+
+
+def prepare(case, decoded):
+    """Return (reply, None) when the case ends here, or (None, engine input)."""
+    stop = lambda status, reason: ({"id": case["id"], "status": status, "reason": reason}, None)
+    if decoded["status"] == "invalid":
+        return stop("invalid", decoded["error"])
+    if decoded["status"] == "unsupported":
+        return stop("unsupported", decoded["reason"])
+    if decoded["type"] > 2:
+        return stop("unsupported", f"transaction type {decoded['type']}")
+    try:
+        sender = oracle.inspect(oracle.unhex(case["txbytes"]), decoded)["sender"]
+        tx = engine_tx(decoded, sender)
+    except oracle.Invalid as exc:
+        return stop("invalid", str(exc))
+    except (oracle.Disagree, oracle.Protocol) as exc:
+        return stop("error", f"decoder: {exc}")
+    return None, {**{k: case[k] for k in ("id", "fork", "env", "pre")}, "tx": tx}
+
+
+def run(args):
+    cases = read_cases(sys.stdin.buffer.read().decode())
+    replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not Osaka"} for c in cases}
+    # The decoder applies Osaka rules, so another fork must not reach it.
+    osaka = [c for c in cases if c["fork"] == "Osaka"]
+    requests = []
+    for case, decoded in zip(osaka, decode(args.decoder, osaka, args.timeout), strict=True):
+        reply, request = prepare(case, decoded)
+        replies[case["id"]] = reply
+        if request:
+            requests.append(request)
+    answers = harness.parse(child("engine", args.engine, requests, args.timeout), "engine")
+    harness.require(list(answers) == [r["id"] for r in requests], "engine ids are missing, extra or out of order")
+    replies.update(answers)
+    sys.stdout.write("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in replies.values()))
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--decoder", required=True, help="Command built from eth_tx.cli.main")
+    p.add_argument("--engine", required=True, help="Command built from bevm_tx.cli.main")
+    p.add_argument("--timeout", type=float, default=25, help="Seconds for each program. Keep twice this under the harness limit")
+    return run(p.parse_args())
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (harness.Stop, oracle.Protocol, ValueError, TypeError, KeyError, OSError) as exc:
+        print("ERROR", exc, file=sys.stderr)
+        sys.exit(2)

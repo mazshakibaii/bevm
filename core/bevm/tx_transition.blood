@@ -1,0 +1,150 @@
+/// The state transition of one validated call: payment, the frame, refund and fees.
+namespace bevm
+
+/// Run a transaction that `tx_validate` accepted on this same state. `plan` is its result.
+///
+/// A receipt ends the transaction in `s`. A failure changes neither `s` nor `env`.
+/// `s` must have no open transaction: no logs, refund or warm entries.
+pub fn tx_transition(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receipt fails { TxUnsupported } {
+    let origin = env.origin
+    let gas_price = env.gas_price
+    env.origin = tx.sender
+    env.gas_price = plan.gas_price
+    let outer = s.checkpoint()
+    let receipt = txt_run(tx, plan, env, mut s) catch {
+        TxUnsupported { reason } => {
+            txt_close(mut s, outer, false)
+            env.origin = origin
+            env.gas_price = gas_price
+            fail TxUnsupported { reason }
+        }
+    }
+    txt_close(mut s, outer, true)
+    s.end_transaction()
+    receipt
+}
+
+/// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails.
+priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails { TxUnsupported } {
+    let .Some(to) = tx.to else { fail TxUnsupported { reason: "creation" } }
+    if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
+        fail TxUnsupported { reason: "gas limit below the plan" }
+    }
+    let sender = txt_read(s, tx.sender)?
+    if sender.nonce == std.u64.MAX { fail TxUnsupported { reason: "nonce overflow" } }
+    sender.nonce += 1
+    txt_write(mut s, tx.sender, .Some(move sender))?
+    txt_debit(mut s, tx.sender, txt_fee(tx.gas_limit, plan.gas_price)?)?
+    txt_warm(tx, to, env.beneficiary, mut s)
+
+    let done = txt_call(tx, to, tx.gas_limit - plan.intrinsic, env, mut s)?
+    if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
+    let used = tx.gas_limit - done.gas_left
+    // EIP-3529 caps the refund. EIP-7623 applies its minimum afterwards.
+    used -= std.num.min(used / 5, s.refund.to_u64())
+    used = std.num.max(used, plan.floor)
+
+    txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
+    txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
+    for address in [tx.sender, to, env.beneficiary] { txt_clear_empty(mut s, address)? }
+
+    let logs: Vec<Log> = []
+    for log in s.logs { logs.push(log.clone()) }
+    let output: Vec<u8> = if done.halt is .Return | .Revert { done.output.clone() } else { [] }
+    Receipt { success: done.halt is .Stop | .Return, gas_used: used, output: move output, logs: move logs }
+}
+
+/// Move the value and run the target's code. The value moves back unless the frame succeeds.
+priv fn txt_call(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome fails { TxUnsupported } {
+    let mark = s.checkpoint()
+    let done = txt_frame(tx, to, gas, env, mut s) catch {
+        TxUnsupported { reason } => {
+            txt_close(mut s, mark, false)
+            fail TxUnsupported { reason }
+        }
+    }
+    txt_close(mut s, mark, done.halt is .Stop | .Return)
+    if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
+    done
+}
+
+priv fn txt_frame(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome fails { TxUnsupported } {
+    txt_debit(mut s, tx.sender, tx.value)?
+    txt_credit(mut s, to, tx.value)?
+    let target = txt_read(s, to)?
+    let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
+    execute_in(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut s)
+}
+
+/// EIP-2929, EIP-2930 and EIP-3651.
+priv fn txt_warm(tx: Tx, to: Word, beneficiary: Word, mut s: State) {
+    for address in [tx.sender, to, beneficiary, Word.of(0x100)] { let _ = s.warm_account(address) }
+    for precompile in 0x01..=0x11 { let _ = s.warm_account(Word.of(precompile)) }
+    for entry in tx.access_list {
+        let _ = s.warm_account(entry.address)
+        for slot in entry.slots { let _ = s.warm_slot(StorageKey { address: entry.address, slot }) }
+    }
+}
+
+/// A copy of the account. An absent one reads as empty.
+priv fn txt_read(s: State, address: Word) -> Account fails { TxUnsupported } {
+    let found = s.account(address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+    let .Some(account) = found else { return Account { nonce: 0, balance: Word.of(0), code: [] } }
+    account.to_owned()
+}
+
+priv fn txt_write(mut s: State, address: Word, move account: Option<Account>) fails { TxUnsupported } {
+    s.set_account(address, move account) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+}
+
+priv fn txt_debit(mut s: State, address: Word, amount: Word) fails { TxUnsupported } {
+    if amount == Word.of(0) { return }
+    let account = txt_read(s, address)?
+    let left = arith_sub(account.balance, amount)
+    // Subtraction wraps, so adding back passes 2^256 exactly when the balance was too small.
+    if arith_sum(left, amount)[4] != 0 { fail TxUnsupported { reason: "balance below the plan" } }
+    account.balance = left
+    txt_write(mut s, address, .Some(move account))?
+}
+
+/// Zero creates no account.
+priv fn txt_credit(mut s: State, address: Word, amount: Word) fails { TxUnsupported } {
+    if amount == Word.of(0) { return }
+    let account = txt_read(s, address)?
+    let sum = arith_sum(account.balance, amount)
+    if sum[4] != 0 { fail TxUnsupported { reason: "balance overflow" } }
+    account.balance = arith_low(sum)
+    txt_write(mut s, address, .Some(move account))?
+}
+
+/// EIP-161 for an account the transaction touched.
+priv fn txt_clear_empty(mut s: State, address: Word) fails { TxUnsupported } {
+    let account = txt_read(s, address)?
+    if account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty() {
+        txt_write(mut s, address, .None)?
+    }
+}
+
+priv fn txt_fee(gas: u64, price: Word) -> Word fails { TxUnsupported } {
+    let product = arith_product(Word.of(gas), price)
+    for i in 4..9 {
+        if product[i] != 0 { fail TxUnsupported { reason: "fee overflow" } }
+    }
+    arith_low(product)
+}
+
+/// Close the newest checkpoint. Every caller closes the ones it opened, so `mark` is never stale.
+priv fn txt_close(mut s: State, mark: Checkpoint, keep: bool) {
+    let closed = try {
+        if keep { s.release(mark)? } else { s.rollback(mark)? }
+        true
+    } catch { StaleCheckpoint {} => false }
+    assert closed
+}
+
+priv fn txt_hex(op: u8) -> str {
+    let digits = "0123456789abcdef"
+    let high = (op >> 4).to_u64()
+    let low = (op & 15).to_u64()
+    "0x${digits[high..high + 1]}${digits[low..low + 1]}"
+}

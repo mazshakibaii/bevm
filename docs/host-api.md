@@ -1,6 +1,6 @@
 # Frame host API
 
-For the call (#24) and transaction (#26) slices. It runs one frame of synthetic data. It is not a transaction engine.
+For the transaction (#24) and call (#26) slices. It runs one frame of synthetic data. It is not a transaction engine.
 
 ```text
 let s = State.new(false)                  // false: unlisted data is Missing. true: it is absent or zero

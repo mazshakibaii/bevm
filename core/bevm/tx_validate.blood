@@ -1,0 +1,97 @@
+/// Whether Osaka accepts a transaction, and at what price. Nothing here changes the state.
+namespace bevm
+
+/// The EIP-7825 limit, 2^24.
+const TXV_MAX_GAS: u64 = 16777216
+
+/// The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification.
+pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
+    txv_supported(tx, s)?
+    let zeros: u64 = 0
+    for byte in tx.data {
+        if byte == 0 { zeros += 1 }
+    }
+    let others = tx.data.len() - zeros
+    let intrinsic = 21000 + 4 * zeros + 16 * others
+    for entry in tx.access_list {
+        intrinsic += 2400 + 1900 * entry.slots.len()
+    }
+    let floor = 21000 + 10 * (zeros + 4 * others)
+    if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
+    if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
+    if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
+    if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    if tx.kind == 2 && txv_above(tx.priority_fee, tx.max_fee) {
+        fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
+    }
+    if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
+    let tip = txv_tip(tx, env.base_fee)?
+    txv_sender(tx, s)?
+    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor }
+}
+
+priv fn txv_supported(tx: Tx, s: State) fails { TxUnsupported } {
+    if tx.kind > 2 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
+    let .Some(to) = tx.to else { fail TxUnsupported { reason: "contract creation" } }
+    if to == Word.of(to.d) && (to.d >= 1 && to.d <= 0x11 || to.d == 0x100) {
+        fail TxUnsupported { reason: "precompile target" }
+    }
+    if txv_delegated(s, tx.sender, "sender")? { fail TxUnsupported { reason: "delegated sender" } }
+    if txv_delegated(s, to, "target")? { fail TxUnsupported { reason: "delegated target" } }
+}
+
+/// Whether the code starts like an EIP-7702 delegation.
+priv fn txv_delegated(s: State, address: Word, role: str) -> bool fails { TxUnsupported } {
+    try {
+        match s.account(address)? {
+            .Some(account) => account.code.len() >= 3 && account.code[0] == 0xef && account.code[1] == 0x01 && account.code[2] == 0
+            .None => false
+        }
+    } catch {
+        Missing { .. } => fail TxUnsupported { reason: "missing $role account" }
+    }
+}
+
+/// The beneficiary's price per gas. Adding the base fee gives the sender's price.
+priv fn txv_tip(tx: Tx, base_fee: Word) -> Word fails { TxInvalid } {
+    if txv_above(base_fee, tx.max_fee) { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
+    let spare = arith_sub(tx.max_fee, base_fee)
+    if tx.kind == 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }
+}
+
+/// An absent sender has nonce 0 and balance 0.
+priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
+    let nonce: u64 = 0
+    let balance = Word.of(0)
+    let has_code = false
+    try {
+        if s.account(tx.sender)? is .Some(account) {
+            nonce = account.nonce
+            balance = account.balance
+            has_code = !account.code.is_empty()
+        }
+    } catch {
+        Missing { .. } => fail TxUnsupported { reason: "missing sender account" }
+    }
+    if tx.nonce < nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_LOW" } }
+    if tx.nonce > nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_HIGH" } }
+    if txv_cost_above(tx, balance) { fail TxInvalid { name: "INSUFFICIENT_ACCOUNT_FUNDS" } }
+    if has_code { fail TxInvalid { name: "SENDER_NOT_EOA" } }
+}
+
+/// Compares gas_limit * max_fee + value at full width, so a cost over 256 bits cannot wrap.
+priv fn txv_cost_above(tx: Tx, balance: Word) -> bool {
+    let fee = arith_product(Word.of(tx.gas_limit), tx.max_fee)
+    // The gas limit is one limb, so the product has at most five.
+    if fee[4] != 0 { return true }
+    let cost = arith_sum(arith_low(fee), tx.value)
+    cost[4] != 0 || txv_above(arith_low(cost), balance)
+}
+
+/// Unsigned x > y. `Word.above` in memory.blood is private to its file.
+priv fn txv_above(x: Word, y: Word) -> bool {
+    if x.a != y.a { return x.a > y.a }
+    if x.b != y.b { return x.b > y.b }
+    if x.c != y.c { return x.c > y.c }
+    x.d > y.d
+}

@@ -1,0 +1,20 @@
+{"key": "482a94035d6f143f3dd6f0d7bae2a5ee65b875f13b3f76b993018b67ddffd4b5", "caseId": "c347db14eb323f1d", "status": "pass"}
+{"key": "f6b89c2e4415b77a57500ba51cc5d00185b5157352d076175f27e4e541930659", "caseId": "e2c400014b4f17d7", "status": "pass"}
+{"key": "2fd409378e45997d414afcc18fb3d19eeb781976bda42c0b51b6619bc26c30bb", "caseId": "1277bd2c853609dc", "status": "pass"}
+{"key": "99b93ae00665db43b15b6836a6274d94ce8f31474ae3c414a4c00e20840beb26", "caseId": "61bbdcf9c3ff51fd", "status": "pass"}
+{"key": "ed6990b48ddaa2cad431bfa0012711eb3b55a3dde957ce46b65eac5e748411ac", "caseId": "a9617cfb1bd86623", "status": "pass"}
+{"key": "10d9bd28e7ba4edb4b445004ea5460cf631dca7c69c373b036a7dc0a73ef3676", "caseId": "8e6ec992e41596b8", "status": "pass"}
+{"key": "4fbc1df3f1db436849cb2243b8a380192da656a7183769daa952495e8160e09e", "caseId": "e6217898c50a7009", "status": "unsupported", "class": "unsupported", "actual": "opcode 0xf1", "expected": null}
+{"key": "266bd0cf569e40468f817f9ab3f9eaabb07d1d7752788b6ebf5c6ab040cb85d1", "caseId": "cc84604a0b2d0b99", "status": "unsupported", "class": "unsupported", "actual": "opcode 0xf1", "expected": null}
+{"key": "d4c2584a3c41e9ef310fccff8f3c582b0108baabf43213160842fdbdc317dba1", "caseId": "1248759ffe16b9e6", "status": "unsupported", "class": "unsupported", "actual": "opcode 0xf1", "expected": null}
+{"key": "70d5e73f9dfe2ec6237442e25e0b0960eed7cb2c17ec32ccaf41256a29c888de", "caseId": "1c13d1666f4d96aa", "status": "pass"}
+{"key": "9f4514e8febc7abc42850a456285f6f46063e6697c5c5129b65800579fd526c2", "caseId": "032a04587b0b16cf", "status": "unsupported", "class": "unsupported", "actual": "contract creation", "expected": null}
+{"key": "e2e3f76776c234530ba30759438aa339627c825f1518d1277600958b2d8446a9", "caseId": "7c2907b2ad852253", "status": "pass"}
+{"key": "31682347f49dd72fe4e70d1c5e32156b911369f9113dbbf6cc0d9c0b0b4c2c90", "caseId": "f36b81e7a505376e", "status": "pass"}
+{"key": "4826819bac7524b30fe5bb088bd8e1b1ce7d451b7d0728c87e24e761b671a20b", "caseId": "6522273bcf164f58", "status": "pass"}
+{"key": "e539bec4783434ab7a9eb8655fec5126ccce0b4c183714711b26e71d890e5ba6", "caseId": "ca91663269ba4fff", "status": "pass"}
+{"key": "664706708c084f6c4f8a2b9e39a85ca3059378b8152cc76d0c3cc527efa2598d", "caseId": "0419642b457f6256", "status": "pass"}
+{"key": "12a6bba1ef56bf81a85abf71a5958b3b505a3fe74e67705fd9fa9d15cc0fa89f", "caseId": "acc88be1d82b4da1", "status": "pass"}
+{"key": "144f0b231a0b90c46062d698712433cf202314d0a207b8460929f65a350184f0", "caseId": "3dd61819be18c802", "status": "pass"}
+{"key": "2630217e75bc2138ea00a2d703cfe71c0707396331cacfc61b6ee3450fd4b702", "caseId": "a470911aa19406b4", "status": "pass"}
+{"key": "ca25951a95a208d204e37a7e97ce34e98a573e3cf222df3b8fdcd0160f9896c9", "caseId": "8df91e168cc56c05", "status": "pass"}

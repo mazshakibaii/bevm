@@ -1,0 +1,7 @@
+Package {
+    name: "bevm_tx"
+    version: "0.0.1"
+    entry: "bevm_tx.cli.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}
