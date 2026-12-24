@@ -1,6 +1,7 @@
 """Random frames through both engines, compared after every step. REVM is the oracle here and nothing else is.
 
 The literals live in the other test_vm files. Set BEVM_FRAME and REVM_FRAME to run this.
+To run other seeds and print the totals: python3 -B tests/test_vm_random.py FRAMES SEED...
 """
 import json
 import os
@@ -50,23 +51,42 @@ def code(rng):
     return out + rng.choice((b"", b"\x5f\x52\x60\x20\x5f\xf3", b"\x60\x40\x5f\xfd", b"\x7f\x01"))
 
 
+def compare(seed, frames):
+    """Exit status and output of compare.py. Raw random bytes can reach a host opcode, so 3 is also a clean exit."""
+    rng = random.Random(seed)
+    rows = [{"id": str(i), "fork": rng.choice(("Prague", "Osaka")), "code": "0x" + code(rng).hex(),
+             "gas": rng.choice((rng.randrange(200), 5_000, 100_000))} for i in range(frames)]
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "frames.jsonl"
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        return subprocess.run([sys.executable, "-B", ROOT / "adapters/compare.py", *ENGINES, path, "--quiet"],
+                              text=True, capture_output=True)
+
+
+def problem(done):
+    """Both engines must agree at every step, and stop at an unsupported opcode only together."""
+    totals = (done.stdout.splitlines() or [""])[-1]
+    alone = "unsupported" in totals.replace("unsupported by bevm and revm", "")
+    return done.returncode not in (0, 3) or "diverges" in totals or alone
+
+
 @unittest.skipUnless(all(ENGINES), "native engines not supplied")
 class Random(unittest.TestCase):
     def test_every_step_agrees(self):
-        rng = random.Random(20261224)
-        rows = [{"id": str(i), "fork": rng.choice(("Prague", "Osaka")), "code": "0x" + code(rng).hex(),
-                 "gas": rng.choice((rng.randrange(200), 5_000, 100_000))} for i in range(FRAMES)]
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "frames.jsonl"
-            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
-            done = subprocess.run([sys.executable, "-B", ROOT / "adapters/compare.py", *ENGINES, path, "--quiet"],
-                                  text=True, capture_output=True)
-        # Raw random bytes can reach a host opcode. Both engines must then stop at the same one.
-        self.assertIn(done.returncode, (0, 3), done.stdout[-2000:] + done.stderr)
-        self.assertNotIn("diverges", done.stdout)
-        self.assertNotIn("unsupported by bevm,", done.stdout)
-        self.assertNotIn("by revm", done.stdout.replace("by bevm and revm", ""))
+        done = compare(20261224, FRAMES)
+        self.assertFalse(problem(done), done.stdout[-2000:] + done.stderr)
+
+
+def main():
+    if len(sys.argv) < 3 or not all(ENGINES):
+        sys.exit("Usage: BEVM_FRAME=... REVM_FRAME=... test_vm_random.py FRAMES SEED...")
+    bad = 0
+    for seed in map(int, sys.argv[2:]):
+        done = compare(seed, int(sys.argv[1]))
+        bad |= problem(done)
+        print(f"seed {seed}: {done.stdout[-2000:].strip()} {done.stderr.strip()}".strip())
+    return int(bad)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())
