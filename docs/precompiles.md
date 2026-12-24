@@ -1,6 +1,6 @@
 # Native precompiles
 
-Blood has no precompile arithmetic of its own. On Osaka it can hand the 18 precompiles, `0x01` to `0x11` and `0x100`, to an outside backend. Without one they stay `unsupported`, as before. Prague always does.
+Blood has no precompile arithmetic of its own. On Osaka it can hand the 18 precompiles, `0x01` to `0x11` and `0x100`, to an outside backend. Without one they are `unsupported`. Under the Prague frame rules they always are.
 
 ```text
 blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, value, rollback, state
@@ -11,7 +11,7 @@ blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, val
 2. The bridge asks the backend and runs the **whole case again** from its original prestate with every answer so far.
 3. An answer applies only to exactly the same address, gas and input. This repeats until the case ends or a limit is reached.
 
-`bevm-tx` without `--native`, and the bridge without `--backend`, give today's replies. In Blood, use `tx_apply_with` or `execute_calls_with` and a `Native`. After an unsupported result, `native.pending` holds the request. The plain functions pass `Native.off()`.
+`bevm-tx` without `--native`, and the bridge without `--backend`, report precompile calls as `unsupported`. In Blood, use `tx_apply_with` or `execute_calls_with` and a `Native`. After an unsupported result, `native.pending` holds the request. The plain functions pass `Native.off()`.
 
 ## Outcomes
 
@@ -34,7 +34,7 @@ Per call: 4 MiB of input and 16,777,216 gas. Per case: 1,024 answers and 64 MiB 
 | Time | The bridge exits 2 with no replies for the batch. `corpus_score.py` then splits it |
 | A repeated request that already has its answer | The bridge exits 2. The case made no progress |
 
-Blood asks for one call at a time, so even independent calls take one run each, and the work grows with the square of the number of calls. A case at the answer limit takes a few seconds, so many of them in one batch can run out of time. A bridge limit below Blood's only refuses cases that Blood can finish. The old one of 64 runs did that to five fixtures (#42).
+Blood asks for one call at a time, so even independent calls take one run each, and the work grows with the square of the number of calls. A case at the answer limit takes a few seconds, so many of them in one batch can run out of time. A bridge limit below Blood's only refuses cases that Blood can finish.
 
 ## Trust
 

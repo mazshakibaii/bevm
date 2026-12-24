@@ -1,0 +1,55 @@
+/// Transaction state with one open call frame at a time.
+namespace probe.host
+
+@derive(Copy)
+pub enum Halt {
+    Stop
+    Revert
+    OutOfGas
+}
+
+@derive(Copy)
+pub struct World {
+    pub nonce: u64
+    pub balance: u64
+}
+
+/// The transaction. Its writes outlive a failed frame.
+pub linear struct Tx {
+    priv world: World
+}
+
+/// Owns the transaction until it is retained or rolled back.
+pub linear struct Frame {
+    priv tx: Tx
+    priv saved: World
+}
+
+pub fn begin(world: World) -> Tx { Tx { world } }
+
+pub fn finish(move tx: Tx) -> World {
+    let Tx { world } = move tx
+    world
+}
+
+pub fn bump_nonce(mut tx: Tx) { tx.world.nonce += 1 }
+
+pub fn debit(mut tx: Tx, amount: u64) { tx.world.balance -= amount }
+
+pub fn open(move tx: Tx) -> Frame {
+    let saved = tx.world
+    Frame { tx: move tx, saved }
+}
+
+pub fn frame_debit(mut frame: Frame, amount: u64) { debit(mut frame.tx, amount) }
+
+pub fn retain(move frame: Frame) -> Tx {
+    let Frame { tx, saved: _ } = move frame
+    tx
+}
+
+pub fn rollback(move frame: Frame) -> Tx {
+    let Frame { tx, saved } = move frame
+    tx.world = saved
+    tx
+}

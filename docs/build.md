@@ -1,6 +1,14 @@
 # Build and verification
 
-Use Python 3.11+, Bash, Git, GNU coreutils, jq and curl on Linux. The offline harness uses the standard library. Run from the root.
+Run every command from the repository root on Linux.
+
+| To do this | You need |
+|---|---|
+| Run the offline checks | Python 3.11+, Bash, GNU coreutils. No packages, network or credentials |
+| Check or test Blood code | Also Git, jq, curl and the pinned compiler below |
+| Build and replay the engine | The [replay prerequisites](evm-replay.md#prerequisites). x86-64 only |
+
+Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md) and the [local Blood skill](../.agents/skills/blood/SKILL.md) before editing Blood code, and give each parallel checkout its own store. `$S/env` from the replay setup does that.
 
 ```bash
 bash tools/ci/verify.sh
@@ -11,7 +19,7 @@ The GitHub-backed queue also needs a signed-in GitHub CLI on the host. `python3 
 
 ## Pinned Blood
 
-[Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) is pinned in [workspace.blood](../workspace.blood) and the [baseline metadata](../parity/data/baselines.json). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The standard CI job checks the compiler, VM test and lint. For native build experiments also record Clang, linker, target and code-generation flags. Start with Clang 18 on Linux and compare with the pinned compiler's actual requirements.
+[Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) is pinned in [workspace.blood](../workspace.blood) and the [baseline metadata](../parity/data/baselines.json). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The standard CI job checks the compiler, VM test and lint. Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. Record Clang, linker, target and code-generation flags with any native result.
 
 ```bash
 bash tools/blood/check.sh
@@ -22,11 +30,11 @@ blood --version
 blood test --engine vm
 ```
 
-[The probe](../core/probe/probe_tests.blood) checks one fixed integer expression in a capability-free package. It proves the toolchain can run a test. It does not implement an Ethereum frame, DvP or the REVM comparator. Record the Rust version, REVM commit, Cargo.lock, features, build flags and provider libraries during S02. Do not claim native or arm64 validation from a VM run on x86-64.
+[The probe](../core/probe/probe_tests.blood) checks one fixed integer expression in a capability-free package. It proves the toolchain can run a test. It says nothing about the EVM. A `--engine vm` run on x86-64 validates neither native code nor arm64: the installer accepts arm64, but no engine result has been recorded there.
 
 ## Frame engine
 
-[core/bevm](../core/bevm/frame.blood) runs one frame. It covers every opcode that needs no host. `bash adapters/replay.sh NEW_DIR` builds it and pinned REVM from clean state, checks the S03 traces and opcode tests, and requires 235/235 kit smoke frames from both engines. It needs network access. With two built executables, run the checks alone:
+[core/bevm](../core/bevm/frame.blood) holds the interpreter, state, calls and transactions. The `bevm-frame` program built from it runs one frame and covers every opcode that needs no host. `bash adapters/replay.sh NEW_DIR` builds it and pinned REVM from clean state, checks the S03 traces and opcode tests, and requires 235/235 kit smoke frames from both engines. It needs network access. With two built executables, run the checks alone:
 
 ```bash
 export BEVM_FRAME=/path/to/bevm-frame REVM_FRAME=/path/to/revm-frame

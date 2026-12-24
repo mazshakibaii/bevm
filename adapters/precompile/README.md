@@ -7,6 +7,8 @@ cargo build --release --offline --locked   # needs the pinned git checkout in th
 cargo test --offline --locked
 ```
 
+[EVM replay](../../docs/evm-replay.md) builds it as `$S/pc-target/release/native-precompile`. See [native precompiles](../../docs/precompiles.md) for use with the engine.
+
 ## Protocol
 
 Replies come in request order and are flushed one by one.
@@ -43,4 +45,4 @@ An unreadable line exits 2 after the earlier replies. That covers unknown, missi
 
 ## Limits
 
-REVM uses this same library, so agreement with REVM says nothing about precompile arithmetic. These vectors are a small sample. The EELS fixtures are the wider independent check.
+REVM uses this same library, so agreement with REVM says nothing about precompile arithmetic. These vectors are a small sample. The EELS fixtures are the wider independent check. See the [replay result](../../evidence/sprint/report.md).

@@ -1,0 +1,20 @@
+{
+ "question": "Do Blood and fair scoped Rust stop the same transaction-scope and halt-disposition mistakes?",
+ "start": {"nonce": 7, "balance": 100},
+ "rule": "Bump the sender nonce and pay a fee of 10 in the transaction, then move a value of 30 in the call frame. STOP keeps the frame. REVERT and OutOfGas undo only the frame, so the nonce and fee stay.",
+ "expected": "stop=8,60 revert=8,90 oog=8,90",
+ "valid": {
+  "BASE": "shared twin: every mutant differs from it by one tagged edit",
+  "NA": "family A negative control: fee before nonce, same result",
+  "NB": "family B negative control: REVERT and OutOfGas share one arm, same result"
+ },
+ "mutants": {
+  "A1": {"family": "A scope", "defect": "bump the nonce through the call frame", "predict": "compiler", "rust": ["E0599"], "blood": ["type_mismatch"]},
+  "A2": {"family": "A scope", "defect": "bump the nonce through the transaction while its frame is open", "predict": "compiler", "rust": ["E0499", "E0500", "E0501"], "blood": ["use_after_move"]},
+  "A3": {"family": "A scope", "defect": "move the value in the transaction, outside the frame", "predict": "differential", "wrong": "stop=8,60 revert=8,60 oog=8,60"},
+  "B1": {"family": "B disposition", "defect": "no arm for OutOfGas", "predict": "compiler", "rust": ["E0004"], "blood": ["non_exhaustive_match"]},
+  "B2": {"family": "B disposition", "defect": "retain on REVERT", "predict": "differential", "wrong": "stop=8,60 revert=8,60 oog=8,90"},
+  "B3": {"family": "B disposition", "defect": "wildcard arm retains, so OutOfGas is kept", "predict": "differential", "wrong": "stop=8,60 revert=8,90 oog=8,60"},
+  "B4": {"family": "B disposition", "defect": "early return on OutOfGas leaves the frame open", "predict": "compiler", "rust": ["E0069", "E0308"], "blood": ["linear_not_consumed"]}
+ }
+}

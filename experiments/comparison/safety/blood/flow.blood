@@ -1,0 +1,23 @@
+namespace probe.flow
+
+pub fn execute(world: probe.host.World, halt: probe.host.Halt) -> probe.host.World {
+    let tx = probe.host.begin(world)
+    probe.host.debit(mut tx, 10) //@NA
+    probe.host.bump_nonce(mut tx) //@-A1 -A2
+    probe.host.debit(mut tx, 10) //@-NA
+    probe.host.debit(mut tx, 30) //@A3
+    let frame = probe.host.open(move tx)
+    probe.host.bump_nonce(mut frame) //@A1
+    probe.host.bump_nonce(mut tx) //@A2
+    probe.host.frame_debit(mut frame, 30) //@-A3
+    if halt is .OutOfGas { return world } //@B4
+    let closed = match halt {
+        .Stop => probe.host.retain(move frame)
+        .Revert => probe.host.rollback(move frame) //@-B2 -NB
+        .Revert => probe.host.retain(move frame) //@B2
+        .OutOfGas => probe.host.rollback(move frame) //@-B1 -B3 -NB
+        .Revert | .OutOfGas => probe.host.rollback(move frame) //@NB
+        _ => probe.host.retain(move frame) //@B3
+    }
+    probe.host.finish(move closed)
+}
