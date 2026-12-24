@@ -509,9 +509,11 @@ test "call example: precompile targets are unsupported for every opcode" {
     assert hx_word(cx_run(hx_join(next, CX_RETURN_TOP), 100000, mut u)) == Word.of(1)
 }
 
-test "call example: delegated code and missing accounts are unsupported" {
-    // EIP-7702: ef 01 00 and an address, 23 bytes.
+test "call example: missing accounts and delegates are unsupported" {
+    // EIP-7702: ef 01 00 and an address, 23 bytes. Nothing lists that address.
     let s = cx_state(hx_join([0xef, 0x01, 0x00], [0x22u8; 20]))
+    s.load_slot(cx_key(CX_ME, 0), Word.of(0))
+    s.complete = false
     cx_unsupported(CX_CALL_CHILD, 0xf1, mut s)
     let t = State.new(false)
     t.load_account(Word.of(CX_ME), hx_account(1, 100, []))
