@@ -157,5 +157,12 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | `eth_tx` | `decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported }`. Accepts the chain you name | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
+| `eth_hash` | `ripemd160(data: [u8]) -> [u8; 20]` | `core/eth_hash/ripemd160.blood` |
+| `eth_hash` | `blake2f(rounds: u32, mut h: [u64; 8], m: [u64; 16], t0: u64, t1: u64, last: bool)`. Updates `h` | `core/eth_hash/blake2f.blood` |
+| `eth_modexp` | `precompile(gas: u64, input: [u8]) -> ModexpResult`, which is `Done { gas_used, output }` or `Halted` | `core/eth_modexp/modexp.blood` |
+| `eth_modexp` | `modexp(base: [u8], exponent: [u8], modulus: [u8]) -> Vec<u8>`. Has no length limit | `core/eth_modexp/modexp.blood` |
+| `bevm_pure` | `Pure`, a layer of `bevm.NativeBackend`, and `native() -> bevm.Native` | `core/bevm_pure/pure.blood` |
+
+Nobody has reviewed the arithmetic of the last three packages.
 
 `eth_tx.Tx` holds the decoded fields with the raw signature. It is a different type from `bevm.Tx`, which holds a recovered sender. The host converts one to the other after recovery.
