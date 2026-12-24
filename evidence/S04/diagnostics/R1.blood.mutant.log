@@ -1,0 +1,26 @@
+# R1.blood.mutant
+$ blood check
+[access] rejected use_after_move: use of moved value `child` (moved at expr 7) — `.clone()` `child` before moving it (frame:frame.execute) at frame/frame.blood:7:23 (expr 9)
+ --> frame/frame.blood:7:23
+  |
+7 |     host.discard(move child)
+ at frame/frame.blood:6:22 (expr 7): `child` moved here
+ --> frame/frame.blood:6:22
+  |
+6 |     host.commit(move child)
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[access] rejected use_after_move: use of moved value `child` (moved at expr 7) — `.clone()` `child` before moving it (frame:frame.execute) at frame/frame.blood:7:23 (expr 9)
+ --> frame/frame.blood:7:23
+  |
+7 |     host.discard(move child)
+ at frame/frame.blood:6:22 (expr 7): `child` moved here
+ --> frame/frame.blood:6:22
+  |
+6 |     host.commit(move child)
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

@@ -1,0 +1,18 @@
+# D3.blood.mutant
+$ blood check
+[access] rejected linear_not_consumed: a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:7:22 (expr 13)
+ --> frame/frame.blood:7:22
+  |
+7 |         let _ = move child
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[access] rejected linear_not_consumed: a `linear` value must be consumed exactly once: pass it on to the function that consumes it (`close(move x)`, `send(move x)`), or return it (frame:frame.execute) at frame/frame.blood:7:22 (expr 13)
+ --> frame/frame.blood:7:22
+  |
+7 |         let _ = move child
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

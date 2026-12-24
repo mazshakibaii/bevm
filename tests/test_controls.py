@@ -15,6 +15,7 @@ import controls
 
 EXPECTED = {"D1": 5, "D2": 42, "D3": 5, "R1": 42, "C1": 1700000000, "C2": 1700000000, "C3": 1700000000,
             "W1": 10, "W2": 10}
+EXPLORATORY = {"X1": 1700000000, "X2": 1700000000}
 
 
 def stage(code, text=""):
@@ -43,6 +44,11 @@ class Classify(unittest.TestCase):
         stages = {"compile": stage(0), "lint": stage(0), "run": stage(0, "slot=5\n")}
         self.check(stages, ("none", "yes"))
 
+    def test_lost_write_is_not_reported_as_correct(self):
+        stages = {"compile": stage(0), "lint": stage(0), "run": stage(0, "slot=5\n")}
+        got = controls.classify(stages, 42, "E0382", rolled_back=5)
+        self.assertEqual((got["first_detection"], got["safe"]), ("differential", "rolled_back"))
+
     def test_wrong_state_is_found_by_the_oracle_only(self):
         stages = {"compile": stage(0), "lint": stage(0), "run": stage(0, "slot=99\n")}
         self.check(stages, ("differential", "no"))
@@ -57,7 +63,10 @@ class Evidence(unittest.TestCase):
             cls.rows = list(csv.DictReader(f))
 
     def test_expected_slots_are_the_hand_worked_ones(self):
-        self.assertEqual({c["id"]: c["expected"] for c in self.spec["cases"]}, EXPECTED)
+        frozen = {c["id"]: c["expected"] for c in self.spec["cases"] if not c.get("post_freeze")}
+        self.assertEqual(frozen, EXPECTED)
+        late = {c["id"]: c["expected"] for c in self.spec["cases"] if c.get("post_freeze")}
+        self.assertEqual(late, EXPLORATORY)
 
     def test_header_matches_the_frozen_template(self):
         template = (ROOT / "parity/evidence/controls.csv").read_text().splitlines()[0]
@@ -73,7 +82,7 @@ class Evidence(unittest.TestCase):
         for r in self.results:
             if r["variant"] == "valid":
                 self.assertEqual({s["exit"] for s in r["stages"].values()}, {0}, r["case"])
-                self.assertEqual(r["stages"]["run"]["log"], f"slot={EXPECTED[r['case']]}\n")
+                self.assertEqual(r["stages"]["run"]["log"], f"slot={(EXPECTED | EXPLORATORY)[r['case']]}\n")
 
     def test_csv_follows_from_the_recorded_stages(self):
         self.assertEqual(controls.rows(self.spec, self.results), self.rows)

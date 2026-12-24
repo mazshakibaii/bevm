@@ -1,0 +1,7 @@
+#![no_std] //@valid
+
+pub fn stamp(time: u64) -> u64 {
+    time //@valid
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH); //@mutant
+    time + now.map_or(0, |d| d.as_secs()) //@mutant
+}

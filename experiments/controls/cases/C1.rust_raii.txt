@@ -1,0 +1,13 @@
+#![no_std]
+#![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]
+use host::Host;
+
+pub fn execute<H: Host>(host: &mut H) {
+    host.store(stamp(host));
+}
+
+fn stamp<H: Host>(host: &H) -> u64 {
+    host.block_time() //@valid
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH); //@mutant
+    host.block_time() + now.map_or(0, |d| d.as_secs()) //@mutant
+}

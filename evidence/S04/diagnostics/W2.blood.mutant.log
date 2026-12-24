@@ -1,0 +1,26 @@
+# W2.blood.mutant
+$ blood check
+[access] rejected use_after_move: use of moved value `parent` (moved at expr 8) — `.clone()` `parent` before moving it (frame:frame.execute) at frame/frame.blood:8:23 (expr 14)
+ --> frame/frame.blood:8:23
+  |
+8 |     host.discard(move parent)
+ at frame/frame.blood:6:32 (expr 8): `parent` moved here
+ --> frame/frame.blood:6:32
+  |
+6 |     let child = host.nest(move parent)
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[access] rejected use_after_move: use of moved value `parent` (moved at expr 8) — `.clone()` `parent` before moving it (frame:frame.execute) at frame/frame.blood:8:23 (expr 14)
+ --> frame/frame.blood:8:23
+  |
+8 |     host.discard(move parent)
+ at frame/frame.blood:6:32 (expr 8): `parent` moved here
+ --> frame/frame.blood:6:32
+  |
+6 |     let child = host.nest(move parent)
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

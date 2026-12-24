@@ -1,0 +1,16 @@
+# X1.blood.mutant
+$ blood check
+ok: check
+# exit 0
+
+$ blood build run.main --release -o case.bin
+ok: built run.main -> case.bin
+# exit 0
+
+$ blood lint
+ok: 0 lint findings
+# exit 0
+
+$ ./case.bin
+slot=503262089836
+# exit 0

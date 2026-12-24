@@ -1,0 +1,9 @@
+namespace run
+
+/// Runs one frame on synthetic state and prints the final slot.
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { host.Host.Memory(5, 1_700_000_000) } {
+        frame.execute()
+        std.sys.Stdio.write_out("slot=${host.Host.load()}\n")?
+    }
+}

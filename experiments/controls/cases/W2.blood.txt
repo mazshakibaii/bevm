@@ -1,0 +1,10 @@
+namespace frame
+
+pub fn execute() needs { host.Host } {
+    let parent = host.open()
+    host.Host.store(10)
+    let child = host.nest(move parent)
+    host.Host.store(99)
+    host.discard(move parent) //@mutant
+    host.commit(host.discard(move child))
+}

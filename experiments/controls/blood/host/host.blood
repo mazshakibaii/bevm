@@ -1,0 +1,43 @@
+namespace host
+
+/// The only state and time a frame may use.
+pub service Host {
+    fn load() -> u64
+    fn store(value: u64)
+    fn block_time() -> u64
+}
+
+/// One slot in memory with a supplied block time. Synthetic data only.
+pub layer Host.Memory(start: u64, time: u64): Host {
+    let slot: std.cell.Cell<u64> = std.cell.Cell.new(start)
+    fn load() -> u64 { slot.get() }
+    fn store(value: u64) { slot.set(value) }
+    fn block_time() -> u64 { time }
+}
+
+/// Must be committed or discarded exactly once. A child owns its parent until it closes.
+pub linear struct Checkpoint<P> {
+    priv parent: P
+    priv saved: u64
+}
+
+pub fn open() -> Checkpoint<()> needs { Host } {
+    Checkpoint { parent: (), saved: Host.load() }
+}
+
+pub fn nest<P: ?Discard>(move parent: Checkpoint<P>) -> Checkpoint<Checkpoint<P>> needs { Host } {
+    Checkpoint { parent: move parent, saved: Host.load() }
+}
+
+/// Keep the writes and hand the parent back.
+pub fn commit<P: ?Discard>(move checkpoint: Checkpoint<P>) -> P {
+    let Checkpoint { parent, saved: _ } = move checkpoint
+    parent
+}
+
+/// Restore the slot and hand the parent back.
+pub fn discard<P: ?Discard>(move checkpoint: Checkpoint<P>) -> P needs { Host } {
+    let Checkpoint { parent, saved } = move checkpoint
+    Host.store(saved)
+    parent
+}

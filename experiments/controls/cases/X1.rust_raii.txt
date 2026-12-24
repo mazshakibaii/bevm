@@ -1,0 +1,12 @@
+#![no_std]
+#![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]
+use host::Host;
+
+pub fn execute<H: Host>(host: &mut H) {
+    host.store(stamp(host));
+}
+
+fn stamp<H: Host>(host: &H) -> u64 {
+    host.block_time() //@valid
+    host.block_time() + unsafe { core::arch::x86_64::_rdtsc() } //@mutant
+}

@@ -1,6 +1,7 @@
 {
   "frozen": "2026-12-24, before any case program was written or compiled",
   "start": {"slot": 5, "block_time": 1700000000},
+  "session_minutes": 20,
   "implementations": {
     "blood": "Linear checkpoint that owns its parent, declared Host service",
     "rust_raii": "Move-only guard that borrows the host and rolls back on Drop, narrow Host trait, no_std, clippy",
@@ -42,11 +43,20 @@
     {"id": "W2", "control": "L04", "family": "wrong_parent", "expected": 10,
      "why": "As W1",
      "mutation": "Discard the parent while the child is still open",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "X1", "control": "L01", "family": "hidden_clock", "expected": 1700000000, "post_freeze": true,
+     "why": "As C1",
+     "mutation": "As C1, through a clock that needs no declaration: std.perf.now_ns in Blood, the _rdtsc intrinsic in Rust",
+     "implementations": ["blood", "rust_raii"]},
+    {"id": "X2", "control": "L01", "family": "hidden_clock", "expected": 1700000000, "post_freeze": true,
+     "why": "As C1",
+     "mutation": "As X1, inside the dependency",
      "implementations": ["blood", "rust_raii"]}
   ],
   "causes": {
-    "blood": {"D": "linear_not_consumed", "R": "use_after_move", "C": "service_wiring", "W": "use_after_move"},
-    "rust_raii": {"R": "E0382", "C": "E0433|E0463|disallowed_methods", "W": "E0499|E0505", "D": "mem_forget|disallowed_methods"},
-    "rust_typestate": {"D": "E0308"}
-  }
+    "blood": {"D": "linear_not_consumed", "R": "use_after_move", "C": "service_wiring", "X": "service_wiring", "W": "use_after_move"},
+    "rust_raii": {"R": "E0382", "C": "E0433|E0463|disallowed_methods", "X": "unsafe_code|unsafe", "W": "E0499|E0505", "D": "mem_forget|disallowed_methods"},
+    "rust_typestate": {"D": "E0308|E0069"}
+  },
+  "amended": "X1 and X2 added after the first run, when the std listing showed clocks with no needs row. Blood frame caps set to [] at the same time. E0069 added after the first run. rustc reports a bare return that way when the proof is missing. No case or expected slot changed"
 }

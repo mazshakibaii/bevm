@@ -1,0 +1,69 @@
+# W2.rust_raii.mutant
+$ cargo --offline --color never build --release
+    Blocking waiting for file lock on package cache
+   Compiling host v0.1.0 ($WORK/tree/host)
+   Compiling helper v0.1.0 ($WORK/tree/helper)
+   Compiling frame v0.1.0 ($WORK/tree/frame)
+error[E0505]: cannot move out of `parent` because it is borrowed
+  --> frame/src/lib.rs:10:5
+   |
+ 6 |     let mut parent = Checkpoint::open(host);
+   |         ---------- binding `parent` declared here
+ 7 |     parent.store(10);
+ 8 |     let mut child = parent.nest();
+   |                     ------ borrow of `parent` occurs here
+ 9 |     child.store(99);
+10 |     parent.discard();
+   |     ^^^^^^ move out of `parent` occurs here
+11 |     child.discard();
+   |     ----- borrow later used here
+
+For more information about this error, try `rustc --explain E0505`.
+error: could not compile `frame` (lib) due to 1 previous error
+# exit 101
+
+$ cargo --offline --color never check -p frame --target x86_64-unknown-none
+    Checking helper v0.1.0 ($WORK/tree/helper)
+    Checking host v0.1.0 ($WORK/tree/host)
+    Checking frame v0.1.0 ($WORK/tree/frame)
+error[E0505]: cannot move out of `parent` because it is borrowed
+  --> frame/src/lib.rs:10:5
+   |
+ 6 |     let mut parent = Checkpoint::open(host);
+   |         ---------- binding `parent` declared here
+ 7 |     parent.store(10);
+ 8 |     let mut child = parent.nest();
+   |                     ------ borrow of `parent` occurs here
+ 9 |     child.store(99);
+10 |     parent.discard();
+   |     ^^^^^^ move out of `parent` occurs here
+11 |     child.discard();
+   |     ----- borrow later used here
+
+For more information about this error, try `rustc --explain E0505`.
+error: could not compile `frame` (lib) due to 1 previous error
+# exit 101
+
+$ cargo --offline --color never clippy -p host -p frame -p run --no-deps -- -D warnings
+    Checking helper v0.1.0 ($WORK/tree/helper)
+    Checking host v0.1.0 ($WORK/tree/host)
+    Checking frame v0.1.0 ($WORK/tree/frame)
+error[E0505]: cannot move out of `parent` because it is borrowed
+  --> frame/src/lib.rs:10:5
+   |
+ 6 |     let mut parent = Checkpoint::open(host);
+   |         ---------- binding `parent` declared here
+ 7 |     parent.store(10);
+ 8 |     let mut child = parent.nest();
+   |                     ------ borrow of `parent` occurs here
+ 9 |     child.store(99);
+10 |     parent.discard();
+   |     ^^^^^^ move out of `parent` occurs here
+11 |     child.discard();
+   |     ----- borrow later used here
+
+For more information about this error, try `rustc --explain E0505`.
+error: could not compile `frame` (lib) due to 1 previous error
+# exit 101
+
+# run skipped, nothing was built

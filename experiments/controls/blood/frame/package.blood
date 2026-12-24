@@ -1,0 +1,5 @@
+Package {
+    name: "frame"
+    caps: []
+    deps: [Dep { name: "host" }, Dep { name: "helper" }]
+}

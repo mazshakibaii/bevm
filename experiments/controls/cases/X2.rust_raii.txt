@@ -1,0 +1,6 @@
+#![no_std]
+
+pub fn stamp(time: u64) -> u64 {
+    time //@valid
+    time + unsafe { core::arch::x86_64::_rdtsc() } //@mutant
+}

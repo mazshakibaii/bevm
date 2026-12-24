@@ -1,0 +1,27 @@
+# W1.rust_raii.mutant
+$ cargo --offline --color never build --release
+   Compiling helper v0.1.0 ($WORK/tree/helper)
+   Compiling host v0.1.0 ($WORK/tree/host)
+   Compiling frame v0.1.0 ($WORK/tree/frame)
+   Compiling run v0.1.0 ($WORK/tree/run)
+    Finished `release` profile [optimized] target(s) in 0.25s
+# exit 0
+
+$ cargo --offline --color never check -p frame --target x86_64-unknown-none
+    Checking helper v0.1.0 ($WORK/tree/helper)
+    Checking host v0.1.0 ($WORK/tree/host)
+    Checking frame v0.1.0 ($WORK/tree/frame)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+# exit 0
+
+$ cargo --offline --color never clippy -p host -p frame -p run --no-deps -- -D warnings
+    Checking host v0.1.0 ($WORK/tree/host)
+    Checking helper v0.1.0 ($WORK/tree/helper)
+    Checking frame v0.1.0 ($WORK/tree/frame)
+    Checking run v0.1.0 ($WORK/tree/run)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+# exit 0
+
+$ ./target/release/run
+slot=5
+# exit 0

@@ -1,0 +1,6 @@
+namespace frame
+
+/// Stores the supplied block time through a dependency. Case files replace this program.
+pub fn execute() needs { host.Host } {
+    host.Host.store(helper.stamp(host.Host.block_time()))
+}

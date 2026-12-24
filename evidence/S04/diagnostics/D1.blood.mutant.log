@@ -1,0 +1,28 @@
+# D1.blood.mutant
+$ blood check
+[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit (frame:frame.execute) at frame/frame.blood:7:9 (expr 12)
+ --> frame/frame.blood:7:9
+  |
+7 |         return
+ at frame/frame.blood:4:17 (expr 1): `child` bound here
+ --> frame/frame.blood:4:17
+  |
+4 |     let child = host.open()
+  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)
+error: 1 definition(s) refused
+# exit 1
+
+$ blood lint
+[access] rejected linear_not_consumed: linear value `child` must be consumed before scope exit (frame:frame.execute) at frame/frame.blood:7:9 (expr 12)
+ --> frame/frame.blood:7:9
+  |
+7 |         return
+ at frame/frame.blood:4:17 (expr 1): `child` bound here
+ --> frame/frame.blood:4:17
+  |
+4 |     let child = host.open()
+  hint: consume `child` on every exit path (e.g. `close(move child)` or return it)
+error: 1 definition(s) refused
+# exit 1
+
+# run skipped, nothing was built

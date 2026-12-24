@@ -1,0 +1,9 @@
+[package]
+name = "run"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+host = { path = "../host" }
+frame = { path = "../frame" }
