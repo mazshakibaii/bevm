@@ -1,0 +1,116 @@
+{
+  "status": "inconclusive",
+  "pairs": 50,
+  "iterations": {
+    "exact-42": 713163,
+    "short-42": 1377982,
+    "revert-42": 862608,
+    "sum-squares": 1684
+  },
+  "hashes": {
+    "A": "ba8c890a81a775e7291c87489fdaa9ad414cf7e9083325b49a1216713404db9c",
+    "B": "db808b34ef71ea203a868200994b5676c1f6b3863ad892bbe4f0175eb14491f7"
+  },
+  "aa": {
+    "exact-42": {
+      "pairs": 50,
+      "medianA_ns": 216.9179956054927,
+      "medianB_ns": 223.15601201969253,
+      "pairedMedianRatio": 0.9747085705118348,
+      "bootstrap95": [
+        0.9402719127806294,
+        1.0065794467136397
+      ],
+      "assessment": "noisy",
+      "halves": [
+        0.9809344175995172,
+        0.962764034751421
+      ]
+    },
+    "short-42": {
+      "pairs": 50,
+      "medianA_ns": 198.28177907984286,
+      "medianB_ns": 194.18539864816813,
+      "pairedMedianRatio": 1.010717525253689,
+      "bootstrap95": [
+        0.9922774587600807,
+        1.0584144552780637
+      ],
+      "assessment": "noisy",
+      "halves": [
+        1.0308554769482885,
+        1.0015451381588716
+      ]
+    },
+    "revert-42": {
+      "pairs": 50,
+      "medianA_ns": 217.15269218463078,
+      "medianB_ns": 214.70351422662438,
+      "pairedMedianRatio": 0.9889170499706825,
+      "bootstrap95": [
+        0.9559013554464122,
+        1.0212453954538283
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9961858924662634,
+        0.9802070282809524
+      ]
+    },
+    "sum-squares": {
+      "pairs": 50,
+      "medianA_ns": 52876.08877672209,
+      "medianB_ns": 52936.98901425178,
+      "pairedMedianRatio": 1.012600769859485,
+      "bootstrap95": [
+        0.9840294728897013,
+        1.0436637603601746
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        1.0023177267514773,
+        1.0245911625966555
+      ]
+    }
+  },
+  "reason": "REVM against itself failed the gate",
+  "commit": "6a5ba1ce5a23af9fbecd0e67a2d8108f04ef2755",
+  "primary": "sum-squares",
+  "wrongEngine": "refused",
+  "warmup": {
+    "exact-42": 100000,
+    "short-42": 100000,
+    "revert-42": 100000,
+    "sum-squares": 1000
+  },
+  "seconds": 89.4,
+  "machine": {
+    "cpu": "AMD EPYC 9355P 32-Core Processor",
+    "kernel": "7.0.0-44-generic",
+    "core": "cpu7",
+    "quietBefore": {
+      "cpu0": 0.244,
+      "cpu1": 0.247,
+      "cpu2": 0.197,
+      "cpu3": 0.256,
+      "cpu4": 0.218,
+      "cpu5": 0.231,
+      "cpu6": 0.211,
+      "cpu7": 0.106
+    },
+    "busyDuring": {
+      "cpu0": 0.258,
+      "cpu1": 0.242,
+      "cpu2": 0.306,
+      "cpu3": 0.252,
+      "cpu4": 0.271,
+      "cpu5": 0.255,
+      "cpu6": 0.289,
+      "cpu7": 0.994
+    },
+    "stealTicks": 745
+  },
+  "raw": {
+    "aa.jsonl": "014d8e32d43d817a548a582cac8043f1492c40d20305861867beaf891d572a49"
+  }
+}
