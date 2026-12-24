@@ -20,6 +20,8 @@ def analyse(path, mode):
     run = json.loads((path / "run.json").read_text())
     rows = [json.loads(line) for line in (path / "raw.jsonl").read_text().splitlines()]
     kit.check(run["mode"] == mode and run["cases"] == kit.TINY, "Wrong mode or cases")
+    a, b = run["hashes"]["A"], run["hashes"]["B"]
+    kit.check(a and b and (a == b) == (mode == "AA"), "Wrong binary identity for " + mode)
     kit.check(run["pairs"] >= 30, "Fewer than 30 pairs")
     summary = kit.analyse(rows, kit.rows("tiny"), run["pairs"], run["iterations"], mode)
     setup = {k: run[k] for k in ("iterations", "warmup", "environment")}

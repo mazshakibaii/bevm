@@ -1,0 +1,173 @@
+{
+  "control": {
+    "mode": "AA",
+    "scope": "frame batches only",
+    "cases": {
+      "exact-42": {
+        "pairs": 30,
+        "medianA_ns": 181.42929258928572,
+        "medianB_ns": 177.40470633928572,
+        "pairedMedianRatio": 1.024395060397825,
+        "bootstrap95": [
+          0.982233600799445,
+          1.0606594087071106
+        ],
+        "assessment": "noisy"
+      },
+      "short-42": {
+        "pairs": 30,
+        "medianA_ns": 165.81578848214286,
+        "medianB_ns": 165.75814839285715,
+        "pairedMedianRatio": 1.002853930444835,
+        "bootstrap95": [
+          0.9627487281858075,
+          1.0430051098971933
+        ],
+        "assessment": "noise-ok"
+      },
+      "revert-42": {
+        "pairs": 30,
+        "medianA_ns": 179.8336835714286,
+        "medianB_ns": 176.23191910714286,
+        "pairedMedianRatio": 1.0108446839534164,
+        "bootstrap95": [
+          0.9805460814741754,
+          1.067889622478034
+        ],
+        "assessment": "noisy"
+      }
+    },
+    "rawSHA256": "5c98e3b5dbd3e7368f6af4d45bedad7105d89975258a0e4afacae58bbd59035d"
+  },
+  "comparison": {
+    "mode": "AB",
+    "scope": "frame batches only",
+    "cases": {
+      "exact-42": {
+        "pairs": 30,
+        "medianA_ns": 81.97611330357142,
+        "medianB_ns": 166.851161875,
+        "pairedMedianRatio": 0.4909495166189985,
+        "bootstrap95": [
+          0.48166592710201295,
+          0.5136996933650488
+        ],
+        "assessment": "screen-only"
+      },
+      "short-42": {
+        "pairs": 30,
+        "medianA_ns": 52.94278241071429,
+        "medianB_ns": 157.72646205357142,
+        "pairedMedianRatio": 0.32722320538147365,
+        "bootstrap95": [
+          0.30809282345652655,
+          0.34528641349896394
+        ],
+        "assessment": "screen-only"
+      },
+      "revert-42": {
+        "pairs": 30,
+        "medianA_ns": 77.11114732142858,
+        "medianB_ns": 170.80996401785714,
+        "pairedMedianRatio": 0.45823405105654325,
+        "bootstrap95": [
+          0.4296973951348651,
+          0.4972040850120299
+        ],
+        "assessment": "screen-only"
+      }
+    },
+    "rawSHA256": "e06f77af4f34a222edc35a494fcfe3b1c070bad7b881ecd66190d8e0c460fba0"
+  },
+  "verdict": {
+    "scope": "tiny frame batches on one machine",
+    "reasons": [
+      "AA exact-42 is noisy",
+      "AA revert-42 is noisy"
+    ],
+    "cases": {
+      "exact-42": {
+        "verdict": "inconclusive",
+        "AA": {
+          "medianA_ns": 181.42929258928572,
+          "medianB_ns": 177.40470633928572,
+          "pairedMedianRatio": 1.024395060397825,
+          "bootstrap95": [
+            0.982233600799445,
+            1.0606594087071106
+          ]
+        },
+        "AB": {
+          "medianA_ns": 81.97611330357142,
+          "medianB_ns": 166.851161875,
+          "pairedMedianRatio": 0.4909495166189985,
+          "bootstrap95": [
+            0.48166592710201295,
+            0.5136996933650488
+          ]
+        }
+      },
+      "short-42": {
+        "verdict": "inconclusive",
+        "AA": {
+          "medianA_ns": 165.81578848214286,
+          "medianB_ns": 165.75814839285715,
+          "pairedMedianRatio": 1.002853930444835,
+          "bootstrap95": [
+            0.9627487281858075,
+            1.0430051098971933
+          ]
+        },
+        "AB": {
+          "medianA_ns": 52.94278241071429,
+          "medianB_ns": 157.72646205357142,
+          "pairedMedianRatio": 0.32722320538147365,
+          "bootstrap95": [
+            0.30809282345652655,
+            0.34528641349896394
+          ]
+        }
+      },
+      "revert-42": {
+        "verdict": "inconclusive",
+        "AA": {
+          "medianA_ns": 179.8336835714286,
+          "medianB_ns": 176.23191910714286,
+          "pairedMedianRatio": 1.0108446839534164,
+          "bootstrap95": [
+            0.9805460814741754,
+            1.067889622478034
+          ]
+        },
+        "AB": {
+          "medianA_ns": 77.11114732142858,
+          "medianB_ns": 170.80996401785714,
+          "pairedMedianRatio": 0.45823405105654325,
+          "bootstrap95": [
+            0.4296973951348651,
+            0.4972040850120299
+          ]
+        }
+      }
+    }
+  },
+  "metadata": {
+    "cpu": "AMD EPYC, 4 vCPUs, kvm guest",
+    "os": "Ubuntu 24.04.4 LTS, kernel 7.0.0-44-generic, glibc 2.39",
+    "affinity": "vCPU 3 by taskset, runner and adapters. Host core and its sharing are unknown",
+    "governor": "not exposed to this guest",
+    "compilerFlags": "Blood --release, x86-64-v3, overflow checks on. REVM opt-level 3, thin LTO, 16 codegen units, panic=abort, target-cpu=x86-64-v3, overflow-checks=on",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "bloodBuild": "0.0.21 release archive pinned by tools/blood/install.sh, libLLVM 20.1, Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "allocator": "glibc malloc in both",
+    "revmFeatures": "revm-interpreter 43.0.2 [default,std]. Others in evidence/S05/build.log",
+    "bevmCommit": "99c97c57ee4dc5f96ee805ce81144d6c4c65bb32",
+    "adapterCommits": "5419584677eab7ade129bb9377e413a708908376",
+    "buildLog": "evidence/S05/build.log",
+    "reviewer": "pending, host",
+    "bloodCommit": "37743b769c9addf5c6ed0357caede6d6e8979992",
+    "revmCommit": "6b2e655b91f21c3a21770bed78def5b379ed1d17"
+  },
+  "iterations": 5600000,
+  "warmup": 100000
+}

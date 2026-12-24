@@ -3,7 +3,6 @@
 Offline, canned adapters drive the real runner and the committed evidence is re-analysed. Set BEVM_BENCH and REVM_BENCH
 (experiments/bench/build.sh does) to also run the executables. Expected frame results are literals.
 """
-import copy
 import hashlib
 import json
 import os
@@ -15,8 +14,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "evidence/S05"
+PAIRS = Path(os.environ.get("S05_PAIRS", ROOT / "runs/S05/pairs"))
 sys.path.insert(0, str(ROOT / "experiments/bench"))
 import verdict
+import screen
 
 ENGINES = {"bevm": os.environ.get("BEVM_BENCH"), "revm": os.environ.get("REVM_BENCH")}
 WORD = "0x" + "00" * 31 + "2a"
@@ -144,6 +145,25 @@ class Verdict(unittest.TestCase):
         self.write(self.ab, rows)
         self.refused("revert-42 mismatch in gasLeft")
 
+    def test_binary_identity(self):
+        for path, replacement in ((self.aa, "other"), (self.ab, "r")):
+            meta = path / "run.json"
+            original = meta.read_text()
+            data = json.loads(original)
+            data["hashes"]["A"] = replacement
+            meta.write_text(json.dumps(data))
+            with self.subTest(path=path):
+                self.refused("binary identity")
+            meta.write_text(original)
+
+    def test_missing_mutant_cannot_count_as_a_wrong_result(self):
+        self.assertFalse(screen.wrong_result(self.temp, 1, 2000000))
+        partial = {"case": "exact-42", "A": {"id": "exact-42", "status": "exception", "gasLeft": 0,
+                   "output": "0x", "consistent": True, "iterations": 2000000, "elapsedNs": 60000000}}
+        (self.temp / "raw.jsonl").write_text(json.dumps(partial))
+        self.assertTrue(screen.wrong_result(self.temp, 1, 2000000))
+        self.assertFalse(screen.wrong_result(self.temp, 2, 2000000))
+
     def test_control_from_another_setup(self):
         clean = json.loads((self.aa / "run.json").read_text())
         changes = {"iterations": (2000, "mismatch in iterations"), "warmup": (11, "different warmup"),
@@ -152,6 +172,52 @@ class Verdict(unittest.TestCase):
             with self.subTest(key=key):
                 (self.aa / "run.json").write_text(json.dumps({**clean, key: value}))
                 self.refused(reason)
+
+
+class Summaries(unittest.TestCase):
+    def test_control_intervals_block_both_runs(self):
+        for name in ("run-01", "run-02"):
+            record = json.loads((EVIDENCE / (name + ".json")).read_text())
+            controls = record["control"]["cases"]
+            self.assertEqual(set(controls), set(CASES))
+            self.assertEqual({k for k, v in controls.items() if v["bootstrap95"][1] > 1.05},
+                             {"exact-42", "revert-42"})
+            self.assertEqual({v["verdict"] for v in record["verdict"]["cases"].values()}, {"inconclusive"})
+
+
+@unittest.skipUnless(PAIRS.is_dir() or "S05_PAIRS" in os.environ, "set S05_PAIRS to verify private raw pairs")
+class Evidence(unittest.TestCase):
+    """Both archived runs, re-analysed from their raw pairs."""
+
+    def test_both_runs_are_complete_and_inconclusive(self):
+        for name, count in (("run-01", 2_000_000), ("run-02", 5_600_000)):
+            run = PAIRS / name
+            got = verdict.classify(run / "aa", run / "ab")
+            with self.subTest(run=name):
+                self.assertEqual(got, json.loads((run / "verdict.json").read_text()))
+                self.assertEqual(got["reasons"], ["AA exact-42 is noisy", "AA revert-42 is noisy"])
+                self.assertEqual({case["verdict"] for case in got["cases"].values()}, {"inconclusive"})
+            for mode in ("aa", "ab"):
+                with self.subTest(run=name, mode=mode):
+                    raw = (run / mode / "raw.jsonl").read_bytes()
+                    summary = json.loads((run / mode / "summary.json").read_text())
+                    self.assertEqual(hashlib.sha256(raw).hexdigest(), summary["rawSHA256"])
+                    rows = [json.loads(line) for line in raw.splitlines()]
+                    self.assertEqual(len(rows), 90)
+                    self.assertGreaterEqual(min(row[side]["elapsedNs"] for row in rows for side in "AB"), 50_000_000)
+                    self.assertEqual({row[side]["iterations"] for row in rows for side in "AB"}, {count})
+
+    def test_the_same_binaries_ran_and_the_wrong_one_aborted(self):
+        built = dict(reversed(line.split()) for line in (EVIDENCE / "build.log").read_text().splitlines()
+                     if line.endswith(("-bench", "-wrong")) and len(line.split()) == 2)
+        for name in ("run-01", "run-02"):
+            for mode, a in (("aa", "revm-bench"), ("ab", "bevm-bench"), ("wrong", "bevm-wrong")):
+                with self.subTest(run=name, mode=mode):
+                    run = json.loads((PAIRS / name / mode / "run.json").read_text())
+                    self.assertEqual(run["hashes"], {"A": built[a], "B": built["revm-bench"]})
+            self.assertFalse((PAIRS / name / "wrong/summary.json").exists())
+            row = json.loads((PAIRS / name / "wrong/raw.jsonl").read_text())
+            self.assertEqual((row["A"]["status"], row["A"]["gasLeft"]), ("exception", 0))
 
 
 @unittest.skipUnless(all(ENGINES.values()), "set BEVM_BENCH and REVM_BENCH")

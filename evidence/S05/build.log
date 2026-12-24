@@ -1,0 +1,290 @@
+## blood
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=8 executed=8 passed=8 failed=0 skipped=0 refused=0
+ok listed=0 picked=10 executed=10 passed=10 failed=0 skipped=0 refused=0
+ok: built bench.cli.main -> /out/bevm-bench
+## wrong
+fault: s/f.charge(2)?/f.charge(3)?/
+ok: built bench.cli.main -> /out/bevm-wrong
+## revm
+RUSTFLAGS=-C target-cpu=x86-64-v3 -C overflow-checks=on --remap-path-prefix=/bevm=/bevm --remap-path-prefix=/cargo=/cargo
+   Compiling typenum v1.20.1
+   Compiling zeroize v1.8.2
+   Compiling version_check v0.9.5
+   Compiling cfg-if v1.0.4
+   Compiling proc-macro2 v1.0.106
+   Compiling subtle v2.6.1
+   Compiling quote v1.0.45
+   Compiling generic-array v0.14.9
+   Compiling const-oid v0.9.6
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.183
+   Compiling der v0.7.10
+   Compiling syn v2.0.117
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling getrandom v0.2.17
+   Compiling digest v0.10.7
+   Compiling rand_core v0.6.4
+   Compiling hybrid-array v0.4.13
+   Compiling ff v0.13.1
+   Compiling base16ct v0.2.0
+   Compiling group v0.13.0
+   Compiling sec1 v0.7.3
+   Compiling crypto-bigint v0.5.5
+   Compiling hmac v0.12.1
+   Compiling cpufeatures v0.2.17
+   Compiling unicode-segmentation v1.12.0
+   Compiling convert_case v0.10.0
+   Compiling rfc6979 v0.4.0
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling signature v2.2.0
+   Compiling spki v0.7.3
+   Compiling elliptic-curve v0.13.8
+   Compiling unicode-xid v0.2.6
+   Compiling bytes v1.11.1
+   Compiling paste v1.0.15
+   Compiling ecdsa v0.16.9
+   Compiling digest v0.11.3
+   Compiling sha2 v0.10.9
+   Compiling keccak v0.2.2
+   Compiling itoa v1.0.17
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.16.1
+   Compiling foldhash v0.2.0
+   Compiling ruint-macro v1.2.1
+   Compiling hashbrown v0.17.1
+   Compiling sha3 v0.11.0
+   Compiling indexmap v2.13.0
+   Compiling k256 v0.13.4
+   Compiling const-hex v1.18.1
+   Compiling alloy-rlp-derive v0.3.13
+   Compiling derive_more-impl v2.1.1
+   Compiling radium v0.7.0
+   Compiling alloy-rlp v0.3.13
+   Compiling thiserror v2.0.18
+   Compiling ruint v1.20.0
+   Compiling thiserror-impl v2.0.18
+   Compiling tap v1.0.1
+   Compiling once_cell v1.21.4
+   Compiling wyz v0.5.1
+   Compiling funty v2.0.0
+   Compiling bitflags v2.11.0
+   Compiling bitvec v1.0.1
+   Compiling nonmax v0.5.5
+   Compiling auto_impl v1.3.0
+   Compiling zmij v1.0.21
+   Compiling either v1.15.0
+   Compiling serde_core v1.0.228
+   Compiling serde_json v1.0.149
+   Compiling memchr v2.8.0
+   Compiling derive_more v2.1.1
+   Compiling alloy-primitives v1.7.3
+   Compiling revm-primitives v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling alloy-eip7928 v0.4.11
+   Compiling revm-bytecode v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling alloy-eip7702 v0.6.3
+   Compiling revm-state v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling alloy-eip2930 v0.2.3
+   Compiling revm-database-interface v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-context-interface v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-interpreter v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-frame v0.0.0 (/bevm/adapters/revm)
+   Compiling revm-bench v0.0.0 (/bevm/adapters/bench/revm)
+    Finished `release` profile [optimized + debuginfo] target(s) in 20.78s
+     Running unittests src/main.rs (/out/target/release/deps/revm_bench-97b7df239c492750)
+
+running 2 tests
+test tests::runs_the_exact_count ... ok
+test tests::notices_one_wrong_frame_in_each_field ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling typenum v1.20.1
+   Compiling zeroize v1.8.2
+   Compiling cfg-if v1.0.4
+   Compiling subtle v2.6.1
+   Compiling const-oid v0.9.6
+   Compiling libc v0.2.183
+   Compiling base16ct v0.2.0
+   Compiling der v0.7.10
+   Compiling cpufeatures v0.2.17
+   Compiling bytes v1.11.1
+   Compiling generic-array v0.14.9
+   Compiling getrandom v0.2.17
+   Compiling hybrid-array v0.4.13
+   Compiling rand_core v0.6.4
+   Compiling ff v0.13.1
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.6
+   Compiling group v0.13.0
+   Compiling digest v0.10.7
+   Compiling crypto-bigint v0.5.5
+   Compiling sec1 v0.7.3
+   Compiling hmac v0.12.1
+   Compiling rfc6979 v0.4.0
+   Compiling signature v2.2.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling spki v0.7.3
+   Compiling sha2 v0.10.9
+   Compiling alloy-rlp v0.3.13
+   Compiling keccak v0.2.2
+   Compiling itoa v1.0.17
+   Compiling digest v0.11.3
+   Compiling elliptic-curve v0.13.8
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.16.1
+   Compiling ecdsa v0.16.9
+   Compiling foldhash v0.2.0
+   Compiling ruint v1.20.0
+   Compiling hashbrown v0.17.1
+   Compiling indexmap v2.13.0
+   Compiling k256 v0.13.4
+   Compiling sha3 v0.11.0
+   Compiling derive_more v2.1.1
+   Compiling const-hex v1.18.1
+   Compiling once_cell v1.21.4
+   Compiling tap v1.0.1
+   Compiling wyz v0.5.1
+   Compiling alloy-primitives v1.7.3
+   Compiling thiserror v2.0.18
+   Compiling radium v0.7.0
+   Compiling funty v2.0.0
+   Compiling bitflags v2.11.0
+   Compiling nonmax v0.5.5
+   Compiling bitvec v1.0.1
+   Compiling either v1.15.0
+   Compiling serde_core v1.0.228
+   Compiling zmij v1.0.21
+   Compiling memchr v2.8.0
+   Compiling revm-primitives v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling alloy-eip7928 v0.4.11
+   Compiling alloy-eip2930 v0.2.3
+   Compiling alloy-eip7702 v0.6.3
+   Compiling serde_json v1.0.149
+   Compiling revm-bytecode v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-state v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-database-interface v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-context-interface v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-interpreter v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling revm-frame v0.0.0 (/bevm/adapters/revm)
+   Compiling revm-bench v0.0.0 (/bevm/adapters/bench/revm)
+    Finished `release` profile [optimized + debuginfo] target(s) in 14.10s
+alloy-eip2930 v0.2.3 [std]
+alloy-eip7702 v0.6.3 [k256,std]
+alloy-eip7928 v0.4.11 [std]
+alloy-primitives v1.7.3 [k256,map,map-indexmap,rlp,std]
+alloy-primitives v1.7.3 [k256,map,map-indexmap,rlp,std] (*)
+alloy-rlp-derive v0.3.13 (proc-macro) []
+alloy-rlp v0.3.13 [core-error,core-net,derive,std]
+alloy-rlp v0.3.13 [core-error,core-net,derive,std] (*)
+auto_impl v1.3.0 (proc-macro) []
+auto_impl v1.3.0 (proc-macro) [] (*)
+base16ct v0.2.0 [alloc]
+bitflags v2.11.0 [std]
+bitvec v1.0.1 [alloc,std]
+block-buffer v0.10.4 []
+block-buffer v0.12.1 []
+bytes v1.11.1 [std]
+cfg-if v1.0.4 []
+const-hex v1.18.1 [alloc,core-error,std]
+const-oid v0.9.6 []
+convert_case v0.10.0 []
+cpufeatures v0.2.17 []
+crypto-bigint v0.5.5 [generic-array,rand_core,zeroize]
+crypto-common v0.1.6 []
+crypto-common v0.2.2 []
+derive_more-impl v2.1.1 (proc-macro) [add,add_assign,as_ref,default,deref,deref_mut,display,from,from_str,index,index_mut,into,into_iterator,not]
+derive_more v2.1.1 [add,add_assign,as_ref,deref,deref_mut,display,from,from_str,index,index_mut,into,into_iterator,not]
+der v0.7.10 [alloc,oid,std,zeroize]
+der v0.7.10 [alloc,oid,std,zeroize] (*)
+digest v0.10.7 [block-buffer,const-oid,core-api,default,mac,oid,subtle]
+digest v0.10.7 [block-buffer,const-oid,core-api,default,mac,oid,subtle] (*)
+digest v0.11.3 [block-api,default]
+ecdsa v0.16.9 [alloc,arithmetic,der,digest,hazmat,rfc6979,signing,spki,std,verifying]
+either v1.15.0 [std]
+elliptic-curve v0.13.8 [alloc,arithmetic,digest,ff,group,hazmat,sec1,std]
+elliptic-curve v0.13.8 [alloc,arithmetic,digest,ff,group,hazmat,sec1,std] (*)
+equivalent v1.0.2 []
+ff v0.13.1 [alloc]
+ff v0.13.1 [alloc] (*)
+foldhash v0.2.0 [std]
+funty v2.0.0 []
+generic-array v0.14.9 [more_lengths,zeroize]
+generic-array v0.14.9 [more_lengths,zeroize] (*)
+getrandom v0.2.17 [std]
+group v0.13.0 [alloc]
+hashbrown v0.16.1 []
+hashbrown v0.17.1 [default-hasher,inline-more]
+hmac v0.12.1 [reset]
+hybrid-array v0.4.13 []
+hybrid-array v0.4.13 [] (*)
+indexmap v2.13.0 [std]
+itoa v1.0.17 []
+k256 v0.13.4 [alloc,arithmetic,digest,ecdsa,ecdsa-core,sha2,sha256,std]
+k256 v0.13.4 [alloc,arithmetic,digest,ecdsa,ecdsa-core,sha2,sha256,std] (*)
+keccak v0.2.2 []
+libc v0.2.183 []
+memchr v2.8.0 [alloc,std]
+nonmax v0.5.5 [std]
+once_cell v1.21.4 [alloc,race,std]
+paste v1.0.15 (proc-macro) []
+proc-macro2 v1.0.106 [default,proc-macro]
+proc-macro2 v1.0.106 [default,proc-macro] (*)
+quote v1.0.45 [default,proc-macro]
+quote v1.0.45 [default,proc-macro] (*)
+radium v0.7.0 []
+rand_core v0.6.4 [alloc,getrandom,std]
+rand_core v0.6.4 [alloc,getrandom,std] (*)
+revm-bench v0.0.0 (/bevm/adapters/bench/revm) []
+revm-bytecode v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std]
+revm-bytecode v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std] (*)
+revm-context-interface v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std]
+revm-database-interface v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std]
+revm-frame v0.0.0 (/bevm/adapters/revm) []
+revm-interpreter v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [default,std]
+revm-interpreter v43.0.2 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [default,std] (*)
+revm-primitives v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std]
+revm-primitives v43.0.0 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std] (*)
+revm-state v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std]
+revm-state v43.0.1 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b) [std] (*)
+rfc6979 v0.4.0 []
+ruint-macro v1.2.1 (proc-macro) []
+ruint v1.20.0 [alloc,alloy-rlp,std]
+rustc_version v0.4.1 []
+sec1 v0.7.3 [alloc,default,der,point,std,subtle,zeroize]
+semver v1.0.27 [default,std]
+serde_core v1.0.228 [std]
+serde_json v1.0.149 [default,std]
+serde_json v1.0.149 [default,std] (*)
+sha2 v0.10.9 []
+sha3 v0.11.0 []
+signature v2.2.0 [alloc,digest,rand_core,std]
+spki v0.7.3 [alloc]
+subtle v2.6.1 [i128]
+syn v2.0.117 [clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut]
+syn v2.0.117 [clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut] (*)
+tap v1.0.1 []
+thiserror-impl v2.0.18 (proc-macro) []
+thiserror v2.0.18 [std]
+thiserror v2.0.18 [std] (*)
+typenum v1.20.1 [const-generics]
+unicode-ident v1.0.24 []
+unicode-segmentation v1.12.0 []
+unicode-xid v0.2.6 [default]
+version_check v0.9.5 []
+wyz v0.5.1 []
+zeroize v1.8.2 [alloc]
+zmij v1.0.21 []
+## contract
+............
+----------------------------------------------------------------------
+Ran 12 tests in 4.690s
+
+OK
+378932eec3726fa313f0394400f744f0c06527c4065e3ffbdd3251f9f2fc8d7d  bevm-bench
+99694860ac1bda05d1762fce54faa2de64e0e7bcd185cb95faf9f695845d25bb  revm-bench
+3c2edbaf5c0f2254b474af761c46a0c33945fa58479298d934832a5562c2ebac  bevm-wrong

@@ -16,7 +16,9 @@ import verdict
 ROOT = verdict.ROOT
 WARMUP = 100_000
 PILOT = 200_000
-TARGET_NS = 80_000_000  # The floor is 50 ms. The margin covers batches faster than the pilot.
+# The floor is 50 ms. run-01 used 80 ms and its A/A was noisy: the host's speed swings over about a second. The longer
+# batch was set from evidence/S05/host-noise.log before run-02, which was declared in advance as the only repeat.
+TARGET_NS = 240_000_000
 CODE = ["core/bevm", "workspace.blood", "adapters", "experiments/bench", "parity"]
 
 
@@ -48,7 +50,7 @@ def environment(cores):
         allocator="glibc malloc in both",
         revmFeatures="revm-interpreter 43.0.2 [default,std]. Others in evidence/S05/build.log",
         bevmCommit=text("git", "log", "-1", "--format=%H", "--", "core/bevm"),
-        adapterCommits=text("git", "rev-parse", "HEAD"),
+        adapterCommits=text("git", "log", "-1", "--format=%H", "--", "adapters"),
         buildLog="evidence/S05/build.log",
         reviewer="pending, host",
     )
@@ -60,6 +62,20 @@ def machine(core):
     names = "user nice system idle iowait irq softirq steal".split()
     ticks = next(line.split()[1:9] for line in open("/proc/stat") if line.startswith(f"cpu{core} "))
     return {"loadavg": open("/proc/loadavg").read().split()[:3], "ticks": dict(zip(names, map(int, ticks)))}
+
+
+def wrong_result(path, code, count):
+    """The costlier PUSH0 must exhaust exact-42's gas. A failed process proves nothing."""
+    if code != 1 or (path / "summary.json").exists():
+        return False
+    try:
+        row = json.loads((path / "raw.jsonl").read_text())
+        result = row["A"]
+        return (row["case"] == result["id"] == "exact-42" and "B" not in row
+                and result["status"] == "exception" and result["gasLeft"] == 0 and result["output"] == "0x"
+                and result["iterations"] == count and result["consistent"] is True and result["elapsedNs"] > 0)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def main():
@@ -97,7 +113,7 @@ def main():
     log = []
     kit("aa", "--aa", "--revm", revm)
     kit("ab", "--bevm", bevm, "--revm", revm)
-    aborted = kit("wrong", "--bevm", wrong, "--revm", revm) != 0 and not (out / "wrong/summary.json").exists()
+    aborted = wrong_result(out / "wrong", kit("wrong", "--bevm", wrong, "--revm", revm), count)
     control = []
     for _ in range(5):
         for name in verdict.kit.TINY:
