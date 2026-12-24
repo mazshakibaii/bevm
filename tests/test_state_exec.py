@@ -20,6 +20,8 @@ MINER, TARGET = "0x" + "2a" * 20, "0x" + "11" * 20
 # Base fee 7. Every vector used here offers at most 9.
 ENV = {"currentCoinbase": MINER, "currentGasLimit": "0x07270e00", "currentNumber": "0x01", "currentTimestamp": "0x03e8",
        "currentRandom": "0x" + "00" * 32, "currentDifficulty": "0x00", "currentBaseFee": "0x07", "currentExcessBlobGas": "0x00"}
+# 0x03, then a list whose first item is a list: the pooled form of a blob transaction, which no block contains.
+WRAPPER = "0x03c4c0c0c0c0"
 # LOG0 of nothing, SSTORE(0, CALLDATASIZE), then return the 32-byte CALLVALUE.
 CONTRACT = "0x5f5fa0365f55345f5260205ff3"
 
@@ -103,7 +105,7 @@ class SignedTransactions(unittest.TestCase):
 
     def test_refusals_carry_no_state(self):
         rows = [case("dynamic fee", 3), case("dynamic fee", 1), case("dynamic fee", 2, balance=189004),
-                case("legacy pre-155 create", 3), case("blob", 0), case("set code", 0),
+                case("legacy pre-155 create", 3), dict(case("blob", 0), txbytes=WRAPPER),
                 # CALL to precompile 1, with 28964 gas for the frame.
                 case("legacy EIP-155 call data", 0, account("0x01", "0x00", "0x5f5f5f5f5f60015af1"))]
         for n, row in enumerate(rows):
@@ -112,7 +114,7 @@ class SignedTransactions(unittest.TestCase):
             ("invalid", "NONCE_MISMATCH_TOO_LOW"), ("invalid", "NONCE_MISMATCH_TOO_HIGH"),
             # 21000 * 9 + 5 = 189005
             ("invalid", "INSUFFICIENT_ACCOUNT_FUNDS"), ("unsupported", "contract creation"),
-            ("unsupported", "transaction type 3"), ("unsupported", "transaction type 4"),
+            ("unsupported", "type 3 network wrapper with blobs"),
             ("unsupported", "opcode 0xf1")])])
 
     @unittest.skipUnless(REFERENCE and SAMPLE, "Set STATE_REFERENCE and OSAKA_CASES")

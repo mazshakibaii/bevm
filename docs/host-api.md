@@ -30,8 +30,9 @@ s.end_transaction()                       // read s.logs, s.refund and s.touched
 let done = execute_calls(Frame.new(gas), .Osaka, code, ctx, env, mut s)
 ```
 
-- **The caller still prepares the root.** Move its value, warm the usual addresses and charge intrinsic gas first. The engine moves the value of nested CALLs only.
+- **The caller still prepares the root.** Move its value, warm the usual addresses and charge intrinsic gas first. The engine moves the value of nested CALLs only. `code` runs as given, so resolve an EIP-7702 delegation of the root first: warm the delegate at no charge and pass its code. `tx_transition` does this.
 - **Each callee has a checkpoint.** STOP and RETURN keep its changes until an enclosing frame fails. Any other EVM halt undoes them, including its value transfer and its own warm entries. The target stays warm, because the caller paid for it.
-- **Unsupported stops the whole run.** Every change is undone, and the outcome has no gas or output. This covers precompile targets without a [native backend](precompiles.md), EIP-7702 delegated code, missing prestate, CREATE and SELFDESTRUCT. A static CREATE or SELFDESTRUCT is also `Unsupported`, not `StaticViolation`.
+- **Nested calls follow one EIP-7702 delegation.** The delegate has its own access charge, and its code runs in the target's context. A precompile runs only if it is the called address. Delegating to one gives empty code and never asks the backend.
+- **Unsupported stops the whole run.** Every change is undone, and the outcome has no gas or output. This covers precompile targets without a [native backend](precompiles.md), missing prestate (a delegate's included), CREATE and SELFDESTRUCT. A static CREATE or SELFDESTRUCT is also `Unsupported`, not `StaticViolation`.
 - **Limits.** The root has depth 0 and frames run to depth 1024. Suspended frames may hold `CALL_HELD_LIMIT` (256 MiB) of memory, call data, return data and twice their code. That is an engine limit and gives `Unsupported`. The running frame is not counted.
 - `execute_in`, `execute` and the JSONL frame CLI still report the four opcodes as `Unsupported`.

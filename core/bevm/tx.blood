@@ -7,6 +7,17 @@ pub struct TxAccess {
     pub slots: Vec<Word>
 }
 
+/// One EIP-7702 tuple after the host has tried to recover its signer.
+pub struct TxAuthorization {
+    /// Zero allows any chain.
+    pub chain_id: Word
+    /// The account whose code to use. Zero removes a delegation.
+    pub address: Word
+    pub nonce: u64
+    /// `.None` if the signature names no valid signer. Execution skips the tuple but still charges for it.
+    pub authority: Option<Word>
+}
+
 /// A decoded call with a recovered sender. For types 0 and 1 both fee fields are the gas price.
 pub struct Tx {
     pub kind: u8
@@ -20,6 +31,12 @@ pub struct Tx {
     pub max_fee: Word
     pub priority_fee: Word
     pub access_list: Vec<TxAccess>
+    /// Per unit of blob gas. Zero unless type 3.
+    pub max_blob_fee: Word
+    /// Empty unless type 3.
+    pub blob_hashes: Vec<Word>
+    /// In signed order. Empty unless type 4.
+    pub authorizations: Vec<TxAuthorization>
 }
 
 /// What validation worked out. Prices are per unit of gas.
@@ -32,6 +49,8 @@ pub struct TxPlan {
     pub intrinsic: u64
     /// EIP-7623 minimum for gas used.
     pub floor: u64
+    /// The whole blob charge in wei, at the block's price. It is burned and never refunded.
+    pub blob_fee: Word
 }
 
 pub struct Receipt {

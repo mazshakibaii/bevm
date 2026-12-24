@@ -1,0 +1,77 @@
+/// Types 3 and 4 together with native precompiles (#35, #36). SHA-256 costs 60 plus 12 per word. Gas price 10, tip 3.
+namespace bevm
+
+/// A type 4 call to SHA-256 with one non-zero byte: intrinsic 46016, so the callee has 53984 of 100000.
+priv fn nd_tx() -> Tx {
+    let tx = dl_tx(2, 100000, 0, [dl_auth(1, DL_CODE, 0, dl_known())])
+    tx.data = [1]
+    tx
+}
+
+priv fn nd_state() -> State {
+    let s = txt_state(2000000, [])
+    s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(0, 1, [])))
+    s
+}
+
+test "delegating to a precompile runs empty code and asks for nothing" {
+    // PUSH0 five times, PUSH1 0xdd, GAS, CALL: 15, then 2600 for 0xdd and 100 for the warm delegate.
+    let calls: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x5a, 0xf1]
+    for address in [0x01u8, 0x02, 0x11] {
+        for nested in [false, true] {
+            let s = txt_state(2000000, if nested { hx_join(calls, []) } else { dl_code(address) })
+            s.load_account(Word.of(DL_CODE), .Some(txt_account(1, 0, dl_code(address))))
+            let env = txt_env(TXT_BENEFICIARY)
+            let native = Native.with_answers([])
+            let r = tx_apply_with(txt_tx(TXT_TARGET, 100000, 0), mut env, mut native, mut s)?
+            assert r.success && r.output.len() == 0
+            assert r.gas_used == (if nested { 23715 } else { 21000 })
+            assert native.pending.is_none()
+        }
+    }
+}
+
+test "a pending precompile undoes the authorizations, so the next run applies them once" {
+    let s = nd_state()
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = Native.with_answers([])
+    let refused = try {
+        let _ = tx_apply_with(nd_tx(), mut env, mut native, mut s)?
+        false
+    } catch {
+        TxInvalid { .. } => false
+        TxUnsupported { .. } => true
+    }
+    assert refused
+    assert native.pending == .Some(NativeRequest { address: Word.of(2), gas: 53984, input: [1] })
+    assert dl_has(s, DL_AUTHORITY, 0, []) && s.refund == 0 && txt_has(s, TXT_SENDER, 4, Word.of(2000000))
+    let answered = nc_answer(2, 53984, [1], .Done { gas_used: 72, output: [9] })
+    let r = tx_apply_with(nd_tx(), mut env, mut answered, mut s)?
+    // 46088 less a fifth, 9217, which is below 12500.
+    assert r.success && r.gas_used == 36871 && r.output.len() == 1
+    assert dl_has(s, DL_AUTHORITY, 1, dl_code(0xdd))
+}
+
+test "a halted precompile keeps the delegation and its refund" {
+    let s = nd_state()
+    let env = txt_env(TXT_BENEFICIARY)
+    let native = nc_answer(2, 53984, [1], .Halted)
+    let r = tx_apply_with(nd_tx(), mut env, mut native, mut s)?
+    assert !r.success && r.gas_used == 87500
+    assert dl_has(s, DL_AUTHORITY, 1, dl_code(0xdd))
+}
+
+test "a blob transaction to a precompile pays for both" {
+    let s = txt_state(2000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    env.blob_base_fee = Word.of(3)
+    let tx = nt_tx()
+    tx.kind = 3
+    tx.max_blob_fee = Word.of(5)
+    tx.blob_hashes = [Word { a: 1 << 56, b: 0, c: 0, d: 5 }]
+    let native = nc_answer(2, 8984, [1], .Done { gas_used: 72, output: [] })
+    let r = tx_apply_with(tx, mut env, mut native, mut s)?
+    assert r.success && r.gas_used == 21088
+    // 2000000 - 210880 - 131072 * 3 - 5.
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1395899))
+}

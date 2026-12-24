@@ -110,7 +110,7 @@ priv fn start(
     }
     if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
     let code: Vec<u8> = []
-    let found = s.account(request.target) catch { Missing {} => fail Halt.Unsupported { op } }
+    let found = s.account(request.code_address) catch { Missing {} => fail Halt.Unsupported { op } }
     if found is .Some(account) { code = account.code.clone() }
     let input = run.frame.memory.slice(request.input_at, request.input_at + request.input_size)
     let mark = s.checkpoint()

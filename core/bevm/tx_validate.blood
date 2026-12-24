@@ -2,7 +2,9 @@
 namespace bevm
 
 /// The EIP-7825 limit, 2^24.
-const TXV_MAX_GAS: u64 = 16777216
+priv const TXV_MAX_GAS: u64 = 16777216
+/// EIP-7702 `PER_EMPTY_ACCOUNT_COST`, charged for each tuple even if it is skipped.
+priv const TXV_AUTHORIZATION_GAS: u64 = 25000
 
 /// The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification.
 pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
@@ -21,37 +23,40 @@ pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fail
     for entry in tx.access_list {
         intrinsic += 2400 + 1900 * entry.slots.len()
     }
+    intrinsic += TXV_AUTHORIZATION_GAS * tx.authorizations.len()
     let floor = 21000 + 10 * (zeros + 4 * others)
     if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
     if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
     if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
     if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
-    if tx.kind == 2 && txv_above(tx.priority_fee, tx.max_fee) {
+    if tx.kind >= 2 && txv_above(tx.priority_fee, tx.max_fee) {
         fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
     }
     if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
+    if txb_gas(tx) > TXB_MAX_BLOCK_GAS { fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" } }
     let tip = txv_tip(tx, env.base_fee)?
+    let blob_fee = txb_check(tx, env)?
+    if tx.kind >= 3 && tx.to.is_none() { fail TxInvalid { name: "TYPE_${tx.kind}_TX_CONTRACT_CREATION" } }
+    if tx.kind == 4 && tx.authorizations.is_empty() { fail TxInvalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
     txv_sender(tx, s)?
-    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor }
+    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee }
 }
 
 priv fn txv_supported(tx: Tx, s: State, native: bool) fails { TxUnsupported } {
-    if tx.kind > 2 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
-    let .Some(to) = tx.to else { fail TxUnsupported { reason: "contract creation" } }
-    if !native && is_precompile(.Osaka, to) {
-        fail TxUnsupported { reason: "precompile target" }
+    if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
+    if tx.to is .Some(to) {
+        if !native && is_precompile(.Osaka, to) { fail TxUnsupported { reason: "precompile target" } }
+    } else if tx.kind < 3 {
+        // Types 3 and 4 cannot create, so Ethereum refuses those itself.
+        fail TxUnsupported { reason: "contract creation" }
     }
-    if txv_delegated(s, tx.sender, "sender")? { fail TxUnsupported { reason: "delegated sender" } }
-    if txv_delegated(s, to, "target")? { fail TxUnsupported { reason: "delegated target" } }
+    txv_known(s, tx.sender, "sender")?
+    if tx.to is .Some(to) { txv_known(s, to, "target")? }
 }
 
-/// Whether the code starts like an EIP-7702 delegation.
-priv fn txv_delegated(s: State, address: Word, role: str) -> bool fails { TxUnsupported } {
+priv fn txv_known(s: State, address: Word, role: str) fails { TxUnsupported } {
     try {
-        match s.account(address)? {
-            .Some(account) => account.code.len() >= 3 && account.code[0] == 0xef && account.code[1] == 0x01 && account.code[2] == 0
-            .None => false
-        }
+        let _ = s.account(address)?
     } catch {
         Missing { .. } => fail TxUnsupported { reason: "missing $role account" }
     }
@@ -61,7 +66,7 @@ priv fn txv_delegated(s: State, address: Word, role: str) -> bool fails { TxUnsu
 priv fn txv_tip(tx: Tx, base_fee: Word) -> Word fails { TxInvalid } {
     if txv_above(base_fee, tx.max_fee) { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
     let spare = arith_sub(tx.max_fee, base_fee)
-    if tx.kind == 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }
+    if tx.kind >= 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }
 }
 
 /// An absent sender has nonce 0 and balance 0.
@@ -73,7 +78,8 @@ priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
         if s.account(tx.sender)? is .Some(account) {
             nonce = account.nonce
             balance = account.balance
-            has_code = !account.code.is_empty()
+            // EIP-7702 lets a delegated account keep sending transactions.
+            has_code = !account.code.is_empty() && delegation_target(account.code).is_none()
         }
     } catch {
         Missing { .. } => fail TxUnsupported { reason: "missing sender account" }
@@ -84,12 +90,15 @@ priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
     if has_code { fail TxInvalid { name: "SENDER_NOT_EOA" } }
 }
 
-/// Compares gas_limit * max_fee + value at full width, so a cost over 256 bits cannot wrap.
+/// Compares gas_limit * max_fee + blob gas * max_blob_fee + value at full width, so a cost over 256 bits cannot wrap.
 priv fn txv_cost_above(tx: Tx, balance: Word) -> bool {
+    // Each gas amount is one limb, so a product has at most five.
     let fee = arith_product(Word.of(tx.gas_limit), tx.max_fee)
-    // The gas limit is one limb, so the product has at most five.
-    if fee[4] != 0 { return true }
-    let cost = arith_sum(arith_low(fee), tx.value)
+    let blob = arith_product(Word.of(txb_gas(tx)), tx.max_blob_fee)
+    if fee[4] != 0 || blob[4] != 0 { return true }
+    let fees = arith_sum(arith_low(fee), arith_low(blob))
+    if fees[4] != 0 { return true }
+    let cost = arith_sum(arith_low(fees), tx.value)
     cost[4] != 0 || txv_above(arith_low(cost), balance)
 }
 

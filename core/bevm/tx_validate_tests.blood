@@ -13,6 +13,9 @@ priv fn txv_tx() -> Tx {
         max_fee: Word.of(10)
         priority_fee: Word.of(10)
         access_list: []
+        max_blob_fee: Word.of(0)
+        blob_hashes: []
+        authorizations: []
     }
 }
 
@@ -57,18 +60,18 @@ priv fn txv_verdict(tx: Tx, env: Env, s: State) -> str {
 
 test "a legacy transfer pays its gas price and tips what is above the base fee" {
     let plan = tx_validate(txv_tx(), txv_env(), txv_state(Word.of(210001), []))?
-    assert plan == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000 }
+    assert plan == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
 }
 
 test "a type 2 call tips the smaller of its priority fee and what is above the base fee" {
     let tx = txv_tx()
     tx.kind = 2
     tx.priority_fee = Word.of(2)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     tx.priority_fee = Word.of(5)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(10), tip: Word.of(3), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
     tx.priority_fee = Word.of(0)
-    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000 }
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(7), tip: Word.of(0), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0) }
 }
 
 /// Three zero and two other bytes: 3 * 4 + 2 * 16 = 44 intrinsic, 10 * (3 + 2 * 4) = 110 floor.
@@ -194,8 +197,8 @@ test "what the engine cannot run is unsupported, never invalid" {
     let env = txv_env()
     let tx = txv_tx()
     tx.gas_limit = 0
-    tx.kind = 3
-    assert txv_verdict(tx, env, txv_rich()) == "unsupported transaction type 3"
+    tx.kind = 5
+    assert txv_verdict(tx, env, txv_rich()) == "unsupported transaction type 5"
     tx.kind = 0
     tx.to = .None
     assert txv_verdict(tx, env, txv_rich()) == "unsupported contract creation"
@@ -212,20 +215,37 @@ test "what the engine cannot run is unsupported, never invalid" {
     assert txv_verdict(tx, env, txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
 }
 
-test "delegated code and missing accounts are unsupported" {
+test "missing accounts are unsupported" {
     let env = txv_env()
     let tx = txv_tx()
     tx.gas_limit = 0
-    assert txv_verdict(tx, env, txv_state(Word.of(1), [0xef, 0x01, 0x00, 0xaa])) == "unsupported delegated sender"
-    let s = txv_rich()
-    s.load_account(Word.of(0xb2), .Some(Account { nonce: 1, balance: Word.of(0), code: [0xef, 0x01, 0x00, 0xaa] }))
-    assert txv_verdict(tx, env, s) == "unsupported delegated target"
     let partial = State.new(false)
     assert txv_verdict(tx, env, partial) == "unsupported missing sender account"
     partial.load_account(Word.of(0xa1), .None)
     assert txv_verdict(tx, env, partial) == "unsupported missing target account"
     partial.load_account(Word.of(0xb2), .None)
     assert txv_verdict(tx, env, partial) == "invalid INTRINSIC_GAS_TOO_LOW"
+}
+
+priv fn txv_designator() -> Vec<u8> {
+    [0xef, 0x01, 0x00, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+}
+
+test "only exactly 23 bytes of delegation let a sender with code pay" {
+    let env = txv_env()
+    let s = txv_state(Word.of(210001), txv_designator())
+    s.load_account(Word.of(0xb2), .Some(Account { nonce: 1, balance: Word.of(0), code: txv_designator() }))
+    assert txv_verdict(txv_tx(), env, s) == "ok"
+    let long = txv_designator()
+    long.push(21)
+    assert txv_verdict(txv_tx(), env, txv_state(Word.of(210001), long)) == "invalid SENDER_NOT_EOA"
+    let short = txv_designator().slice(0, 22)
+    assert txv_verdict(txv_tx(), env, txv_state(Word.of(210001), short)) == "invalid SENDER_NOT_EOA"
+    for i in 0..3 {
+        let other = txv_designator()
+        other[i] = 0x02
+        assert txv_verdict(txv_tx(), env, txv_state(Word.of(210001), other)) == "invalid SENDER_NOT_EOA"
+    }
 }
 
 test "validation leaves the state alone" {
@@ -246,4 +266,124 @@ test "the balance is compared across limbs" {
     assert txv_verdict(tx, txv_env(), txv_state(Word { a: 0, b: 0, c: 21000, d: 0 }, [])) == "ok"
     let short = txv_state(Word { a: 0, b: 0, c: 20999, d: std.u64.MAX }, [])
     assert txv_verdict(tx, txv_env(), short) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+}
+
+priv fn txv_hash(version: u64) -> Word {
+    Word { a: version << 56, b: 0, c: 0, d: 0xff }
+}
+
+/// One blob at a price of 3 and a maximum of 5. The sender must hold 21000 * 10 + 131072 * 5 + 1 = 865361.
+priv fn txv_blob_tx() -> Tx {
+    let tx = txv_tx()
+    tx.kind = 3
+    tx.priority_fee = Word.of(2)
+    tx.max_blob_fee = Word.of(5)
+    tx.blob_hashes = [txv_hash(1)]
+    tx
+}
+
+priv fn txv_blob_env() -> Env {
+    let env = txv_env()
+    env.blob_base_fee = Word.of(3)
+    env
+}
+
+/// 131072 * 3 = 393216 and 131072 * 6 * 3 = 2359296.
+test "a blob transaction pays the block's blob price and tips like type 2" {
+    let tx = txv_blob_tx()
+    let env = txv_blob_env()
+    assert tx_validate(tx, env, txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000, blob_fee: Word.of(393216) }
+    tx.blob_hashes = [txv_hash(1), txv_hash(1), txv_hash(1), txv_hash(1), txv_hash(1), txv_hash(1)]
+    assert tx_validate(tx, env, txv_rich())?.blob_fee == Word.of(2359296)
+}
+
+test "the sender must cover blob gas at the maximum blob fee" {
+    let env = txv_blob_env()
+    assert txv_verdict(txv_blob_tx(), env, txv_state(Word.of(865361), [])) == "ok"
+    assert txv_verdict(txv_blob_tx(), env, txv_state(Word.of(865360), [])) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    let most = Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    // 2^17 * 2^239 is 0 modulo 2^256.
+    let tx = txv_blob_tx()
+    tx.max_blob_fee = Word { a: 1 << 47, b: 0, c: 0, d: 0 }
+    assert txv_verdict(tx, env, txv_state(most, [])) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    // 2^17 * (2^239 - 1) fits alone, but adding 210000 passes 2^256.
+    tx.max_blob_fee = Word { a: (1 << 47) - 1, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    assert txv_verdict(tx, env, txv_state(most, [])) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+}
+
+/// Starts with every fault and mends them one at a time. The order is that of EELS 391d8a05.
+test "the first blob fault in the Osaka order wins" {
+    let tx = txv_blob_tx()
+    let env = txv_blob_env()
+    let poor = txv_state(Word.of(0), [0xfe])
+    tx.to = .None
+    tx.nonce = 4
+    tx.priority_fee = Word.of(11)
+    tx.max_blob_fee = Word.of(2)
+    tx.blob_hashes = []
+    for _ in 0..10 { tx.blob_hashes.push(txv_hash(2)) }
+    env.gas_limit = 20999
+    env.base_fee = Word.of(20)
+    assert txv_verdict(tx, env, poor) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    tx.priority_fee = Word.of(10)
+    assert txv_verdict(tx, env, poor) == "invalid GAS_ALLOWANCE_EXCEEDED"
+    env.gas_limit = 21000
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
+    let _ = tx.blob_hashes.pop()?
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
+    env.base_fee = Word.of(10)
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_BLOB_COUNT_EXCEEDED"
+    tx.blob_hashes = tx.blob_hashes.slice(0, 7)
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_BLOB_COUNT_EXCEEDED"
+    tx.blob_hashes = []
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_ZERO_BLOBS"
+    // Every hash is checked, not just the first.
+    tx.blob_hashes = [txv_hash(1), txv_hash(0)]
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
+    tx.blob_hashes = [txv_hash(1)]
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_MAX_FEE_PER_BLOB_GAS"
+    tx.max_blob_fee = Word.of(3)
+    assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_CONTRACT_CREATION"
+    tx.to = .Some(Word.of(0xb2))
+    assert txv_verdict(tx, env, poor) == "invalid NONCE_MISMATCH_TOO_LOW"
+    tx.nonce = 5
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    // 210000 + 131072 * 3 + 1 = 603217.
+    assert txv_verdict(tx, env, txv_state(Word.of(603217), [0xfe])) == "invalid SENDER_NOT_EOA"
+    assert txv_verdict(tx, env, txv_state(Word.of(603217), [])) == "ok"
+}
+
+/// Two tuples: 21000 + 2 * 25000 = 71000. The floor does not move.
+test "a type 4 transaction pays for every authorization, valid or not" {
+    let tx = txv_tx()
+    tx.kind = 4
+    tx.priority_fee = Word.of(2)
+    tx.gas_limit = 71000
+    tx.authorizations = [
+        TxAuthorization { chain_id: Word.of(1), address: Word.of(0xd4), nonce: 0, authority: .Some(Word.of(0xe5)) }
+        TxAuthorization { chain_id: Word.of(9), address: Word.of(0xd4), nonce: 0, authority: .None }
+    ]
+    assert tx_validate(tx, txv_env(), txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 71000, floor: 21000, blob_fee: Word.of(0) }
+    tx.gas_limit = 70999
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+}
+
+test "the first type 4 fault in the Osaka order wins" {
+    let tx = txv_tx()
+    let env = txv_env()
+    tx.kind = 4
+    tx.to = .None
+    tx.nonce = 4
+    tx.priority_fee = Word.of(11)
+    env.base_fee = Word.of(20)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    tx.priority_fee = Word.of(2)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
+    env.base_fee = Word.of(7)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_4_TX_CONTRACT_CREATION"
+    tx.to = .Some(Word.of(0xb2))
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_4_EMPTY_AUTHORIZATION_LIST"
+    tx.authorizations = [TxAuthorization { chain_id: Word.of(1), address: Word.of(0xd4), nonce: 0, authority: .None }]
+    tx.gas_limit = 46000
+    assert txv_verdict(tx, env, txv_rich()) == "invalid NONCE_MISMATCH_TOO_LOW"
 }

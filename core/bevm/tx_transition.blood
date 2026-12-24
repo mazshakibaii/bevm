@@ -18,12 +18,14 @@ pub fn tx_transition_with(
     let gas_price = env.gas_price
     env.origin = tx.sender
     env.gas_price = plan.gas_price
+    let blob_hashes = std.mem.replace(mut env.blob_hashes, tx.blob_hashes.clone())
     let outer = s.checkpoint()
     let receipt = txt_run(tx, plan, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
             env.origin = origin
             env.gas_price = gas_price
+            env.blob_hashes = move blob_hashes
             fail TxUnsupported { reason }
         }
     }
@@ -45,7 +47,11 @@ priv fn txt_run(
     sender.nonce += 1
     txt_write(mut s, tx.sender, .Some(move sender))?
     txt_debit(mut s, tx.sender, txt_fee(tx.gas_limit, plan.gas_price)?)?
+    txt_debit(mut s, tx.sender, plan.blob_fee)?
     txt_warm(tx, to, env.beneficiary, mut s)
+    // Outside the frame's checkpoint, so a failed call keeps the delegations and their refund.
+    let refund = txd_authorize(tx, env, mut s)?
+    if refund != 0 { s.add_refund(refund.to_i64()) }
 
     let done = txt_call(tx, to, tx.gas_limit - plan.intrinsic, env, mut native, mut s)?
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
@@ -96,8 +102,15 @@ priv fn txt_frame(
         return done
     }
     let target = txt_read(s, to)?
+    let code = move target.code
+    if delegation_target(code) is .Some(delegate) {
+        // EIP-7702: one hop, warmed at no charge. A precompile here is only its empty code.
+        let _ = s.warm_account(delegate)
+        let source = txt_read(s, delegate)?
+        code = move source.code
+    }
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_calls_with(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut native, mut s)
+    execute_calls_with(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, code, ctx, env, mut native, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.

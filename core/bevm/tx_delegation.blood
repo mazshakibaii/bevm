@@ -1,0 +1,44 @@
+/// EIP-7702: delegation designators and the authorization list of a type 4 transaction.
+namespace bevm
+
+/// What an authority that already exists gives back of the 25000 gas its tuple paid.
+priv const TXD_EXISTING_REFUND: u64 = 12500
+
+/// The address in a designator, which is exactly 0xef0100 and 20 bytes. `.None` for any other code.
+priv fn delegation_target(code: [u8]) -> Option<Word> {
+    if code.len() != 23 || code[0] != 0xef || code[1] != 0x01 || code[2] != 0x00 { return .None }
+    .Some(immediate(code, 3, 20))
+}
+
+/// The code that sets a delegation. Address zero removes it, so that gives no code.
+priv fn txd_designator(address: Word) -> Vec<u8> {
+    if address == Word.of(0) { return [] }
+    let word: Vec<u8> = []
+    address.push_to(mut word)
+    let code: Vec<u8> = [0xef, 0x01, 0x00]
+    for i in 12..32 { code.push(word[i]) }
+    code
+}
+
+/// Apply every tuple in order and return the gas refund. A tuple that does not hold is skipped.
+///
+/// The sender's nonce must already include this transaction. The caller undoes the changes if this fails.
+priv fn txd_authorize(tx: Tx, env: Env, mut s: State) -> u64 fails { TxUnsupported } {
+    let refund: u64 = 0
+    for auth in tx.authorizations {
+        if auth.chain_id != Word.of(0) && auth.chain_id != env.chain_id || auth.nonce == std.u64.MAX { continue }
+        let .Some(authority) = auth.authority else { continue }
+        // It stays warm even if a check below fails.
+        let _ = s.warm_account(authority)
+        let account = txt_read(s, authority)?
+        if !account.code.is_empty() && delegation_target(account.code).is_none() || account.nonce != auth.nonce {
+            continue
+        }
+        let found = s.account(authority) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+        if found.is_some() { refund += TXD_EXISTING_REFUND }
+        account.code = txd_designator(auth.address)
+        account.nonce += 1
+        txt_write(mut s, authority, .Some(move account))?
+    }
+    refund
+}

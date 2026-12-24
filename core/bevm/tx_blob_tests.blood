@@ -1,0 +1,52 @@
+/// Prices come from the EIP-4844 pseudocode run on Python's unbounded integers, not from this engine.
+namespace bevm
+
+priv fn txb_price(excess: u64) -> str {
+    try {
+        let _ = blob_price(excess)?
+        "priced"
+    } catch { TxUnsupported { reason } => reason }
+}
+
+test "the blob price starts at 1 and grows by e per update fraction" {
+    assert blob_price(0)? == Word.of(1)
+    assert blob_price(2314058)? == Word.of(1)
+    assert blob_price(5007716)? == Word.of(2)
+    assert blob_price(33554432)? == Word.of(812)
+    // e^10 is 22026.47.
+    assert blob_price(50077160)? == Word.of(22026)
+}
+
+test "the blob price is exact across limbs up to the last excess that fits" {
+    assert blob_price(3471086)? == Word.of(1)
+    assert blob_price(3471087)? == Word.of(2)
+    assert blob_price(100000000)? == Word.of(470442149)
+    assert blob_price(500771600)? == Word { a: 0, b: 0x13494, c: 0xa9b17137c4e6feef, d: 0x7f88a8125f87ab3c }
+    assert blob_price(811346078)? == Word { a: 0x359ab762d56, b: 0x8eb97aea547cfe29, c: 0x312b08a6886bf06d, d: 0x579b1c7a14fa3327 }
+}
+
+test "a blob price that needs more than 256 bits on the way is unsupported" {
+    assert txb_price(811346079) == "blob price is too large"
+    assert txb_price(std.u64.MAX) == "blob price is too large"
+}
+
+priv fn txb_env(excess: str) -> str {
+    let text = "{\"currentCoinbase\":\"0x00000000000000000000000000000000000000cb\",\"currentGasLimit\":\"0x07270e00\",\"currentNumber\":\"0x01\",\"currentTimestamp\":\"0x3e8\",\"currentRandom\":\"0x00\",\"currentDifficulty\":\"0x00\",\"currentBaseFee\":\"0x07\",\"currentExcessBlobGas\":\"$excess\"}"
+    try {
+        let env = txw_env(std.json.Cursor.new(text))?
+        if env.blob_base_fee == Word.of(env.blob_base_fee.d) { "${env.blob_base_fee.d}" } else { "wide" }
+    } catch {
+        TxUnsupported { reason } => reason
+        std.json.Bad { .. } => "shape"
+        std.Malformed { .. } => "shape"
+    }
+}
+
+test "the environment prices blobs from the excess blob gas" {
+    assert txb_env("0x00") == "1"
+    assert txb_env("0x140000") == "1"
+    assert txb_env("0x360000") == "2"
+    assert txb_env("0x02000000") == "812"
+    assert txb_env("0xffffffffffffffff") == "blob price is too large"
+    assert txb_env("0x010000000000000000") == "currentExcessBlobGas is over 64 bits"
+}
