@@ -1,0 +1,76 @@
+[
+  {
+    "spike": "S01",
+    "number": 1,
+    "blocked_by": [],
+    "days": 0.5,
+    "title": "Define the trade, authority and acceptance targets"
+  },
+  {
+    "spike": "S02",
+    "number": 2,
+    "blocked_by": [
+      1
+    ],
+    "days": 1,
+    "title": "Rebuild the pinned tools and falsify the parity harness"
+  },
+  {
+    "spike": "S03",
+    "number": 3,
+    "blocked_by": [
+      2
+    ],
+    "days": 2,
+    "title": "Compare three Osaka frames in BEVM and REVM"
+  },
+  {
+    "spike": "S04",
+    "number": 4,
+    "blocked_by": [
+      2
+    ],
+    "days": 1.5,
+    "title": "Test Blood safeguards against idiomatic Rust controls"
+  },
+  {
+    "spike": "S05",
+    "number": 5,
+    "blocked_by": [
+      3
+    ],
+    "days": 1,
+    "title": "Calibrate paired frame costs and the REVM noise floor"
+  },
+  {
+    "spike": "S06",
+    "number": 6,
+    "blocked_by": [
+      1
+    ],
+    "days": 2,
+    "title": "Exercise contract-only DvP before considering BloodVM"
+  },
+  {
+    "spike": "S07",
+    "number": 7,
+    "blocked_by": [
+      1
+    ],
+    "days": 1,
+    "title": "Compare finality and recovery across six settlement routes"
+  },
+  {
+    "spike": "S08",
+    "number": 8,
+    "blocked_by": [
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "days": 1,
+    "title": "Reconcile discovery evidence and recommend the next spend"
+  }
+]
