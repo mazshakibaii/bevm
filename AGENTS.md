@@ -32,9 +32,29 @@ Both follow [Conventional Commits](https://www.conventionalcommits.org). Name a 
 - Run `bun install --frozen-lockfile` at the root of every fresh checkout or worktree. It installs the Husky hook, and commitlint then checks each commit message. `wt merge` and CI check them again. Never use `--no-verify`.
 - A cloud session may start on a `claude/...` branch. The user wants it renamed before the first push: `git branch -m type/short-name`.
 
+## Review
+
+Every pull request gets an adversarial review before it merges. Once its checks pass:
+
+1. Start one `adversarial-reviewer` subagent. It must start fresh, so give it only the base, the head and the issue numbers, never your own view of the work. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/adversarial-reviewer.md`.
+2. Fix the findings you can confirm, each with a test that was red first. Then start a second fresh reviewer on the new head. Two rounds is the limit; what remains goes to the user.
+3. Show the user the verdict and every finding from both rounds, marked fixed, open or disputed, with your reason for each dispute. List the user's decisions first.
+
 ## Shipping
 
-The user allows the main agent to merge into `main` without asking each time. Push the branch, open a pull request, wait for every check to pass on its last commit, then merge it with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge.
+Push the branch, open a pull request, and take it through [review](#review). The user allows the main agent to merge into `main` without asking each time, when all of these hold:
+
+- Every check passes on the latest commit, and there are no conflicts or open review comments.
+- The last verdict is "merge", or you fixed everything it listed.
+- Nothing is left for the user to decide, and no finding is disputed.
+
+Otherwise ask the user, and don't start work that depends on it until it merges.
+
+Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge.
+
+## Performance
+
+The newest `evidence/benchmarks-*/report.md` records how BEVM compares with REVM. To make a workload faster, start one `performance-optimiser` subagent per benchmark, with the benchmark, the files it may edit and its worktree. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/performance-optimiser.md`. Run one at a time, because parallel runs spoil each other's timings. Its own timings only guide the work. Publish a figure only from a valid run under `experiments/workloads/RULE.md`, in a new evidence report.
 
 ## Evidence
 
