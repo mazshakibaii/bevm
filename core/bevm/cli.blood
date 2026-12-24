@@ -1,0 +1,102 @@
+/// JSONL frame adapter. See parity/README.md. `--trace` writes one line per step before each result.
+namespace bevm.cli
+
+priv struct Input {
+    id: str
+    fork: bevm.Fork
+    code: Vec<u8>
+    gas: u64
+}
+
+/// Four known fields exactly, so an expected value cannot reach the engine.
+priv fn parse(line: str) -> Input fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(line)
+    let id = row.field("id")?.as_str()?
+    let name = row.field("fork")?.as_str()?
+    let hex = row.field("code")?.as_str()?
+    let gas = row.field("gas")?.as_u64()?
+    let fields: u64 = 0
+    let rest = row
+    while rest.next_field()? is .Some(_) { fields += 1 }
+    let fork = if name == "Osaka" {
+        bevm.Fork.Osaka
+    } else if name == "Prague" {
+        bevm.Fork.Prague
+    } else {
+        fail std.Malformed { at: 0 }
+    }
+    if fields != 4 || !hex.starts_with("0x") { fail std.Malformed { at: 0 } }
+    Input { id, fork, code: std.enc.hex_decode_vec(hex[2..])?, gas }
+}
+
+priv fn hex_byte(b: u8) -> str {
+    let one: Vec<u8> = [b]
+    "0x${std.enc.hex_str(one)}"
+}
+
+priv fn push_step(mut out: str, id: str, f: bevm.Frame, code: [u8]) {
+    let top = "null"
+    if f.stack.len() > 0 {
+        let bytes: Vec<u8> = []
+        f.stack[f.stack.len() - 1].push_to(mut bytes)
+        top = "\"0x${std.enc.hex_str(bytes)}\""
+    }
+    out.push("{\"id\":$id,\"pc\":${f.pc},\"op\":\"${hex_byte(f.opcode(code))}\",\"gas\":${f.gas},\"depth\":${f.stack.len()},\"top\":$top,\"memory\":${f.memory.len()}}\n")
+}
+
+priv fn traced(x: Input, id: str, mut out: str) -> bevm.Outcome {
+    let f = bevm.Frame.new(x.gas)
+    loop {
+        push_step(mut out, id, f, x.code)
+        if f.step(x.fork, x.code) is .Some(halt) {
+            return bevm.Frame.finish(move f, halt)
+        }
+    }
+}
+
+/// Append the lines for one frame. Returns whether the engine supported it.
+priv fn answer(x: Input, trace: bool, mut out: str) -> bool {
+    let id = std.json.encode(x.id)
+    let done = if trace { traced(x, id, mut out) } else { bevm.execute(x.fork, x.code, x.gas) }
+    let status = match done.halt {
+        .Unsupported { op } => {
+            out.push("{\"id\":$id,\"status\":\"unsupported\",\"opcode\":\"${hex_byte(op)}\"}\n")
+            return false
+        }
+        .Stop => "success"
+        .Return => "success"
+        .Revert => "revert"
+        _ => "exception"
+    }
+    let halt = if trace { ",\"halt\":\"${std.text.show(done.halt)}\"" } else { "" }
+    out.push("{\"id\":$id,\"status\":\"$status\",\"gasLeft\":${done.gas_left},\"output\":\"0x${std.enc.hex_str(done.output)}\"$halt}\n")
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let trace = args.len() == 1 && args[0] == "--trace"
+    if args.len() > 0 && !trace {
+        std.sys.Stdio.eprintln("usage: bevm-frame [--trace] < frames.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let out = ""
+    let unsupported: u64 = 0
+    try {
+        for line in input.to_str()?.lines() {
+            if !answer(parse(line)?, trace, mut out) { unsupported += 1 }
+        }
+    } catch {
+        std.json.Bad { .. } | std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("bad frame in the input")
+            return 2
+        }
+    }
+    std.sys.Stdio.write_out(out)?
+    if unsupported > 0 {
+        std.sys.Stdio.eprintln("$unsupported frames reached an unsupported opcode. These are engine limits, not EVM results.")
+    }
+    0
+}

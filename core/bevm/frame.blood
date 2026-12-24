@@ -1,0 +1,220 @@
+/// PROTOTYPE for S03. Enough of the EVM for exact-42, short-42, revert-42 and CLZ.
+/// Every other assigned opcode halts as `Unsupported`, which is a limit of this engine and not an EVM result.
+namespace bevm
+
+pub const STACK_LIMIT: u64 = 1024
+
+@derive(Copy, Eq, Show)
+pub enum Fork {
+    Prague
+    Osaka
+}
+
+/// Why a frame stopped.
+@derive(Copy, Eq, Show)
+pub enum Halt {
+    Stop
+    Return
+    Revert
+    OutOfGas
+    StackUnderflow
+    StackOverflow
+    InvalidOpcode
+    Unsupported { op: u8 }
+}
+
+/// A 256-bit word as four 64-bit limbs, most significant first.
+///
+/// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
+/// and a package fetch, which the offline workspace check refuses. This slice only needs NOT, CLZ and byte order.
+/// Replace this type with `uint.U256` before adding arithmetic handlers.
+@derive(Copy, Eq, Show)
+pub struct Word {
+    pub a: u64
+    pub b: u64
+    pub c: u64
+    pub d: u64
+}
+
+pub fn Word.of(d: u64) -> Word {
+    Word { a: 0, b: 0, c: 0, d }
+}
+
+pub fn Word.push_to(w: Word, mut out: Vec<u8>) {
+    out.push_u64_be(w.a)
+    out.push_u64_be(w.b)
+    out.push_u64_be(w.c)
+    out.push_u64_be(w.d)
+}
+
+priv fn Word.not(w: Word) -> Word {
+    Word { a: ~w.a, b: ~w.b, c: ~w.c, d: ~w.d }
+}
+
+priv fn Word.leading_zeros(w: Word) -> u64 {
+    if w.a != 0 {
+        w.a.leading_zeros()
+    } else if w.b != 0 {
+        64 + w.b.leading_zeros()
+    } else if w.c != 0 {
+        128 + w.c.leading_zeros()
+    } else {
+        192 + w.d.leading_zeros()
+    }
+}
+
+/// One non-static frame. The caller keeps the code.
+pub struct Frame {
+    pub pc: u64
+    pub gas: u64
+    pub stack: Vec<Word>
+    pub memory: Vec<u8>
+    pub output: Vec<u8>
+}
+
+pub struct Outcome {
+    pub halt: Halt
+    pub gas_left: u64
+    pub output: Vec<u8>
+}
+
+/// Fresh, with empty stack, memory and output.
+pub fn Frame.new(gas: u64) -> Frame {
+    Frame { pc: 0, gas, stack: [], memory: [], output: [] }
+}
+
+/// The opcode at the program counter. Execution past the end is STOP.
+pub fn Frame.opcode(f: Frame, code: [u8]) -> u8 {
+    if f.pc < code.len() { code[f.pc] } else { 0 }
+}
+
+/// Only RETURN, REVERT and STOP keep unspent gas.
+pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
+    let kept = halt is .Stop | .Return | .Revert
+    Outcome { halt, gas_left: if kept { f.gas } else { 0 }, output: f.output }
+}
+
+/// Run `code` in a fresh frame. No I/O, so S05 can call it directly.
+pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
+    let f = Frame.new(gas)
+    loop {
+        if f.step(fork, code) is .Some(halt) {
+            return Frame.finish(move f, halt)
+        }
+    }
+}
+
+/// Execute one instruction. `.None` means the frame continues.
+pub fn Frame.step(mut f: Frame, fork: Fork, code: [u8]) -> Option<Halt> {
+    try {
+        f.dispatch(fork, code)?
+        .None
+    } catch {
+        halt => .Some(halt)
+    }
+}
+
+priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
+    let op = f.opcode(code)
+    f.pc += 1
+    if op == 0x00 {
+        fail Halt.Stop
+    } else if op == 0x19 {
+        f.charge(3)?
+        let x = f.pop()?
+        f.push(x.not())?
+    } else if op == 0x1e && fork == Fork.Osaka {
+        // EIP-7939. Unassigned before Osaka.
+        f.charge(5)?
+        let x = f.pop()?
+        f.push(Word.of(x.leading_zeros()))?
+    } else if op == 0x52 {
+        f.charge(3)?
+        let offset = f.pop()?
+        let value = f.pop()?
+        let at = f.expand(offset, Word.of(32))?
+        f.memory.put_u64_be(at, value.a)
+        f.memory.put_u64_be(at + 8, value.b)
+        f.memory.put_u64_be(at + 16, value.c)
+        f.memory.put_u64_be(at + 24, value.d)
+    } else if op == 0x5f {
+        f.charge(2)?
+        f.push(Word.of(0))?
+    } else if op >= 0x60 && op <= 0x7f {
+        f.charge(3)?
+        let size = (op - 0x5f).to_u64()
+        f.push(immediate(code, f.pc, size))?
+        f.pc += size
+    } else if op == 0xf3 || op == 0xfd {
+        let offset = f.pop()?
+        let size = f.pop()?
+        let at = f.expand(offset, size)?
+        f.output = f.memory.slice(at, at + size.d)
+        if op == 0xf3 { fail Halt.Return } else { fail Halt.Revert }
+    } else if is_assigned(op, fork) {
+        fail Halt.Unsupported { op }
+    } else {
+        fail Halt.InvalidOpcode
+    }
+}
+
+/// Opcodes with a meaning in this fork. 0xfe is the designated invalid instruction.
+priv fn is_assigned(op: u8, fork: Fork) -> bool {
+    op <= 0x0b || op >= 0x10 && op <= 0x1d || op == 0x1e && fork == Fork.Osaka || op == 0x20
+        || op >= 0x30 && op <= 0x4a || op >= 0x50 && op <= 0xa4 || op >= 0xf0 && op <= 0xf5
+        || op == 0xfa || op == 0xfd || op == 0xff
+}
+
+/// `size` big-endian bytes at `at`. Bytes past the end of the code are zero.
+priv fn immediate(code: [u8], at: u64, size: u64) -> Word {
+    let w = Word.of(0)
+    for i in at..at + size {
+        let byte = if i < code.len() { code[i].to_u64() } else { 0 }
+        w = Word {
+            a: w.a << 8 | w.b >> 56
+            b: w.b << 8 | w.c >> 56
+            c: w.c << 8 | w.d >> 56
+            d: w.d << 8 | byte
+        }
+    }
+    w
+}
+
+priv fn Frame.charge(mut f: Frame, cost: u64) fails { Halt } {
+    if f.gas < cost { fail Halt.OutOfGas }
+    f.gas -= cost
+}
+
+priv fn Frame.pop(mut f: Frame) -> Word fails { Halt } {
+    f.stack.pop() catch { NotFound {} => fail Halt.StackUnderflow }
+}
+
+priv fn Frame.push(mut f: Frame, w: Word) fails { Halt } {
+    if f.stack.len() >= STACK_LIMIT { fail Halt.StackOverflow }
+    f.stack.push(w)
+}
+
+/// Charge for and zero-fill memory up to `offset + size`. Returns the offset, or zero when `size` is zero.
+priv fn Frame.expand(mut f: Frame, offset: Word, size: Word) -> u64 fails { Halt } {
+    if size == Word.of(0) { return 0 }
+    // No u64 gas budget can pay for 2^43 bytes. This bound also keeps the arithmetic below in range.
+    let limit: u64 = 1 << 43
+    if offset != Word.of(offset.d) || size != Word.of(size.d) || offset.d >= limit || size.d >= limit {
+        fail Halt.OutOfGas
+    }
+    let words = (offset.d + size.d + 31) / 32
+    let old = f.memory.len() / 32
+    if words > old {
+        let before = memory_cost(old)?
+        f.charge(memory_cost(words)? - before)?
+        f.memory.resize_u8(words * 32, 0)
+    }
+    offset.d
+}
+
+/// 3 gas a word plus words squared over 512, split so that the product stays exact.
+priv fn memory_cost(words: u64) -> u64 fails { Halt } {
+    let whole = (words / 512).checked_mul(words) catch { std.Overflow {} => fail Halt.OutOfGas }
+    let rest = 3 * words + words % 512 * words / 512
+    whole.checked_add(rest) catch { std.Overflow {} => fail Halt.OutOfGas }
+}

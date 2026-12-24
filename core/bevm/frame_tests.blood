@@ -1,0 +1,64 @@
+namespace bevm
+
+priv const RETURN_42: [u8; 8] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+priv const REVERT_42: [u8; 8] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xfd]
+
+test "return 42 costs exactly 16 gas" {
+    let done = execute(.Osaka, RETURN_42, 16)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 0
+    assert done.output.len() == 32
+    assert done.output[31] == 42
+}
+
+test "return 42 at 15 gas runs out" {
+    let done = execute(.Osaka, RETURN_42, 15)
+    assert done.halt == Halt.OutOfGas
+    assert done.gas_left == 0
+    assert done.output.is_empty()
+}
+
+test "revert keeps unspent gas and its bytes" {
+    let done = execute(.Osaka, REVERT_42, 10000)
+    assert done.halt == Halt.Revert
+    assert done.gas_left == 9984
+    assert done.output[31] == 42
+}
+
+test "clz is assigned in osaka only" {
+    assert execute(.Osaka, [0x5f, 0x1e], 7).halt == Halt.Stop
+    assert execute(.Osaka, [0x5f, 0x1e], 6).halt == Halt.OutOfGas
+    assert execute(.Osaka, [0x1e], 100).halt == Halt.StackUnderflow
+    assert execute(.Prague, [0x5f, 0x1e], 100).halt == Halt.InvalidOpcode
+}
+
+test "a missing handler is not an invalid opcode" {
+    assert execute(.Osaka, [0x5f, 0x5f, 0x01], 100).halt == Halt.Unsupported { op: 0x01 }
+    assert execute(.Osaka, [0xfe], 100).halt == Halt.InvalidOpcode
+    assert execute(.Osaka, [0x0c], 100).halt == Halt.InvalidOpcode
+}
+
+test "the 1025th word overflows the stack" {
+    let code: Vec<u8> = []
+    for _ in 0..1024 { code.push(0x5f) }
+    let full = execute(.Osaka, code, 10000)
+    assert full.halt == Halt.Stop
+    assert full.gas_left == 7952
+    code.push(0x5f)
+    let over = execute(.Osaka, code, 10000)
+    assert over.halt == Halt.StackOverflow
+    assert over.gas_left == 0
+}
+
+test "memory cost is linear plus quadratic" {
+    // MSTORE at 0x8000 needs 1025 words: 3 * 1025 + 1025 * 1025 / 512 = 5127, plus PUSH0, PUSH2 and MSTORE.
+    let code: [u8; 5] = [0x5f, 0x61, 0x80, 0x00, 0x52]
+    assert execute(.Osaka, code, 5135).halt == Halt.Stop
+    assert execute(.Osaka, code, 5134).halt == Halt.OutOfGas
+}
+
+test "unpayable memory runs out of gas" {
+    // MSTORE at 2^64 - 1, then at 2^64, with the largest budget.
+    assert execute(.Osaka, [0x5f, 0x67, 255, 255, 255, 255, 255, 255, 255, 255, 0x52], std.u64.MAX).halt == Halt.OutOfGas
+    assert execute(.Osaka, [0x5f, 0x68, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x52], std.u64.MAX).halt == Halt.OutOfGas
+}

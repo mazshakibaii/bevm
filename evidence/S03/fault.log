@@ -1,0 +1,22 @@
+## Injected fault: the REVM adapter exits 101 on the 235-row smoke input only. Clean clones, bash adapters/replay.sh NEW_DIR
+## Applied to f0f2ee0. The crash is printed and swallowed.
+## Full kit smoke, revm
+ERROR Adapter exited with 101
+exit 2
+## Smoke inputs, step by step
+79 frames reached an unsupported opcode. These are engine limits, not EVM results.
+ERROR NEW_DIR/revm-frame exited with 101
+exit 2
+exit 0
+## Applied to 99c97c5
+## Full kit smoke, revm
+ERROR Adapter exited with 101
+exit 2
+## Smoke inputs, step by step
+79 frames reached an unsupported opcode. These are engine limits, not EVM results.
+ERROR NEW_DIR/revm-frame exited with 101
+exit 2
+UNEXPECTED
+  revm: expected 235/235, none missing and exit 0
+  steps: expected '235 frames. 156 agrees, 79 unsupported by bevm' and exit 3
+exit 1

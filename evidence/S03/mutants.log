@@ -1,0 +1,26 @@
+## push0-gas: s/f.charge(2)?/f.charge(3)?/
+  exact-42 first divergence {"step": 2, "bevm": {"pc": 3, "op": "0x52", "gas": 10, "depth": 2, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 2, "gas": 11, "memory": 0, "op": "0x52", "pc": 3, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  short-42 first divergence {"step": 2, "bevm": {"pc": 3, "op": "0x52", "gas": 9, "depth": 2, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 2, "gas": 10, "memory": 0, "op": "0x52", "pc": 3, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  revert-42 first divergence {"step": 2, "bevm": {"pc": 3, "op": "0x52", "gas": 9994, "depth": 2, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 2, "gas": 9995, "memory": 0, "op": "0x52", "pc": 3, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  clz-exact first divergence {"step": 1, "bevm": {"pc": 1, "op": "0x1e", "gas": 4, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 1, "gas": 5, "memory": 0, "op": "0x1e", "pc": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  clz-short first divergence {"step": 1, "bevm": {"pc": 1, "op": "0x1e", "gas": 3, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 1, "gas": 4, "memory": 0, "op": "0x1e", "pc": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  clz-zero first divergence {"step": 1, "bevm": {"pc": 1, "op": "0x1e", "gas": 17, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 1, "gas": 18, "memory": 0, "op": "0x1e", "pc": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  clz-high-bit first divergence {"step": 3, "bevm": {"pc": 35, "op": "0x52", "gas": 10, "depth": 2, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 2, "gas": 11, "memory": 0, "op": "0x52", "pc": 35, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+  clz-prague first divergence {"step": 1, "bevm": {"pc": 1, "op": "0x1e", "gas": 9997, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 1, "gas": 9998, "memory": 0, "op": "0x1e", "pc": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+8 frames. 8 diverges
+exit 1, expected 1
+## clz-prague: s/op == 0x1e \&\& fork == Fork.Osaka {/op == 0x1e {/
+  clz-prague first divergence {"step": 2, "bevm": {"pc": 2, "op": "0x00", "gas": 9993, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000100", "memory": 0}, "revm": {"gasLeft": 0, "halt": "NotActivated", "output": "0x", "status": "exception"}}
+8 frames. 7 agrees, 1 diverges
+exit 1, expected 1
+## mstore-limbs: s/at + 16, value.c/at + 16, value.d/; s/at + 24, value.d/at + 24, value.c/
+  exact-42 first divergence {"step": 6, "bevm": {"status": "success", "gasLeft": 0, "output": "0x00000000000000000000000000000000000000000000002a0000000000000000", "halt": "Halt.Return"}, "revm": {"gasLeft": 0, "halt": "Return", "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "status": "success"}}
+  revert-42 first divergence {"step": 6, "bevm": {"status": "revert", "gasLeft": 9984, "output": "0x00000000000000000000000000000000000000000000002a0000000000000000", "halt": "Halt.Revert"}, "revm": {"gasLeft": 9984, "halt": "Revert", "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "status": "revert"}}
+  clz-zero first divergence {"step": 7, "bevm": {"status": "success", "gasLeft": 0, "output": "0x0000000000000000000000000000000000000000000001000000000000000000", "halt": "Halt.Return"}, "revm": {"gasLeft": 0, "halt": "Return", "output": "0x0000000000000000000000000000000000000000000000000000000000000100", "status": "success"}}
+8 frames. 5 agrees, 3 diverges
+exit 1, expected 1
+## push0-gas before a known gap: PUSH0 DUP1
+1 frames reached an unsupported opcode. These are engine limits, not EVM results.
+  early first divergence {"step": 1, "bevm": {"pc": 1, "op": "0x80", "gas": 97, "depth": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000", "memory": 0}, "revm": {"depth": 1, "gas": 98, "memory": 0, "op": "0x80", "pc": 1, "top": "0x0000000000000000000000000000000000000000000000000000000000000000"}}
+1 frames. 1 diverges
+exit 1, expected 1
