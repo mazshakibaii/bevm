@@ -1,6 +1,6 @@
 # BEVM
 
-[![Verification](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml/badge.svg)](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml) · [Handover](parity/BEVM-Handover.md) · [Sprint report](evidence/sprint/report.md) · [Issues](https://github.com/mazshakibaii/bevm/issues) · [Agent instructions](AGENTS.md)
+[![Verification](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml/badge.svg)](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml) · [Handover](parity/BEVM-Handover.md) · [Draft release notes](RELEASE_NOTES.md) · [Sprint report](evidence/sprint/report.md) · [Issues](https://github.com/mazshakibaii/bevm/issues) · [Agent instructions](AGENTS.md)
 
 BEVM is a prototype Ethereum execution engine written in Blood. It runs signed transactions against supplied state for one pinned profile, Osaka. It is tested on frozen fixtures and is not a client.
 
@@ -8,7 +8,7 @@ BEVM is a prototype Ethereum execution engine written in Blood. It runs signed t
 
 The engine passes **all 14,664** frozen Osaka `state_test` cases from EELS `tests@v21.0.3`: 13,849 accepted and 815 invalid. It also passes the 94 Osaka `transaction_test` cases and the 235 kit smoke frames. The [sprint report](evidence/sprint/report.md) has the commands, hashes, failures and limits.
 
-That is a result on one frozen selection. It does not establish Ethereum equivalence, or an advantage over [REVM](https://github.com/bluealloy/revm).
+That is a result on one frozen selection. The [draft release notes](RELEASE_NOTES.md#test-coverage) list the test families, transaction types and gaps. It does not establish Ethereum equivalence, or an advantage over [REVM](https://github.com/bluealloy/revm).
 
 | Part | Where it runs |
 |---|---|
@@ -47,7 +47,8 @@ All nine investment gates are open and belong to their named owners. The [discov
 ## Find your way
 
 - **Engine:** [frame host API](docs/host-api.md), [native precompiles](docs/precompiles.md), [transaction adapter](adapters/tx/README.md), [state adapter](adapters/state/README.md).
-- **Evidence:** [replay](evidence/sprint/verify.md), [corpus and REVM baseline](evidence/osaka-corpus/report.md), [creation and typed transactions joined](evidence/deployment/integration.md), [precompiles](evidence/precompiles/report.md), [private archive hashes](evidence/sprint/archives.sha256).
+- **Release:** [draft notes](RELEASE_NOTES.md) with coverage and trust limits, and the [release process](docs/release.md).
+- **Evidence:** [comparison](evidence/comparison/report.md), [replay](evidence/sprint/verify.md), [corpus and REVM baseline](evidence/osaka-corpus/report.md), [creation and typed transactions joined](evidence/deployment/integration.md), [precompiles](evidence/precompiles/report.md), [private archive hashes](evidence/sprint/archives.sha256).
 - **Frozen inputs:** the [parity kit](parity/README.md) and its [benchmark protocol](parity/docs/Benchmark.md). Do not edit them.
 - **Working here:** [agent instructions](AGENTS.md), [glossary](GLOSSARY.md), [decisions](docs/adr/), [Boat runbook](docs/agents/boat.md), [pinned skills](third_party/README.md) and the finished [discovery queue](discovery/README.md).
 - **CI** runs the offline checks and the Blood VM tests, not the corpus. Pushes to main keep a private source archive. No deployment is configured.

@@ -1,6 +1,6 @@
 # Frame host API
 
-For the transaction (#24) and call (#26) slices. It runs one frame of synthetic data. It is not a transaction engine.
+For callers that supply their own state and run code directly in Blood. To run a whole transaction, use `tx_apply` or the [transaction adapter](../adapters/state/blood.md) instead. This page covers `execute_in`, which runs one frame, then `execute_calls`, which also runs nested calls and creations.
 
 ```text
 let s = State.new(false)                  // false: unlisted data is Missing. true: it is absent or zero
@@ -20,7 +20,7 @@ s.end_transaction()                       // read s.logs, s.refund and s.touched
 - **Unsupported is not a revert.** It means missing data or a missing opcode. Stop the whole transaction and report it. Do not push 0 for a child call that ends this way.
 - **Refund** is signed and uncapped. The transaction engine applies the EIP-3529 cap.
 - **Gas** in `done.gas_left` excludes the refund. Charge intrinsic gas before `Frame.new`.
-- **Not done here:** value transfer, nonces, EIP-7702 delegation, precompiles, CALL and CREATE. SELFDESTRUCT runs, but the caller must delete `State.destroyed` accounts, as `tx_transition` does after the fees and before the EIP-161 pass. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
+- **`execute_in` does not do:** value transfer, nonces, EIP-7702 delegation, precompiles, CALL and CREATE. SELFDESTRUCT runs, but the caller must delete `State.destroyed` accounts, as `tx_transition` does after the fees and before the EIP-161 pass. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
 
 ## Nested calls
 
