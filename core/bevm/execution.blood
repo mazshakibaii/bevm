@@ -2,16 +2,22 @@
 namespace bevm
 
 /// Execute one instruction with a host. `.None` means the frame continues.
-/// Only the environment and state opcodes and SELFDESTRUCT differ from `Frame.step`. A halt here does not undo state changes.
+/// Only the environment and state opcodes and SELFDESTRUCT differ from `Frame.step`, and KECCAK256 in how it finds the hash. A halt here does not undo state changes.
 pub fn Frame.step_in(
     mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Option<Halt> {
     let op = f.opcode(code)
     let for_env = is_env_op(op)
     let ends = op == 0xff
-    if !for_env && !ends && !is_state_op(op) { return f.step(fork, code) }
+    let hashes = op == 0x20
+    if !for_env && !ends && !hashes && !is_state_op(op) { return f.step(fork, code) }
     f.pc += 1
     try {
+        if hashes {
+            let input = hash_args(mut f, op)?
+            push(mut f, state_hash(mut s, f.memory[input.from..input.to]))?
+            return .None
+        }
         if ends {
             selfdestruct_op(mut f, op, ctx, mut s)?
             return .Some(.Stop)
@@ -35,8 +41,9 @@ pub fn execute_in(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Outcome {
     let mark = s.checkpoint()
+    let jumps = new_jumps()
     loop {
-        run_ahead(mut f, code)
+        run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
         if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
             let keep = halt is .Stop | .Return
             let closed = try {

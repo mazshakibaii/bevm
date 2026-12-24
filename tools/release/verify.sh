@@ -61,6 +61,9 @@ part_cargo() {
     grep -qE '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' "$out/logs/cargo-tests"
   done
 }
+part_mutants() { # Five planted engine faults that the comparison with REVM must catch.
+  BLOOD_DIR=$S/blood bash adapters/mutants.sh "$S/target/release/revm-frame" "$out/mutants"
+}
 part_kit() {
   (cd parity && sha256sum --check --quiet SHA256SUMS)
   python3 -B -m unittest discover -s parity/tests
@@ -97,7 +100,7 @@ start kit; finish kit
 # The corpus has time limits, so on a small machine nothing else runs beside it.
 if (($(nproc) >= 8)); then
   start replay; start blood_native; start blood_vm
-  finish blood_native; start cargo; finish cargo; finish blood_vm
+  finish blood_native; start cargo; finish cargo; start mutants; finish mutants; finish blood_vm
   # The replay has built every binary when it starts on the corpus.
   until grep -qs 'full corpus' "$out/replay/steps.log"; do
     kill -0 "${pid[replay]}" 2>/dev/null || finish replay
@@ -105,7 +108,7 @@ if (($(nproc) >= 8)); then
   done
   start python; finish python; finish replay
 else
-  for part in replay blood_native blood_vm cargo python; do start "$part"; finish "$part"; done
+  for part in replay blood_native blood_vm cargo mutants python; do start "$part"; finish "$part"; done
 fi
 
 # The four Blood binaries, with what their bytes depend on. Copy the file to evidence/release-readiness/ to record them.

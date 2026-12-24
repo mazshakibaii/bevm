@@ -75,6 +75,7 @@ priv fn start_create(
     .Start {
         callee: ActiveCall {
             frame: Frame.new(request.gas)
+            jumps: new_jumps()
             code: request.init.clone()
             ctx: CallContext { address: request.address, caller: creator, value: request.value, is_static: false }
             mark
@@ -102,11 +103,9 @@ priv fn nonce_at(s: State, address: Word, op: u8) -> u64 fails { Halt } {
 
 /// An absent account starts with no balance and no code.
 priv fn set_nonce(address: Word, nonce: u64, op: u8, mut s: State) fails { Halt } {
-    let next = Account { nonce, balance: Word.of(0), code: [] }
-    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
-    if found is .Some(account) {
-        next.balance = account.balance
-        next.code = account.code.clone()
-    }
-    s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
+    try {
+        let next = funds(s, address)?
+        next.nonce = nonce
+        set_funds(mut s, address, next)?
+    } catch { Missing {} => fail Halt.Unsupported { op } }
 }

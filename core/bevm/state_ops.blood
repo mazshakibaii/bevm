@@ -127,7 +127,7 @@ priv fn append_log(mut f: Frame, op: u8, address: Word, mut s: State) fails { Ha
     let count = (op - 0xa0).to_u64()
     let offset = pop(mut f)?
     let size = pop(mut f)?
-    let topics: Vec<Word> = []
+    let topics = Vec.with_capacity<Word>(count)
     for _ in 0..count { topics.push(pop(mut f)?) }
     if size != Word.of(size.d) || size.d >= UNPAYABLE { fail Halt.OutOfGas }
     charge(mut f, 375 + 375 * count + 8 * size.d)?

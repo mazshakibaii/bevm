@@ -75,6 +75,64 @@ priv fn Frame.flow_is_destination(mut f: Frame, code: [u8], at: u64) -> bool {
     f.starts[at] == 1
 }
 
+/// What the fast path knows about the jump targets of one frame. `Frame.step` never uses it and keeps its own `starts`.
+priv struct Jumps {
+    /// Targets that are instructions, each in the place its low bits give. Zero always is one.
+    known: [u64; 8]
+    /// Bytes of code read for single targets so far.
+    spent: u64
+}
+
+priv fn new_jumps() -> Jumps { Jumps { known: [0, 0, 0, 0, 0, 0, 0, 0], spent: 0 } }
+
+/// What a byte must exceed to be a PUSH that reaches the position 32 bytes after the first of them.
+priv const FLOW_REACH: [i8; 32] = [
+    0x7e, 0x7d, 0x7c, 0x7b, 0x7a, 0x79, 0x78, 0x77, 0x76, 0x75, 0x74, 0x73, 0x72, 0x71, 0x70, 0x6f
+    0x6e, 0x6d, 0x6c, 0x6b, 0x6a, 0x69, 0x68, 0x67, 0x66, 0x65, 0x64, 0x63, 0x62, 0x61, 0x60, 0x5f
+]
+
+/// The bytes before `at` that would have it in their data if they were instructions. Bit 0 is 32 bytes before `at`, which
+/// is at least 32. No set bit proves that `at` is an instruction, because PUSH32 reaches furthest.
+@inline(always)
+priv fn flow_reaching(code: [u8], at: u64) -> u32 {
+    // Signed, so every byte from 0x80 up is below them all.
+    (std.simd.i8x32.load(code, at - 32) > std.simd.i8x32.from_array(FLOW_REACH)).bitmask()
+}
+
+/// Whether `at` certainly holds a JUMPDEST that is an instruction. If this is false, `Frame.step` has to decide.
+/// Most targets need only the 32 bytes before them. `starts` is the frame's own table, which `Frame.step` fills.
+@inline(always)
+priv fn flow_lands(mut j: Jumps, starts: [u8], code: [u8], at: u64) -> bool {
+    if at >= code.len() || code[at] != 0x5b { return false }
+    at >= 32 && flow_reaching(code, at) == 0 || j.known[at & 7] == at || flow_nearby(mut j, starts, code, at)
+}
+
+/// `flow_lands` for a JUMPDEST byte that data could hold: step back to a byte that no PUSH reaches and decode from there.
+///
+/// One lookup is short, but a frame can jump to many targets. It may read as many bytes this way as its code has.
+/// After that `Frame.step` finds the rest, and it decodes no byte twice. So the work of a frame stays linear in its code.
+@inline(never)
+priv fn flow_nearby(mut j: Jumps, starts: [u8], code: [u8], at: u64) -> bool {
+    if at < starts.len() && starts[at] == 1 { return true }
+    let from = at
+    while j.spent < code.len() {
+        j.spent += 32
+        let reaching: u32 = if from < 32 { 0 } else { flow_reaching(code, from) }
+        if reaching != 0 {
+            from = from - 32 + reaching.trailing_zeros().to_u64()
+            continue
+        }
+        // The start of the code is an instruction as well.
+        if from < 32 { from = 0 }
+        j.spent += at - from
+        while from < at { from += 1 + flow_push_size(code[from]) }
+        if from != at { return false }
+        j.known[at & 7] = at
+        return true
+    }
+    false
+}
+
 priv fn flow_push_size(op: u8) -> u64 {
     if op >= 0x60 && op <= 0x7f { (op - 0x5f).to_u64() } else { 0 }
 }
@@ -140,8 +198,15 @@ priv fn Word.flow_amount(w: Word) -> u64 {
 
 /// Shift left by 0 to 256 bits.
 priv fn Word.flow_left(w: Word, amount: u64) -> Word {
-    let r = w
-    for _ in 0..amount / 64 { r = Word { a: r.b, b: r.c, c: r.d, d: 0 } }
+    let r = if amount < 64 {
+        w
+    } else if amount < 128 {
+        Word { a: w.b, b: w.c, c: w.d, d: 0 }
+    } else if amount < 192 {
+        Word { a: w.c, b: w.d, c: 0, d: 0 }
+    } else {
+        Word { a: if amount < 256 { w.d } else { 0 }, b: 0, c: 0, d: 0 }
+    }
     let n = amount % 64
     // A shift by 64 traps, so whole limbs stop here.
     if n == 0 { return r }
@@ -154,8 +219,15 @@ priv fn shift_right(w: Word, amount: u64) -> Word { w.flow_right(amount, 0) }
 
 /// Shift right by 0 to 256 bits. `fill` is all zeros or all ones and enters from the left.
 priv fn Word.flow_right(w: Word, amount: u64, fill: u64) -> Word {
-    let r = w
-    for _ in 0..amount / 64 { r = Word { a: fill, b: r.a, c: r.b, d: r.c } }
+    let r = if amount < 64 {
+        w
+    } else if amount < 128 {
+        Word { a: fill, b: w.a, c: w.b, d: w.c }
+    } else if amount < 192 {
+        Word { a: fill, b: fill, c: w.a, d: w.b }
+    } else {
+        Word { a: fill, b: fill, c: fill, d: if amount < 256 { w.a } else { fill } }
+    }
     let n = amount % 64
     if n == 0 { return r }
     let m = 64 - n

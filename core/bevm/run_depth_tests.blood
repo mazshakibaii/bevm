@@ -31,8 +31,9 @@ test "every SWAP reaches the word at its own depth" {
 /// Whether `run_ahead` executes `op` itself. It leaves the program counter on an instruction that it refuses.
 priv fn depth_is_fast(op: u64) -> bool {
     let f = rt_frame(100000)
+    let jumps = new_jumps()
     let at: u64 = 2 * 18
-    run_ahead(mut f, depth_code(op.to_u8(), 18))
+    run_ahead(mut f, mut jumps, depth_code(op.to_u8(), 18))
     f.pc > at
 }
 
@@ -42,7 +43,7 @@ test "every opcode agrees on a deep stack, and the fast path runs its share" {
         assert rt_agrees(.Osaka, depth_code(op.to_u8(), 18), 100000)
         if depth_is_fast(op) { fast += 1 }
     }
-    // Refusing everything would agree too. JUMP and JUMPI wait here for `Frame.step` to find their target. When this was
-    // written the other 101 of the 103 opcodes in run.blood ran. More may be added.
+    // Refusing everything would agree too. The target of JUMP and JUMPI is past the end here, so `Frame.step` halts them.
+    // When this was written the other 101 of the 103 opcodes that need no host ran. More may be added.
     assert fast >= 101
 }

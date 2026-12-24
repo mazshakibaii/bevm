@@ -8,6 +8,15 @@ pub const MEMORY_LIMIT: u64 = 64 << 20
 /// Room for this many words comes with the frame. A deeper stack grows.
 priv const STACK_START: u64 = 32
 
+/// Room for this many bytes comes with the first word of memory. Contracts that use memory soon use more.
+priv const MEMORY_START: u64 = 512
+
+/// Zero-filled memory of `size` bytes, a whole number of words that is more than before.
+priv fn extend_memory(mut memory: Vec<u8>, size: u64) {
+    if memory.is_empty() && size < MEMORY_START { memory.reserve_u8(MEMORY_START) }
+    memory.resize_u8(size, 0)
+}
+
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
     let stack = Vec.with_capacity<Word>(STACK_START)
@@ -22,13 +31,8 @@ priv fn is_memory_op(op: u8) -> bool {
 
 priv fn memory_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
     if op == 0x20 {
-        charge(mut f, 30)?
-        let offset = pop(mut f)?
-        let size = pop(mut f)?
-        charge_words(mut f, 6, size)?
-        let at = expand(mut f, op, offset, size)?
-        let hash = std.crypto.keccak256(f.memory[at..at + size.d])
-        push(mut f, immediate(hash, 0, 32))?
+        let input = hash_args(mut f, op)?
+        push(mut f, keccak_word(f.memory[input.from..input.to]))?
     } else if op == 0x35 {
         charge(mut f, 3)?
         let offset = pop(mut f)?
@@ -77,6 +81,23 @@ priv fn memory_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
         expand(mut f, op, last, size)?
         if size.d > 0 { f.memory.items.copy_within(target.d, source.d, size.d) }
     }
+}
+
+/// A paid range of memory.
+@derive(Copy)
+priv struct HashArgs {
+    from: u64
+    to: u64
+}
+
+/// Pop, check and pay for KECCAK256.
+priv fn hash_args(mut f: Frame, op: u8) -> HashArgs fails { Halt } {
+    charge(mut f, 30)?
+    let offset = pop(mut f)?
+    let size = pop(mut f)?
+    charge_words(mut f, 6, size)?
+    let from = expand(mut f, op, offset, size)?
+    HashArgs { from, to: from + size.d }
 }
 
 /// A paid copy into memory. `source` may lie past the end of the buffer.

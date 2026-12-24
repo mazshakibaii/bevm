@@ -14,8 +14,9 @@ priv fn rt_frame(gas: u64) -> Frame {
 priv fn rt_agrees(fork: Fork, code: [u8], gas: u64) -> bool {
     let f = rt_frame(gas)
     let g = rt_frame(gas)
+    let jumps = new_jumps()
     loop {
-        run_ahead(mut f, code)
+        run_ahead(mut f, mut jumps, code)
         while g.gas > f.gas {
             if g.step(fork, code) is .Some(_) { return false }
         }
@@ -210,5 +211,165 @@ priv fn Word.rt_shifted(w: Word, n: u64) -> Word {
         2 => Word { a: 0, b: bit, c: 0, d: 0 }
         3 => Word { a: bit, b: 0, c: 0, d: 0 }
         _ => Word.of(0)
+    }
+}
+
+test "jumps past the first 32 bytes agree at every gas, also near push-like bytes" {
+    for like in [0x00u8, 0x5b, 0x60, 0x62, 0x7f, 0x80] {
+        for target in 38u8..48 {
+            for taken in [true, false] {
+                // JUMP, or JUMPI on 1. Both have `like` once as the data of PUSH1 and once as an instruction.
+                let code: Vec<u8> = if taken { [0x60, 1, 0x60, target, 0x57] } else { [0x60, target, 0x56] }
+                code.resize_u8(40, 0)
+                for b in [0x60u8, like, 0x5b, 0x5b, like, 0x5b, 0x5b, 0x5b] { code.push(b) }
+                assert rt_every_gas(code)
+            }
+        }
+    }
+}
+
+/// `count` blocks that each jump to the next, past `gap` times PUSH1 0x7f, and then a JUMPDEST at the end.
+priv fn rt_chain(count: u64, gap: u64) -> Vec<u8> {
+    let code: Vec<u8> = []
+    for i in 1..=count {
+        let next = i * (5 + 2 * gap)
+        for b in [0x5bu8, 0x61, (next >> 8).to_u8(), (next & 0xff).to_u8(), 0x56] { code.push(b) }
+        for _ in 0..gap {
+            code.push(0x60)
+            code.push(0x7f)
+        }
+    }
+    code.push(0x5b)
+    code
+}
+
+test "a long chain of jumps agrees after the fast path has used its allowance" {
+    for gap in [0u64, 1, 9, 70] {
+        let code = rt_chain(150, gap)
+        // JUMPDEST 1, PUSH2 3 and JUMP 8 for each block, then the last JUMPDEST.
+        let done = execute(.Osaka, code, 150 * 12 + 1 + 5)
+        assert done.halt == Halt.Stop && done.gas_left == 5
+        assert execute(.Osaka, code, 150 * 12).halt == Halt.OutOfGas
+        assert rt_agrees(.Osaka, code, 100000)
+        // Now the last target is data.
+        let bad = code.clone()
+        bad[bad.len() - 1] = 0x60
+        bad.push(0x5b)
+        let at = 149 * (5 + 2 * gap) + 2
+        let last = bad.len() - 1
+        bad[at] = (last >> 8).to_u8()
+        bad[at + 1] = (last & 0xff).to_u8()
+        assert execute(.Osaka, bad, 100000).halt == Halt.InvalidJump
+        assert rt_agrees(.Osaka, bad, 100000)
+    }
+}
+
+test "a two byte target agrees at every gas and stack height" {
+    for jump in [0x56u8, 0x57] {
+        // 7 is a JUMPDEST in push data, 8 a real one, and the third target is past the end.
+        for target in [7u8, 8, 200] {
+            // The words below the target: none, a zero, a one, or two of them.
+            for below in 0u64..5 {
+                let code: Vec<u8> = if below == 0 {
+                    [0x5b, 0x5b]
+                } else if below == 1 {
+                    [0x5f, 0x5b]
+                } else if below == 2 {
+                    [0x58, 0x58]
+                } else if below == 3 {
+                    [0x5f, 0x58]
+                } else { [0x58, 0x5f] }
+                for b in [0x61u8, 0, target, jump, 0x60, 0x5b, 0x5b, 0x58] { code.push(b) }
+                assert rt_every_gas(code)
+            }
+        }
+        // A full stack has no room for the target, and one word less has.
+        for height in [1022u64, 1023, 1024] {
+            let code: Vec<u8> = []
+            for _ in 0..height { code.push(0x5f) }
+            let at = height + 5
+            for b in [0x61u8, (at >> 8).to_u8(), (at & 0xff).to_u8(), jump, 0x00, 0x5b] { code.push(b) }
+            assert rt_agrees(.Osaka, code, 10000)
+            let full = execute(.Osaka, code, 10000).halt == Halt.StackOverflow
+            assert full == (height == 1024)
+        }
+        // The code ends inside the operand or right behind it.
+        for size in 1u64..5 {
+            let code: Vec<u8> = [0x5f, 0x61, 0, 0, jump]
+            code.truncate(size)
+            assert rt_every_gas(code)
+        }
+    }
+}
+
+/// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
+priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: true }
+    let env = env_at(10, [])
+    let s = State.new(false)
+    s.load_account(Word.of(0xaa), .Some(Account { nonce: 1, balance: Word.of(7), code: code.to_vec() }))
+    s.load_slot(StorageKey { address: Word.of(0xaa), slot: Word.of(1) }, Word.of(0x77))
+    let t = s.clone()
+    let f = rt_frame(gas)
+    let g = rt_frame(gas)
+    let jumps = new_jumps()
+    loop {
+        run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
+        while g.gas > f.gas {
+            if g.step_in(.Osaka, code, ctx, env, mut t) is .Some(_) { return false }
+        }
+        if f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
+        if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
+        let x = f.step_in(.Osaka, code, ctx, env, mut s)
+        let y = g.step_in(.Osaka, code, ctx, env, mut t)
+        if x != y || f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
+        if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
+        if x.is_some() { return f.output == g.output }
+    }
+}
+
+/// Every opcode in the range twice, with up to three operands and around the prices in the fast path.
+priv fn rt_host_opcodes(first: u64, last: u64) -> bool {
+    for op in first..=last {
+        for height in 0u64..4 {
+            let code: Vec<u8> = []
+            for i in 0..height { for b in [0x60u8, (i + 1).to_u8()] { code.push(b) } }
+            code.push(op.to_u8())
+            code.push(op.to_u8())
+            for gas in [0u64, 1, 2, 4, 5, 8, 9, 10, 11, 12, 13, 14, 36, 39, 100, 2600, 100000] {
+                if !rt_host_agrees(code, gas) { return false }
+            }
+        }
+    }
+    true
+}
+
+test "hashes and the call context agree with a host" { assert rt_host_opcodes(0x20, 0x20) && rt_host_opcodes(0x30, 0x3a) }
+
+test "block opcodes agree with a host" { assert rt_host_opcodes(0x3b, 0x4a) }
+
+test "storage and log opcodes agree with a host" { assert rt_host_opcodes(0x53, 0x5e) && rt_host_opcodes(0xa0, 0xa1) }
+
+test "loads of a cold, a warm and a missing slot agree around every price" {
+    // 2 * PUSH1 3 + cold 2100 + warm 100 = 2206. Slot 2 is not in the prestate.
+    let code: [u8; 6] = [0x60, 1, 0x54, 0x60, 1, 0x54]
+    for gas in 2098u64..2108 { assert rt_host_agrees(code, gas) && rt_host_agrees(code, gas + 100) && rt_host_agrees(code, gas + 2100) }
+    for gas in [0u64, 3, 102, 103, 104, 9000] { assert rt_host_agrees(code, gas) }
+    for gas in [2102u64, 2103, 9000] { assert rt_host_agrees([0x60, 2, 0x54], gas) }
+}
+
+test "hashes agree inside, across and past the end of memory" {
+    for size in [0u8, 1, 32, 33, 64, 97] {
+        for at in [0u8, 1, 32, 95, 96, 97] {
+            // 96 bytes of memory with a byte in the first and the last word, then the hash twice.
+            let code: Vec<u8> = [0x60, 9, 0x5f, 0x52, 0x60, 8, 0x60, 64, 0x52]
+            for _ in 0..2 { for b in [0x60u8, size, 0x60, at, 0x20] { code.push(b) } }
+            for gas in [30u64, 70, 73, 76, 79, 110, 121, 127, 133, 139, 145, 151, 100000] { assert rt_host_agrees(code, gas) }
+        }
+    }
+    // Offsets and sizes past 64 bits, with nothing to hash and with too much.
+    let high = Word { a: 0, b: 0, c: 1, d: 0 }
+    for words in [[Word.of(0), high], [high, Word.of(0)], [Word.of(32), high], [high, high]] {
+        assert rt_host_agrees(rt_code(words, [0x20]), 100000)
     }
 }

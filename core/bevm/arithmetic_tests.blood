@@ -86,3 +86,21 @@ test "signextend copies the sign bit upward" {
         Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX - 0x7f, d: 5 })
     assert arith_test_is(0x0b, [Word.of(31), Word.of(0xff)], Word.of(0xff))
 }
+
+test "two digit division agrees with the bit by bit one in std" {
+    let edges = [0u64, 1, 0xffffffff, 1 << 32, TOP - 1, TOP, TOP | 0xffffffff, std.u64.MAX - 1, std.u64.MAX]
+    let seed: u64 = 54
+    for round in 0u64..4000 {
+        let words: [u64; 3] = [0, 0, 0]
+        for i in 0..3 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+            // Mix edges and random words, so that both corrections of a digit are needed.
+            let pick = seed >> 33
+            words[i] = if pick % 3 == 0 { edges[pick / 3 % 9] } else { seed ^ seed >> 29 }
+        }
+        let d = words[0] | TOP
+        let hi = words[1] % d
+        let want = std.u64.div_rem_wide(std.u64.Wide { hi, lo: words[2] }, d)?
+        assert arith_div_wide(hi, words[2], d) == want
+    }
+}

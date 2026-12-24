@@ -1,0 +1,63 @@
+/// Results of KECCAK256 worth keeping. Solidity finds a mapping entry by hashing 64 bytes, a key and then a slot. One
+/// transaction often needs the same entry twice, and the next ones come back to popular entries.
+namespace bevm
+
+/// Most rows of the table, 96 KiB in all.
+priv const HASH_ROWS: u64 = 1024
+
+/// KECCAK256 of 64 zero bytes.
+priv const HASH_OF_ZEROS: Word = Word { a: 0xad3228b676f7d3cd, b: 0x4284a5443f17f196, c: 0x2b36e491b30a40b2, d: 0x405849e597ba5fb5 }
+
+priv struct HashRow {
+    first: Word
+    second: Word
+    hash: Word
+}
+
+/// Each input has one row it can be in, so a lookup reads one row, whoever chose the inputs. A new result replaces the old
+/// one. Every row is true at any time, also in a new table, and none depends on the state. So nothing ever clears them.
+priv struct Hashes {
+    /// Empty or a power of two.
+    rows: Vec<HashRow>
+    /// Results that were not there since the table last grew.
+    misses: u64
+}
+
+priv fn new_hashes() -> Hashes { Hashes { rows: [], misses: 0 } }
+
+priv fn keccak_word(input: [u8]) -> Word { load_word(std.crypto.keccak256(input), 0) }
+
+/// `keccak_word(input)`.
+priv fn known_hash(mut h: Hashes, input: [u8]) -> Word {
+    if input.len() != 64 { return keccak_word(input) }
+    let first = load_word(input, 0)
+    let second = load_word(input, 32)
+    let place = hash_place(first, second)
+    let size = h.rows.len()
+    if size > 0 {
+        let at = place & (size - 1)
+        if h.rows[at].first == first && h.rows[at].second == second { return h.rows[at].hash }
+    }
+    if h.misses >= size && size < HASH_ROWS { grow_hashes(mut h) }
+    h.misses += 1
+    let hash = keccak_word(input)
+    let at = place & (h.rows.len() - 1)
+    h.rows[at] = HashRow { first, second, hash }
+    hash
+}
+
+/// Four times the rows, or the first 16. A small transaction never pays for a big table.
+@inline(never)
+priv fn grow_hashes(mut h: Hashes) {
+    let size = if h.rows.is_empty() { 16 } else { 4 * h.rows.len() }
+    let zeros = HashRow { first: Word.of(0), second: Word.of(0), hash: HASH_OF_ZEROS }
+    let old = std.mem.replace(mut h.rows, Vec.filled(size, zeros))
+    for row in old {
+        let at = hash_place(row.first, row.second) & (size - 1)
+        h.rows[at] = HashRow { first: row.first, second: row.second, hash: row.hash }
+    }
+    h.misses = 0
+}
+
+/// The well mixed top bits of a product, more than any table needs.
+priv fn hash_place(first: Word, second: Word) -> u64 { std.Hash.hash(StorageKey { address: first, slot: second }) >> 40 }
