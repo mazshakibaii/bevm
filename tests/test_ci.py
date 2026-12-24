@@ -58,6 +58,13 @@ class Refusals(unittest.TestCase):
         self.assertIn("BEVM_FRAME=/absent/bevm-frame", done.stderr)
         self.assertNotIn("Ran ", done.stderr)
 
+    def test_offline_verification_refuses_a_toolchain_download(self):
+        with tempfile.TemporaryDirectory() as temp:
+            done = run("bash", ROOT / "tools/release/verify.sh", Path(temp) / "out", "--offline", "--pin-linker")
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("--pin-linker requires a download", done.stderr)
+            self.assertEqual(os.listdir(temp), [])
+
     def test_the_release_check_refuses_before_it_builds(self):
         script = ROOT / "tools/release/verify.sh"
         with tempfile.TemporaryDirectory() as temp:
