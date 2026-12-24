@@ -1,35 +1,53 @@
 # BEVM
 
-[![Verification](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml/badge.svg)](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml) · [Handover](parity/BEVM-Handover.md) · [Discovery queue](discovery/README.md) · [Issues](https://github.com/mazshakibaii/bevm/issues) · [Codex instructions](AGENTS.md)
+[![Verification](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml/badge.svg)](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml) · [Handover](parity/BEVM-Handover.md) · [Sprint report](evidence/sprint/report.md) · [Issues](https://github.com/mazshakibaii/bevm/issues) · [Agent instructions](AGENTS.md)
 
-**First decision** — Can an Ethereum execution engine written in Blood justify replacing REVM in a financial infrastructure stack? We will test that independently of the decision to build a client or a new runtime.
+BEVM is a prototype Ethereum execution engine written in Blood. It runs signed transactions against supplied state for one pinned profile, Osaka. It is tested on frozen fixtures and is not a client.
+
+## Status
+
+The engine passes **all 14,664** frozen Osaka `state_test` cases from EELS `tests@v21.0.3`: 13,849 accepted and 815 invalid. It also passes the 94 Osaka `transaction_test` cases and the 235 kit smoke frames. The [sprint report](evidence/sprint/report.md) has the commands, hashes, failures and limits.
+
+That is a result on one frozen selection. It does not establish Ethereum equivalence, or an advantage over [REVM](https://github.com/bluealloy/revm).
+
+| Part | Where it runs |
+|---|---|
+| Frames, gas, state, calls, creation, transaction types 0 to 4 | Blood, [`bevm`](core/bevm) and [`bevm_tx`](core/bevm_tx) |
+| Transaction decoding, state roots | Blood, [`eth_tx`](core/eth_tx) and [`eth_trie`](core/eth_trie) |
+| Precompile arithmetic | [`native-precompile`](docs/precompiles.md), a separate Rust program around `revm-precompile`. Without it, precompile calls are `unsupported` |
+| Sender recovery and fixture handling | Python, with pinned libraries |
+
+Not here: block processing, consensus, networking, a database, blob proof checks on transactions, other fork profiles as a scored target, and arm64 or production testing.
+
+## Quick start
+
+Linux x86-64 with the [listed prerequisites](docs/evm-replay.md#prerequisites). The first run downloads a 945 MB fixture archive.
+
+```bash
+bash tools/ci/verify.sh                 # offline checks. Native tests skip without binaries
+
+S=/tmp/bevm-env                         # absolute and outside the checkout
+bash tools/evm/prepare.sh "$S"          # pinned compiler, fixtures, Python and Rust parts
+. "$S/env"
+bash evidence/sprint/replay.sh /tmp/bevm-replay   # builds, runs every case, fails on any gap
+```
+
+To work on the engine, read the [build guide](docs/build.md) and run `blood check`, `blood lint` and `blood test --engine vm` after sourcing the env. [Edit and rebuild times](evidence/sprint/build-loop.md) are measured.
+
+## Decisions still open
 
 | Product | Scope | Adoption test |
 |---|---|---|
-| BEVM | Ethereum-equivalent library | Pinned Ethereum parity plus a measured performance or assurance advantage over REVM |
+| BEVM | Ethereum execution library | Pinned Ethereum parity plus a measured performance or assurance advantage over REVM |
 | Beth | Optional networked execution client | A concrete operator need beyond existing Geth or Reth deployments |
 | BloodVM | Optional native financial runtime | A hard requirement ordinary contracts and a fixed host module cannot meet |
 
-**Status** — Discovery. The compiler probe, test harnesses and bounded settlement model run today. All nine investment gates are open. No BEVM implementation, real comparative timings or production authority is claimed.
+All nine investment gates are open and belong to their named owners. The [discovery packet](evidence/S08/report.md) recommended keeping REVM, holding [G0](evidence/S08/G0.md) and [stopping BEVM funding](evidence/S08/G1.md). The user later extended the prototype work only. Passing fixtures does not change those records.
 
-## Start with issue #1
+## Find your way
 
-Read [AGENTS.md](AGENTS.md) and [S01](https://github.com/mazshakibaii/bevm/issues/1). Use the [offline copy](discovery/S01.md) if the worker has no GitHub access. The first deliverable is a testable contract for one synthetic trade and an acceptance sheet with honest assumptions.
-
-```bash
-bash tools/ci/verify.sh
-# Host with GitHub CLI access
-python3 tools/slices.py ready
-# Linux toolchain check
-bash tools/blood/check.sh
-```
-
-The [eight experiments](discovery/README.md) share ten person-days. After S01, the compiler, contract and finality tracks can proceed independently. Use one issue per branch. [Boat setup](docs/agents/boat.md) covers a private Codex sandbox, reviewed briefs, collection and the CI runner selector.
-
-## Navigate the repository
-
-- [Engineering handover](parity/BEVM-Handover.md) covers the product boundaries, investment gates, ownership, native activation and settlement architecture.
-- [Parity kit](parity/README.md) contains 105 work items, 235 local smoke vectors and a pinned inventory for the official EELS release. Download [the checklist](parity/BEVM-Checklist.html) and open it locally for interactive filtering and review marks.
-- [REVM benchmark guide](parity/docs/Benchmark.md) specifies the paired timing and correctness protocol. [Evidence templates](parity/evidence/) keep experiments comparable.
-- [Build guide](docs/build.md), [glossary](GLOSSARY.md) and [architecture decisions](docs/adr/) define the shared conventions. [Pinned skills](third_party/README.md) travel with the checkout.
-- [Verification](.github/workflows/boat.yml) checks pull requests, integration branches and main. Successful main pushes produce a private source archive with revision and checksums. No deployment is configured.
+- **Engine:** [frame host API](docs/host-api.md), [native precompiles](docs/precompiles.md), [transaction adapter](adapters/tx/README.md), [state adapter](adapters/state/README.md).
+- **Evidence:** [replay](evidence/sprint/verify.md), [corpus and REVM baseline](evidence/osaka-corpus/report.md), [creation and typed transactions joined](evidence/deployment/integration.md), [precompiles](evidence/precompiles/report.md), [private archive hashes](evidence/sprint/archives.sha256).
+- **Frozen inputs:** the [parity kit](parity/README.md) and its [benchmark protocol](parity/docs/Benchmark.md). Do not edit them.
+- **Working here:** [agent instructions](AGENTS.md), [glossary](GLOSSARY.md), [decisions](docs/adr/), [Boat runbook](docs/agents/boat.md), [pinned skills](third_party/README.md) and the finished [discovery queue](discovery/README.md).
+- **CI** runs the offline checks and the Blood VM tests, not the corpus. Pushes to main keep a private source archive. No deployment is configured.
