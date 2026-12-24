@@ -535,7 +535,7 @@ test "call example: an unsupported opcode in a callee stops the whole run" {
     }
 }
 
-test "call example: memory limits stop the whole run" {
+test "call example: the frame memory limit stops the whole run" {
     // The callee stores a word at 2^26, just past MEMORY_LIMIT. 2^21 words cost about 2^33 gas, so 2^40 pays for it.
     let all: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf1]
     let s = cx_effects_state(hx_join(CX_EFFECTS, [0x5f, 0x63, 0x04, 0x00, 0x00, 0x00, 0x52]), [])
@@ -544,17 +544,8 @@ test "call example: memory limits stop the whole run" {
     assert o.gas_left == 0
     assert !cx_applied(s, CX_CHILD)
 
-    // Each frame fills 32 MiB, then calls itself. Eight waiting frames and their code pass 256 MiB.
-    let big: [u8; 7] = [0x5f, 0x63, 0x01, 0xff, 0xff, 0xe0, 0x52]
-    let again = hx_join(big, [0x60, 0x01, 0x5f, 0x5d, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1])
-    let t = cx_state([])
-    t.load_account(Word.of(CX_ME), hx_account(1, 100, hx_join(again, [])))
-    let p = cx_run(again, 1 << 50, mut t)
-    assert p.halt == Halt.Unsupported { op: 0xf1 }
-    assert p.gas_left == 0
-    assert t.transient_get(cx_key(CX_ME, 0)) == Word.of(0)
-
-    // One such frame may call.
+    // A caller that holds 1 MiB may still call. CALL_HELD_LIMIT is past the VM's 64 MiB cap, so no example reaches it.
+    let big: [u8; 7] = [0x5f, 0x63, 0x00, 0x0f, 0xff, 0xe0, 0x52]
     let u = cx_state([])
     assert hx_word(cx_run(hx_join(hx_join(big, all), CX_RETURN_TOP), 1 << 40, mut u)) == Word.of(1)
 }
