@@ -1,0 +1,175 @@
+/// Expected gas is summed by hand from EIP-150, 161, 2929 and 6780: 5000, 2600 if the beneficiary is cold, and
+/// 25000 if it is empty and gets value.
+namespace bevm
+
+/// PUSH1 0xbb, SELFDESTRUCT.
+priv const SD_TO_BB: [u8; 3] = [0x60, 0xbb, 0xff]
+/// ADDRESS, SELFDESTRUCT.
+priv const SD_TO_SELF: [u8; 2] = [0x30, 0xff]
+
+/// The root frame runs as 0xaa with a balance of 10.
+priv fn sd_state(code: [u8]) -> State {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, code)
+    s
+}
+
+test "selfdestruct moves the whole balance and stops" {
+    let s = sd_state(SD_TO_BB)
+    cl_account(mut s, 0xbb, 1, [])
+    // 3 + 5000 + 2600.
+    let done = cl_run(SD_TO_BB, 7610, mut s)
+    assert done.halt == Halt.Stop && done.gas_left == 7 && done.output.is_empty()
+    assert cl_balance(s, 0xaa) == 0 && cl_balance(s, 0xbb) == 11
+    assert s.refund == 0 && s.touched.contains(Word.of(0xbb)) && s.destroyed.len() == 0
+}
+
+/// Whether `code` as 0xaa costs exactly `gas`, with 0xbb as `s` has it.
+priv fn sd_costs(code: [u8], gas: u64, balance: u64, beneficiary: Option<Account>, warm: bool) -> bool {
+    for spare in [0u64, 1] {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, balance, code)
+        s.load_account(Word.of(0xbb), beneficiary.clone())
+        if warm { s.warm_account(Word.of(0xbb)) }
+        let done = cl_run(code, gas - 1 + spare, mut s)
+        // One gas too few undoes everything.
+        let expected: Halt = if spare == 0 { .OutOfGas } else { .Stop }
+        if done.halt != expected || done.gas_left != 0 { return false }
+        let left = if spare == 0 { balance } else { 0 }
+        if cl_balance(s, 0xaa) != left { return false }
+    }
+    true
+}
+
+test "selfdestruct charges for a cold beneficiary and for value to an empty one" {
+    let empty = Account { nonce: 0, balance: Word.of(0), code: [] }
+    let used = Account { nonce: 1, balance: Word.of(0), code: [] }
+    let coded = Account { nonce: 0, balance: Word.of(0), code: [0] }
+    assert sd_costs(SD_TO_BB, 32603, 10, .None, false)
+    assert sd_costs(SD_TO_BB, 30003, 10, .None, true)
+    assert sd_costs(SD_TO_BB, 32603, 10, .Some(move empty), false)
+    assert sd_costs(SD_TO_BB, 7603, 10, .Some(move used), false)
+    assert sd_costs(SD_TO_BB, 5003, 10, .Some(move coded), true)
+    // Without value there is no new account to pay for.
+    assert sd_costs(SD_TO_BB, 7603, 0, .None, false)
+}
+
+test "a zero balance creates no beneficiary" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 0, SD_TO_BB)
+    assert cl_run(SD_TO_BB, 7603, mut s).halt == Halt.Stop
+    assert (s.account(Word.of(0xbb))?).is_none()
+}
+
+test "a static selfdestruct halts and changes nothing" {
+    let s = sd_state(SD_TO_BB)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(0), is_static: true }
+    let done = execute_calls(Frame.new(100000), .Osaka, SD_TO_BB, ctx, env_at(10, []), mut s)
+    assert done.halt == Halt.StaticViolation && done.gas_left == 0
+    assert cl_balance(s, 0xaa) == 10 && s.touched.len() == 0
+}
+
+test "an account from before the transaction survives selfdestruct" {
+    let s = sd_state(SD_TO_SELF)
+    let key = StorageKey { address: Word.of(0xaa), slot: Word.of(1) }
+    s.load_slot(key, Word.of(9))
+    // 2 + 5000 + 2600. A beneficiary with code is not empty.
+    assert cl_run(SD_TO_SELF, 7602, mut s).halt == Halt.Stop
+    clear_destroyed(mut s)?
+    let found = s.account(Word.of(0xaa))?
+    assert found is .Some(account) && account.balance == Word.of(10) && account.code == SD_TO_SELF
+    assert (s.slot(key)?).current == Word.of(9)
+}
+
+test "a created account that names itself burns its balance" {
+    let s = sd_state(SD_TO_SELF)
+    mark_created(mut s, Word.of(0xaa))
+    assert cl_run(SD_TO_SELF, 7602, mut s).halt == Halt.Stop
+    assert cl_balance(s, 0xaa) == 0 && s.destroyed.contains(Word.of(0xaa))
+    // The account stays until the end of the transaction.
+    assert (s.account(Word.of(0xaa))?).is_some()
+}
+
+test "deletion clears a created account and all its slots and can be undone" {
+    let s = sd_state(SD_TO_BB)
+    let first = StorageKey { address: Word.of(0xaa), slot: Word.of(1) }
+    let second = StorageKey { address: Word.of(0xaa), slot: Word.of(2) }
+    let other = StorageKey { address: Word.of(0xbb), slot: Word.of(1) }
+    cl_account(mut s, 0xbb, 1, [])
+    s.load_slot(other, Word.of(7))
+    mark_created(mut s, Word.of(0xaa))
+    s.set_slot(first, Word.of(8))?
+    s.set_slot(second, Word.of(9))?
+    assert cl_run(SD_TO_BB, 7603, mut s).halt == Halt.Stop
+    let mark = s.checkpoint()
+    // Value that arrives after SELFDESTRUCT is lost too.
+    cl_account(mut s, 0xaa, 3, SD_TO_BB)
+    clear_destroyed(mut s)?
+    assert (s.account(Word.of(0xaa))?).is_none()
+    assert (s.slot(first)?).current == Word.of(0) && (s.slot(second)?).current == Word.of(0)
+    assert cl_balance(s, 0xbb) == 11 && (s.slot(other)?).current == Word.of(7)
+    s.rollback(mark)?
+    assert cl_balance(s, 0xaa) == 3 && (s.slot(second)?).current == Word.of(9)
+}
+
+test "a delegated selfdestruct destroys the caller and a call destroys the callee" {
+    for op in [0xf1u8, 0xf2, 0xf4] {
+        let s = sd_state([])
+        cl_account(mut s, 0xbb, 1, [])
+        cl_account(mut s, 0xdd, 20, SD_TO_BB)
+        mark_created(mut s, Word.of(0xaa))
+        mark_created(mut s, Word.of(0xdd))
+        let code: Vec<u8> = []
+        cl_call(mut code, op, 0xdd, 0, 0, 0, 0)
+        cl_then(mut code, CL_REPORT)
+        let done = cl_run(code, 100000, mut s)
+        // The caller goes on after the callee stops.
+        assert done.halt == Halt.Return && done.output[127] == 1
+        let callee = op == 0xf1
+        assert s.destroyed.len() == 1 && s.destroyed.contains(Word.of(if callee { 0xdd } else { 0xaa }))
+        assert cl_balance(s, 0xbb) == (if callee { 21 } else { 11 })
+        assert cl_balance(s, 0xaa) == (if callee { 10 } else { 0 }) && cl_balance(s, 0xdd) == (if callee { 0 } else { 20 })
+    }
+}
+
+test "a reverted caller takes its callee's selfdestruct back" {
+    // 0xee calls 0xdd, which selfdestructs, and then reverts.
+    let s = sd_state([])
+    cl_account(mut s, 0xdd, 20, SD_TO_BB)
+    mark_created(mut s, Word.of(0xdd))
+    let middle: Vec<u8> = []
+    cl_call(mut middle, 0xf1, 0xdd, 0, 0, 0, 0)
+    cl_then(mut middle, [0x5f, 0x5f, 0xfd])
+    cl_account(mut s, 0xee, 1, middle)
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xee, 0, 0, 0, 0)
+    cl_then(mut code, CL_REPORT)
+    let done = cl_run(code, 200000, mut s)
+    assert done.halt == Halt.Return && done.output[127] == 0
+    assert cl_balance(s, 0xdd) == 20 && (s.account(Word.of(0xbb))?).is_none()
+    assert s.destroyed.len() == 0 && !s.touched.contains(Word.of(0xbb))
+}
+
+test "a selfdestruct with a missing account is unsupported" {
+    let s = State.new(false)
+    cl_account(mut s, 0xaa, 10, SD_TO_BB)
+    assert cl_run(SD_TO_BB, 100000, mut s).halt == Halt.Unsupported { op: 0xff }
+    assert cl_balance(s, 0xaa) == 10
+    let t = State.new(false)
+    t.load_account(Word.of(0xbb), .None)
+    assert cl_run(SD_TO_BB, 100000, mut t).halt == Halt.Unsupported { op: 0xff }
+}
+
+test "the transaction deletes a destroyed account after it pays the fees" {
+    // The target is also the block's beneficiary, so its tip is lost with it.
+    let env = txt_env(TXT_TARGET)
+    let s = txt_state(1000000, SD_TO_BB)
+    s.load_slot(txt_key(TXT_TARGET, 1), Word.of(9))
+    mark_created(mut s, Word.of(TXT_TARGET))
+    let r = tx_transition(txt_tx(TXT_TARGET, 60000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    // 21000 + 3 + 5000 + 2600 + 25000, with no refund.
+    assert r.success && r.gas_used == 53603
+    assert txt_has(s, TXT_SENDER, 5, Word.of(463870)) && txt_has(s, 0xbb, 0, Word.of(100))
+    assert txt_absent(s, TXT_TARGET)
+    assert s.slot(txt_key(TXT_TARGET, 1))? == Slot { original: Word.of(0), current: Word.of(0) }
+}
