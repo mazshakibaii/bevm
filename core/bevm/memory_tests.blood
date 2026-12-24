@@ -1,0 +1,66 @@
+namespace bevm
+
+/// Step to the halt and keep the frame, so a test can see memory after a fault.
+priv fn run_to_halt(mut f: Frame, code: [u8]) -> Halt {
+    loop {
+        if f.step(.Osaka, code) is .Some(halt) { return halt }
+    }
+}
+
+priv fn abc() -> Vec<u8> { [0xaa, 0xbb, 0xcc] }
+
+test "calldata loads and copies pad with zeros" {
+    // CALLDATASIZE, then CALLDATALOAD at 1 and at 3.
+    let f = Frame.with_buffers(100, abc(), [])
+    assert run_to_halt(mut f, [0x36, 0x60, 1, 0x35, 0x60, 3, 0x35]) == Halt.Stop
+    assert f.stack[0] == Word.of(3)
+    assert f.stack[1] == Word { a: 0xbbcc000000000000, b: 0, c: 0, d: 0 }
+    assert f.stack[2] == Word.of(0)
+    assert f.gas == 86
+    // Fill byte 2 with 0xff, then copy 4 bytes from offset 1 to 0. Bytes 2 and 3 must be cleared.
+    let g = Frame.with_buffers(100, abc(), [])
+    assert run_to_halt(mut g, [0x60, 0xff, 0x60, 2, 0x53, 0x60, 4, 0x60, 1, 0x5f, 0x37]) == Halt.Stop
+    assert g.memory.len() == 32
+    assert g.memory[0] == 0xbb && g.memory[1] == 0xcc && g.memory[2] == 0 && g.memory[3] == 0
+    assert g.gas == 74
+}
+
+test "return data copies stop exactly at the end of the buffer" {
+    // Two bytes from offset 1 to 0, then RETURNDATASIZE.
+    let f = Frame.with_buffers(100, [], abc())
+    assert run_to_halt(mut f, [0x60, 2, 0x60, 1, 0x5f, 0x3e, 0x3d]) == Halt.Stop
+    assert f.memory[0] == 0xbb && f.memory[1] == 0xcc && f.memory[2] == 0
+    assert f.stack[0] == Word.of(3)
+    assert f.gas == 81
+    // Zero bytes at offset 3 is allowed. Zero at 4, or 3 bytes from 1, faults before memory grows.
+    let end = Frame.with_buffers(100, [], abc())
+    assert run_to_halt(mut end, [0x5f, 0x60, 3, 0x5f, 0x3e]) == Halt.Stop
+    let past = Frame.with_buffers(100, [], abc())
+    let fault = run_to_halt(mut past, [0x5f, 0x60, 4, 0x5f, 0x3e])
+    assert !(fault is .Stop | .Return | .Revert | .Unsupported { .. })
+    assert Frame.finish(move past, fault).gas_left == 0
+    let long = Frame.with_buffers(100, [], abc())
+    let halt = run_to_halt(mut long, [0x60, 3, 0x60, 1, 0x5f, 0x3e])
+    assert !(halt is .Stop | .Return | .Revert | .Unsupported { .. })
+    assert long.memory.is_empty()
+}
+
+test "an unpaid copy does not touch memory" {
+    // 32 bytes to 0: 7 gas for pushes, then 3 + 3 + 3. One gas short.
+    let f = Frame.with_buffers(15, abc(), [])
+    assert run_to_halt(mut f, [0x60, 32, 0x5f, 0x5f, 0x37]) == Halt.OutOfGas
+    assert f.memory.is_empty()
+}
+
+test "the memory limit is an engine gap and not an EVM fault" {
+    // MSTORE8 at 64 MiB. 2097153 words cost 3 * 2097153 + 2097153^2 / 512 = 8596234243, plus PUSH0, PUSH4 and MSTORE8.
+    let code: [u8; 7] = [0x5f, 0x63, 4, 0, 0, 0, 0x53]
+    let paid = Frame.new(8596234251)
+    assert run_to_halt(mut paid, code) == Halt.Unsupported { op: 0x53 }
+    assert paid.gas == 0
+    assert paid.memory.is_empty()
+    let short = Frame.new(8596234250)
+    assert run_to_halt(mut short, code) == Halt.OutOfGas
+    // RETURN of the same size takes the same path.
+    assert execute(.Osaka, [0x63, 4, 0, 0, 1, 0x5f, 0xf3], std.u64.MAX).halt == Halt.Unsupported { op: 0xf3 }
+}
