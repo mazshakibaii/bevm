@@ -24,7 +24,7 @@ Every field is required. Unknown and repeated fields are errors.
 One line per input line, in order. The process exits 0 unless its I/O fails, so read every `status`.
 
 - `accepted`: `output`, `gasUsed` (after refunds and the calldata floor), `success`, `logs`, `post`. A reverted or halted transaction is accepted with `success` false. For a successful creation `output` is the deployed code. After a halt it is `0x`.
-- `invalid`: REVM or the decoder rejected the transaction. Compare the status, since `reason` is free text.
+- `invalid`: REVM or the decoder rejected the transaction. `reason` is REVM's own wording. [reasons.json](reasons.json) maps the seven messages of the frozen sample to EELS names for `harness.py --reasons`. Any other message stays unclassified and fails.
 - `unsupported`: another fork, non-zero difficulty, malformed `ef01` code, a value wider than the backend's integers, excess blob gas above 250,000,000, or a `BLOCKHASH` lookup, whose history the input lacks.
 - `error`: malformed input, a REVM internal error or a panic. `id` is null if it could not be read.
 

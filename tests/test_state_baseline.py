@@ -75,12 +75,12 @@ class Harness(unittest.TestCase):
         self.write(INPUTS, ORACLE)
         (self.dir / "roots.py").write_text(FAKE_ROOTS)
 
-    def write(self, inputs, oracle):
+    def write(self, inputs, oracle, frozen=ORACLE):
         (self.dir / "inputs.jsonl").write_text(lines(inputs))
         (self.dir / "oracle.jsonl").write_text(lines(oracle))
         (self.dir / "manifest.jsonl").write_text(lines(
             {"key": "key-" + i["id"], "caseId": i["id"], "inputSha256": digest(i), "oracleSha256": digest(o)}
-            for i, o in zip(INPUTS, ORACLE)))
+            for i, o in zip(INPUTS, frozen)))
 
     def run_engine(self, body, *extra):
         """body is an engine's stdout, or Python source starting with #"""
@@ -144,6 +144,25 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.run_engine(reply)[0], 1)
         longer = reply.replace("expected 5", "expected 5 or more")
         self.assertEqual(self.run_engine(longer, "--reasons", table)[0], 1)
+
+    def test_reviewed_revm_reasons_name_one_exception_each(self):
+        # Wording from InvalidTransaction's Display in pinned REVM 6b2e655b, names from the EELS sample.
+        table = STATE / "revm/reasons.json"
+        for reason, name in (("nonce 4 too low, expected 5", "NONCE_MISMATCH_TOO_LOW"),
+                             ("nonce 6 too high, expected 5", "NONCE_MISMATCH_TOO_HIGH"),
+                             ("nonce overflow in transaction", "NONCE_IS_MAX"),
+                             ("lack of funds (0) for max fee (1000000)", "INSUFFICIENT_ACCOUNT_FUNDS"),
+                             ("gas floor (21010) exceeds the gas limit (21009)", "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"),
+                             ("call gas cost (21000) exceeds the gas limit (20999)", "INTRINSIC_GAS_TOO_LOW"),
+                             ("gas price is less than basefee", "INSUFFICIENT_MAX_FEE_PER_GAS")):
+            with self.subTest(reason=reason):
+                right, other = ([ORACLE[0], {**ORACLE[1], "exception": [e]}] for e in (name, "SENDER_NOT_EOA"))
+                self.write(INPUTS, right, right)
+                reply = {**BAD_NONCE, "reason": reason}
+                self.assertEqual(self.run_engine(lines([GOOD, reply]), "--reasons", table)[0], 0)
+                self.write(INPUTS, other, other)
+                code, rows, _ = self.run_engine(lines([GOOD, reply]), "--reasons", table)
+                self.assertEqual((code, rows["key-b"]["class"]), (1, "wrong-exception"))
 
     def test_malformed_replies_are_errors(self):
         extra = copy.deepcopy(POST)

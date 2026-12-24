@@ -16,7 +16,9 @@ python3 -B adapters/state/harness.py ~/sprint/osaka --engine './engine' \
   --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" --out results.jsonl
 ```
 
-Add `--check-roots ./blood-roots` to compare a second root program case by case. It reads `{id,post,logs}` lines and writes `{id,stateRoot,logsHash}` lines, like [roots.py](roots.py). Give engines `inputs.jsonl` only. `oracle.jsonl` holds the answers.
+For REVM use the [reference](revm/README.md) as `--engine` and add `--reasons adapters/state/revm/reasons.json`.
+
+Add `--check-roots ./eth-trie`, built with `blood build eth_trie.cli.main --release -o ./eth-trie`, to compare the Blood roots case by case. It reads `{id,post,logs}` lines and writes `{id,stateRoot,logsHash}` lines, like [roots.py](roots.py). Give engines `inputs.jsonl` only. `oracle.jsonl` holds the answers.
 
 `python3 -B -m unittest tests.test_state_baseline` runs offline. The root test is skipped without `~/sprint/stateenv` or `BEVM_STATE_PYTHON`.
 
