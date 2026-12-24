@@ -1,0 +1,82 @@
+# Run one Codex issue on Boat
+
+The host owns GitHub, the base commit, the work claim, the brief and integration. The sandbox receives a Git bundle with no GitHub remote. Boat AI sessions and GitHub Actions runners are independent. A local Codex checkout needs neither a Boat environment nor a second skills installation.
+
+## 1. Prepare a private environment once
+
+Use a Linux host with Git, GitHub CLI, Bash, jq, GNU coreutils, Python 3.11+ and the [Boat CLI](https://docs.boat.dev/quickstart). Sign in to the intended account and verify your [Codex connection](https://docs.boat.dev/integrated-agents/keys). Check the active organisation, visibility and billing scope. Sandboxes can incur charges. Use a dedicated environment with no automatic repository checkout, no setup scripts that fetch private code and no unsupervised secrets.
+
+```bash
+boat env list
+# Only create this environment if it is absent.
+boat env new bevm
+boat env set bevm --safe-for-third-parties false --github false --secrets false \
+  --boat-credentials false --agents-credentials true --inbound boat-only
+boat env info bevm
+boat prompt --help
+```
+
+Inspect the effective configuration before transferring code. The only credentials the worker needs are for the selected agent. A dedicated credential profile limits exposure. Where the account has AI credential proxying enabled, prefer the safe environment with `--safe-for-third-parties true --proxy-ai-credentials true`. Keep the sandbox private. Do not repurpose the Bloodline environment or pass a host GitHub token to the worker. See the [environment flags](https://docs.boat.dev/cli-reference) and [Codex skill locations](https://docs.boat.dev/integrated-agents/customize).
+
+## 2. Select and review a brief
+
+Start on a clean, integrated revision in a full clone. The queue is read-only. Recheck live comments and requirements before claiming work. Keep the run directory outside the checkout.
+
+```bash
+set -euo pipefail
+umask 077
+test "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" = mazshakibaii/bevm
+test -z "$(git status --porcelain)"
+test "$(git rev-parse --is-shallow-repository)" = false
+python3 tools/slices.py ready
+n=1
+base=$(git rev-parse HEAD)
+run=$(mktemp -d)
+printf '%s\n' "$base" > "$run/base"
+gh issue view "$n" --repo mazshakibaii/bevm --comments
+python3 tools/slices.py brief "$n" > "$run/brief"
+cat "$run/brief"
+```
+
+Change `n` to a currently eligible GitHub issue. Reconcile differences between the brief and live ticket. Keep instructions reviewed by the host separate from comments. The checkout path in the generated brief is specific to Boat. For direct Codex work use the local [issue snapshots](../../discovery/) instead.
+
+## 3. Dispatch on the host
+
+```bash
+python3 tools/slices.py ready | grep -E "^#$n "
+gh issue edit "$n" --repo mazshakibaii/bevm --add-assignee @me
+gh issue view "$n" --repo mazshakibaii/bevm --json assignees,state
+# Check the claim and the active Boat account before starting the sandbox.
+boat --json new --environment bevm --name "bevm-$n" --ttl 2700 \
+  --label project=bevm --label "issue=$n" > "$run/box.jsonl"
+box=$(tail -1 "$run/box.jsonl" | jq -er .id)
+bash tools/boat-worktree.sh prepare "$box" "$n" "$base"
+boat --json prompt "$box" --new --provider codex "$(cat "$run/brief")" \
+  | tee "$run/implementation.jsonl"
+```
+
+For an organisation sandbox set `--visibility private` on `boat new`. The 2,700 seconds are an initial wall-clock limit. Record cumulative effort across resumptions against the spike's person-day budget. A worker may finish early with useful negative evidence. Keep long logs private. For a persistent host use a supervised service or a terminal multiplexer. If disconnected, use `boat conversations "$box"` and `boat events "$box" --convo "$conversation"` to inspect the original session before resuming. Answer a pending question with `boat prompt "$box" --resume "$conversation" --provider codex "$answer"`.
+
+[Preparation](../../tools/boat-worktree.sh) transfers the committed history reachable from HEAD in small chunks, removes the temporary origin, verifies the kit and links the pinned checkout skills under the fresh worker's `~/.codex/skills`. Existing conflicting installations stop preparation. Use a clean sandbox. Read the checkout's `AGENTS.md` even when the provider starts in the home directory.
+
+## 4. Collect, review and integrate
+
+```bash
+bash tools/boat-worktree.sh collect "$box" "$n" "$base"
+git diff --stat "$base" "slice/$n"
+git diff "$base" "slice/$n"
+git rev-parse "slice/$n"
+```
+
+Collection requires a clean worker checkout and a committed descendant of the recorded base. It imports a local branch and leaves the host checkout unchanged. Review changed paths before running any returned code. Check standards against AGENTS.md, affected ADRs and the pinned code-review guidance. Separately check the specification against each issue criterion, independent oracles, files and replay evidence. Use read-only reviews at the same SHA. Resolve discrepancies with the original conversation. Keep the sandbox and review paths isolated from secrets.
+
+Run `bash tools/ci/verify.sh` and the relevant native checks on a reviewed integration branch. The host submits the PR and checks the CI result for its exact SHA. After integration link the report, final commit and outstanding decisions before closing the issue. Recompute the queue. Stop idle sandboxes with `boat stop "$box"`. Release abandoned claims. No step here deploys a venue, starts trading or approves a gate.
+
+## 5. Route GitHub Actions to Boat
+
+[Verification](../../.github/workflows/boat.yml) starts on GitHub-hosted Linux. This keeps initial checks available while the private runner is being connected.
+
+1. In Boat CI check the linked GitHub account and grant its CI GitHub App access to **mazshakibaii/bevm** if needed. Confirm private repo coverage and billing with the owner.
+2. In [Actions](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml), choose **Run workflow**, branch `main` and runner `boat`. Equivalently run `gh workflow run boat.yml --ref main -f runner=boat`. Confirm the exact SHA, runner label and job result. A job waiting for a runner is inconclusive.
+3. After a successful trial run `gh variable set BEVM_RUNNER --repo mazshakibaii/bevm --body boat` to route PR, integration and main verification to Boat. Delete this variable to return automatic runs to GitHub-hosted Linux. The manual runner selector remains independent.
+4. Main pushes publish a private 14-day source archive with the exact revision and checksums after successful verification. The separate [discovery configuration](../../.github/workflows/discovery.yml) only sets up missing labels and dependencies on trusted main. It has no access to Boat credentials.
