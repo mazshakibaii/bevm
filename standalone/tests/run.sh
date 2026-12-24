@@ -12,18 +12,22 @@ mkdir -p "$out"
 sha256sum "$binary" > "$out/binary.sha256"
 ldd "$binary" > "$out/linked.txt" 2>&1 || :
 
-BEVM_SIGNED=$binary STATE_REFERENCE=$S/state-target/release/state-reference OSAKA_CASES=$S/osaka \
-  python3 -B -m unittest -v standalone.tests.test_signed > "$out/tests.log" 2>&1 || { tail -60 "$out/tests.log" >&2; exit 1; }
-ran=$(sed -nE 's/^Ran ([1-9][0-9]*) tests? in .*/\1/p' "$out/tests.log")
-[[ -n $ran && $(tail -1 "$out/tests.log") == OK ]] || { echo 'A test was skipped' >&2; tail -5 "$out/tests.log" >&2; exit 1; }
-
 engine=$(bash $here/trace.sh command "$binary" "$out/trace")
 score() { # NAME ENGINE [FILTER...]
   local name=$1 engine=$2; shift 2
   python3 -B adapters/state/corpus_score.py "$S/corpus29" --engine "$engine" --roots "$S/stateenv/bin/python -B adapters/state/roots.py" \
-    --jobs "$(($(nproc) < 4 ? $(nproc) : 4))" --timeout 120 --out "$out/$name.jsonl" --summary "$out/$name.json" "$@"
+    --jobs "$(nproc)" --timeout 120 --out "$out/$name.jsonl" --summary "$out/$name.json" "$@"
 }
-score full "$engine" > "$out/full.log" || { tail -40 "$out/full.log" >&2; exit 1; }
+# The smoke tests and the corpus share nothing, so they run side by side.
+score full "$engine" > "$out/full.log" 2>&1 &
+corpus=$!
+trap 'pkill -P "$corpus" || :' EXIT
+BEVM_SIGNED=$binary STATE_REFERENCE=$S/state-target/release/state-reference OSAKA_CASES=$S/osaka \
+  python3 -B -m unittest -v standalone.tests.test_signed > "$out/tests.log" 2>&1 || { tail -60 "$out/tests.log" >&2; exit 1; }
+ran=$(sed -nE 's/^Ran ([1-9][0-9]*) tests? in .*/\1/p' "$out/tests.log")
+[[ -n $ran && $(tail -1 "$out/tests.log") == OK ]] || { echo 'A test was skipped' >&2; tail -5 "$out/tests.log" >&2; exit 1; }
+wait "$corpus" || { tail -40 "$out/full.log" >&2; exit 1; }
+trap - EXIT
 
 # A spoiled reply must fail its case for that cause. Otherwise the scorer would pass anything.
 read -r accepted invalid < <(python3 -I -B -c 'import json, sys
@@ -32,12 +36,17 @@ print(*(next(r["caseId"] for r in rows if r["expect"] == kind) for kind in ("acc
 control() { # KIND CASE WANT
   local code=0
   score "control-$1" "python3 -B adapters/state/corpus_fault.py $1 $2 $engine" --key "$2" > /dev/null || code=$?
+  # Exit 1 is a scored failure. 2 would mean that nothing was scored.
   [[ $code = 1 ]] && grep -qF "$3" "$out/control-$1.jsonl" || { echo "Control $1 was not caught" >&2; exit 1; }
 }
-control gas "$accepted" '"class": "gas-used"'
-control post "$accepted" '"class": "state-root"'
-control unsupported "$invalid" '"status": "unsupported"'
-control crash "$accepted" '"status": "crash"'
+pids=()
+control gas "$accepted" '"class": "gas-used"' & pids+=($!)
+control post "$accepted" '"class": "state-root"' & pids+=($!)
+control unsupported "$invalid" '"status": "unsupported"' & pids+=($!)
+control crash "$accepted" '"status": "crash"' & pids+=($!)
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+((!failed)) || exit 1
 
 python3 -I -B - "$out/full.json" <<'PY'
 import json, sys
