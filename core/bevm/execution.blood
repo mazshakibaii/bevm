@@ -2,15 +2,20 @@
 namespace bevm
 
 /// Execute one instruction with a host. `.None` means the frame continues.
-/// Only the environment and state opcodes differ from `Frame.step`. A halt here does not undo state changes.
+/// Only the environment and state opcodes and SELFDESTRUCT differ from `Frame.step`. A halt here does not undo state changes.
 pub fn Frame.step_in(
     mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Option<Halt> {
     let op = f.opcode(code)
     let for_env = is_env_op(op)
-    if !for_env && !is_state_op(op) { return f.step(fork, code) }
+    let ends = op == 0xff
+    if !for_env && !ends && !is_state_op(op) { return f.step(fork, code) }
     f.pc += 1
     try {
+        if ends {
+            selfdestruct_op(mut f, op, ctx, mut s)?
+            return .Some(.Stop)
+        }
         if for_env {
             env_op(mut f, op, ctx, env)?
         } else {

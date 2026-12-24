@@ -521,7 +521,7 @@ test "call example: delegated code and missing accounts are unsupported" {
 }
 
 test "call example: an unsupported opcode in a callee stops the whole run" {
-    for op in [0xf0u8, 0xf5, 0xff] {
+    for op in [0xf0u8, 0xf5] {
         // Effects first, one level down and then two.
         let child = hx_join(CX_EFFECTS, [0x5f, 0x5f, 0x5f, 0x5f, op])
         let s = cx_effects_state(child, [])

@@ -48,6 +48,7 @@ priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails {
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
+    clear_destroyed(mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
     let touched: Vec<Word> = [tx.sender, env.beneficiary]
     // A created account has nonce 1. A collision or a failure leaves the account as it was.
     if tx.to.is_some() { touched.push(to) }
