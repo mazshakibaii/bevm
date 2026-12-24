@@ -1,0 +1,111 @@
+/// Ethereum commitments over an allocation and a log list, read from strict JSON.
+namespace eth_trie
+
+/// Why the input was refused. Never an EVM result.
+pub struct Refused {
+    pub reason: str
+}
+
+priv fn bad(reason: str) -> Refused { Refused { reason: reason.clone() } }
+
+/// Refuse an object unless it has exactly the fields in `names`, once each.
+pub fn exact(c: std.json.Cursor, names: [str]) fails { Refused, std.json.Bad } {
+    let seen: Vec<bool> = []
+    for _ in names { seen.push(false) }
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let known = false
+        for i in 0..names.len() {
+            if !f.key_raw.eq(names[i]) { continue }
+            if seen[i] { fail bad("duplicate field ${names[i]}") }
+            seen[i] = true
+            known = true
+        }
+        if !known { fail bad("unknown field") }
+    }
+    for i in 0..names.len() {
+        if !seen[i] { fail bad("missing field ${names[i]}") }
+    }
+}
+
+/// `0x` and whole bytes.
+priv fn data(text: str, what: str) -> Vec<u8> fails { Refused } {
+    if !text.starts_with("0x") { fail bad("$what is not 0x hex") }
+    std.enc.hex_decode_vec(text[2..]) catch { _ => fail bad("$what is not whole hex bytes") }
+}
+
+priv fn fixed(text: str, len: u64, what: str) -> Vec<u8> fails { Refused } {
+    let out = data(text, what)?
+    if out.len() != len { fail bad("$what is not $len bytes") }
+    out
+}
+
+/// A hex integer of any digit count up to 64, as big-endian bytes without leading zeros.
+priv fn quantity(text: str, max: u64, what: str) -> Vec<u8> fails { Refused } {
+    if !text.starts_with("0x") || text.len() < 3 || text.len() > 66 { fail bad("$what is not a hex integer") }
+    let even = if text.len() % 2 == 1 { "0x0${text[2..]}" } else { text.clone() }
+    let bytes = data(even, what)?
+    let zeros: u64 = 0
+    while zeros < bytes.len() && bytes[zeros] == 0 { zeros += 1 }
+    if bytes.len() - zeros > max { fail bad("$what is over $max bytes") }
+    bytes.slice(zeros, bytes.len())
+}
+
+priv fn storage_root(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad } {
+    let slots: Vec<Entry> = []
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let name = std.text.from_utf8_slice(f.key_raw) catch { _ => fail bad("storage key is not text") }
+        let short = quantity(name, 32, "storage key")?
+        let key = Vec.with_capacity<u8>(32)
+        for _ in short.len()..32 { key.push(0) }
+        key.push_bytes(short)
+        let word = quantity(f.value.as_str()?, 32, "storage value")?
+        // A zero slot is deleted, so it stays an empty value.
+        let value: Vec<u8> = []
+        if !word.is_empty() { rlp.push_bytes(mut value, word) }
+        slots.push(Entry.new(std.crypto.keccak256(key), move value))
+    }
+    root(move slots) catch { _ => fail bad("duplicate storage key") }
+}
+
+/// Every listed account is committed, including an empty one. Removing those is the executor's job.
+pub fn state_root(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad } {
+    let accounts: Vec<Entry> = []
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let name = std.text.from_utf8_slice(f.key_raw) catch { _ => fail bad("address is not text") }
+        let address = fixed(name, 20, "address")?
+        exact(f.value, ["nonce", "balance", "code", "storage"])?
+        let payload: Vec<u8> = []
+        rlp.push_bytes(mut payload, quantity(f.value.field("nonce")?.as_str()?, 8, "nonce")?)
+        rlp.push_bytes(mut payload, quantity(f.value.field("balance")?.as_str()?, 32, "balance")?)
+        rlp.push_bytes(mut payload, storage_root(f.value.field("storage")?)?)
+        rlp.push_bytes(mut payload, std.crypto.keccak256(data(f.value.field("code")?.as_str()?, "code")?))
+        accounts.push(Entry.new(std.crypto.keccak256(address), rlp.list(payload)))
+    }
+    root(move accounts) catch { _ => fail bad("duplicate address") }
+}
+
+/// keccak256 of the RLP list of `[address, topics, data]`, in the given order.
+pub fn logs_hash(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad } {
+    let logs: Vec<u8> = []
+    let rest = c
+    while rest.next_elem()? is .Some(entry) {
+        exact(entry, ["address", "topics", "data"])?
+        let topics: Vec<u8> = []
+        let count: u64 = 0
+        let each = entry.field("topics")?
+        while each.next_elem()? is .Some(topic) {
+            count += 1
+            rlp.push_bytes(mut topics, fixed(topic.as_str()?, 32, "topic")?)
+        }
+        if count > 4 { fail bad("over 4 topics") }
+        let log: Vec<u8> = []
+        rlp.push_bytes(mut log, fixed(entry.field("address")?.as_str()?, 20, "log address")?)
+        rlp.push_list(mut log, topics)
+        rlp.push_bytes(mut log, data(entry.field("data")?.as_str()?, "log data")?)
+        rlp.push_list(mut logs, log)
+    }
+    std.crypto.keccak256(rlp.list(logs))
+}

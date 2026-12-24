@@ -1,0 +1,50 @@
+namespace eth_trie
+
+// Roots from ethereum/tests TrieTests/trieanyorder.json. Short values put nodes on both sides of 32 bytes.
+priv fn root_of(pairs: [(str, str)]) -> str fails { DuplicateKey } {
+    let entries: Vec<Entry> = []
+    for p in pairs {
+        entries.push(Entry.new(p.0, std.bytes.of_str(p.1)))
+    }
+    std.enc.hex_32(root(move entries)?)
+}
+
+test "no entries" {
+    assert root_of([])? == "56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
+}
+
+test "one leaf" {
+    assert root_of([("A", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")])? == "d23786fb4a010da3ce639d66d5e904a11dbc02746d1ce25029e53290cabf28ab"
+}
+
+test "embedded leaves under a branch value" {
+    assert root_of([("doe", "reindeer"), ("dog", "puppy"), ("dogglesworth", "cat")])? == "8aad789dff2f538bca5d8ea56e8abe10f4c7ba3a5dea95fea4cd6e7c3a1168d3"
+}
+
+test "unsorted input" {
+    assert root_of([("do", "verb"), ("horse", "stallion"), ("doge", "coin"), ("dog", "puppy")])? == "5991bb8c6514148a29db676a14ac506cd2cd5775ace63c30a4fe457715e9ac84"
+}
+
+test "key that is a prefix of another" {
+    assert root_of([("foo", "bar"), ("food", "bass")])? == "17beaa1648bafa633cda809c90c04af50fc8aed3cb40d16efbddee6fdf63c4c3"
+    assert root_of([("test", "test"), ("te", "testy")])? == "8452568af70d8d140f58d941338542f645fcca50094b20f3c3d8c3df49337928"
+}
+
+test "single byte values" {
+    assert root_of([("be", "e"), ("dog", "puppy"), ("bed", "d")])? == "3f67c7a47520f79faa29255d2d3c084a7a6df0453116ed7232ff10277a8be68b"
+}
+
+test "empty value is absent" {
+    assert root_of([("foo", "bar"), ("gone", ""), ("food", "bass")])? == "17beaa1648bafa633cda809c90c04af50fc8aed3cb40d16efbddee6fdf63c4c3"
+}
+
+test "duplicate key is refused even when one value is empty" {
+    assert (try root_of([("foo", "bar"), ("foo", "")])).is_err()
+}
+
+// Roots from the pinned Python trie 4.0.0. The longer leaf below the branch encodes to 31, 32 and 33 bytes.
+test "a node is embedded below 32 bytes and hashed from 32" {
+    assert root_of([("\u{1}", "aaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ("\u{11}", "b")])? == "9f636bb21a36e66324f4d16db15abd5d8b6625cb1e3aae866b4c2f4ed677bb1f"
+    assert root_of([("\u{1}", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ("\u{11}", "b")])? == "fb89faca19bf710d7aaba561f018527fbaa055ce0f206a7a2bf16061623ced54"
+    assert root_of([("\u{1}", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), ("\u{11}", "b")])? == "a2dbc2427dced29bcd15b849dff52d1a74d00beb96fb3311b34ad7aee0b0f88c"
+}
