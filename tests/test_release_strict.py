@@ -64,6 +64,9 @@ class Strict(unittest.TestCase):
     def test_a_required_class_cannot_be_optional(self):
         self.refused("test_x.Engine", {"test_x.py": GOOD}, optional={"test_x.Engine": "never"})
 
+    def test_a_policy_that_requires_nothing_is_refused(self):
+        self.refused("requires no class", {"test_x.py": GOOD}, required=())
+
     def test_a_missing_or_renamed_class_is_refused(self):
         self.refused("test_x.Engine", {"test_x.py": GOOD.replace("Engine", "Other")})
         self.refused("test_x.Engine", {})

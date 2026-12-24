@@ -29,6 +29,8 @@ TEXTS = ("toolchain.txt", "steps.log", "binaries.sha256", "results.sha256")
 DONE = "all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames"
 TOOLCHAIN = (r"blood 0\.0\.21 \(#ecd70744\b.*\)", r".*clang version 18\..*", r"rustc 1\.97\.1 .*", r"Python 3\..*",
              r"Linux \S+ x86_64")
+ENGINES = {"vm", "native", "release"}  # Where the Blood tests run.
+POLICY = "tools/release/tests.json"
 RECORD = "evidence/release-readiness/engine.sha256"  # The Blood binaries that the release notes describe.
 LIMIT = 64 << 20  # Bytes per input file. The largest real one is under 3 MB.
 README = f"""BEVM Osaka execution prototype: {STATUS}
@@ -145,7 +147,20 @@ def verification(path, commit, files, bins, work):
     need(m["commit"] == commit, "the verification summary is of another commit")
     need(m["binaries"] == digests(files["binaries.sha256"]) and m["results"] == digests(files["results.sha256"]),
          "the verification summary is of another replay")
-    need(all(m["bloodTests"].values()) and all(m["pythonTests"]["required"].values()), "a required test did not run")
+
+    def ran(count):
+        return type(count) is int and count > 0
+    blood, python = m["bloodTests"], m["pythonTests"]
+    need(set(blood) == ENGINES and len(set(blood.values())) == 1 and all(map(ran, blood.values())),
+         f"the Blood tests did not all run on exactly {', '.join(sorted(ENGINES))}")
+    need(ran(m["cargoTests"]), "no Cargo tests ran")
+    # The packed policy says which classes must have run. An empty or shorter list in the summary is no pass.
+    policy = json.loads(read(work / "bevm" / POLICY))
+    need(policy["required"] and set(python["required"]) == set(policy["required"]) and all(map(ran, python["required"].values())),
+         "the required Python classes are not exactly those of the packed policy, or one did not run")
+    need(python["found"] == python["passed"] + len(python["notRun"])
+         and all(any(t == n or t.startswith(n + ".") for n in policy["optional"]) for t in python["notRun"]),
+         "the Python totals leave out a test, or one was skipped without permission")
     need(digests(read(work / "bevm" / RECORD)) == {n: sha(bins[n]) for n in BLOOD},
          f"{RECORD} and so the release notes describe other binaries")
     return data

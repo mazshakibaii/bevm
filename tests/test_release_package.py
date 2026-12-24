@@ -17,6 +17,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BLOOD = ["bevm-frame", "bevm-tx", "eth-trie", "eth-tx"]
+CLASSES = ["test_vm_random.Random", "test_vm_flow.Flow"]
+TESTS = {"bloodTests": {"vm": 9, "native": 9, "release": 9}, "cargoTests": 2,
+         "pythonTests": {"found": 5, "passed": 4, "required": dict.fromkeys(CLASSES, 2), "notRun": {"test_bench.Contract.test_a": "no binary"}}}
 STEPS = "[128 s] all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames\n"
 
 
@@ -53,6 +56,7 @@ class Package(unittest.TestCase):
         (repo / "evidence/osaka-corpus/summary.json").write_text(json.dumps({"sha256": pins, "revm": {"nonPasses": [
             {"key": r["key"], "caseId": r["caseId"], "status": "fail"} for r in corpus[:3]]}}))
         elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00\x3e\x00" + bytes(44)
+        (repo / "tools/release/tests.json").write_text(json.dumps({"required": CLASSES, "optional": {"test_bench.Contract": "no binary"}}))
         (repo / "evidence/release-readiness").mkdir()
         (repo / "evidence/release-readiness/engine.sha256").write_text(
             "# Invented\n" + "".join(f"{sha(elf + n.encode())}  {n}\n" for n in BLOOD))
@@ -94,8 +98,7 @@ class Package(unittest.TestCase):
             for n in ("full.jsonl", "full.json", "bridge.jsonl", "transactions.jsonl", "sample.jsonl")))
         listed = lambda name: {n: d for d, n in (x.split("  ", 1) for x in (run / name).read_text().splitlines())}
         (run.parent / "summary.json").write_text(json.dumps({
-            "commit": head, "binaries": listed("binaries.sha256"), "results": listed("results.sha256"),
-            "bloodTests": {"vm": 1, "native": 1, "release": 1}, "pythonTests": {"required": {"test_vm_random.Random": 1}}}))
+            "commit": head, "binaries": listed("binaries.sha256"), "results": listed("results.sha256"), **TESTS}))
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -219,17 +222,49 @@ class Replay(Package):
         def edit(**change):
             def apply(path): path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
             return apply
+        def python(**change):
+            return edit(pythonTests={**TESTS["pythonTests"], **change})
+        def drop(name):
+            def apply(path): path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != name}))
+            return apply
         for name, change, why in (
                 ("no summary", Path.unlink, "summary.json"),
                 ("other commit", edit(commit="0" * 40), "another commit"),
                 ("other binaries", edit(binaries={}), "another replay"),
                 ("other results", edit(results={}), "another replay"),
-                ("no Blood test ran", edit(bloodTests={"vm": 1, "native": 0, "release": 1}), "did not run"),
-                ("a required class did not run", edit(pythonTests={"required": {"test_vm_random.Random": 0}}), "did not run")):
+                ("no commit", drop("commit"), "commit"),
+                ("no Blood counts", edit(bloodTests={}), "Blood tests"),
+                ("an engine left out", edit(bloodTests={"vm": 9, "native": 9}), "Blood tests"),
+                ("another engine", edit(bloodTests={"vm": 9, "native": 9, "release": 9, "debug": 9}), "Blood tests"),
+                ("no Blood test ran", edit(bloodTests={"vm": 9, "native": 0, "release": 9}), "Blood tests"),
+                ("a count that is no number", edit(bloodTests={"vm": 9, "native": True, "release": 9}), "Blood tests"),
+                ("engines that ran other tests", edit(bloodTests={"vm": 9, "native": 8, "release": 9}), "Blood tests"),
+                ("no Blood entry", drop("bloodTests"), "bloodTests"),
+                ("no Cargo test ran", edit(cargoTests=0), "Cargo tests"),
+                ("no Python entry", drop("pythonTests"), "pythonTests"),
+                ("no required classes", python(required={}), "required Python"),
+                ("a required class left out", python(required={CLASSES[0]: 2}), "required Python"),
+                ("a required class did not run", python(required={**dict.fromkeys(CLASSES, 2), CLASSES[1]: 0}), "required Python"),
+                ("a class that is not required", python(required={**dict.fromkeys(CLASSES, 2), "test_x.Other": 2}), "required Python"),
+                ("no required entry", edit(pythonTests={"found": 5, "passed": 4, "notRun": {}}), "required"),
+                ("a test is missing from the totals", python(passed=3), "Python totals"),
+                ("a skip that the policy does not allow", python(notRun={"test_vm_flow.Flow.test_a": "x"}), "Python totals")):
             with self.subTest(name):
                 verified = self.copy("verified")
                 change(verified / "summary.json")
                 self.refused(self.build(run=verified / "replay"), why)
+
+    def test_a_policy_that_requires_nothing_is_refused(self):
+        repo, run = self.copy("repo"), self.copy("verified") / "replay"
+        (repo / "tools/release/tests.json").write_text(json.dumps({"required": [], "optional": {}}))
+        git(repo, "commit", "-qam", "Nothing required")
+        head = git(repo, "rev-parse", "HEAD")
+        (run / "toolchain.txt").write_text((run / "toolchain.txt").read_text().replace(self.head, head))
+        self.seal_run(run, head)
+        summary = json.loads((run.parent / "summary.json").read_text())
+        summary["pythonTests"] = {"found": 0, "passed": 0, "required": {}, "notRun": {}}
+        (run.parent / "summary.json").write_text(json.dumps(summary))
+        self.refused(self.build(run=run, repo=repo), "required Python")
 
     def test_release_notes_of_another_engine_are_refused(self):
         repo, run = self.copy("repo"), self.copy("verified") / "replay"

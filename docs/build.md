@@ -1,12 +1,14 @@
 # Build and verification
 
+[CONTRIBUTING.md](../CONTRIBUTING.md) says which check fits which change. This page has the details.
+
 Run every command from the repository root on Linux.
 
 | To do this | You need |
 |---|---|
 | Run the offline checks | Python 3.11+, Bash, GNU coreutils. No packages, network or credentials |
 | Check or test Blood code | Also Git, jq, curl and the pinned compiler below |
-| Build and replay the engine | The [replay prerequisites](evm-replay.md#prerequisites). x86-64 only |
+| Build, test and replay the engine | The [replay prerequisites](evm-replay.md#prerequisites). x86-64 only. `bash tools/release/verify.sh NEW_DIR` does [all of it](release.md) |
 
 Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md) and the [local Blood skill](../.agents/skills/blood/SKILL.md) before editing Blood code, and give each parallel checkout its own store. `$S/env` from the replay setup does that.
 
@@ -19,7 +21,7 @@ The GitHub-backed queue also needs a signed-in GitHub CLI on the host. `python3 
 
 ## Pinned Blood
 
-[Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) is pinned in [workspace.blood](../workspace.blood) and the [baseline metadata](../parity/data/baselines.json). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The standard CI job checks the compiler, VM test and lint. Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. Record Clang, linker, target and code-generation flags with any native result.
+[Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) is pinned in [workspace.blood](../workspace.blood) and the [baseline metadata](../parity/data/baselines.json). The [installer](../tools/blood/install.sh) supports Linux x86-64 and arm64 and checks the release SHA-256 before unpacking. It redownloads the release to compare an existing installation and preserves any mismatch. It leaves the user's global toolchain untouched. Use a supported x86-64-v3 CPU on x86. The quick CI job checks the compiler, VM test and lint. The [native job](release.md#ci) builds and tests the release binaries. Native builds were tested with Clang 18 and libLLVM 20.1 on x86-64. Record Clang, linker, target and code-generation flags with any native result.
 
 ```bash
 bash tools/blood/check.sh
@@ -42,7 +44,7 @@ python3 -B -m unittest discover -s tests
 python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
 ```
 
-[run.blood](../core/bevm/run.blood) is the fast path that `execute`, `execute_in` and `execute_calls` use for common opcodes. `Frame.step` stays the reference. Change an opcode in both, then run `blood test core/bevm/run_tests.blood` in both engines, which compares them at every gas amount. `--trace` uses `Frame.step` only, so equal traces do not test the fast path. Create frames with `Frame.new` or `Frame.with_buffers`, and see the [changed `Frame` fields](../evidence/performance/build.md#framestarts-and-framescanned) if you read `starts`. The [host checks](../evidence/performance/host.md) ran it on the Osaka corpus without the precompile backend. To time a change against an older commit, use the [Blood-only tools](../evidence/performance/report.md#reproduce).
+[run.blood](../core/bevm/run.blood) is the fast path that `execute`, `execute_in` and `execute_calls` use for common opcodes. `Frame.step` stays the reference. [ADR 0002](adr/0002-reference-step-and-fast-path.md) explains why. Change an opcode in both, then run `blood test core/bevm/run_tests.blood core/bevm/run_depth_tests.blood` in both engines, which compare them at every gas amount and stack depth. `--trace` uses `Frame.step` only, so `compare.py` also runs both engines without it and compares those results. Create frames with `Frame.new` or `Frame.with_buffers`, and see the [changed `Frame` fields](../evidence/performance/build.md#framestarts-and-framescanned) if you read `starts`. The [host checks](../evidence/performance/host.md) ran it on the Osaka corpus without the precompile backend. To time a change against an older commit, use the [Blood-only tools](../evidence/performance/report.md#reproduce).
 
 While developing, `blood build --dev` rebuilds one program in about half the time. If you rebuild several programs after each edit, there is an opt-in script that keeps a warm store for each. It also deletes the old program when its build fails, which plain `blood build` does not.
 

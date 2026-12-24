@@ -5,6 +5,7 @@
 # ran and passed. --expect also requires the four Blood binaries to have the listed digests. See docs/release.md.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+. tools/release/clean-env.sh
 root=$PWD
 die() { echo "NOT VERIFIED: $*" >&2; exit 1; }
 usage='Usage: verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--archive FILE] [--blood DIR] [--offline]'
@@ -28,9 +29,6 @@ commit=$(git rev-parse HEAD)
 began=$SECONDS
 say() { echo "[$((SECONDS - began)) s] $*"; }
 
-# Values left in the caller's shell must not choose what is tested.
-unset BEVM_FRAME REVM_FRAME BEVM_TX TX_DECODE ETH_TRIE NATIVE_PRECOMPILE BEVM_HOSTED STATE_REFERENCE OSAKA_CASES BEVM_CORPUS \
-  ROOT_PYTHON TX_PYTHON BEVM_STATE_PYTHON BEVM_BENCH REVM_BENCH S05_PAIRS DVP_RUNNER DVP_RESULTS BASE RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 say "prepare $S"
 bash tools/evm/prepare.sh "$S" "${prepare[@]}" || die 'The pinned dependencies are not ready. See the message above'
 . "$S/env"
@@ -110,17 +108,32 @@ else
   for part in replay blood_native blood_vm cargo python; do start "$part"; finish "$part"; done
 fi
 
+# The four Blood binaries, with what their bytes depend on. Copy the file to evidence/release-readiness/ to record them.
 digests() { grep -E '^[0-9a-f]{64}  (bevm-frame|bevm-tx|eth-trie|eth-tx)$' "$1" | LC_ALL=C sort -k2; }
-digests "$out/replay/binaries.sha256" > "$out/engine.sha256"
-[[ $(wc -l < "$out/engine.sha256") == 4 ]] || die 'The replay did not list four Blood binaries'
-if [[ -n $expect ]]; then
-  diff <(digests "$expect") "$out/engine.sha256" >&2 || die "The Blood binaries differ from $expect"
+origin() { sed -n "s/^# $2 //p" "$1"; }
+{
+  echo '# Blood release binaries, built and tested by tools/release/verify.sh. See docs/release.md.'
+  echo "# commit $commit"
+  echo "# core $(git rev-parse "$commit:core")"
+  echo "# libLLVM $(sha256sum < "$BLOOD_LIBLLVM" | cut -d' ' -f1)"
+  digests "$out/replay/binaries.sha256"
+} > "$out/engine.sha256"
+[[ $(digests "$out/engine.sha256" | wc -l) == 4 ]] || die 'The replay did not list four Blood binaries'
+(cd "$out/replay/bin" && digests "$out/engine.sha256" | sha256sum --check --quiet) || die 'A binary changed after it was tested'
+if [[ -n $expect ]] && ! diff <(digests "$expect") <(digests "$out/engine.sha256") >&2; then
+  if [[ $(origin "$expect" core) != "$(origin "$out/engine.sha256" core)" ]]; then
+    why='core/ differs from the recorded one. If that is intended, record the new binaries from a verified run'
+  elif [[ $(origin "$expect" libLLVM) != "$(origin "$out/engine.sha256" libLLVM)" ]]; then
+    why='core/ is the recorded one, but libLLVM is not. Use the recorded code generator'
+  else
+    why='core/ and libLLVM are the recorded ones, so this build is not reproducible. Find out why before a release'
+  fi
+  die "The Blood binaries differ from $expect. $why. Everything else passed, see $out"
 fi
-(cd "$out/replay/bin" && sha256sum --check --quiet "$out/engine.sha256") || die 'A binary changed after it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
 python3 -I -B tools/release/summary.py "$out" "$commit" "$expect" $((SECONDS - began)) > "$out/summary.part"
 mv "$out/summary.part" "$out/summary.json"
 sed 's/^NOT RUN/Not run, optional:/;t;d' "$out/logs/python.log"
-cat "$out/engine.sha256"
+digests "$out/engine.sha256"
 echo "VERIFIED $commit in $((SECONDS - began)) s"
 (cd "$out" && sha256sum summary.json)

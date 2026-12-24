@@ -127,6 +127,8 @@ Run `bash tools/ci/verify.sh` and the relevant native checks on a reviewed integ
 
 [Verification](../../.github/workflows/boat.yml) starts on GitHub-hosted Linux. This keeps initial checks available while the private runner is being connected.
 
+The workflow has three jobs. `verify` is quick. `native` builds the release binaries and runs [the whole verification](../release.md) from an empty directory. It is left out only when a pull request changes nothing but documents. `release gate` passes only if both did what they had to. If the owner adds branch rules, `release gate` is the check to require. GitHub counts a skipped `native` as passed.
+
 1. In Boat CI check the linked GitHub account and grant its CI GitHub App access to **mazshakibaii/bevm** if needed. Confirm private repo coverage and billing with the owner.
 2. In [Actions](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml), choose **Run workflow**, branch `main` and runner `boat`. Equivalently run `gh workflow run boat.yml --ref main -f runner=boat`. Confirm the exact SHA, runner label and job result. A job waiting for a runner is inconclusive.
 3. After a successful trial run `gh variable set BEVM_RUNNER --repo mazshakibaii/bevm --body boat` to route PR, integration and main verification to Boat. Delete this variable to return automatic runs to GitHub-hosted Linux. The manual runner selector remains independent.

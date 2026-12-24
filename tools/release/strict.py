@@ -98,6 +98,7 @@ def judge(found, ran, policy):
             else:
                 problems.append(f"{test}: {status}. {detail.strip()}")
         problems += [f"{other}: {status} in {name}. {detail.strip()}" for other, (status, detail) in rows.items()]
+    problems += [] if required else ["the policy requires no class"]
     problems += [f"{n}: required, but it did not run" for n in required if not passed.get(n)]
     problems += [f"{n}: both required and optional" for n in required if named(optional, n)]
     problems += [f"{n}: named as optional, but there is no such test" for n in optional if not any(named([n], t) for t in tests)]

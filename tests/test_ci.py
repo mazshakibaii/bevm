@@ -69,6 +69,22 @@ class Refusals(unittest.TestCase):
             self.assertEqual(os.listdir(temp), [])
 
 
+class Environment(unittest.TestCase):
+    def test_only_listed_settings_of_the_caller_reach_a_verification(self):
+        """Left-over settings must not choose what is built or tested, whether or not anyone thought of them."""
+        planted = dict.fromkeys(("BEVM_FRAME", "REVM_FRAME", "BASE", "RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC", "CARGO_BUILD_TARGET",
+                                 "CARGO_PROFILE_RELEASE_LTO", "CARGO_ENCODED_RUSTFLAGS", "CARGO_TARGET_DIR", "BLOOD_CPU", "BLOOD_STD_STORE",
+                                 "LD_PRELOAD_X", "PYTHONPATH", "GIT_DIR", "S", "S05_PAIRS", "A_NEW_SETTING"), "planted")
+        kept = {"CARGO_HOME": "/kept/cargo", "RUSTUP_TOOLCHAIN": "kept", "BLOOD_LIBLLVM": "/kept/llvm", "https_proxy": "kept"}
+        done = run("bash", "-c", 'function cargo() { :; }; export -f cargo; exec bash -c \'. "$0"; env; type -t cargo\' "$0"',
+                   ROOT / "tools/release/clean-env.sh", **planted, **kept)
+        self.assertNotIn("planted", done.stdout, done.stderr)
+        for name, value in {**kept, "HOME": os.environ["HOME"], "PATH": os.environ["PATH"]}.items():
+            self.assertIn(f"{name}={value}\n", done.stdout)
+        self.assertNotIn("function", done.stdout)
+        self.assertIn(". tools/release/clean-env.sh", (ROOT / "tools/release/verify.sh").read_text())
+
+
 class Wheels(unittest.TestCase):
     """Every Python package that the replay installs has one digest and the version of the reviewed list."""
 

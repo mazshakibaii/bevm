@@ -80,7 +80,10 @@ jobs:
           echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
           python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
       - name: Build, test and replay the release binaries
-        run: bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$RUNNER_TEMP/bevm-env"
+        # A change to the engine must also record its new binaries. If only the code generator differs, the message says so.
+        run: >-
+          bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$RUNNER_TEMP/bevm-env"
+          --expect evidence/release-readiness/engine.sha256
       - name: Show the summary
         run: |
           { echo '```json'; cat "$RUNNER_TEMP/verified/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

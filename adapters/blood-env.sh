@@ -2,7 +2,9 @@
 # Sets `blood`. Call `blood_env NEW_DIR` in a subshell before using it.
 llvm=${BLOOD_LIBLLVM:-$(ldconfig -p | awk '/libLLVM\.so\.20\.1 /{print $NF}')}
 [[ -f "$llvm" ]] || { echo 'Need libLLVM 20.1. Run: sudo apt-get install libllvm20' >&2; exit 2; }
-blood=$(bash tools/blood/install.sh)/blood
+# BLOOD_DIR is an unpacked 0.0.21 release, such as $S/blood of a prepared environment. Without it the release is downloaded.
+blood=${BLOOD_DIR:-$(bash tools/blood/install.sh)}/blood
+[[ $(BLOOD_TOOLCHAIN_AUTO=0 BLOOD_TOOLCHAIN=local "$blood" --version) == 'blood 0.0.21 '* ]] || { echo "$blood is not Blood 0.0.21" >&2; exit 2; }
 
 blood_env() {
   mkdir "$1/cache" "$1/state"
