@@ -16,8 +16,8 @@ It is written in Blood (`.blood`), a pre-alpha language newer than your training
 Split tasks so no two edit the same file, and give each one the test that proves it. Run up to 4 at once on this machine, one git worktree each, managed with Worktrunk (`wt`):
 
 1. Commit your own work first. Worktrees start from the last commit.
-2. Create one per task: `wt switch -c NAME -b @ --no-cd`. `-b @` branches from the current branch; without it you get the default branch, which may lack current work.
-3. Start one subagent per worktree, all in one message. Give each the printed path, tell it to work only there and to commit when `blood test` passes. Leave out `isolation: "worktree"`, which would make a second worktree.
+2. Create one per task: `wt switch -c NAME -b @ --no-cd`. `-b @` branches from the current branch; without it you get the default branch, which may lack current work. NAME is a branch, so give it a type, such as `feat/order-book`.
+3. Start one subagent per worktree, all in one message. Give each the printed path, tell it to work only there, to run `bun install --frozen-lockfile` first and to commit when `blood test` passes. Leave out `isolation: "worktree"`, which would make a second worktree.
 4. From the main checkout, merge one at a time: `wt merge "$(git branch --show-current)" -b NAME --no-squash -y`. It rebases, runs the checks in `.config/wt.toml`, merges, and removes the worktree.
 5. If a merge stops, fix the cause in that worktree (finish the rebase if there was a conflict) and run the merge again. `--no-hooks` would skip the checks, so leave it off.
 
@@ -25,9 +25,36 @@ For engine work, prepare the [replay tools](docs/evm-replay.md) once and source 
 
 For more than 4 tasks, use Claude cloud sessions on the `vena` environment, which all four repos share, one branch each. They draw on the user's Claude usage, so get the user's go-ahead on the number first.
 
+## Branches and commits
+
+Both follow [Conventional Commits](https://www.conventionalcommits.org). Name a branch `type/short-name`, such as `feat/order-book` or `perf/hash-cache`. Write a commit or pull request title as `type: what changed`, such as `fix: refuse an empty order`. The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style` and `revert`.
+
+- Run `bun install --frozen-lockfile` at the root of every fresh checkout or worktree. It installs the Husky hook, and commitlint then checks each commit message. `wt merge` and CI check them again, and CI checks the pull request title. Never use `--no-verify`. Reword the message that `git revert` writes to `revert: ...`.
+- A cloud session may start on a `claude/...` branch. The user wants it renamed before the first push: `git branch -m type/short-name`.
+
+## Review
+
+Every pull request gets an adversarial review before it merges. Once its checks pass:
+
+1. Start one `adversarial-reviewer` subagent. It must start fresh, so give it only the base, the head and the issue numbers, never your own view of the work. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/adversarial-reviewer.md`.
+2. Fix the findings you can confirm, each with a test that was red first. Then start a second fresh reviewer on the new head. Two rounds is the limit; what remains goes to the user.
+3. Show the user the verdict and every finding from both rounds, marked fixed, open or disputed, with your reason for each dispute. List the user's decisions first.
+
 ## Shipping
 
-The user allows the main agent to merge into `main` without asking each time. Push the branch, open a pull request, wait for every check to pass on its last commit, then merge it with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge.
+Push the branch, open a pull request, and take it through [review](#review). The user allows the main agent to merge into `main` without asking each time, when all of these hold:
+
+- Every check passes on the latest commit, and there are no conflicts or open review comments.
+- The last verdict is "merge", or you fixed everything it listed.
+- Nothing is left for the user to decide, and no finding is disputed.
+
+Otherwise ask the user, and don't start work that depends on it until it merges.
+
+Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge. Tell the user what merged.
+
+## Performance
+
+The newest `evidence/benchmarks-*/report.md` records how BEVM compares with REVM. To make a workload faster, start one `performance-optimiser` subagent per benchmark, with the benchmark, the files it may edit and its worktree. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/performance-optimiser.md`. Run one at a time, because parallel runs spoil each other's timings. Its own timings only guide the work. Publish a figure only from a valid run under `experiments/workloads/RULE.md`, in a new evidence report.
 
 ## Evidence
 

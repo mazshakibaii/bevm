@@ -1,0 +1,25 @@
+name: Commit messages
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bash tools/ci/commits.sh ${{ github.event.pull_request.base.sha }}
+      - run: printf '%s\n' "$TITLE" | bunx --bun commitlint --verbose
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
