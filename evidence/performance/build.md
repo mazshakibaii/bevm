@@ -42,7 +42,7 @@ bash experiments/performance/build/build.sh OUT_DIR bevm_tx     # one
 bash experiments/performance/build/measure.sh NEW_DIR           # one sample and the controls, about 40 s
 ```
 
-Stores live in `$BLOOD_DB.programs`. The script refuses stores that belong to another checkout and a second build in the same one. To start a new checkout warm, copy that directory to its own `$BLOOD_DB.programs` and delete the `checkout` file inside. Tried once at the same commit: all four programs were ready in 0.55 s with the same hashes.
+Stores live in `$BLOOD_DB.programs`. The script accepts only these four program names, each once, and checks them before touching a file. It refuses stores that belong to another checkout and a second build in the same one. To start a new checkout warm, copy that directory to its own `$BLOOD_DB.programs` and delete the `checkout` file inside. Tried once at the same commit: all four programs were ready in 0.55 s with the same hashes.
 
 ## Stale programs
 
@@ -77,6 +77,7 @@ Own stores in turn, without lanes, took 10.3 s clean. The Blood daemon and in-me
 - **Two lanes use eight jobs.** With fewer than eight CPUs the script uses one lane. On a host shared by several agents, run it under `taskset -c 0-3` to get the same.
 - Kept stores are for the edit loop. Release evidence should still come from empty stores, as `replay.sh` and `check.sh` do. Neither was changed.
 - "Clean" means empty stores with the compiler and sources already in the system's file cache.
+- The timings predate the name check and unique temporary file in `build.sh`.
 - One edit, three samples, one host. No full gate, corpus or `blood test` run. `bevm_tx` changed hash with the edit, but only `bevm` was run.
 - The stores for four programs take about 150 MB. Growth over many edits was not measured.
 

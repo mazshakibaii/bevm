@@ -8,6 +8,12 @@ cd "$(dirname "$0")/../../.."
 keep=${BLOOD_DB:?source the prepared env first}.programs
 out=$(realpath -m "$1"); shift
 [ $# -gt 0 ] || set -- bevm_tx bevm eth_tx eth_trie # largest first
+seen=' '
+for p; do # Names become paths below, so check them all before touching a file.
+  case $p in bevm_tx | bevm | eth_tx | eth_trie) ;; *) echo "unknown program: $p" >&2; exit 2 ;; esac
+  case $seen in *" $p "*) echo "repeated program: $p" >&2; exit 2 ;; esac
+  seen+="$p "
+done
 mkdir -p "$keep" "$out"
 exec 9> "$keep/lock"
 flock -n 9 || { echo "another build is using $keep" >&2; exit 2; }
@@ -18,16 +24,17 @@ lanes=1
 if [ "$(nproc)" -ge 8 ]; then lanes=2; export BLOOD_JOBS=4 BLOOD_JOBSERVER_SLOTS=8; fi
 
 one() {
-  local d=$keep/$1
+  local d=$keep/$1 tmp=
   mkdir -p "$d"
-  if BLOOD_DB=$d/store BLOOD_OBJ_CACHE=$d/objs blood build "$1.cli.main" --release -o "$d/program" > "$d/log" 2>&1; then
-    cp "$d/program" "$out/.$1.new" && mv "$out/.$1.new" "$out/$1"
-  else # Blood leaves the previous program in place, which would then be run by mistake
-    rm -f "$out/$1"
-    echo "FAILED $1, removed $out/$1" >&2
-    tail -20 "$d/log" >&2
-    return 1
+  if BLOOD_DB=$d/store BLOOD_OBJ_CACHE=$d/objs blood build "$1.cli.main" --release -o "$d/program" > "$d/log" 2>&1 \
+    && tmp=$(mktemp "$out/.$1.XXXXXXXX") && cp --preserve=mode "$d/program" "$tmp" && mv -fT "$tmp" "$out/$1"; then
+    return
   fi
+  # Blood leaves the previous program in place after a failed build, which would then be run by mistake.
+  rm -f "$out/$1" ${tmp:+"$tmp"}
+  echo "FAILED $1, removed $out/$1" >&2
+  tail -20 "$d/log" >&2
+  return 1
 }
 export -f one
 export keep out
