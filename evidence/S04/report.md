@@ -73,7 +73,14 @@ A run writes only to a new or empty directory, so a replay cannot mix with commi
 
 ## Checks
 
-@@CHECKS@@
+From a fresh clone at `59238d9aaeb5b215408e9e8a97541916f67b5d27`:
+
+- `bash tools/ci/verify.sh` exited 0, with 83 repository tests (1 skipped, the DvP live replay), 10 kit tests and 10,000 toy traces.
+- `bash tools/blood/check.sh` exited 0, so the new files do not disturb the workspace.
+- A full replay matched all 54 committed rows and the VM probe matched its log, apart from clock readings. Conflicting `RUSTFLAGS` and `BLOOD_CPU` values were set on purpose and ignored.
+- A one-case replay into `evidence/S04` and into a finished replay was refused both times. A stand-in `rustc` reporting no bare target stopped the run as inconclusive before anything was written.
+
+The original stage results, diagnostics, VM log and first red log are unchanged since `f289715`. The commit that adds this section changes only this report. Its own verify result is in the handoff.
 
 ## Failures and changes along the way
 
