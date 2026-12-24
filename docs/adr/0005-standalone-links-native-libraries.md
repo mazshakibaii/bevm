@@ -12,7 +12,7 @@ An opt-in program, built by [standalone/build.sh](../../standalone/build.sh), jo
 
 - **Blood keeps the Ethereum rules.** Gas, input lengths, padding and rollback are Blood. C and C++ code only adapts the libraries. The project writes no cryptographic arithmetic.
 - **A fault is not an EVM result.** If a library fails for a reason of its own, the reply is `error`. It never becomes a failed call or an invalid transaction.
-- **The packages in `core/` link nothing.** The engine has one hook, `native_direct`, which answers nothing in a normal build. The standalone build replaces that file in a temporary workspace, so the library API, the replay and their binaries stay free of the native code.
+- **The packages in `core/` link nothing.** The engine asks a Blood service, `NativeBackend`, that answers nothing unless a program's `main` provides a linked one. The standalone build adds that one in a temporary workspace, so the library API, the replay and their binaries stay free of the native code.
 
 ## Consequences
 

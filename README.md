@@ -61,7 +61,7 @@ The optional [standalone program](docs/standalone.md) executes signed transactio
 
 ```bash
 bash standalone/build.sh ./bevm-signed
-./bevm-signed < standalone/example.jsonl
+./bevm-signed --chain-id 1337 < standalone/example.jsonl
 ```
 
 ## Benchmarks

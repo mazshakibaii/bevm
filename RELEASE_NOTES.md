@@ -18,6 +18,8 @@ blood run transfer.main
 - All 18 Osaka precompile addresses through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.
 
+**Using precompiles from Blood?** `bevm.Native` has two new fields, `in_process` and `fault`. Create it with `Native.off()` or `Native.with_answers()`, which work as before. `eth_tx.decode_on` and `bevm.tx_apply_direct` are new. No function changed its signature.
+
 **Upgrading a frame integration?** Direct constructors now need the `scanned` field. The jump destination cache covers only the scanned prefix. See the [migration notes](evidence/performance/build.md#framestarts-and-framescanned).
 
 ## Performance

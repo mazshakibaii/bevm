@@ -11,7 +11,7 @@ blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, val
 2. The bridge asks the backend and runs the **whole case again** from its original prestate with every answer so far.
 3. An answer applies only to exactly the same address, gas and input. [ADR 0003](adr/0003-precompiles-by-restart.md) says why it works this way. This repeats until the case ends or a limit is reached.
 
-`bevm-tx` without `--native`, and the bridge without `--backend`, report precompile calls as `unsupported`. In Blood, use `tx_apply_with` or `execute_calls_with` and a `Native`. After an unsupported result, `native.pending` holds the request. The plain functions pass `Native.off()`.
+`bevm-tx` without `--native`, and the bridge without `--backend`, report precompile calls as `unsupported`. In Blood, use `tx_apply_with` or `execute_calls_with` and a `Native`. After an unsupported result, `native.pending` holds the request. The plain functions pass `Native.off()`. `tx_apply_direct` takes the answers from a [linked backend](standalone.md#use-from-blood).
 
 The optional [standalone program](standalone.md#precompiles) answers the calls in its own process instead. The rest of this page is about the backend.
 
