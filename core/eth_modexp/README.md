@@ -19,11 +19,11 @@ For a modulus of n words and an exponent of e bits, the division makes each step
 
 ## The exponent's head
 
-The pseudocode in EIP-7883 takes the exponent's low 256 bits (`exponent & (2**256 - 1)`) for its bit count. This code takes the first 32 bytes, as EIP-198 defines and as the execution specification does. The EIP's own price for `modexp_guido_1_even`, 51136, only fits the first 32 bytes. That vector is in the tests.
+The pseudocode in EIP-7883 takes the exponent's low 256 bits (`exponent & (2**256 - 1)`) for its bit count. This code takes the first 32 bytes, as EIP-198 defines and as the execution specification does. The EIP's own price for `modexp_guido_1_even`, 51136, only fits the first 32 bytes. The vectors in the tests have exponents of up to 216 bytes.
 
 ## Test
 
-`blood test core/eth_modexp` runs the rules, 26 published vectors and 32 more from Python's `pow`. [vectors.py](tests/vectors.py) writes those vectors, and compares a built program with all 45 published vectors and any number of random ones:
+`blood test core/eth_modexp` runs the rules and 64 vectors with results from Python's `pow`. [vectors.py](tests/vectors.py) writes those vectors. It also compares a built program with the 45 vectors that go-ethereum publishes, which you download, and any number of random ones:
 
 ```
 bash experiments/modexp/build.sh NEW_DIR

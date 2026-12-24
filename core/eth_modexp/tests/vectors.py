@@ -1,10 +1,11 @@
-"""Vectors for the MODEXP precompile. The expected values are published, or Python's `pow` and the text of the EIPs.
+"""Vectors for the MODEXP precompile. The expected values are Python's `pow` and the text of the EIPs, or published.
 
-usage: vectors.py write GETH_JSON              rewrites ../vectors_tests.blood
+usage: vectors.py write                        rewrites ../vectors_tests.blood, from random inputs only
        vectors.py check PROBE GETH_JSON [COUNT]   compares a program with every published vector and COUNT random ones
 
 GETH_JSON is modexp_eip7883.json of go-ethereum v1.17.12, checked by its hash:
 https://raw.githubusercontent.com/ethereum/go-ethereum/d3ba1c855165511672968a391c4b51dbfc8db3a0/core/vm/testdata/precompiles/modexp_eip7883.json
+It has its own licence, so nothing of it is copied into this repository.
 PROBE reads lines of `GAS 0 INPUT` and answers `halted` or `GAS_USED OUTPUT 0`. See experiments/modexp.
 """
 import collections
@@ -88,11 +89,11 @@ def generated(rng, kinds, sizes, exponents):
         yield kind, pack(base, operand(rng, rng.choice(exponents)), modulus(rng, size, kind))
 
 
-def write(geth):
-    groups = {"published by go-ethereum": [data for _, data, _, _ in published(geth) if len(data) < 350]}
+def write():
+    groups = {}
     rng = random.Random(SEED)
     for kind, name in (("odd", "odd moduli"), ("even", "even moduli"), ("power", "powers of two"), ("any", "any moduli")):
-        groups[name] = [data for _, data in generated(rng, [kind] * 8, EDGES[1:-1], (0, 1, 2, 5, 32, 33, 40))]
+        groups[name] = [data for _, data in generated(rng, [kind] * 16, EDGES[1:-1], (0, 1, 2, 5, 32, 33, 40, 81, 216))]
     tests = []
     for name, group in groups.items():
         for at in range(0, len(group), 8):  # The VM limits the memory of one test.
@@ -136,6 +137,6 @@ def check(probe, geth, count):
 
 
 if sys.argv[1] == "write":
-    write(sys.argv[2])
+    write()
 else:
     check(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 20000)
