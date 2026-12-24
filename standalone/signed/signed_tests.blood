@@ -131,3 +131,12 @@ test "what the engine cannot hold is unsupported unless the bytes are invalid an
         assert signed_answer("c1", other, 1337) == sg_stopped("invalid", "INVALID_CHAINID")
     }
 }
+
+/// The code at 0xdd calls the identity precompile with all its gas and ignores the result.
+test "a precompile that the host cannot answer is an error and never an Ethereum result" {
+    let line = sg_line(SG_LEGACY).replace("0x465f5260205ff3", "0x5f5f5f5f5f60045af100")
+    provide { LinkedNative } { assert signed_answer("c1", line, 1337).contains("\"status\":\"accepted\"") }
+    provide { CrLib, NativeBackend.Absent } {
+        assert signed_answer("c1", line, 1337) == sg_stopped("error", "opcode 0xf1")
+    }
+}
