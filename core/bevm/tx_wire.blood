@@ -88,9 +88,7 @@ priv fn txw_env(c: std.json.Cursor) -> Env fails { TxUnsupported, std.json.Bad, 
     if txw_field_quantity(c, "currentDifficulty")? != Word.of(0) {
         fail TxUnsupported { reason: "currentDifficulty is not zero" }
     }
-    if txw_field_quantity(c, "currentExcessBlobGas")? != Word.of(0) {
-        fail TxUnsupported { reason: "currentExcessBlobGas is not zero" }
-    }
+    let excess = txw_u64(txw_field_quantity(c, "currentExcessBlobGas")?, "currentExcessBlobGas")?
     Env {
         chain_id: Word.of(1)
         number: txw_u64(txw_field_quantity(c, "currentNumber")?, "currentNumber")?
@@ -99,8 +97,7 @@ priv fn txw_env(c: std.json.Cursor) -> Env fails { TxUnsupported, std.json.Bad, 
         gas_limit: txw_u64(txw_field_quantity(c, "currentGasLimit")?, "currentGasLimit")?
         base_fee: txw_field_quantity(c, "currentBaseFee")?
         prevrandao: txw_field_quantity(c, "currentRandom")?
-        // EIP-4844: the minimum price, 1, when there is no excess.
-        blob_base_fee: Word.of(1)
+        blob_base_fee: blob_price(excess)?
         hashes: []
         origin: Word.of(0)
         gas_price: Word.of(0)
