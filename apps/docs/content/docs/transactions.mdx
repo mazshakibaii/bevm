@@ -44,7 +44,9 @@ A `TxAuthorization` carries `chain_id`, `address`, `nonce` and `authority`. The 
 
 ### Chain ID
 
-The transaction path is tested on chain ID 1 only. The decoder in `eth_tx` holds chain 1 as a constant and reports any other chain as `INVALID_CHAINID`, because its input carries no chain configuration. `Tx` itself has no chain field, since the chain is checked before the engine sees the transaction.
+`eth_tx.decode` accepts chain 1. `eth_tx.decode_on(raw, chain_id)` accepts the chain you name. Both report a transaction signed for another chain as `INVALID_CHAINID`. A legacy signature without a chain ID is valid on every chain.
+
+`Tx` has no chain field, since the chain is checked before the engine sees the transaction. Set `env.chain_id` to the same chain. It is what `CHAINID` returns, and it decides which type 4 authorizations apply. The frozen fixtures use chain 1 only, so other chain IDs rest on smaller tests.
 
 ## The receipt
 
@@ -96,7 +98,7 @@ BEVM does not do the block-level work around them. System calls, withdrawals, th
 
 ## Precompiles
 
-With plain `tx_apply`, a call to any of the 18 Osaka precompile addresses makes the whole transaction `TxUnsupported`. Use `tx_apply_with` and a `Native` to supply answers from a backend. [Native precompiles](/precompiles) shows how.
+With plain `tx_apply`, a call to any of the 18 Osaka precompile addresses makes the whole transaction `TxUnsupported`. Use `tx_apply_with` and a `Native` to supply answers from an outside backend, or `tx_apply_direct` with a backend linked into your program. [Native precompiles](/precompiles) covers both. To start from signed bytes without writing Blood, use the [standalone program](/standalone).
 
 ## State roots
 

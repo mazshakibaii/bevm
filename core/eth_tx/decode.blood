@@ -1,7 +1,7 @@
 /// Ethereum transaction decoding, legacy and types 1 to 4. No hashing and no signature recovery.
 namespace eth_tx
 
-/// The only chain accepted. Transaction bytes arrive without a chain configuration.
+/// The chain `decode` accepts. `decode_on` takes any other.
 pub const CHAIN_ID: u64 = 1
 
 /// secp256k1 group order, and half of it rounded down (EIP-2).
@@ -252,10 +252,20 @@ priv fn exceeds(n: [u8], limit: [u8]) -> bool {
     false
 }
 
+/// The chain in an EIP-155 `v` of 35 or more, or `.None` if it is over 64 bits. Such a `v` can take 66 bits.
+priv fn legacy_chain(v: [u8]) -> Option<u64> {
+    if v.len() > 9 { return .None }
+    let top: u64 = if v.len() == 9 { v[0].to_u64() } else { 0 }
+    let low = small(v[(if v.len() == 9 { 1 } else { 0 })..v.len()])
+    if low < 35 { top -= 1 }
+    if top > 1 { return .None }
+    .Some((top << 63) | (low.wrapping_sub(35) >> 1))
+}
+
 /// Range checks after the whole shape is known. No curve arithmetic.
-priv fn check_signature(tx: Tx) fails { Invalid } {
+priv fn check_signature(tx: Tx, chain_id: u64) fails { Invalid } {
     // EELS compares a typed chain ID before it looks at the signature.
-    if tx.kind > 0 && (tx.chain_id.len() > 8 || small(tx.chain_id) != CHAIN_ID) { fail Invalid { name: CHAIN } }
+    if tx.kind > 0 && (tx.chain_id.len() > 8 || small(tx.chain_id) != chain_id) { fail Invalid { name: CHAIN } }
     // r = ORDER is out of range too. s stops at half the order, which is itself allowed.
     let r_ok = !tx.r.is_empty() && !exceeds(tx.r, ORDER) && tx.r.view_of() != ORDER
     if !r_ok || tx.s.is_empty() || exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
@@ -263,11 +273,12 @@ priv fn check_signature(tx: Tx) fails { Invalid } {
         if tx.v.len() > 1 || small(tx.v) > 1 { fail Invalid { name: VRS } }
         return
     }
-    if tx.v.len() > 8 { fail Invalid { name: CHAIN } }
-    let v = small(tx.v)
-    if v == 27 || v == 28 { return }
-    if v < 35 { fail Invalid { name: VRS } }
-    if (v - 35) / 2 != CHAIN_ID { fail Invalid { name: CHAIN } }
+    if tx.v.len() <= 1 {
+        let v = small(tx.v)
+        if v == 27 || v == 28 { return }
+        if v < 35 { fail Invalid { name: VRS } }
+    }
+    if legacy_chain(tx.v) != .Some(chain_id) { fail Invalid { name: CHAIN } }
 }
 
 /// Open the outer list, which must fill `raw` from `at` exactly.
@@ -283,9 +294,13 @@ priv fn envelope(raw: [u8], at: u64) -> Walk fails { Invalid } {
     Walk { at: outer.start, end: outer.end }
 }
 
-/// Decode one transaction from its EIP-2718 bytes. Fields are read in order and the first fault wins.
-/// Signature and chain rules follow once the shape is complete.
-pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } {
+/// `decode_on` for chain 1.
+pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } { decode_on(raw, CHAIN_ID)? }
+
+/// Decode one transaction for `chain_id` from its EIP-2718 bytes. Fields are read in order and the first fault wins.
+/// Signature and chain rules follow once the shape is complete. A legacy `v` of 27 or 28 holds on every chain.
+/// The chain of an authorization is left to execution, which skips a tuple for another chain.
+pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } {
     if raw.is_empty() { fail Invalid { name: "RLP_ERROR_EOF" } }
     let head = raw[0]
     if head == 0 || (head > 4 && head < 0x80) || head == 0xff { fail Invalid { name: "TYPE_NOT_SUPPORTED" } }
@@ -295,9 +310,9 @@ pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } {
     if kind == 3 && !w.is_done() && raw[w.at] >= 0xc0 {
         fail Unsupported { reason: "type 3 network wrapper with blobs" }
     }
-    let chain_id: Vec<u8> = []
+    let named: Vec<u8> = []
     if kind > 0 {
-        chain_id = w.int(raw, Rule { shape: CHAIN, zeros: CHAIN, size: SIZE, long: CHAIN, max: 32 })?
+        named = w.int(raw, Rule { shape: CHAIN, zeros: CHAIN, size: SIZE, long: CHAIN, max: 32 })?
     }
     let nonce = w.nonce(raw)?
     let gas_price: Vec<u8> = []
@@ -334,10 +349,10 @@ pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } {
         for h in blob_hashes { if h[0] != 1 { fail Invalid { name: BLOB_HASH } } }
     }
     let tx = Tx {
-        kind, chain_id, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
+        kind, chain_id: named, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
         access_list, blob_fee, blob_hashes, authorizations, v, r, s
     }
-    check_signature(tx)?
+    check_signature(tx, chain_id)?
     if kind == 4 && tx.authorizations.is_empty() { fail Invalid { name: EMPTY_LIST } }
     tx
 }

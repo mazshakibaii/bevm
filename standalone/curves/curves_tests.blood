@@ -1,0 +1,77 @@
+/// The BN254 precompiles' gas and input rules. Points come from EIP-196, EIP-197 and EIP-1108.
+namespace bevm
+
+priv fn cut_words(words: [u8]) -> Vec<u8> {
+    let input: Vec<u8> = []
+    for w in words {
+        for _ in 0..31 { input.push(0) }
+        input.push(w)
+    }
+    input
+}
+
+/// `.Some(output)` if the call succeeded with exactly `gas_used`.
+priv fn cut_done(address: u64, gas: u64, input: [u8], want: u64) -> Option<Vec<u8>> needs { CuLibrary } {
+    match curves_call(address, gas, input) {
+        .Some(.Done { gas_used, output }) if gas_used == want => .Some(output)
+        _ => .None
+    }
+}
+
+priv fn cut_halts(address: u64, gas: u64, input: [u8]) -> bool needs { CuLibrary } { curves_call(address, gas, input) is .Some(.Halted) }
+
+test "addition and multiplication charge a flat price and pad their input" {
+    provide { CuLibrary } {
+        let zero = cut_words([0, 0])
+        assert cut_done(6, 150, [], 150) == .Some(zero.clone())
+        assert cut_done(7, 6000, [], 6000) == .Some(zero.clone())
+        let g = cut_words([1, 2])
+        assert cut_done(6, 1000, g, 150) == .Some(g.clone())
+        assert cut_done(7, 9000, cut_words([1, 2, 1]), 6000) == .Some(g.clone())
+        assert cut_done(7, 9000, g, 6000) == .Some(zero.clone())
+    }
+}
+
+test "input past the last argument is ignored" {
+    provide { CuLibrary } {
+        let g = cut_words([1, 2])
+        assert cut_done(6, 150, cut_words([1, 2, 0, 0, 9]), 150) == .Some(g.clone())
+        assert cut_done(7, 6000, cut_words([1, 2, 1, 9]), 6000) == .Some(g.clone())
+    }
+}
+
+test "one gas short halts" {
+    provide { CuLibrary } {
+        assert cut_halts(6, 149, [])
+        assert cut_halts(7, 5999, [])
+        assert cut_halts(8, 44999, [])
+        assert cut_halts(8, 78999, cut_words([0, 0, 0, 0, 0, 0]))
+    }
+}
+
+test "a point off the curve halts" {
+    provide { CuLibrary } {
+        assert cut_halts(6, 150, cut_words([1, 1]))
+        assert cut_halts(6, 150, cut_words([0, 0, 1, 1]))
+        assert cut_halts(7, 6000, cut_words([1, 1, 0]))
+        assert cut_halts(8, 79000, cut_words([1, 1, 0, 0, 0, 0]))
+        assert cut_halts(8, 79000, cut_words([0, 0, 1, 0, 1, 0]))
+    }
+}
+
+test "a pairing takes whole pairs and none at all is true" {
+    provide { CuLibrary } {
+        let yes = cut_words([1])
+        assert cut_done(8, 45000, [], 45000) == .Some(yes.clone())
+        assert cut_done(8, 79000, cut_words([0, 0, 0, 0, 0, 0]), 79000) == .Some(yes.clone())
+        assert cut_halts(8, 1000000, cut_words([0, 0, 0, 0, 0]))
+        assert cut_halts(8, 1000000, [0])
+    }
+}
+
+test "another address is not an Ethereum result" {
+    provide { CuLibrary } {
+        assert curves_call(5, 1000000, []) is .None
+        assert curves_call(9, 1000000, []) is .None
+    }
+}

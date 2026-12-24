@@ -42,18 +42,20 @@ pub fn execute_calls(
 /// `execute_calls` with precompiles from `native`. If the outcome is `Unsupported`, look at `native.pending`.
 pub fn execute_calls_with(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut native: Native, mut s: State
-) -> Outcome { execute_owned(move f, fork, code.to_vec(), ctx, env, mut native, mut s) }
+) -> Outcome {
+    provide { NativeBackend.Absent } { execute_owned(move f, fork, code.to_vec(), ctx, env, mut native, mut s) }
+}
 
-/// `execute_calls_with` for a caller that has its own copy of the code.
+/// `execute_calls_with` for a caller that has its own copy of the code and a backend.
 priv fn execute_owned(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, mut native: Native, mut s: State
-) -> Outcome { run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
+) -> Outcome needs { NativeBackend } { run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
 
 /// `execute_calls_with` with `limit` in place of CALL_HELD_LIMIT.
 priv fn run_calls(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, limit: u64, mut native: Native
     mut s: State
-) -> Outcome {
+) -> Outcome needs { NativeBackend } {
     let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
     let mark = s.checkpoint()
     let run = ActiveCall {
@@ -99,7 +101,7 @@ priv fn run_calls(
 /// most `limit` bytes.
 priv fn take_turn(
     mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut native: Native, mut s: State
-) -> Turn {
+) -> Turn needs { NativeBackend } {
     run_ahead_in(mut run.frame, mut run.jumps, run.code, run.ctx, env, mut s)
     let op = run.frame.opcode(run.code)
     let creates = is_create_op(op)
@@ -126,7 +128,7 @@ priv fn take_turn(
 priv fn start(
     mut run: ActiveCall, fork: Fork, request: CallRequest, depth: u64, held: u64, limit: u64, mut native: Native
     mut s: State
-) -> Turn fails { Halt } {
+) -> Turn needs { NativeBackend } fails { Halt } {
     let op = request.op
     let value = request.value
     let has_value = value != Word.of(0)

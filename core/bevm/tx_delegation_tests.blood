@@ -74,6 +74,21 @@ test "each tuple check skips the tuple, and only the later ones leave the author
     assert dl_probe(dl_auth(1, DL_CODE, 7, known), [], false)? == 46103
 }
 
+test "authorizations and CHAINID follow the configured chain" {
+    // CHAINID, PUSH0, SSTORE by the target: 2 + 2 + 22100. An applied tuple gives back 12500.
+    for c in [(10u64, true), (0, true), (1, false), (11, false)] {
+        let s = txt_state(2000000, [0x46, 0x5f, 0x55])
+        s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(6, 0, [])))
+        let env = txt_env(TXT_BENEFICIARY)
+        env.chain_id = Word.of(10)
+        let tx = dl_tx(TXT_TARGET, 100000, 0, [dl_auth(c.0, DL_CODE, 6, dl_known())])
+        let r = tx_transition(tx, txt_plan(46000, 21000), mut env, mut s)?
+        assert r.success && r.gas_used == (if c.1 { 55604 } else { 68104 })
+        assert if c.1 { dl_has(s, DL_AUTHORITY, 7, dl_code(0xdd)) } else { dl_has(s, DL_AUTHORITY, 6, []) }
+        assert (s.slot(txt_key(TXT_TARGET, 0))?).current == Word.of(10)
+    }
+}
+
 test "later tuples see earlier ones, and address zero removes the code" {
     let s = txt_state(2000000, [])
     let env = txt_env(TXT_BENEFICIARY)

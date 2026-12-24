@@ -95,3 +95,36 @@ test "legacy signature ranges and chain" {
     ]
     for c in cases { assert verdict(legacy("09", "01", "825208", TO, "80", "80", c.0)) == c.1 }
 }
+
+/// `verdict` on a chosen chain.
+priv fn verdict_on(hex: str, chain: u64) -> str {
+    try {
+        let _ = decode_on(std.enc.hex_decode_vec(hex)?, chain)?
+        "ok"
+    } catch {
+        Invalid { name } => name
+        Unsupported { reason } => reason
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+test "a legacy signature belongs to the chain it is decoded on" {
+    // EIP-155: v is 35 + 2 * chain + parity, worked out by hand. 27 and 28 name no chain.
+    let top = std.u64.MAX
+    let cases: Vec<(str, u64, str)> = [
+        ("1b", 10, "ok"), ("1c", top, "ok"), ("37", 10, "ok"), ("38", 10, "ok"),
+        ("36", 10, "INVALID_CHAINID"), ("39", 10, "INVALID_CHAINID"), ("25", 10, "INVALID_CHAINID"),
+        ("37", 1, "INVALID_CHAINID"), ("22", 10, "INVALID_SIGNATURE_VRS"),
+        ("23", 0, "ok"), ("24", 0, "ok"), ("25", 0, "INVALID_CHAINID"),
+        ("830150f7", 43114, "ok"), ("830150f8", 43114, "ok"), ("830150f9", 43114, "INVALID_CHAINID"),
+        // v is over 64 bits from chain 2^63 - 18.
+        ("88ffffffffffffffff", 0x7fffffffffffffee, "ok"), ("89010000000000000000", 0x7fffffffffffffee, "ok"), ("89010000000000000001", 0x7fffffffffffffee, "INVALID_CHAINID"),
+        ("89010000000000000001", 0x7fffffffffffffef, "ok"), ("89010000000000000000", 0x7fffffffffffffef, "INVALID_CHAINID"),
+        ("89020000000000000021", top, "ok"), ("89020000000000000022", top, "ok"),
+        ("89020000000000000020", top, "INVALID_CHAINID"), ("89020000000000000023", top, "INVALID_CHAINID"),
+        // These agree with chain 1 only in their low 64 bits.
+        ("89010000000000000025", 1, "INVALID_CHAINID"), ("89020000000000000025", 1, "INVALID_CHAINID"),
+        ("8a01000000000000000025", 1, "INVALID_CHAINID")
+    ]
+    for c in cases { assert verdict_on(legacy("09", "01", "825208", TO, "80", "80", "${c.0}$R$S"), c.1) == c.2 }
+}

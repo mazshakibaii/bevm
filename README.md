@@ -55,6 +55,15 @@ cd bevm
 
 </details>
 
+### Run signed transactions
+
+The optional [standalone program](docs/standalone.md) executes signed transaction bytes in one process, with sender recovery and all 18 Osaka precompiles. It needs no Python or Rust.
+
+```bash
+bash standalone/build.sh ./bevm-signed
+./bevm-signed --chain-id 1337 < standalone/example.jsonl
+```
+
 ## Benchmarks
 
 BEVM was faster than REVM on all four transaction workloads in this test. It executed the 256 transactions of the mixed block in **0.77 ms**. REVM took **1.26 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
@@ -108,7 +117,8 @@ The [verified run](evidence/transactions/performance/report.md#checks) also pass
 | How the interpreter caches the top stack word | [Interpreter](core/bevm/run.blood) · [Single-step execution](core/bevm/frame.blood) |
 | What happens when a contract calls another contract and it reverts | [Calls](core/bevm/calls.blood) · [Host API](docs/host-api.md) |
 | How signed bytes turn into state changes | [Transaction decoder](core/eth_tx) · [Execution](core/bevm_tx) · [State roots](core/eth_trie) |
-| Which parts use Python and Rust | [Python sender recovery](adapters/tx/README.md) · [Rust precompiles](docs/precompiles.md) |
+| Which parts of the replay use Python and Rust | [Python sender recovery](adapters/tx/README.md) · [Rust precompiles](docs/precompiles.md) |
+| How the standalone program links native libraries | [Guide](docs/standalone.md) · [Decision](docs/adr/0005-standalone-links-native-libraries.md) |
 
 ## Development
 

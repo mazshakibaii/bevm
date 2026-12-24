@@ -1,0 +1,72 @@
+---
+title: Run signed transactions
+description: Build the optional standalone program and run a signed example on chain 1337, with signer recovery and precompiles in one process.
+---
+
+`bevm-signed` takes signed Osaka transactions as bytes, with their state and block context. It recovers the signers, runs the BEVM engine and answers all 18 precompiles in one process. At run time it needs no Python, Rust, helper program or network.
+
+It is optional and experimental. If you want to embed the library, the [quickstart](/quickstart) is the shorter road.
+
+## Build it
+
+You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils and libLLVM 20.1. You also need Clang 18 with the C++ headers and static runtime of GCC 13. On Ubuntu 24.04 the last three are the packages `libllvm20`, `clang-18` and `libstdc++-13-dev`.
+
+From the root of a [clone](/quickstart#run-the-transfer), run the build script. It downloads Blood 0.0.21 and the pinned library sources, checks their SHA-256 and installs nothing.
+
+```bash
+bash standalone/build.sh ./bevm-signed
+```
+
+## Run the example
+
+The repository includes <Src path="standalone/example.jsonl">one synthetic transaction</Src> signed for chain 1337. It calls a contract that stores and returns `CHAINID`. Here `jq` trims the reply to four fields.
+
+```bash
+./bevm-signed --chain-id 1337 < standalone/example.jsonl |
+  jq '{status, success, gasUsed, output}'
+```
+
+```json
+{
+  "status": "accepted",
+  "success": true,
+  "gasUsed": 43119,
+  "output": "0x0000000000000000000000000000000000000000000000000000000000000539"
+}
+```
+
+`0x539` is 1337. Now leave out the option. The default is chain 1, so the same transaction is refused.
+
+```bash
+./bevm-signed < standalone/example.jsonl
+```
+
+```json
+{"id":"example","status":"invalid","reason":"INVALID_CHAINID"}
+```
+
+`--chain-id` takes a decimal from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. The rules are Osaka's on every chain ID, so this does not add another chain's own rules.
+
+[Programs and wire formats](/programs#bevm-signed) describes the input and the replies.
+
+## Two ways to run signed bytes
+
+| | Standalone program | Comparison harness |
+|---|---|---|
+| Purpose | Run your own signed cases | Replay fixtures and compare engines |
+| Signer recovery | libsecp256k1, linked in | Python |
+| Precompiles | Linked C and C++ libraries, except identity | A Rust program, restarting the case after each answer |
+| Chain ID | 1 unless you set another | 1 |
+| Guide | This page | [Replay the Osaka suite](/replay) |
+
+Both use the same Blood engine. The standalone program does not replace the harness or its results.
+
+## Limits
+
+- There has been no security review. A flaw in a linked library runs inside the process.
+- The frozen fixtures use chain 1 only. Other chain IDs rest on smaller tests.
+- It checks neither blob proofs nor blocks, and prints no state root.
+- It reads all input before the first reply, so memory grows with the input.
+- The notices needed to distribute the binary have not been collected. See [licence and status](/status#third-party-components).
+
+The <Src path="docs/standalone.md">standalone guide</Src> lists the library behind each precompile and the remaining limits. [Verification](/verification#standalone-program) has the test results.

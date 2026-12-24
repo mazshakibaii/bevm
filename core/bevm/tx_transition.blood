@@ -14,6 +14,13 @@ pub fn tx_transition(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receip
 pub fn tx_transition_with(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt fails { TxUnsupported } {
+    provide { NativeBackend.Absent } { txt_transition(tx, plan, mut env, mut native, mut s)? }
+}
+
+/// `tx_transition_with` for a caller that has a backend.
+priv fn txt_transition(
+    tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
+) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender
@@ -38,7 +45,7 @@ pub fn tx_transition_with(
 /// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails.
 priv fn txt_run(
     tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State
-) -> Receipt fails { TxUnsupported } {
+) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
     if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
         fail TxUnsupported { reason: "gas limit below the plan" }
     }
@@ -88,7 +95,7 @@ priv fn txt_run(
 /// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
 priv fn txt_call(
     tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
-) -> Outcome fails { TxUnsupported } {
+) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     let mark = s.checkpoint()
     let done = txt_frame(tx, to, gas, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
@@ -104,7 +111,7 @@ priv fn txt_call(
 /// Run the data as init code at `address` and store what it returns. A collision spends all the gas.
 priv fn txt_create(
     tx: Tx, address: Word, gas: u64, env: Env, mut native: Native, mut s: State
-) -> Outcome fails { TxUnsupported } {
+) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     // The same code as CREATE. It only names the opcode in a halt, which becomes a reason here.
     let op: u8 = 0xf0
     let balance = (txt_funds(s, tx.sender)?).balance
@@ -114,7 +121,7 @@ priv fn txt_create(
     }
     let .Some(mark) = begun else { return Outcome { halt: .OutOfGas, gas_left: 0, output: [] } }
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
-    let ran = execute_calls_with(Frame.new(gas), .Osaka, tx.data, ctx, env, mut native, mut s)
+    let ran = execute_owned(Frame.new(gas), .Osaka, tx.data.clone(), ctx, env, mut native, mut s)
     let done = creation_finish(address, mark, move ran, mut s)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
@@ -122,7 +129,7 @@ priv fn txt_create(
 
 priv fn txt_frame(
     tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
-) -> Outcome fails { TxUnsupported } {
+) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
     // The address in the transaction, not one that EIP-7702 delegates to.

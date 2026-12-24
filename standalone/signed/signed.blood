@@ -1,0 +1,185 @@
+/// From signed transaction bytes to a reply line: decode, recover the signers, then run.
+/// Input is the strict `{id,fork,env,pre,txbytes}` of adapters/state/blood.md, and the replies are those of tx_wire.blood.
+namespace bevm
+
+/// Half the order of secp256k1, rounded down. A larger `s` is not a valid signature (EIP-2).
+priv const SGN_HALF_ORDER: Word = Word { a: 0x7fffffffffffffff, b: 0xffffffffffffffff, c: 0x5d576e7357a4501d, d: 0xdfe92f46681b20a0 }
+
+/// The reply line without its newline. `id` is the one read from `line`. Only `chain_id` can run, and CHAINID returns it.
+pub fn signed_answer(id: str, line: str, chain_id: u64) -> str needs { NativeBackend, CrLib } {
+    let native = Native.direct()
+    try {
+        let row = txw_doc(line)?
+        txw_exact(row, ["id", "fork", "env", "pre", "txbytes"])?
+        if row.field("fork")?.as_str()? != "Osaka" { fail TxUnsupported { reason: "fork is not Osaka" } }
+        let raw = txw_data(row.field("txbytes")?.as_str()?)?
+        let world = sgn_world(row, chain_id) catch {
+            // Bytes that are invalid on any state stay invalid on one that the engine cannot hold.
+            TxUnsupported { reason } => {
+                let _ = sgn_tx(raw, chain_id)?
+                fail TxUnsupported { reason }
+            }
+            e => fail e
+        }
+        let tx = sgn_tx(raw, chain_id)?
+        let r = tx_apply_direct(tx, mut world.env, mut native, mut world.state)?
+        tx_accepted(id, r, world.state)
+    } catch {
+        TxInvalid { name } => tx_stopped(id, "invalid", name)
+        TxUnsupported { reason } => tx_stopped(id, if native.fault { "error" } else { "unsupported" }, reason)
+        NativeFault {} => tx_stopped(id, "error", "signature library failed")
+        std.json.Bad { at, expected, .. } => tx_stopped(id, "error", "bad JSON at byte $at, expected $expected")
+        std.Malformed { .. } => tx_stopped(id, "error", "malformed input")
+    }
+}
+
+priv struct SgnWorld {
+    env: Env
+    state: State
+}
+
+priv fn sgn_world(row: std.json.Cursor, chain_id: u64) -> SgnWorld fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let env = txw_env(row.field("env")?)?
+    env.chain_id = Word.of(chain_id)
+    SgnWorld { env: move env, state: txw_pre(row.field("pre")?)? }
+}
+
+/// Decode `raw` for `chain_id` and recover its signers.
+priv fn sgn_tx(raw: [u8], chain_id: u64) -> Tx needs { CrLib } fails { TxInvalid, TxUnsupported, NativeFault } {
+    let t = eth_tx.decode_on(raw, chain_id) catch {
+        eth_tx.Invalid { name } => {
+            // EELS recovers the sender before it looks for an empty list. The decoder does no curve arithmetic.
+            if name == "TYPE_4_EMPTY_AUTHORIZATION_LIST" { let _ = sgn_sender(raw, chain_id)? }
+            fail TxInvalid { name }
+        }
+        eth_tx.Unsupported { reason } => fail TxUnsupported { reason }
+    }
+    let access: Vec<TxAccess> = []
+    for entry in t.access_list {
+        access.push(TxAccess { address: sgn_word(entry.address)?, slots: sgn_words(entry.keys)? })
+    }
+    let authorizations: Vec<TxAuthorization> = []
+    for a in t.authorizations {
+        authorizations.push(TxAuthorization {
+            chain_id: sgn_word(a.chain_id)?
+            address: sgn_word(a.address)?
+            nonce: sgn_word(a.nonce)?.d
+            authority: sgn_authority(a)?
+        })
+    }
+    Tx {
+        kind: t.kind
+        sender: sgn_sender(raw, chain_id)?
+        nonce: sgn_word(t.nonce)?.d
+        gas_limit: sgn_word(t.gas_limit)?.d
+        to: if t.to.is_empty() { .None } else { .Some(sgn_word(t.to)?) }
+        value: sgn_word(t.value)?
+        data: t.data.clone()
+        max_fee: sgn_word(if t.kind < 2 { t.gas_price } else { t.max_fee })?
+        priority_fee: sgn_word(if t.kind < 2 { t.gas_price } else { t.priority_fee })?
+        access_list: move access
+        max_blob_fee: sgn_word(t.blob_fee)?
+        blob_hashes: sgn_words(t.blob_hashes)?
+        authorizations: move authorizations
+    }
+}
+
+/// A decoded field. The decoder has checked its width.
+priv fn sgn_word(bytes: [u8]) -> Word fails { TxUnsupported } { txw_word(bytes, "transaction field")? }
+
+priv fn sgn_words(items: [Vec<u8>]) -> Vec<Word> fails { TxUnsupported } {
+    let out: Vec<Word> = []
+    for item in items { out.push(sgn_word(item)?) }
+    out
+}
+
+/// The sender of bytes whose shape, chain and signature range the decoder has checked for `chain_id`.
+priv fn sgn_sender(raw: [u8], chain_id: u64) -> Word needs { CrLib } fails { TxInvalid, TxUnsupported, NativeFault } {
+    let typed = raw[0] < 0x80
+    let list = sgn_item(raw, if typed { 1 } else { 0 })?
+    let items: Vec<eth_tx.rlp.Item> = []
+    let at = list.start
+    while at < list.end {
+        let item = sgn_item(raw, at)?
+        at = item.end
+        items.push(item)
+    }
+    // The last three are v, r and s. The rest is signed as it stands.
+    let n = items.len()
+    if n < 9 { fail TxUnsupported { reason: "decoded transaction is too short" } }
+    let v = raw[items[n - 3].start..items[n - 3].end]
+    let fields = raw[list.start..items[n - 4].end].to_vec()
+    let parity: u8 = if v.is_empty() { 0 } else { v[v.len() - 1] & 1 }
+    if !typed {
+        // 27 or 28, or 35 or 36 and twice the chain. An even `v` has parity 1 in both forms.
+        parity = 1 - parity
+        if v.len() > 1 || v[0] > 28 {
+            sgn_push(mut fields, sgn_integer(chain_id))
+            sgn_push(mut fields, [])
+            sgn_push(mut fields, [])
+        }
+    }
+    let message: Vec<u8> = if typed { [raw[0]] } else { [] }
+    sgn_push_list(mut message, fields)
+    let r = raw[items[n - 2].start..items[n - 2].end]
+    let s = raw[items[n - 1].start..items[n - 1].end]
+    let .Some(signer) = sgn_recover(message, r, s, parity)? else { fail TxInvalid { name: "INVALID_SIGNATURE_VRS" } }
+    signer
+}
+
+/// The signer of an EIP-7702 tuple. `.None` makes execution skip the tuple.
+priv fn sgn_authority(a: eth_tx.Authorization) -> Option<Word> needs { CrLib } fails { TxUnsupported, NativeFault } {
+    let parity = sgn_word(a.y_parity)?.d
+    // The decoder leaves these to execution.
+    if parity > 1 || txv_above(sgn_word(a.s)?, SGN_HALF_ORDER) { return .None }
+    let fields: Vec<u8> = []
+    sgn_push(mut fields, a.chain_id)
+    sgn_push(mut fields, a.address)
+    sgn_push(mut fields, a.nonce)
+    let message: Vec<u8> = [5]
+    sgn_push_list(mut message, fields)
+    sgn_recover(message, a.r, a.s, parity.to_u8())?
+}
+
+/// The address whose key signed `message`. `r` and `s` have at most 32 bytes.
+priv fn sgn_recover(message: [u8], r: [u8], s: [u8], parity: u8) -> Option<Word> needs { CrLib } fails { NativeFault } {
+    let compact: Vec<u8> = Vec.filled(64, 0)
+    for i in 0..r.len() { compact[32 - r.len() + i] = r[i] }
+    for i in 0..s.len() { compact[64 - s.len() + i] = s[i] }
+    let .Some(key) = recover_key(std.crypto.keccak256(message), compact, parity)? else { return .None }
+    .Some(immediate(std.crypto.keccak256(key), 12, 20))
+}
+
+priv fn sgn_item(raw: [u8], at: u64) -> eth_tx.rlp.Item fails { TxUnsupported } {
+    eth_tx.rlp.next(raw, at, raw.len()) catch { _ => fail TxUnsupported { reason: "decoded transaction is not RLP" } }
+}
+
+/// Big-endian bytes without leading zeros.
+priv fn sgn_integer(n: u64) -> Vec<u8> {
+    let bytes = txw_bytes(Word.of(n))
+    let start: u64 = 24
+    while start < 32 && bytes[start] == 0 { start += 1 }
+    bytes[start..].to_vec()
+}
+
+/// Append the RLP of a string.
+priv fn sgn_push(mut out: Vec<u8>, bytes: [u8]) {
+    if bytes.len() != 1 || bytes[0] >= 0x80 { sgn_push_head(mut out, 0x80, bytes.len()) }
+    for b in bytes { out.push(b) }
+}
+
+/// Append the RLP of a list whose items are already encoded in `fields`.
+priv fn sgn_push_list(mut out: Vec<u8>, fields: [u8]) {
+    sgn_push_head(mut out, 0xc0, fields.len())
+    for b in fields { out.push(b) }
+}
+
+priv fn sgn_push_head(mut out: Vec<u8>, base: u8, len: u64) {
+    if len < 56 {
+        out.push(base + len.to_u8())
+        return
+    }
+    let size = sgn_integer(len)
+    out.push(base + 55 + size.len().to_u8())
+    for b in size { out.push(b) }
+}

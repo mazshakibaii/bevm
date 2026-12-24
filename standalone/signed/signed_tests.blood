@@ -1,0 +1,142 @@
+/// Signed bytes to a reply. The vectors were signed with eth-keys and rlp, outside Blood, with the toy private keys 1 to 7.
+/// Unless the name says otherwise they are for chain 1337, from key 1 with nonce 5 and gas price 10, to 0xdd.
+namespace bevm
+
+priv const SG_ENV: str = r#"{"currentCoinbase":"0x00000000000000000000000000000000000000cb","currentGasLimit":"0x07270e00","currentNumber":"0x01","currentTimestamp":"0x3e8","currentRandom":"0x00","currentDifficulty":"0x00","currentBaseFee":"0x07","currentExcessBlobGas":"0x00"}"#
+
+/// The sender with 10^7 wei, and code at 0xdd that returns CHAINID. It costs 15 gas.
+priv const SG_PRE: str = r#"{"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf":{"nonce":"0x05","balance":"0x989680","code":"0x","storage":{}},"0x00000000000000000000000000000000000000dd":{"nonce":"0x01","balance":"0x00","code":"0x465f5260205ff3","storage":{}}}"#
+
+priv const SG_LEGACY: str = "0xf862050a830186a09400000000000000000000000000000000000000dd8080820a95a0bc6205f9e5bae6a8c027aa5a04fa5bf703f136e4d1f874895d2963c0fda64364a047dc967983271fec5e3fb575eb87992afe03dac4a58f9ee5a1eba0c5ace8399f"
+priv const SG_PLAIN: str = "0xf860050a830186a09400000000000000000000000000000000000000dd80801ca0dc80c8ba1560b53da9c2ac2a2276c0fba39b79a774b5bc9ce1cadb366129ad31a0545a96086344f20396384fbc95bd824705fb3b33e60bba2e2cc6936b8e09ec71"
+priv const SG_ACCESS: str = "0x01f864820539050a830186a09400000000000000000000000000000000000000dd8080c080a0e2c4e83aa9b6b43ea31910270055a1f0b2b4ab842d42f9ff8db8ec6b0d387300a02c8a952524fcf0c893f77ea23263de92a82bc836231d5e320a5ade5dd5bc2d41"
+priv const SG_FEES: str = "0x02f86582053905030a830186a09400000000000000000000000000000000000000dd8080c080a07cc30a1952a45f1091c9b427810a8c20f91af3aead44febc3cff413eda118a51a0256c231eea3e7254a5108318295d6cf8ac180f8a090e7a48d76229ee5b5d8c59"
+priv const SG_BLOB: str = "0x03f88882053905030a830186a09400000000000000000000000000000000000000dd8080c005e1a0010000000000000000000000000000000000000000000000000000000000000001a0aad9531552aa93b78253a3cf1489d21878f47386a7e5c6d78c59f21f3ef9a1a1a00f18c95c701c00ecf1470c29873357bb904b463626db48b4efb06da7c5308df4"
+priv const SG_MAINNET: str = "0xf860050a830186a09400000000000000000000000000000000000000dd808026a07060d3c59a5625159cd48b07b2d9f15a934ffc1c100354d0049c6e040fcf5826a071e4faa4bc30e2e311c5039276fcdcefc07563f38fc73acc376b636ead9379dd"
+priv const SG_MAINNET_FEES: str = "0x02f8630105030a830186a09400000000000000000000000000000000000000dd8080c001a0b1ed63b90eb8dd2baaa14986645c36b6f09d50376cb712114c88c3350a8f2ec4a010cc7673943d6cba5dae6f273ba57d99ecb5d97cf2e871025ef86345d540b9c4"
+priv const SG_NO_SIGNER: str = "0x02f84582053905030a830186a09400000000000000000000000000000000000000dd8080c08005a0256c231eea3e7254a5108318295d6cf8ac180f8a090e7a48d76229ee5b5d8c59"
+priv const SG_EMPTY: str = "0x04f86682053905030a83030d409400000000000000000000000000000000000000dd8080c0c001a0632abe28e44d85c5209b9000a62342c451269b1f5d9d9428933ee95db94edb50a07270779ea55fd9e286800eaacb237336244f5f52c305e5b96a356090a51ed31d"
+priv const SG_EMPTY_NO_SIGNER: str = "0x04f84682053905030a83030d409400000000000000000000000000000000000000dd8080c0c00105a07270779ea55fd9e286800eaacb237336244f5f52c305e5b96a356090a51ed31d"
+priv const SG_CODE: str = "0x04f9025782053905030a83030d409400000000000000000000000000000000000000dd8080c0f901eff85c8205399400000000000000000000000000000000000000ee8001a047f1b7e2f9b1ff49bef60236a36dd5f199534871d6d30797285a28383df40d97a06d2d778a3a47192e23c1b5dfed4d83876a46a4d372cb4c7364cb2cf706472120f85a809400000000000000000000000000000000000000ee8001a0ddef5d5f18a4637f33c1a06cb1746430a98239c813469d20d7321880ab21fa47a04bd59b25a7a110b5d5a15b15bf8df19f84029d51354ab3172a5ae25141388923f85a019400000000000000000000000000000000000000ee8001a0dfe46e8dc2d437ca6107eddbaafbc5791bfcf0f26f8ff72efce1cdfb5e1a2b72a00cef6cba9cda531c95876b800c78bea74e5c5a80193e1532ae67cb0439cd0299f85c8205399400000000000000000000000000000000000000ee8001a0f87d3d90625b9d6879c5da3a3a1791d4bd125172b93694fedd9bab2847f72065a0b7ec41daf4382f6a6d4d7bccfa79630a4965ec16f411a370a1fe111def91ac0ff85c8205399400000000000000000000000000000000000000ee8002a08173cb5cb4bdd8cf2b770fac0c18a6d1745352046d69dc3d16dce2a76991a3f9a062e85c4c807f5e34e81eea0e9668cce66c118f6fabe792e08fc134ba798af879dc8205399400000000000000000000000000000000000000ee8080050501a0b39cffd3c00b6861d550dfd0b514e5b69333c91982bea6d125c04caabc9b941ea01349b69af269f0dc7f4c0b643fbebe289d7e04a82c4338056eb112c9f4bdbc9b"
+
+priv fn sg_line(txbytes: str) -> str {
+    "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$SG_ENV,\"pre\":$SG_PRE,\"txbytes\":\"$txbytes\"}"
+}
+
+priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { NativeBackend, CrLib } { signed_answer("c1", sg_line(txbytes), chain_id) }
+
+priv fn sg_stopped(status: str, reason: str) -> str {
+    "{\"id\":\"c1\",\"status\":\"$status\",\"reason\":\"$reason\"}"
+}
+
+/// The reply of a call that ran with 21015 gas and returned `chain`.
+priv fn sg_ran(reply: str, chain: str) -> bool {
+    reply.starts_with("{\"id\":\"c1\",\"status\":\"accepted\",\"output\":\"0x${"0".repeat(64 - chain.len())}$chain\",\"gasUsed\":21015,\"success\":true,\"logs\":[]")
+}
+
+test "a legacy transaction runs on its own chain" {
+    provide { LinkedNative } {
+        let reply = sg_on(1337, SG_LEGACY)
+        assert sg_ran(reply, "539")
+        // 10000000 - 21015 * 10 = 9789850 = 0x95619a.
+        assert reply.contains("\"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf\":{\"nonce\":\"0x06\",\"balance\":\"0x95619a\"")
+    }
+}
+
+test "typed transactions run on their own chain" {
+    provide { LinkedNative } {
+        for txbytes in [SG_ACCESS, SG_FEES, SG_BLOB] {
+            assert sg_ran(sg_on(1337, txbytes), "539")
+        }
+    }
+}
+
+test "another chain is refused" {
+    provide { LinkedNative } {
+        let wrong = sg_stopped("invalid", "INVALID_CHAINID")
+        for txbytes in [SG_LEGACY, SG_ACCESS, SG_FEES, SG_BLOB, SG_CODE] { assert sg_on(1, txbytes) == wrong }
+        for txbytes in [SG_MAINNET, SG_MAINNET_FEES] {
+            assert sg_ran(sg_on(1, txbytes), "1")
+            assert sg_on(1337, txbytes) == wrong
+        }
+    }
+}
+
+test "a legacy signature without a chain runs on every chain" {
+    provide { LinkedNative } {
+        assert sg_ran(sg_on(1, SG_PLAIN), "1")
+        assert sg_ran(sg_on(1337, SG_PLAIN), "539")
+    }
+}
+
+/// 0xee is the delegate. The keys 2 and 3 sign for chain 1337 and for any chain. 4 signs for chain 1, 5 has a high `s`,
+/// 6 has parity 2 and the last signature is not on the curve.
+test "only valid authorizations for this chain or every chain apply" {
+    provide { LinkedNative } {
+        let reply = sg_on(1337, SG_CODE)
+        // 21000 + 6 * 25000 + 15. No authority existed, so nothing comes back.
+        assert reply.contains("\"gasUsed\":171015,\"success\":true")
+        for authority in ["2b5ad5c4795c026514f8317c7a215e218dccd6cf", "6813eb9362372eef6200f3b1dbc3f819671cba69"] {
+            assert reply.contains("\"0x$authority\":{\"nonce\":\"0x01\",\"balance\":\"0x00\",\"code\":\"0xef010000000000000000000000000000000000000000ee\"")
+        }
+        assert reply.split("0xef0100").len() == 3
+    }
+}
+
+test "a signature that names no key is refused before an empty authorization list" {
+    provide { LinkedNative } {
+        let unsigned = sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+        assert sg_on(1337, SG_NO_SIGNER) == unsigned
+        assert sg_on(1337, SG_EMPTY_NO_SIGNER) == unsigned
+        assert sg_on(1337, SG_EMPTY) == sg_stopped("invalid", "TYPE_4_EMPTY_AUTHORIZATION_LIST")
+    }
+}
+
+/// The reply to the legacy case with one part of its line replaced.
+priv fn sg_with(from: str, to: str) -> str needs { NativeBackend, CrLib } {
+    let line = sg_line(SG_LEGACY)
+    let changed = line.replace(from, to)
+    assert changed != line
+    signed_answer("c1", changed, 1337)
+}
+
+test "a state check comes after the signature" {
+    provide { LinkedNative } {
+        let low = sg_line(SG_NO_SIGNER).replace("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"")
+        assert signed_answer("c1", low, 1337) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+        assert sg_with("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"") == sg_stopped("invalid", "NONCE_MISMATCH_TOO_LOW")
+    }
+}
+
+test "a malformed line is an error and never a rejection" {
+    provide { LinkedNative } {
+        let malformed = sg_stopped("error", "malformed input")
+        assert sg_with("\"txbytes\"", "\"sender\":\"0x\",\"txbytes\"") == malformed
+        assert sg_with("\"fork\":\"Osaka\",", "") == malformed
+        assert sg_with("0xf862", "f862") == malformed
+        assert sg_with("0xf862", "0xf86") == malformed
+        assert signed_answer("c1", "${sg_line(SG_LEGACY)} {}", 1337) == malformed
+        // The bytes are for another chain, but the prestate cannot be read.
+        let broken = sg_line(SG_MAINNET).replace("\"storage\":{}", "\"storage\":{},\"x\":1")
+        assert signed_answer("c1", broken, 1337) == malformed
+    }
+}
+
+test "what the engine cannot hold is unsupported unless the bytes are invalid anyway" {
+    provide { LinkedNative } {
+        assert sg_with("Osaka", "Prague") == sg_stopped("unsupported", "fork is not Osaka")
+        let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
+        assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
+        let other = sg_line(SG_MAINNET).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
+        assert signed_answer("c1", other, 1337) == sg_stopped("invalid", "INVALID_CHAINID")
+    }
+}
+
+/// The code at 0xdd calls the identity precompile with all its gas and ignores the result.
+test "a precompile that the host cannot answer is an error and never an Ethereum result" {
+    let line = sg_line(SG_LEGACY).replace("0x465f5260205ff3", "0x5f5f5f5f5f60045af100")
+    provide { LinkedNative } { assert signed_answer("c1", line, 1337).contains("\"status\":\"accepted\"") }
+    provide { CrLib, NativeBackend.Absent } {
+        assert signed_answer("c1", line, 1337) == sg_stopped("error", "opcode 0xf1")
+    }
+}

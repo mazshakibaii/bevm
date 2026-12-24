@@ -23,10 +23,10 @@ The state test folders have fork names such as `cancun` and `berlin`. Those name
 | 1 | Access list | Yes | |
 | 2 | EIP-1559 | Yes | |
 | 3 | Blob | Yes | The network wrapper that carries the blobs is `unsupported`. Blob proofs are not checked |
-| 4 | Set code | Yes | The host recovers each authority |
+| 4 | Set code | Yes | The library takes recovered authorities. The [standalone program](/standalone) recovers them |
 | Above 4 | | No | `unsupported` |
 
-Chain ID 1 only. The decoder holds it as a constant.
+The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain_id` in the library or `--chain-id` in the standalone program. The rules stay those of Osaka. The scored corpus uses chain 1 only, and other chain IDs rest on smaller tests.
 
 ## Execution features
 
@@ -38,8 +38,8 @@ Chain ID 1 only. The decoder holds it as a constant.
 | Reverts, refunds, transient storage, `MCOPY` | Supported |
 | `SELFDESTRUCT` under EIP-6780 | Supported |
 | EIP-7702 delegation | Supported. Nested calls follow one delegation |
-| The 18 Osaka precompiles | Only through an outside backend. See [Native precompiles](/precompiles) |
-| Signature recovery | Absent from Blood. The host does it |
+| The 18 Osaka precompiles | Through a backend, either linked into the process or outside it. See [Native precompiles](/precompiles) |
+| Signature recovery | Left to the host by the library. The standalone program links libsecp256k1 |
 
 ## Engine limits
 
@@ -51,8 +51,8 @@ These are BEVM's own. Ethereum has no such limits, and reaching one gives `unsup
 | `CALL_HELD_LIMIT` | 256 MiB across suspended frames |
 | Precompile input per call | 4 MiB |
 | Precompile gas per call | 16,777,216 |
-| Precompile answers per case | 1,024 |
-| Precompile input and output per case | 64 MiB |
+| Precompile answers per case, restarting backend only | 1,024 |
+| Precompile input and output per case, restarting backend only | 64 MiB |
 | Blob excess the price calculation can represent | Below 811,346,079 |
 
 Raising a limit is a change of behaviour and needs a test on both sides of it.
@@ -76,15 +76,15 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 | Block processing | System calls, withdrawals, the receipts root, block validation, gas accounting across a block |
 | Block fixtures | None of the `blockchain_test` formats run, including the engine, reorg and sync ones |
 | Client | Consensus, networking, RPC, a mempool and a database |
-| Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through the backend |
-| Cryptography in Blood | Signature recovery and all precompile arithmetic |
+| Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through a backend |
+| Cryptography in Blood | Signature recovery and all precompile arithmetic. Native libraries do both |
 | Assurance | An independent security review, fuzzing against the full engine, a second machine and production workloads |
 
 ## Known sharp edges
 
 - The engine's maps use an unseeded, noncryptographic hash of `Word`. Hostile load has not been tested.
 - State is in memory. Nothing measures how time grows with state size.
-- The precompile bridge reruns the whole case after each answer. It suits tests only.
+- The precompile bridge reruns the whole case after each answer. It suits tests only. The standalone program does not use it.
 - Blood 0.0.21 is pre-alpha, and it compiles the engine.
 - One of five deliberate faults survived the committed tests at engine `9b908ce`. A test for it was added afterwards in <Src path="core/bevm/hashes_tests.blood">`hashes_tests.blood`</Src>.
 

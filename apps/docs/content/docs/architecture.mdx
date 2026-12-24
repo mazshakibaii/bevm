@@ -26,7 +26,7 @@ Everything above the top box is yours. BEVM has no storage engine, no mempool, n
 
 Three inputs cross the boundary going down.
 
-- **A decoded transaction with a recovered sender.** The decoder is a separate package, `eth_tx`. Sender recovery is not in Blood at all. In the replay Python does it.
+- **A decoded transaction with a recovered sender.** The decoder is a separate package, `eth_tx`. There is no sender recovery in Blood. Python does it in the replay, and libsecp256k1 in the [standalone program](/standalone).
 - **A block environment.** The host fills in `Env`, including any ancestor hashes `BLOCKHASH` may ask for.
 - **Prestate.** The accounts and slots the transaction reads.
 
@@ -36,7 +36,7 @@ Two things come back. A `Receipt` or a typed failure, and the `State` holding th
 
 The precompile backend is the boundary where precompile arithmetic leaves Blood. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
 
-In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost.
+In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost. The standalone program links native libraries instead and answers each call in the process.
 
 ## The workspace
 
@@ -52,7 +52,7 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 | `transfer` | The quickstart example | <Src path="core/transfer/">`core/transfer`</Src> |
 | `probe` | One integer expression that proves the toolchain can run a test | <Src path="core/probe/">`core/probe`</Src> |
 
-Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the Python harnesses and the Rust reference programs used for testing. None of it is part of the library.
+Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the Python harnesses and the Rust reference programs used for testing. The <Src path="standalone/">`standalone`</Src> directory holds the optional signed transaction program and its library bindings. None of this is part of the library, and the packages in `core` link no native cryptography.
 
 ## Design decisions on record
 
@@ -62,5 +62,6 @@ Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the P
 | One reference step, and a fast path that refuses | <Src path="docs/adr/0002-reference-step-and-fast-path.md">ADR 0002</Src> |
 | Precompiles come from outside, by restarting the case | <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> |
 | `unsupported` is never an Ethereum result | <Src path="docs/adr/0004-unsupported-is-not-a-result.md">ADR 0004</Src> |
+| An optional program links native libraries and answers precompiles in the process | <Src path="docs/adr/0005-standalone-links-native-libraries.md">ADR 0005</Src> |
 
 The next four pages follow the layers from the bottom up.

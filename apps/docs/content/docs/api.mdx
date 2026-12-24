@@ -11,13 +11,14 @@ The signatures below come from the `bevm` namespace in <Src path="core/bevm/">`c
 |---|---|---|
 | `tx_apply` | `(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
 | `tx_apply_with` | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
+| `tx_apply_direct` | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt needs { NativeBackend } fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
 | `tx_validate` | `(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_validate.blood">`tx_validate.blood`</Src> |
 | `tx_validate_with` | `(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported }` | <Src path="core/bevm/tx_validate.blood">`tx_validate.blood`</Src> |
 | `tx_transition` | `(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 
-`tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. In `tx_validate_with`, `native` also allows a precompile as the target.
+`tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. `tx_apply_direct` asks the `NativeBackend` in scope. In `tx_validate_with`, `native` also allows a precompile as the target.
 
 ### Transaction types
 
@@ -113,12 +114,16 @@ All in <Src path="core/bevm/state.blood">`state.blood`</Src>.
 
 | Item | Definition | Source |
 |---|---|---|
-| `Native` | `on: bool`, `answers: Vec<NativeAnswer>`, `pending: Option<NativeRequest>` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `Native` | `on: bool`, `in_process: bool`, `answers: Vec<NativeAnswer>`, `pending: Option<NativeRequest>`, `fault: bool` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 | `NativeRequest` | `address: Word`, `gas: u64`, `input: Vec<u8>` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 | `NativeResult` | `Done { gas_used: u64, output: Vec<u8> }`, `Halted` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 | `NativeAnswer` | `request: NativeRequest`, `result: NativeResult` | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 | `Native.off` | `() -> Native`. No backend. A precompile call is `Unsupported` | <Src path="core/bevm/native_calls.blood">`native_calls.blood`</Src> |
 | `Native.with_answers` | `(move answers: Vec<NativeAnswer>) -> Native`. A call without an answer becomes `pending` | <Src path="core/bevm/native_calls.blood">`native_calls.blood`</Src> |
+| `NativeBackend` | A service with `answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult>`. `.None` is a host fault | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+| `NativeBackend.Absent` | The layer without a backend. Every call is a host fault | <Src path="core/bevm/native.blood">`native.blood`</Src> |
+
+`Native.direct()` and the layer `NativeBackend.Linked` are in <Src path="standalone/direct/native_direct.blood">`native_direct.blood`</Src>, which only the standalone build adds to the namespace.
 
 ## Wire helpers
 
@@ -148,7 +153,8 @@ These back the `bevm-tx` program and are public so that other programs can speak
 
 | Package | Public items | Source |
 |---|---|---|
-| `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. `CHAIN_ID` is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. Accepts `CHAIN_ID`, which is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_tx` | `decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported }`. Accepts the chain you name | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
 

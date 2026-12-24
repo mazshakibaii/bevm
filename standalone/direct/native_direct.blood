@@ -1,0 +1,30 @@
+/// The linked backend of the standalone build, which joins this file with core/bevm.
+///
+/// Each group owns the gas, lengths, padding and validity rules of its addresses, in Blood, and links a library for the arithmetic.
+namespace bevm
+
+/// Everything a `main` or a test provides to run signed transactions with precompiles.
+pub bundle LinkedNative = { CrLib, CuLibrary, PaLib, NativeBackend.Linked }
+
+pub layer NativeBackend.Linked: NativeBackend needs { CrLib, CuLibrary, PaLib } {
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> {
+        if address >= 6 && address <= 8 { return curves_call(address, gas, input) }
+        if address >= 10 && address <= 17 { return pairing_call(address, gas, input) }
+        crypto_call(address, gas, input)
+    }
+}
+
+/// The `NativeBackend` in scope answers each call at once. After an unsupported run look at `fault`.
+pub fn Native.direct() -> Native { Native { on: true, in_process: true, answers: [], pending: .None, fault: false } }
+
+/// The 64 byte public key XY that signed `digest`. `compact` is r and s, 32 bytes each, and `parity` is 0 or 1.
+///
+/// `.None` is an invalid signature. Low s is the caller's rule.
+pub fn recover_key(digest: [u8], compact: [u8], parity: u8) -> Option<Vec<u8>> needs { CrLib } fails { NativeFault } {
+    if digest.len() != 32 || compact.len() != 64 || parity > 1 { fail NativeFault {} }
+    match crypto_recover(digest, compact, parity) {
+        .Key { xy } => .Some(xy.clone())
+        .Invalid => .None
+        .Fault => fail NativeFault {}
+    }
+}

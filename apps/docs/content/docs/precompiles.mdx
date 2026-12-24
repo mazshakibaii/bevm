@@ -1,11 +1,20 @@
 ---
 title: Native precompiles
-description: BEVM has no precompile arithmetic of its own. A backend outside Blood answers each call, and the case restarts with the answer.
+description: BEVM has no precompile arithmetic of its own. A backend answers each call, linked into the process or outside it with a restart.
 ---
 
-Blood has no precompile arithmetic in this project. On Osaka the engine can hand the 18 precompiles, addresses `0x01` to `0x11` and `0x100`, to an outside backend. Without one, every precompile call is `unsupported`. Under the Prague frame rules they always are.
+Blood has no precompile arithmetic in this project. On Osaka the engine can hand the 18 precompiles, addresses `0x01` to `0x11` and `0x100`, to a backend. Without one, every precompile call is `unsupported`. Under the Prague frame rules they always are.
 
-This is the largest caveat in the project and it deserves a page of its own.
+There are two arrangements.
+
+- **In the process.** The optional [standalone program](/standalone) links native libraries and answers each call without a restart.
+- **By restart.** The classic comparison harness asks a Rust program and runs the case again with each answer. Most of this page describes it.
+
+## In the process
+
+`tx_apply_direct` asks the `NativeBackend` service in scope. Blood checks the input, charges the gas and handles rollback. The libraries do the arithmetic. If one fails, `native.fault` is true and the result is an error, never an EVM outcome.
+
+Only `main` or a test can open the linked libraries. Follow <Src path="standalone/signed/signed_cli.blood">`signed_cli.blood`</Src> to use them from Blood. The <Src path="docs/standalone.md#precompiles">standalone guide</Src> names the library for each address, and <Src path="docs/adr/0005-standalone-links-native-libraries.md">ADR 0005</Src> gives the reasons and the risks.
 
 ## How the replay does it
 
@@ -18,9 +27,9 @@ blood.py  ->  bridge.py  ->  bevm-tx --native          Blood. Dispatch, gas, val
 2. The bridge asks the backend, then runs the **whole case again** from its original prestate with every answer so far.
 3. An answer applies only to exactly the same address, gas and input. This repeats until the case ends or a limit is reached.
 
-The engine therefore stays free of foreign code and is a pure function of its input. The price is that the work grows with the square of the number of precompile calls. That suits tests. It is not a production design, and <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> says so in as many words.
+With this arrangement the engine stays free of foreign code and is a pure function of its input. The price is that the work grows with the square of the number of precompile calls. That suits tests. It is not a production design, and <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> says so in as many words.
 
-## In Blood
+## Restarting from Blood
 
 Use `tx_apply_with` or `execute_calls_with` and a `Native`, defined in <Src path="core/bevm/native.blood">`core/bevm/native.blood`</Src>. The plain functions pass `Native.off()`.
 
@@ -38,8 +47,10 @@ pub enum NativeResult {
 
 pub struct Native {
     pub on: bool
+    pub in_process: bool  // the NativeBackend in scope answers
     pub answers: Vec<NativeAnswer>
     pub pending: Option<NativeRequest>
+    pub fault: bool       // the in-process backend failed
 }
 ```
 
@@ -86,6 +97,8 @@ A backend fault must never become an answer. If your backend crashes or times ou
 | One case | 1,024 answers, and 64 MiB of input and output |
 | One batch in the bridge | 55 seconds for all rounds |
 
+The limits for one call also apply in the process. The others belong to the restarting backend.
+
 Reaching an answer or byte limit gives `unsupported`. Running out of time makes the bridge exit 2 with no replies for the batch, and the scorer then splits it. Blood asks for one call at a time, so even independent calls take one run each.
 
 ## Details of dispatch
@@ -96,8 +109,10 @@ Reaching an answer or byte limit gives `unsupported`. Running out of time makes 
 
 ## What you have to trust
 
-The bridge and the backend are trusted. Blood checks an answer's shape and that `gasUsed` is within the gas. It does not check the arithmetic.
+In the comparison harness, the bridge and the backend are trusted. Blood checks an answer's shape and that `gasUsed` is within the gas. It does not check the arithmetic.
 
-The backend is <Src path="adapters/precompile/README.md">`native-precompile`</Src>, a small Rust program around `revm-precompile` from pinned REVM v120. REVM uses the same library, so agreement between BEVM and REVM says nothing about precompile arithmetic. The EELS fixtures are the independent check, along with a valid and an edge vector for each of the 18 addresses in <Src path="adapters/precompile/tests/cli.rs">`tests/cli.rs`</Src>.
+That backend is <Src path="adapters/precompile/README.md">`native-precompile`</Src>, a small Rust program around `revm-precompile` from pinned REVM v120. REVM uses the same library, so agreement between BEVM and REVM says nothing about precompile arithmetic. The EELS fixtures are the independent check, along with a valid and an edge vector for each of the 18 addresses in <Src path="adapters/precompile/tests/cli.rs">`tests/cli.rs`</Src>.
 
-Embedding would need a call in the same process and an independently checked implementation. That is a decision nobody has made yet. The repository's <Src path="docs/precompiles.md">precompile guide</Src> is the source for this page.
+The standalone program uses blst and c-kzg for BLS12-381 and KZG, as the Rust backend does. For those, agreement between the two paths is no independent check either. The libraries run inside the process, so a flaw in one can corrupt the engine.
+
+The repository's <Src path="docs/precompiles.md">precompile guide</Src> has more on the restarting backend.

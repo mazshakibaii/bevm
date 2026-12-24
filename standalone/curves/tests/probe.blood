@@ -1,0 +1,35 @@
+/// Test program only. Reads `address gas hex` lines and replies `halted`, `fault` or `gasUsed hex`.
+namespace bevm.curves_probe
+
+priv fn reply(line: str) -> str needs { bevm.CuLibrary } fails { std.Malformed, std.Overflow } {
+    let parts = line.split(" ")
+    let address = std.num.parse_u64(parts[0])?
+    let gas = std.num.parse_u64(parts[1])?
+    let input: Vec<u8> = []
+    input.push_hex_decoded(parts[2])?
+    match bevm.curves_call(address, gas, input) {
+        .None => "fault"
+        .Some(.Halted) => "halted"
+        .Some(.Done { gas_used, output }) => {
+            let s = "$gas_used "
+            for b in output {
+                for d in [b / 16, b % 16] { s.push("0123456789abcdef"[d.to_u64()..d.to_u64() + 1]) }
+            }
+            s
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let out = ""
+    provide { bevm.CuLibrary } {
+        for line in input.to_str()?.lines() {
+            out.push(reply(line)?)
+            out.push("\n")
+        }
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}

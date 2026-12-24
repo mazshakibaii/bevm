@@ -10,6 +10,8 @@ Run every command from the repository root on Linux.
 | Check or test Blood code | Also Git, jq, curl and the pinned compiler below |
 | Build, test and replay the engine | The [replay prerequisites](evm-replay.md#prerequisites). x86-64 only. `bash tools/release/verify.sh NEW_DIR` does [all of it](release.md) |
 
+To build the optional program that executes signed transactions, see the [standalone guide](standalone.md).
+
 Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md) and the [local Blood skill](../.agents/skills/blood/SKILL.md) before editing Blood code, and give each parallel checkout its own store. `$S/env` from the replay setup does that.
 
 ```bash

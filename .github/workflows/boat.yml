@@ -61,6 +61,7 @@ jobs:
           if-no-files-found: error
 
   # The release binaries, every native test and the whole Osaka replay, from an empty directory. See docs/release.md.
+  # Then the opt-in standalone program, in the same job because it reuses the prepared fixtures. See docs/standalone.md.
   native:
     needs: verify
     if: needs.verify.outputs.native == 'true'
@@ -75,7 +76,7 @@ jobs:
         if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy clang-18 libllvm20
+          sudo apt-get install -qy clang-18 libllvm20 strace
           rustup toolchain install 1.97.1 --profile minimal
           echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
           python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
@@ -88,6 +89,11 @@ jobs:
       - name: Show the summary
         run: |
           { echo '```json'; cat "$RUNNER_TEMP/verified/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build and test the standalone program
+        run: bash tools/release/standalone.sh "$RUNNER_TEMP/standalone" --prepared "$RUNNER_TEMP/bevm-env"
+      - name: Show the standalone summary
+        run: |
+          { echo '```json'; cat "$RUNNER_TEMP/standalone/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -97,11 +103,14 @@ jobs:
             ${{ runner.temp }}/verified/engine.sha256
             ${{ runner.temp }}/verified/logs
             ${{ runner.temp }}/verified/replay/*.*
+            ${{ runner.temp }}/standalone/summary.json
+            ${{ runner.temp }}/standalone/logs
+            ${{ runner.temp }}/standalone/tests/full.*
           retention-days: 14
           if-no-files-found: error
       - name: Remove the fixtures and builds
         if: always()
-        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified"
+        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified" "$RUNNER_TEMP/standalone"
 
   # Make this the required check. A native job that failed, was cancelled or was skipped without permission fails it.
   gate:

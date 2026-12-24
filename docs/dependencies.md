@@ -22,12 +22,29 @@ An earlier guide named `fastrlp` under MPL-2.0. That came from metadata for the 
 
 With the prepared environment sourced, `python3 -I -B tools/release/crates.py --check` compares the list with the locked crates.
 
+## In the standalone program
+
+The optional [standalone program](standalone.md) is not in the package. Its build downloads these pinned sources and links them. The digests are in the build script of each group.
+
+| Component | Used for | Pin | Declared licence |
+|---|---|---|---|
+| Blood 0.0.21 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
+| libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2`, [crypto](../standalone/crypto/build.sh) | MIT |
+| OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18`, [crypto](../standalone/crypto/build.sh) | Apache-2.0 |
+| evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179`, [crypto](../standalone/crypto/build.sh) and [curves](../standalone/curves/build.sh) | Apache-2.0 |
+| intx 0.16.0, headers | BN254 | [curves](../standalone/curves/build.sh) | Apache-2.0 |
+| blst 0.3.17 | BLS12-381, KZG | Crate archive, [pairing](../standalone/pairing/build.sh). Only its C and assembly are built | Apache-2.0 |
+| c-kzg-4844 2.1.8 and its trusted setup | KZG | Crate archive, [pairing](../standalone/pairing/build.sh). Only its C is built | Apache-2.0 |
+| GCC C++ runtime | evmone | The host's Ubuntu package, not pinned by digest | GPL-3.0 with the GCC Runtime Library Exception |
+
+Anyone who distributes the program must include the notices of these projects. They have not been collected. The tests also use the Python and Rust components below, `strace` and nothing else.
+
 ## Used to build or test, not in the binaries
 
 | Component | Pin | Declared licence |
 |---|---|---|
 | Blood 0.0.21 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
-| Clang 18, libLLVM 20.1, GNU binutils | Ubuntu packages. The digest of libLLVM is in [engine.sha256](../evidence/release-readiness/engine.sha256) | Not inspected here |
+| Clang 18, libLLVM 20.1, GNU binutils. Clang also builds the C and C++ of the standalone program | Ubuntu packages. The digest of libLLVM is in [engine.sha256](../evidence/release-readiness/engine.sha256) | Not inspected here |
 | REVM reference programs | v120 at `6b2e655b` and the Cargo lock files | Their crates are not listed here |
 | EELS fixtures `tests@v21.0.3` | Size and SHA-256 in [release.json](../parity/data/release.json) | Not inspected here. The archive is not in the repository |
 | uv 0.12.0 on GitHub-hosted runners | SHA-256 in [uv.txt](../tools/ci/uv.txt) | Not inspected here |

@@ -27,7 +27,7 @@ Fields are read in order and the first fault wins. Signature and chain checks fo
 
 - **Envelope** `RLP_ERROR_EOF`, `RLP_ERROR_SIZE` (bytes after the list), `RLP_ERROR_SIZE_LEADING_ZEROS` (any header that is not canonical), `RLP_INVALID_HEADER`, `TYPE_NOT_SUPPORTED`, `RLP_TOO_FEW_ELEMENTS`, `RLP_TOO_MANY_ELEMENTS`.
 - **Fields** `RLP_INVALID_{NONCE,GASLIMIT,TO,VALUE,DATA,SIGNATURE_R,SIGNATURE_S}`, `RLP_LEADING_ZEROS_{NONCE,GASPRICE,GASLIMIT,VALUE,V,R,S}`, `RLP_LEADING_ZEROS_{NONCE,DATA}_SIZE`, `NONCE_OVERFLOW`, `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, `VALUE_OVERFLOW`, `ADDRESS_TOO_SHORT`, `ADDRESS_TOO_LONG`.
-- **Signature** `INVALID_SIGNATURE_VRS` for a bad v or parity, r outside 1 to n-1, or s outside 1 to n/2. `INVALID_CHAINID` for any chain other than 1, and for a malformed chain ID.
+- **Signature** `INVALID_SIGNATURE_VRS` for a bad v or parity, r outside 1 to n-1, or s outside 1 to n/2. `INVALID_CHAINID` for any chain other than the expected one, and for a malformed chain ID. A legacy v of 27 or 28 names no chain and holds on every one.
 - **Access list** `RLP_INVALID_ACCESS_LIST_{ADDRESS,STORAGE}_TOO_{SHORT,LONG}`.
 - **Type 3** `TYPE_3_TX_ZERO_BLOBS`, `TYPE_3_TX_CONTRACT_CREATION`, `TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH`.
 - **Type 4** `TYPE_4_EMPTY_AUTHORIZATION_LIST` (after the chain and signature checks, but without sender recovery), `TYPE_4_TX_CONTRACT_CREATION`. `TYPE_4_INVALID_AUTHORIZATION_FORMAT` covers every tuple shape fault. `TYPE_4_INVALID_AUTHORITY_SIGNATURE` means only that parity is over one byte or r or s is over 32. Smaller bad signature values decode, because execution skips that tuple.
@@ -35,7 +35,7 @@ Fields are read in order and the first fault wins. Signature and chain checks fo
 ## Deviations and limits
 
 - A type 4 envelope that is cut short or has trailing bytes reports `TYPE_4_INVALID_AUTHORIZATION_FORMAT`, though its tuples are intact. The pinned fixtures assign that name. Other types report `RLP_ERROR_EOF` or `RLP_ERROR_SIZE`.
-- Chain 1 is a constant, because the input carries no chain configuration.
+- `eth_tx.decode_on(raw, chain_id)` takes any 64-bit chain. `eth_tx.decode` and this command use chain 1, because the input line carries no chain. The chain in an authorization is not checked here. Execution skips a tuple for another chain.
 - The 94 `transaction_test` fixtures hold no type 1 to 3 transactions and no accepted type 4 transaction. The [state corpus](../../evidence/sprint/report.md) also sends signed transactions through this decoder, including [types 3 and 4](../../evidence/typed-execution/report.md).
 - Error names absent from those 94 fixtures were written from memory of the upstream list. Check them before scoring a wider selection: `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, the access list names, the type 3 names and `TYPE_4_TX_CONTRACT_CREATION`.
 - A list where a gas price, fee or v belongs reports `RLP_INVALID_HEADER`, for want of a known specific name.

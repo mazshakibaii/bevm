@@ -1,0 +1,158 @@
+/// The in-process backend with the linked libraries. Gas comes from the Yellow Paper and EIPs 152, 1108, 2537, 4844, 7883 and 7951.
+/// Digests are the published ones and the key is that of the worked example in EIP-155.
+namespace bevm
+
+priv const ND_SHA_ONE: str = "0x4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+
+priv fn nd_reply(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> needs { NativeBackend } {
+    NativeBackend.answer(address, gas, input)
+}
+
+/// `nc_run` with the backend in scope.
+priv fn nd_run(move code: Vec<u8>, mut native: Native, mut s: State) -> Outcome needs { NativeBackend } {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let _ = s.warm_account(Word.of(4))
+    execute_owned(Frame.new(100000), .Osaka, move code, ctx, env_at(10, []), mut native, mut s)
+}
+
+test "all 18 addresses answer an empty input as the EIPs say" {
+    provide { LinkedNative } {
+        let zeros: Vec<u8> = Vec.filled(64, 0)
+        let one: Vec<u8> = Vec.filled(32, 0)
+        one[31] = 1
+        let sha = txw_data("0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")?
+        let ripemd = txw_data("0x0000000000000000000000009c1185a5c5e9fc54612808977ee8f548b2258d31")?
+        assert nd_reply(1, 9000, []) == .Some(.Done { gas_used: 3000, output: [] })
+        assert nd_reply(2, 9000, []) == .Some(.Done { gas_used: 60, output: move sha })
+        assert nd_reply(3, 9000, []) == .Some(.Done { gas_used: 600, output: move ripemd })
+        assert nd_reply(4, 9000, []) == .Some(.Done { gas_used: 15, output: [] })
+        assert nd_reply(5, 9000, []) == .Some(.Done { gas_used: 500, output: [] })
+        assert nd_reply(6, 9000, []) == .Some(.Done { gas_used: 150, output: zeros.clone() })
+        assert nd_reply(7, 9000, []) == .Some(.Done { gas_used: 6000, output: move zeros })
+        assert nd_reply(8, 90000, []) == .Some(.Done { gas_used: 45000, output: move one })
+        assert nd_reply(0x100, 9000, []) == .Some(.Done { gas_used: 6900, output: [] })
+        // BLAKE2 F, the KZG proof and the BLS12-381 operations have no empty input.
+        for address in 9..18 { assert nd_reply(address, 10000000, []) == .Some(.Halted) }
+    }
+}
+
+test "an exact price is enough and one less is out of gas" {
+    provide { LinkedNative } {
+        for (address, price) in [(1u64, 3000u64), (2, 60), (3, 600), (4, 15), (5, 500), (6, 150), (7, 6000), (8, 45000), (0x100, 6900)] {
+            assert nd_reply(address, price, []) is .Some(.Done { .. })
+            assert nd_reply(address, price - 1, []) == .Some(.Halted)
+        }
+    }
+}
+
+test "an address that is no precompile is a fault" {
+    provide { LinkedNative } {
+        for address in [0u64, 0x12, 0xff, 0x101] { assert nd_reply(address, 9000, []).is_none() }
+    }
+}
+
+test "each call opcode runs the precompile in place" {
+    provide { LinkedNative } {
+        for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+            let s = State.new(true)
+            cl_account(mut s, 0xaa, 10, [])
+            let native = Native.direct()
+            let done = nd_run(nc_identity(op), mut native, mut s)
+            assert done.halt == Halt.Return && !native.fault && native.pending.is_none()
+            assert done.output[31] == 42 && done.output[63] == 42 && done.output[127] == 1
+            // Worked in native_calls_tests.blood.
+            assert done.gas_left == (if op == 0xf1 || op == 0xf2 { 99830 } else { 99833 })
+        }
+    }
+}
+
+test "invalid input takes the forwarded gas and gives the value back" {
+    provide { LinkedNative } {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        cl_account(mut s, 6, 0, [])
+        let _ = s.warm_account(Word.of(6))
+        // (42, 0) is not on the curve. The call sends 3.
+        let code: Vec<u8> = [0x60, 42, 0x5f, 0x52]
+        cl_call(mut code, 0xf1, 6, 3, 64, 0, 64)
+        cl_then(mut code, CL_REPORT)
+        let native = Native.direct()
+        let done = nd_run(code, mut native, mut s)
+        assert done.halt == Halt.Return && !native.fault
+        // Memory is untouched and the flag is 0.
+        assert done.output[31] == 42 && done.output[127] == 0
+        assert txt_has(s, 0xaa, 0, Word.of(10)) && txt_has(s, 6, 0, Word.of(0))
+    }
+}
+
+test "a run may make more calls than the restarting backend allows" {
+    provide { LinkedNative } {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        // 1100 times STATICCALL(1000, 4, 0, 32, 0, 32), then return the counter.
+        let code = txw_data("0x61044c5b60205f60205f60046103e8fa5060019003806003575f5260205ff3")?
+        let native = Native.direct()
+        let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(0), is_static: false }
+        let _ = s.warm_account(Word.of(4))
+        let done = execute_owned(Frame.new(1000000), .Osaka, move code, ctx, env_at(10, []), mut native, mut s)
+        assert done.halt == Halt.Return && !native.fault
+        assert done.output == Vec.filled(32, 0u8)
+    }
+}
+
+test "a transaction to a precompile runs once and pays for it" {
+    provide { LinkedNative } {
+        let s = txt_state(1000000, [])
+        let env = txt_env(TXT_BENEFICIARY)
+        let native = Native.direct()
+        let r = tx_apply_direct(nt_tx(), mut env, mut native, mut s)?
+        // 21016 and 60 + 12.
+        assert r.success && r.gas_used == 21088 && r.output == txw_data(ND_SHA_ONE)?
+        assert txt_has(s, 2, 0, Word.of(5))
+    }
+}
+
+test "a transaction one gas short of the precompile fails and keeps its value" {
+    provide { LinkedNative } {
+        let s = txt_state(1000000, [])
+        let env = txt_env(TXT_BENEFICIARY)
+        let native = Native.direct()
+        let tx = nt_tx()
+        tx.gas_limit = 21087
+        let r = tx_apply_direct(tx, mut env, mut native, mut s)?
+        assert !r.success && r.gas_used == 21087 && !native.fault
+        assert txt_has(s, TXT_SENDER, 5, Word.of(1000000 - 210870)) && txt_absent(s, 2)
+    }
+}
+
+priv const ND_DIGEST: str = "0xdaf5a779ae972f972197303d7b574746c7ef83eadac0f2791ad23db92e4c8e53"
+priv const ND_SIGNATURE: str = "0x28ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa63627667cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83"
+
+test "recover_key finds the signer of the EIP-155 example" {
+    provide { LinkedNative } {
+        let digest = txw_data(ND_DIGEST)?
+        let signature = txw_data(ND_SIGNATURE)?
+        let .Some(key) = recover_key(digest, signature, 0)? else { return assert false }
+        assert key.len() == 64
+        assert std.crypto.keccak256(key)[12..32].to_vec() == txw_data("0x9d8a62f656a8d1615c1294fd71e9cfb3e4855a4f")?
+        assert recover_key(digest, signature, 1)? != .Some(move key)
+    }
+}
+
+test "recover_key tells an invalid signature from a misuse" {
+    provide { LinkedNative } {
+        let digest = txw_data(ND_DIGEST)?
+        assert recover_key(digest, Vec.filled(64, 0u8), 0)?.is_none()
+        assert recover_key(digest, Vec.filled(64, 0xffu8), 0)?.is_none()
+        let faults: u64 = 0
+        for (size, parity) in [(63u64, 0u8), (64, 2)] {
+            let _ = recover_key(digest, Vec.filled(size, 1u8), parity) catch {
+                NativeFault {} => {
+                    faults += 1
+                    .None
+                }
+            }
+        }
+        assert faults == 2
+    }
+}

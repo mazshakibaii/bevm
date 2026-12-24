@@ -1,0 +1,164 @@
+/// Precompiles 0x01 to 0x05, 0x09 and 0x100 in this process, and key recovery. The Osaka rules are here. libsecp256k1,
+/// OpenSSL and evmone do the arithmetic.
+namespace bevm
+
+/// Recovery of a signer's public key.
+pub enum CryptoKey {
+    /// x and y, 32 bytes each.
+    Key { xy: Vec<u8> }
+    Invalid
+    /// The host failed. This says nothing about the signature.
+    Fault
+}
+
+/// `compact` is r and s, 32 bytes each. A high s is valid here, so a caller with a low s rule checks it first.
+pub fn crypto_recover(digest: [u8], compact: [u8], parity: u8) -> CryptoKey needs { CrLib } {
+    let xy = cr_zeros(64)
+    let answer = CrLib.recover(digest, compact, parity, mut xy.items.slice_mut(0, 64))
+    if answer == 1 { .Key { xy } } else if answer == 0 { .Invalid } else { .Fault }
+}
+
+/// One call to a precompile of this file. `.None` is a host fault or another address, never an EVM result.
+pub fn crypto_call(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> needs { CrLib } {
+    let words = (input.len() + 31) / 32
+    match address {
+        1 => if gas < 3000 { .Some(.Halted) } else { cr_ecrecover(input) }
+        2 => cr_hash(gas, 60 + 12 * words, input, 32)
+        3 => cr_hash(gas, 600 + 120 * words, input, 20)
+        4 => cr_done(gas, 15 + 3 * words, input.to_vec())
+        5 => cr_modexp(gas, input)
+        9 => cr_blake2f(gas, input)
+        256 => if gas < 6900 { .Some(.Halted) } else { cr_p256verify(input) }
+        _ => .None
+    }
+}
+
+priv fn cr_done(gas: u64, cost: u64, move output: Vec<u8>) -> Option<NativeResult> {
+    if gas < cost { .Some(.Halted) } else { .Some(.Done { gas_used: cost, output: move output }) }
+}
+
+/// SHA-256 or RIPEMD-160 by its digest `size`, in the low bytes of a word.
+priv fn cr_hash(gas: u64, cost: u64, input: [u8], size: u64) -> Option<NativeResult> needs { CrLib } {
+    if gas < cost { return .Some(.Halted) }
+    let out = cr_zeros(32)
+    let answer = if size == 32 {
+        CrLib.sha256(input, mut out.items.slice_mut(0, 32))
+    } else {
+        CrLib.ripemd160(input, mut out.items.slice_mut(12, 32))
+    }
+    if answer != 1 { return .None }
+    cr_done(gas, cost, move out)
+}
+
+/// An invalid signature succeeds without output.
+priv fn cr_ecrecover(input: [u8]) -> Option<NativeResult> needs { CrLib } {
+    let data = cr_read(input, 0, 128)
+    let v = load_word(data, 32)
+    if v != Word.of(27) && v != Word.of(28) { return cr_done(3000, 3000, []) }
+    match crypto_recover(data[..32], data[64..128], (v.d - 27).to_u8()) {
+        .Key { xy } => {
+            let out = cr_zeros(12)
+            let hash = std.crypto.keccak256(xy)
+            for i in 12..32 { out.push(hash[i]) }
+            cr_done(3000, 3000, move out)
+        }
+        .Invalid => cr_done(3000, 3000, [])
+        .Fault => .None
+    }
+}
+
+/// EIP-7951. Anything but a valid signature succeeds without output.
+priv fn cr_p256verify(input: [u8]) -> Option<NativeResult> needs { CrLib } {
+    if input.len() != 160 { return cr_done(6900, 6900, []) }
+    let answer = CrLib.p256(input)
+    if answer == 1 {
+        let out = cr_zeros(31)
+        out.push(1)
+        cr_done(6900, 6900, move out)
+    } else if answer == 0 {
+        cr_done(6900, 6900, [])
+    } else {
+        .None
+    }
+}
+
+/// EIP-152: one gas for each round.
+priv fn cr_blake2f(gas: u64, input: [u8]) -> Option<NativeResult> needs { CrLib } {
+    if input.len() != 213 || input[212] > 1 { return .Some(.Halted) }
+    let rounds = immediate(input, 0, 4).d
+    if gas < rounds { return .Some(.Halted) }
+    let out = cr_zeros(64)
+    if CrLib.blake2f(input, mut out.items.slice_mut(0, 64)) != 1 { return .None }
+    cr_done(gas, rounds, move out)
+}
+
+/// EIP-198 with the length limits of EIP-7823 and the prices of EIP-7883.
+priv fn cr_modexp(gas: u64, input: [u8]) -> Option<NativeResult> needs { CrLib } {
+    let sizes: Vec<u64> = []
+    for i in 0..3 {
+        let size = immediate(input, 32 * i, 32)
+        if size.a != 0 || size.b != 0 || size.c != 0 || size.d > 1024 { return .Some(.Halted) }
+        sizes.push(size.d)
+    }
+    let base_size = sizes[0]
+    let exp_size = sizes[1]
+    let mod_size = sizes[2]
+    let exp_at = 96 + base_size
+    let head = cr_read(input, exp_at, std.num.min(exp_size, 32))
+    let longest = std.num.max(base_size, mod_size)
+    let limbs = (longest + 7) / 8
+    let each: u64 = if longest <= 32 { 16 } else { 2 * limbs * limbs }
+    let past_head: u64 = if exp_size > 32 { 16 * (exp_size - 32) } else { 0 }
+    let bits = cr_bits(head)
+    let rounds = std.num.max(past_head + (if bits > 0 { bits - 1 } else { 0 }), 1)
+    let cost = std.num.max(500, each * rounds)
+    if gas < cost { return .Some(.Halted) }
+    let out = cr_zeros(mod_size)
+    let modulus = cr_read(input, exp_at + exp_size, mod_size)
+    // A zero modulus gives zeros. This covers an empty one.
+    if cr_bits(modulus) > 0 {
+        let base = cr_read(input, 96, base_size)
+        let exp = cr_read(input, exp_at, exp_size)
+        if CrLib.modexp(base, exp, modulus, mut out.items.slice_mut(0, mod_size)) != 1 { return .None }
+    }
+    cr_done(gas, cost, move out)
+}
+
+priv fn cr_zeros(size: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(size)
+    for _ in 0..size { out.push(0) }
+    out
+}
+
+/// `size` bytes at `at`. Bytes past the end of the input are zero.
+priv fn cr_read(input: [u8], at: u64, size: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(size)
+    for i in at..at + size { out.push(if i < input.len() { input[i] } else { 0 }) }
+    out
+}
+
+/// The bit length of a big-endian number.
+priv fn cr_bits(bytes: [u8]) -> u64 {
+    for i in 0..bytes.len() {
+        if bytes[i] != 0 {
+            let bits = 8 * (bytes.len() - i - 1)
+            let top = bytes[i]
+            while top > 0 {
+                top = top >> 1
+                bits += 1
+            }
+            return bits
+        }
+    }
+    0
+}
+
+/// crypto.cpp. 1 is done or valid, 0 is invalid and -1 is a host fault. A program opens it with `provide { CrLib }`.
+pub extern service CrLib {
+    fn sha256(input: [u8], mut out: [u8]) -> i32 = "bevm_crypto_sha256";
+    fn ripemd160(input: [u8], mut out: [u8]) -> i32 = "bevm_crypto_ripemd160";
+    fn modexp(base: [u8], exp: [u8], modulus: [u8], mut out: [u8]) -> i32 = "bevm_crypto_modexp";
+    fn blake2f(input: [u8], mut out: [u8]) -> i32 = "bevm_crypto_blake2f";
+    fn p256(input: [u8]) -> i32 = "bevm_crypto_p256";
+    fn recover(digest: [u8], compact: [u8], parity: u8, mut out: [u8]) -> i32 = "bevm_recover";
+}

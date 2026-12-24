@@ -13,3 +13,12 @@ pub fn tx_apply_with(
     let plan = tx_validate_with(tx, env, s, native.on)?
     tx_transition_with(tx, plan, mut env, mut native, mut s)?
 }
+
+/// `tx_apply` where the `NativeBackend` in scope answers precompile calls at once. `native` is `Native.direct()` of standalone/direct.
+/// After `TxUnsupported`, `native.fault` says whether the backend failed, which is an error and not a limit of this engine.
+pub fn tx_apply_direct(
+    tx: Tx, mut env: Env, mut native: Native, mut s: State
+) -> Receipt needs { NativeBackend } fails { TxInvalid, TxUnsupported } {
+    let plan = tx_validate_with(tx, env, s, native.on)?
+    txt_transition(tx, plan, mut env, mut native, mut s)?
+}

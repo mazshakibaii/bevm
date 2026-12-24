@@ -52,7 +52,7 @@ export function LayerMap() {
   return (
     <Figure
       title="Layers of the library and what crosses each boundary"
-      caption="The transaction and call layers also read and update State directly. The dashed backend supplies precompile answers across the host boundary."
+      caption="The transaction and call layers also read and update State directly. The dashed backend supplies precompile answers from outside the library."
     >
       <div className="ao-flow">
         <Node note="Supplies the prestate, the block environment and a decoded transaction with its recovered sender. Owns storage, ordering and networking.">
@@ -80,7 +80,7 @@ export function LayerMap() {
           <Node note="Accounts, storage, transient storage, logs, refund and warm sets, with a journal that undoes them.">
             State
           </Node>
-          <Node tone="dashed" note="The host supplies answers from outside Blood. The replay uses a Rust program.">
+          <Node tone="dashed" note="Answers from outside Blood. The replay uses a Rust program and the standalone program links native libraries.">
             Native backend
           </Node>
         </div>
@@ -124,10 +124,10 @@ export function TransactionFlow() {
   return (
     <Figure
       title="From signed bytes to a receipt or a refusal"
-      caption="The first two steps happen before transaction execution. In the replay a Blood program decodes and Python recovers the signers. A decoding or validation failure stops the sequence before tx_transition."
+      caption="The first two steps happen before transaction execution. Blood decodes. Python recovers the signers in the replay, and a linked library does in the standalone program. A decoding or validation failure stops the sequence before tx_transition."
     >
       <div className="ao-flow">
-        <Node note="Legacy and types 1 to 4, chain ID 1">Signed transaction bytes</Node>
+        <Node note="Legacy and types 1 to 4. Chain ID 1 unless set">Signed transaction bytes</Node>
         <Connector />
         <Node tone="dashed" note="eth_tx checks the encoding. The host recovers the sender and each set-code authority.">
           Decode and recover
@@ -165,7 +165,7 @@ export function CallFlow() {
         <Connector kind="fork" />
         <div className="ao-split">
           <Node note="A new frame one level deeper. The caller is suspended.">Contract code</Node>
-          <Node tone="dashed" note="An answer from Native, or a pending request that ends the run.">Precompile address</Node>
+          <Node tone="dashed" note="An answer from the backend, or a pending request that ends the run.">Precompile address</Node>
         </div>
         <Connector kind="join" />
         <Node tone="coral" note="The halt decides what happens to the checkpoint">Callee ends</Node>

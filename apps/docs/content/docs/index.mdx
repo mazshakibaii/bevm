@@ -18,6 +18,7 @@ BEVM is experimental and <Src path="LICENSE">MIT licensed</Src>. Use synthetic d
 | If you want to | Read |
 |---|---|
 | Run a transaction | [Quickstart](/quickstart) |
+| Run signed transaction bytes | [Run signed transactions](/standalone) |
 | Build the programs and run the tests | [Build and test](/build) |
 | Reproduce the full Osaka result | [Replay the Osaka suite](/replay) |
 | Embed the engine in your own Blood code | [Apply a transaction](/transactions), then [State and host duties](/state) |
@@ -27,7 +28,7 @@ BEVM is experimental and <Src path="LICENSE">MIT licensed</Src>. Use synthetic d
 
 ## What has been measured
 
-These figures come from one recorded run of the current engine on one x86-64 machine. Each links to the page that says what the number proves and what it leaves open.
+These figures were recorded on x86-64 and repeated after the standalone program was added. Each links to the page that says what the number proves and what it leaves open.
 
 | Check | Result | Details |
 |---|---:|---|
@@ -36,8 +37,8 @@ These figures come from one recorded run of the current engine on one x86-64 mac
 | Osaka `transaction_test` decoding cases | 94 of 94 | [Verification](/verification#transaction-decoding) |
 | Standalone frames matching REVM | 235 of 235 | [Verification](/verification#frames) |
 
-The suite covers Osaka transaction execution. It excludes block validation. A separate Rust library handles precompile arithmetic. See [support and limits](/support).
+The suite covers Osaka transaction execution. It excludes block validation. The replay recovers signers in Python and uses a Rust library for precompile arithmetic. The optional [standalone program](/standalone) links native libraries for both and passes the same 14,664 cases. See [support and limits](/support).
 
 ## Provenance
 
-Source links point to <Src path="README.md">`6047f35`</Src>. The [verification report](/verification) identifies the exact revisions used for each test.
+Source links point to <Src path="README.md">`291ebc4`</Src>. The [verification report](/verification) identifies the exact revisions used for each test.

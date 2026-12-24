@@ -12,10 +12,13 @@ blood run transfer.main
 
 ## What's included
 
-- Legacy and type 1–4 transactions under Osaka rules on chain ID 1.
+- Legacy and type 1–4 transactions under Osaka rules. The chain ID is 1 unless you set another.
+- An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
 - All 18 Osaka precompile addresses through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.
+
+**Using precompiles from Blood?** `bevm.Native` has two new fields, `in_process` and `fault`. Create it with `Native.off()` or `Native.with_answers()`, which work as before. `eth_tx.decode_on` and `bevm.tx_apply_direct` are new. No function changed its signature.
 
 **Upgrading a frame integration?** Direct constructors now need the `scanned` field. The jump destination cache covers only the scanned prefix. See the [migration notes](evidence/performance/build.md#framestarts-and-framescanned).
 
@@ -37,6 +40,7 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Check | Result |
 |---|---:|
 | Osaka state tests, including 815 invalid transactions | 14,664 / 14,664 |
+| The same state tests through the [standalone program](evidence/S72/report.md) | 14,664 / 14,664 |
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 
