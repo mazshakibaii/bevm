@@ -1,0 +1,12 @@
+[package]
+name = "dvp-runner"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+# parity/data/baselines.json pins crate 43.0.3 (tag v120, 6b2e655b).
+[dependencies]
+revm = { version = "=43.0.3", default-features = false, features = ["std", "serde"] }
+serde_json = "=1.0.145"
