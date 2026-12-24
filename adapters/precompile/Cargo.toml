@@ -1,0 +1,19 @@
+[package]
+name = "native-precompile"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+revm-precompile = { git = "https://github.com/bluealloy/revm", rev = "6b2e655b91f21c3a21770bed78def5b379ed1d17" }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.149"
+
+# Unwinding is kept so that a panic becomes one `error` record.
+[profile.release]
+codegen-units = 16
+lto = "thin"
+opt-level = 3
+strip = true

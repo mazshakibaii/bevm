@@ -1,0 +1,66 @@
+/// The JSONL shapes of `bevm-tx --native`: a transaction case with precompile answers, and a request for one more.
+namespace bevm
+
+pub struct NativeCase {
+    pub case: TxCase
+    pub native: Native
+}
+
+/// One input line. The failures are those of `tx_parse`.
+pub fn native_parse(line: str) -> NativeCase fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let row = txw_doc(line)?
+    txw_exact(row, ["id", "natives", "case"])?
+    let case = row.field("case")?
+    if row.field("id")?.as_str()? != case.field("id")?.as_str()? { fail txw_shape() }
+    let native = Native.with_answers(native_answers(row.field("natives")?)?)
+    NativeCase { case: txw_case(case)?, native: move native }
+}
+
+/// The reply for a case that needs `request` answered, without its newline.
+pub fn native_pending(id: str, request: NativeRequest) -> str {
+    let out = "{\"id\":${std.json.encode(id)},\"status\":\"pending\",\"request\":{\"address\":"
+    txw_push_address(mut out, request.address)
+    out.push(",\"gas\":${request.gas},\"input\":\"0x${std.enc.hex_str(request.input)}\"}}")
+    out
+}
+
+priv fn native_answers(c: std.json.Cursor) -> Vec<NativeAnswer> fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let out: Vec<NativeAnswer> = []
+    let bytes: u64 = 0
+    let entries = c
+    while entries.next_elem()? is .Some(entry) {
+        let answer = native_answer(entry)?
+        for known in out {
+            if known.request == answer.request { fail txw_shape() }
+        }
+        bytes += native_bytes(answer)
+        if !native_within(answer.request) || !native_room(out.len(), bytes) {
+            fail TxUnsupported { reason: "native answers over a limit" }
+        }
+        out.push(move answer)
+    }
+    out
+}
+
+priv fn native_answer(c: std.json.Cursor) -> NativeAnswer fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    txw_exact(c, ["address", "gas", "input", "result"])?
+    let address = txw_fixed(c.field("address")?.as_str()?, 20)?
+    if !is_precompile(.Osaka, address) { fail txw_shape() }
+    let gas = c.field("gas")?.as_u64()?
+    let input = txw_data(c.field("input")?.as_str()?)?
+    let result = native_result(c.field("result")?, gas)?
+    NativeAnswer { request: NativeRequest { address, gas, input: move input }, result: move result }
+}
+
+priv fn native_result(c: std.json.Cursor, gas: u64) -> NativeResult fails { std.json.Bad, std.Malformed } {
+    let status = c.field("status")?.as_str()?
+    if status == "halted" {
+        txw_exact(c, ["status"])?
+        return .Halted
+    }
+    if status != "done" { fail txw_shape() }
+    txw_exact(c, ["status", "gasUsed", "output"])?
+    let gas_used = c.field("gasUsed")?.as_u64()?
+    if gas_used > gas { fail txw_shape() }
+    .Done { gas_used, output: txw_data(c.field("output")?.as_str()?)? }
+}

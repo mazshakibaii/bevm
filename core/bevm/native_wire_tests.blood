@@ -1,0 +1,65 @@
+/// The `bevm-tx --native` lines. Expected values are written out by hand from the contract of #35.
+namespace bevm
+
+priv const NW_DONE: str = r#"{"address":"0x0000000000000000000000000000000000000004","gas":60,"input":"0x01ff","result":{"status":"done","gasUsed":18,"output":"0x02"}}"#
+priv const NW_HALTED: str = r#"{"address":"0x0000000000000000000000000000000000000100","gas":7,"input":"0x","result":{"status":"halted"}}"#
+
+priv fn nw_line(id: str, natives: str) -> str {
+    "{\"id\":\"$id\",\"natives\":[$natives],\"case\":${txw_line(TXW_ENV, TXW_PRE, TXW_TX)}}"
+}
+
+/// As `txw_refusal`.
+priv fn nw_refusal(line: str) -> str {
+    try {
+        let _ = native_parse(line)?
+        "parsed"
+    } catch {
+        TxUnsupported { reason } => reason
+        std.json.Bad { .. } | std.Malformed { .. } => "shape"
+    }
+}
+
+test "a native line is a case and its answers" {
+    let c = native_parse(nw_line("c1", "$NW_DONE,$NW_HALTED"))?
+    assert c.case.id == "c1" && c.case.tx.nonce == 5
+    assert c.native.on && c.native.pending.is_none()
+    assert c.native.answers.len() == 2
+    assert c.native.answers[0].request == NativeRequest { address: Word.of(4), gas: 60, input: [1, 255] }
+    assert c.native.answers[0].result == NativeResult.Done { gas_used: 18, output: [2] }
+    assert c.native.answers[1].request == NativeRequest { address: Word.of(0x100), gas: 7, input: [] }
+    assert c.native.answers[1].result == NativeResult.Halted
+    let first = native_parse(nw_line("c1", ""))?
+    assert first.native.on && first.native.answers.len() == 0
+}
+
+test "a native line is strict" {
+    assert nw_refusal(nw_line("c1", NW_DONE)) == "parsed"
+    assert nw_refusal(nw_line("c2", NW_DONE)) == "shape"
+    assert nw_refusal(nw_line("c1", "$NW_DONE,$NW_DONE")) == "shape"
+    assert nw_refusal("${nw_line("c1", "")} {}") == "shape"
+    assert nw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX)) == "shape"
+    assert nw_refusal(nw_line("c1", "").replace("\"natives\":[]", "\"natives\":{}")) == "shape"
+    // From, to.
+    let table: Vec<[str; 2]> = [
+        ["0000000004\"", "0000000012\""], ["0000000004\"", "0000000000\""], ["0000000004\"", "00000004\""]
+        ["\"gasUsed\":18", "\"gasUsed\":61"], ["\"gasUsed\":18,", ""], ["\"gas\":60", "\"gas\":\"60\""], ["\"gas\":60", "\"gas\":-1"]
+        ["\"gas\":60", "\"gas\":60,\"gas\":60"], ["0x01ff", "01ff"], ["0x01ff", "0x1ff"]
+        ["\"done\"", "\"halted\""], ["\"done\"", "\"error\""], ["\"done\"", "\"done\",\"reason\":\"x\""]
+    ]
+    for row in table {
+        let changed = NW_DONE.replace(row[0], row[1])
+        assert changed != NW_DONE
+        assert nw_refusal(nw_line("c1", changed)) == "shape"
+    }
+    assert nw_refusal(nw_line("c1", NW_HALTED.replace("\"halted\"", "\"halted\",\"output\":\"0x\""))) == "shape"
+}
+
+test "an answer over a limit is unsupported" {
+    assert nw_refusal(nw_line("c1", NW_DONE.replace("\"gas\":60", "\"gas\":16777216"))) == "parsed"
+    assert nw_refusal(nw_line("c1", NW_DONE.replace("\"gas\":60", "\"gas\":16777217"))) == "native answers over a limit"
+}
+
+test "a pending reply carries the exact request" {
+    let request = NativeRequest { address: Word.of(0x100), gas: 60, input: [0, 255] }
+    assert native_pending("a\"b", request) == r#"{"id":"a\"b","status":"pending","request":{"address":"0x0000000000000000000000000000000000000100","gas":60,"input":"0x00ff"}}"#
+}

@@ -18,8 +18,10 @@ priv fn is_precompile(fork: Fork, address: Word) -> bool {
 /// Pop, check and pay for a call. The caller has already moved the program counter past `op`.
 ///
 /// Only warming changes `s`. Balance and depth are not checked here, and the return data stays as it was.
-/// Precompiles, delegated code and missing prestate halt as `Unsupported { op }`.
-priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) -> CallRequest fails { Halt } {
+/// Delegated code, missing prestate and, unless `native` on Osaka, precompiles halt as `Unsupported { op }`.
+priv fn call_op(
+    mut f: Frame, fork: Fork, op: u8, ctx: CallContext, native: bool, mut s: State
+) -> CallRequest fails { Halt } {
     let zero = Word.of(0)
     let operand = pop(mut f)?
     let target = pop_address(mut f)?
@@ -34,7 +36,7 @@ priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State
     let output_at = expand(mut f, op, output, output_size)?
     charge_account(mut f, target, mut s)?
     if pays { charge(mut f, CALL_VALUE_GAS)? }
-    if is_precompile(fork, target) { fail Halt.Unsupported { op } }
+    if is_precompile(fork, target) && !(native && fork == .Osaka) { fail Halt.Unsupported { op } }
     let found = s.account(target) catch { Missing {} => fail Halt.Unsupported { op } }
     let empty = true
     let delegated = false
