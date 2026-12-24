@@ -50,7 +50,7 @@ priv fn state_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) fails { H
 /// An address operand. The EVM ignores its top 96 bits.
 priv fn pop_address(mut f: Frame) -> Word fails { Halt } {
     let w = pop(mut f)?
-    Word { a: 0, b: 0, c: w.c & 0xffffffff, d: w.d }
+    Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
 }
 
 /// EIP-2929 account access.
