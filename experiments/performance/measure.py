@@ -1,6 +1,6 @@
 """Paired timings of the engine before (B) and after (A) under PLAN.md, in Blood only.
 
-Usage: taskset -c 7 python3 -B measure.py BUILD_DIR NEW_OUT.json
+Usage: taskset -c 7 python3 -B measure.py BUILD_DIR NEW_OUT.json [CASE...]
 Takes about three minutes, because every pair runs alone on one vCPU. Exits 1 if a case is noisy or short.
 """
 import importlib.util
@@ -73,6 +73,9 @@ def main():
     exes = sorted(p for p in build.glob("*-*") if p.is_file())
     hashes = {p.name: kit.digest(p) for p in exes}
     cases = kit.rows("tiny") + [earlier.LOOP] + workloads.cases() + [workloads.hosted()]
+    if sys.argv[3:]:
+        cases = [c for c in cases if c["id"] in sys.argv[3:]]
+        kit.check(len(cases) == len(sys.argv[3:]), "Unknown case")
     load_before = earlier.quiet(core)
     counts = {}
     for case in cases:

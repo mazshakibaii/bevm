@@ -14,3 +14,7 @@
 run-01 timed the engine at `4ef5f62`. Its controls were noisy for three cases and five had a batch under 50 ms, so it supports no finding for the primary case. It also showed the three tiny frames about 10% slower. That was real: the first push of a frame went through a byte loop. The engine now reads a first PUSH1 directly. So there are new binaries, and the limit of two attempts starts again with them.
 
 Only two numbers change, both against noise: 40 pairs instead of 30, and 85 ms instead of 65 ms for the faster engine. A run now takes about three minutes.
+
+## Second attempt on the same binaries
+
+run-02 had noisy controls for `sum-squares`, `wide` and `memory`. run-03 is the one repeat the plan allows. It times only those three. There is no run-04.
