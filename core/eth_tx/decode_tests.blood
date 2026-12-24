@@ -1,0 +1,97 @@
+namespace eth_tx
+
+/// "ok", the exception name, or the unsupported reason.
+priv fn verdict(hex: str) -> str {
+    try {
+        let _ = decode(std.enc.hex_decode_vec(hex)?)?
+        "ok"
+    } catch {
+        Invalid { name } => name
+        Unsupported { reason } => reason
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+/// A legacy list with one-byte lengths. The body is spliced from literals, so a case changes one field.
+priv fn legacy(nonce: str, price: str, gas: str, to: str, value: str, data: str, sig: str) -> str {
+    let body = "$nonce$price$gas$to$value$data$sig"
+    let n: Vec<u8> = [(body.len() / 2).to_u8()]
+    "f8${std.enc.hex_str(n)}$body"
+}
+
+priv const TO: str = "943535353535353535353535353535353535353535"
+priv const R: str = "a028ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa636276"
+priv const S: str = "a067cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83"
+
+test "the eip 155 example decodes to its published fields" {
+    let raw = std.enc.hex_decode_vec("f86c098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a76400008025a028ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa636276a067cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83")?
+    let tx = decode(raw)?
+    assert tx.kind == 0
+    assert std.enc.hex_str(tx.nonce) == "09"
+    assert std.enc.hex_str(tx.gas_price) == "04a817c800"
+    assert std.enc.hex_str(tx.gas_limit) == "5208"
+    assert std.enc.hex_str(tx.to) == "3535353535353535353535353535353535353535"
+    assert std.enc.hex_str(tx.value) == "0de0b6b3a7640000"
+    assert tx.data.is_empty()
+    assert std.enc.hex_str(tx.v) == "25"
+    assert std.enc.hex_str(tx.r) == "28ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa636276"
+    assert std.enc.hex_str(tx.s) == "67cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83"
+}
+
+test "envelope errors" {
+    assert verdict("") == "RLP_ERROR_EOF"
+    assert verdict("00") == "TYPE_NOT_SUPPORTED"
+    assert verdict("05c0") == "TYPE_NOT_SUPPORTED"
+    assert verdict("ff") == "TYPE_NOT_SUPPORTED"
+    assert verdict("80") == "RLP_INVALID_HEADER"
+    assert verdict("c0") == "RLP_TOO_FEW_ELEMENTS"
+    assert verdict("c000") == "RLP_ERROR_SIZE"
+    assert verdict("c1") == "RLP_ERROR_EOF"
+    assert verdict("feffffffffffffff") == "RLP_ERROR_EOF"
+    assert verdict("01") == "RLP_ERROR_EOF"
+    assert verdict("0180") == "RLP_INVALID_HEADER"
+    assert verdict("f90001") == "RLP_ERROR_SIZE_LEADING_ZEROS"
+}
+
+test "legacy field rules" {
+    let sig = "25$R$S"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "80", sig)) == "ok"
+    assert verdict(legacy("09", "01", "825208", "80", "80", "80", sig)) == "ok"
+    assert verdict(legacy("00", "01", "825208", TO, "80", "80", sig)) == "RLP_LEADING_ZEROS_NONCE"
+    assert verdict(legacy("8109", "01", "825208", TO, "80", "80", sig)) == "RLP_LEADING_ZEROS_NONCE_SIZE"
+    assert verdict(legacy("c0", "01", "825208", TO, "80", "80", sig)) == "RLP_INVALID_NONCE"
+    assert verdict(legacy("88ffffffffffffffff", "01", "825208", TO, "80", "80", sig)) == "NONCE_IS_MAX"
+    assert verdict(legacy("88fffffffffffffffe", "01", "825208", TO, "80", "80", sig)) == "ok"
+    assert verdict(legacy("89010000000000000000", "01", "825208", TO, "80", "80", sig)) == "NONCE_OVERFLOW"
+    assert verdict(legacy("09", "820001", "825208", TO, "80", "80", sig)) == "RLP_LEADING_ZEROS_GASPRICE"
+    assert verdict(legacy("09", "01", "c0", TO, "80", "80", sig)) == "RLP_INVALID_GASLIMIT"
+    assert verdict(legacy("09", "01", "825208", "c0", "80", "80", sig)) == "RLP_INVALID_TO"
+    assert verdict(legacy("09", "01", "825208", "01", "80", "80", sig)) == "ADDRESS_TOO_SHORT"
+    assert verdict(legacy("09", "01", "825208", "95353535353535353535353535353535353535353535", "80", "80", sig)) == "ADDRESS_TOO_LONG"
+    assert verdict(legacy("09", "01", "825208", TO, "c0", "80", sig)) == "RLP_INVALID_VALUE"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "c0", sig)) == "RLP_INVALID_DATA"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "b90001ff", sig)) == "RLP_LEADING_ZEROS_DATA_SIZE"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "820000", sig)) == "ok"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "b87f", sig)) == "RLP_ERROR_EOF"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "80", "25$R")) == "RLP_TOO_FEW_ELEMENTS"
+    assert verdict(legacy("09", "01", "825208", TO, "80", "80", "${sig}80")) == "RLP_TOO_MANY_ELEMENTS"
+}
+
+test "legacy signature ranges and chain" {
+    let half = "a07fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"
+    let over = "a07fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a1"
+    let order = "a0fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+    let below = "a0fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140"
+    let cases: Vec<(str, str)> = [
+        ("1b$R$S", "ok"), ("1c$R$S", "ok"), ("25$R$S", "ok"), ("26$R$S", "ok"),
+        ("80$R$S", "INVALID_SIGNATURE_VRS"), ("1d$R$S", "INVALID_SIGNATURE_VRS"),
+        ("23$R$S", "INVALID_CHAINID"), ("27$R$S", "INVALID_CHAINID"), ("820125$R$S", "INVALID_CHAINID"),
+        ("2580$S", "INVALID_SIGNATURE_VRS"), ("25${R}80", "INVALID_SIGNATURE_VRS"),
+        ("25$R$half", "ok"), ("25$R$over", "INVALID_SIGNATURE_VRS"),
+        ("25$below$S", "ok"), ("25$order$S", "INVALID_SIGNATURE_VRS"),
+        ("8125$R$S", "RLP_ERROR_SIZE_LEADING_ZEROS"), ("820025$R$S", "RLP_LEADING_ZEROS_V"),
+        ("25c0$S", "RLP_INVALID_SIGNATURE_R"), ("25${R}c0", "RLP_INVALID_SIGNATURE_S"),
+        ("25820001$S", "RLP_LEADING_ZEROS_R"), ("25${R}820001", "RLP_LEADING_ZEROS_S")
+    ]
+    for c in cases { assert verdict(legacy("09", "01", "825208", TO, "80", "80", c.0)) == c.1 }
+}

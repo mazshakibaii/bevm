@@ -1,0 +1,113 @@
+/// JSONL adapter: one `{"txbytes":"0x..."}` in, one result out. See README.md.
+namespace eth_tx.cli
+
+/// The single known field, so an expected value cannot reach the decoder.
+priv fn parse(line: str) -> Vec<u8> fails { std.json.Bad, std.Malformed } {
+    let text = line.trim()
+    if !text.starts_with("{") || !text.ends_with("}") { fail std.Malformed { at: 0 } }
+    let row = std.json.Cursor.new(text)
+    let hex = row.field("txbytes")?.as_str()?
+    let fields: u64 = 0
+    let rest = row
+    while rest.next_field()? is .Some(_) { fields += 1 }
+    if fields != 1 || !hex.starts_with("0x") { fail std.Malformed { at: 0 } }
+    std.enc.hex_decode_vec(hex[2..])?
+}
+
+priv fn push_field(mut out: str, name: str, bytes: [u8]) {
+    out.push(",\"$name\":\"0x${std.enc.hex_str(bytes)}\"")
+}
+
+priv fn push_hexes(mut out: str, items: Vec<Vec<u8>>) {
+    out.push("[")
+    for i in 0..items.len() {
+        if i > 0 { out.push(",") }
+        out.push("\"0x${std.enc.hex_str(items[i])}\"")
+    }
+    out.push("]")
+}
+
+priv fn show(tx: eth_tx.Tx) -> str {
+    let out = "{\"status\":\"decoded\",\"type\":${tx.kind}"
+    push_field(mut out, "nonce", tx.nonce)
+    push_field(mut out, "gasLimit", tx.gas_limit)
+    push_field(mut out, "to", tx.to)
+    push_field(mut out, "value", tx.value)
+    push_field(mut out, "data", tx.data)
+    push_field(mut out, "v", tx.v)
+    push_field(mut out, "r", tx.r)
+    push_field(mut out, "s", tx.s)
+    if tx.kind < 2 { push_field(mut out, "gasPrice", tx.gas_price) }
+    if tx.kind > 0 { push_field(mut out, "chainId", tx.chain_id) }
+    if tx.kind > 1 {
+        push_field(mut out, "maxPriorityFeePerGas", tx.priority_fee)
+        push_field(mut out, "maxFeePerGas", tx.max_fee)
+    }
+    if tx.kind > 0 {
+        out.push(",\"accessList\":[")
+        for i in 0..tx.access_list.len() {
+            if i > 0 { out.push(",") }
+            out.push("{\"address\":\"0x${std.enc.hex_str(tx.access_list[i].address)}\",\"storageKeys\":")
+            push_hexes(mut out, tx.access_list[i].keys)
+            out.push("}")
+        }
+        out.push("]")
+    }
+    if tx.kind == 3 {
+        push_field(mut out, "maxFeePerBlobGas", tx.blob_fee)
+        out.push(",\"blobVersionedHashes\":")
+        push_hexes(mut out, tx.blob_hashes)
+    }
+    if tx.kind == 4 {
+        out.push(",\"authorizationList\":[")
+        for i in 0..tx.authorizations.len() {
+            if i > 0 { out.push(",") }
+            out.push("{\"chainId\":\"0x${std.enc.hex_str(tx.authorizations[i].chain_id)}\"")
+            push_field(mut out, "address", tx.authorizations[i].address)
+            push_field(mut out, "nonce", tx.authorizations[i].nonce)
+            push_field(mut out, "yParity", tx.authorizations[i].y_parity)
+            push_field(mut out, "r", tx.authorizations[i].r)
+            push_field(mut out, "s", tx.authorizations[i].s)
+            out.push("}")
+        }
+        out.push("]")
+    }
+    out.push("}")
+    out
+}
+
+/// The result line for one input line, without its newline.
+pub fn answer(line: str) -> str {
+    try {
+        show(eth_tx.decode(parse(line)?)?)
+    } catch {
+        eth_tx.Invalid { name } => "{\"status\":\"invalid\",\"error\":\"TransactionException.$name\"}"
+        eth_tx.Unsupported { reason } => "{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}"
+        std.json.Bad { .. } | std.Malformed { .. } => {
+            "{\"status\":\"unsupported\",\"reason\":${std.json.encode("input line is not {\"txbytes\":\"0x<hex>\"}")}}"
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if std.os.args().len() > 0 {
+        std.sys.Stdio.eprintln("usage: tx < transactions.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let out = ""
+    try {
+        for line in input.to_str()?.lines() {
+            out.push(answer(line))
+            out.push("\n")
+        }
+    } catch {
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("the input is not UTF-8")
+            return 2
+        }
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}

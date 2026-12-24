@@ -1,0 +1,46 @@
+/// Canonical RLP, one item at a time. The caller walks a list by its bounds, so nesting never recurses here.
+namespace eth_tx.rlp
+
+/// The payload range of one item. `end` is also where the next item starts.
+@derive(Copy, Eq, Show)
+pub struct Item {
+    pub list: bool
+    pub start: u64
+    pub end: u64
+}
+
+pub fn Item.len(i: Item) -> u64 { i.end - i.start }
+
+@derive(Copy, Eq, Show)
+pub enum Fault {
+    /// The header or payload passes the end of the enclosing range.
+    Eof
+    /// A long-form length starts with a zero byte.
+    SizeLeadingZeros
+    /// A shorter encoding exists for this item.
+    NonMinimal
+}
+
+/// Read the item at `at`, inside `data[at..end]`. Lengths are compared with the space left and never added first.
+pub fn next(data: [u8], at: u64, end: u64) -> Item fails { Fault } {
+    if end > data.len() || at >= end { fail Fault.Eof }
+    let head = data[at].to_u64()
+    if head < 0x80 { return Item { list: false, start: at, end: at + 1 } }
+    let list = head >= 0xc0
+    let short = head - (if list { 0xc0u64 } else { 0x80u64 })
+    let start = at + 1
+    let size = short
+    if short > 55 {
+        let width = short - 55
+        if width > end - start { fail Fault.Eof }
+        if data[start] == 0 { fail Fault.SizeLeadingZeros }
+        // At most eight bytes, so the shift cannot lose a set bit.
+        size = 0
+        for i in 0..width { size = (size << 8) | data[start + i].to_u64() }
+        if size < 56 { fail Fault.NonMinimal }
+        start += width
+    }
+    if size > end - start { fail Fault.Eof }
+    if !list && size == 1 && short == 1 && data[start] < 0x80 { fail Fault.NonMinimal }
+    Item { list, start, end: start + size }
+}

@@ -1,0 +1,160 @@
+namespace eth_tx.typed_tests
+
+// Synthetic vectors from a separate RLP encoder. Signatures are in range and otherwise meaningless.
+priv const ACCESS: str = "01f8960102038252089411111111111111111111111111111111111111110582abcdf872f859941111111111111111111111111111111111111111f842a02222222222222222222222222222222222222222222222222222222222222222a02222222222222222222222222222222222222222222222222222222222222222d6941111111111111111111111111111111111111111c0010607"
+priv const FEES: str = "02d001020304825208800582abcdc0800607"
+priv const BLOBS: str = "03f845010203048252089411111111111111111111111111111111111111110580c008e1a00133333333333333333333333333333333333333333333333333333333333333010607"
+priv const CODE: str = "04f83e010203048252089411111111111111111111111111111111111111110580c0dbda0194111111111111111111111111111111111111111109010607010607"
+priv const SHAPE: str = "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
+priv const WIDTH: str = "TYPE_4_INVALID_AUTHORITY_SIGNATURE"
+priv const HEAD: str = "0102030482520894111111111111111111111111111111111111111105"
+priv const WHO: str = "941111111111111111111111111111111111111111"
+
+priv fn sized(items: str) -> str {
+    let n = items.len() / 2
+    let b: Vec<u8> = [n.to_u8()]
+    if n < 56 { b = [(0xc0 + n).to_u8()] }
+    let long = if n < 56 { "" } else { "f8" }
+    "$long${std.enc.hex_str(b)}$items"
+}
+
+priv fn verdict(hex: str) -> str {
+    try {
+        let _ = eth_tx.decode(std.enc.hex_decode_vec(hex)?)?
+        "ok"
+    } catch {
+        eth_tx.Invalid { name } => name
+        eth_tx.Unsupported { reason } => reason
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+/// Type 4 with this authorization list payload.
+priv fn code(rows: str) -> str { "04${sized("${HEAD}80c0${sized(rows)}010607")}" }
+
+/// Type 1 with this access list payload.
+priv fn access(rows: str) -> str { "01${sized("010203825208800580${sized(rows)}010607")}" }
+
+test "type 1 keeps its access list" {
+    let tx = eth_tx.decode(std.enc.hex_decode_vec(ACCESS)?)?
+    assert tx.kind == 1
+    assert std.enc.hex_str(tx.chain_id) == "01"
+    assert std.enc.hex_str(tx.nonce) == "02"
+    assert std.enc.hex_str(tx.gas_price) == "03"
+    assert std.enc.hex_str(tx.data) == "abcd"
+    assert tx.access_list.len() == 2
+    assert tx.access_list[0].keys.len() == 2
+    assert std.enc.hex_str(tx.access_list[0].keys[1]) == "2222222222222222222222222222222222222222222222222222222222222222"
+    assert tx.access_list[1].keys.is_empty()
+}
+
+test "type 2 separates its two fees" {
+    let tx = eth_tx.decode(std.enc.hex_decode_vec(FEES)?)?
+    assert tx.kind == 2
+    assert std.enc.hex_str(tx.priority_fee) == "03"
+    assert std.enc.hex_str(tx.max_fee) == "04"
+    assert tx.to.is_empty()
+    assert tx.v.is_empty()
+    assert std.enc.hex_str(tx.r) == "06"
+    assert std.enc.hex_str(tx.s) == "07"
+}
+
+test "type 3 keeps its blob fields" {
+    let tx = eth_tx.decode(std.enc.hex_decode_vec(BLOBS)?)?
+    assert std.enc.hex_str(tx.blob_fee) == "08"
+    assert tx.blob_hashes.len() == 1
+    assert std.enc.hex_str(tx.blob_hashes[0]) == "0133333333333333333333333333333333333333333333333333333333333333"
+    assert verdict(BLOBS.replace("a0013333", "a0023333")) == "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
+    assert verdict("03${sized("${HEAD}80c008c0010607")}") == "TYPE_3_TX_ZERO_BLOBS"
+    assert verdict("03${sized("01020304825208800580c008c0010607")}") == "TYPE_3_TX_CONTRACT_CREATION"
+    assert verdict("03c4c0c0c0c0") == "type 3 network wrapper with blobs"
+}
+
+test "type 4 keeps its authorization" {
+    let tx = eth_tx.decode(std.enc.hex_decode_vec(CODE)?)?
+    assert tx.kind == 4
+    assert tx.authorizations.len() == 1
+    assert std.enc.hex_str(tx.authorizations[0].address) == "1111111111111111111111111111111111111111"
+    assert std.enc.hex_str(tx.authorizations[0].nonce) == "09"
+    assert std.enc.hex_str(tx.authorizations[0].y_parity) == "01"
+    assert std.enc.hex_str(tx.authorizations[0].s) == "07"
+}
+
+test "authorization shape and signature width are separate errors" {
+    let wide = "a1010000000000000000000000000000000000000000000000000000000000000000"
+    let cases: Vec<(str, str)> = [
+        // Execution skips a tuple with a bad signature value, so these stay decodable.
+        (sized("01${WHO}09010607"), "ok"), (sized("80${WHO}80808080"), "ok"), (sized("01${WHO}0981ff0607"), "ok"),
+        (sized("01${WHO}88ffffffffffffffff010607"), "ok"),
+        ("", "TYPE_4_EMPTY_AUTHORIZATION_LIST"), ("80", SHAPE), ("c0", SHAPE),
+        (sized("01${WHO}090106"), SHAPE), (sized("01${WHO}0901060780"), SHAPE),
+        (sized("00${WHO}09010607"), SHAPE), (sized("${wide}${WHO}09010607"), SHAPE),
+        (sized("01931111111111111111111111111111111111111109010607"), SHAPE),
+        (sized("01${WHO}c0010607"), SHAPE), (sized("01${WHO}820009010607"), SHAPE),
+        (sized("01${WHO}89010000000000000000010607"), SHAPE), (sized("01${WHO}090182000607"), SHAPE),
+        (sized("01${WHO}098201000607"), WIDTH), (sized("01${WHO}0901${wide}07"), WIDTH),
+        (sized("01${WHO}090106${wide}"), WIDTH), (sized("01${WHO}09820100060780"), SHAPE),
+        ("d901", SHAPE)
+    ]
+    for c in cases { assert verdict(code(c.0)) == c.1 }
+}
+
+test "typed envelopes and shared fields" {
+    assert verdict("${CODE}00") == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
+    assert verdict(CODE[0..CODE.len() - 2]) == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
+    assert verdict("${FEES}00") == "RLP_ERROR_SIZE"
+    assert verdict(FEES[0..FEES.len() - 2]) == "RLP_ERROR_EOF"
+    assert verdict("02${sized("02020304825208800580c0800607")}") == "INVALID_CHAINID"
+    assert verdict("02${sized("01020304825208800580c0020607")}") == "INVALID_SIGNATURE_VRS"
+    assert verdict("02${sized("01020304825208800580c08006")}") == "RLP_TOO_FEW_ELEMENTS"
+    assert verdict("02${sized("01020304825208800580c080060701")}") == "RLP_TOO_MANY_ELEMENTS"
+    assert verdict("04${sized("01020304825208800580c0c0010607")}") == "TYPE_4_TX_CONTRACT_CREATION"
+}
+
+test "access list entries have exact sizes" {
+    assert verdict(access("")) == "ok"
+    assert verdict(access(sized("${WHO}c0"))) == "ok"
+    assert verdict(access(sized("01c0"))) == "RLP_INVALID_ACCESS_LIST_ADDRESS_TOO_SHORT"
+    assert verdict(access(sized("95${WHO}c0"))) == "RLP_INVALID_ACCESS_LIST_ADDRESS_TOO_LONG"
+    assert verdict(access(sized("${WHO}c101"))) == "RLP_INVALID_ACCESS_LIST_STORAGE_TOO_SHORT"
+    assert verdict(access(sized("${WHO}c0c0"))) == "RLP_TOO_MANY_ELEMENTS"
+    assert verdict(access(sized("${WHO}"))) == "RLP_TOO_FEW_ELEMENTS"
+    assert verdict(access("01")) == "RLP_INVALID_HEADER"
+}
+
+/// Decode every prefix and nine byte values at every position. A trap fails the caller. No prefix may decode.
+priv fn sweep(hex: str) -> u64 fails { std.Malformed } {
+    let raw = std.enc.hex_decode_vec(hex)?
+    let decoded: u64 = 0
+    for n in 0..raw.len() {
+        let tx: Option<eth_tx.Tx> = try eth_tx.decode(raw[0..n])
+        if tx.is_some() { decoded += 1 }
+    }
+    for i in 0..raw.len() {
+        let kept = raw[i]
+        for b in [0u8, 1, 0x7f, 0x80, 0xb8, 0xbf, 0xc0, 0xf8, 0xff] {
+            raw[i] = b
+            let _: Option<eth_tx.Tx> = try eth_tx.decode(raw)
+        }
+        raw[i] = kept
+    }
+    decoded
+}
+
+test "damaged type 1 bytes never trap" { assert sweep(ACCESS)? == 0 }
+
+test "damaged type 2 bytes never trap" { assert sweep(FEES)? == 0 }
+
+test "damaged type 3 bytes never trap" { assert sweep(BLOBS)? == 0 }
+
+test "damaged type 4 bytes never trap" { assert sweep(CODE)? == 0 }
+
+test "deep nesting costs one step" {
+    // 4,000 nested list headers where the nonce belongs.
+    let body: Vec<u8> = []
+    for _ in 0..4000 { body.push(0xf9) }
+    let n = body.len()
+    let raw: Vec<u8> = [0xf9, (n >> 8).to_u8(), (n & 255).to_u8()]
+    for b in body { raw.push(b) }
+    assert verdict(std.enc.hex_str(raw)) == "RLP_ERROR_EOF"
+}
