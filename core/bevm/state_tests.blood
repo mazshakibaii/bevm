@@ -295,3 +295,29 @@ test "a touch lasts until its checkpoint is undone or the transaction ends" {
     s.end_transaction()
     assert s.touched.len() == 0
 }
+
+test "created and destroyed accounts last until their checkpoint is undone or the transaction ends" {
+    let s = State.new(true)
+    let one = Word.of(1)
+    let two = Word.of(2)
+    let outer = s.checkpoint()
+    mark_created(mut s, one)
+    let failed = s.checkpoint()
+    // The second marks of 1 are not new, so undoing the child must leave the first.
+    mark_created(mut s, one)
+    mark_created(mut s, two)
+    mark_destroyed(mut s, one)
+    s.rollback(failed)?
+    assert s.created.contains(one) && !s.created.contains(two)
+    assert s.destroyed.len() == 0
+    let kept = s.checkpoint()
+    mark_destroyed(mut s, one)
+    s.release(kept)?
+    assert s.destroyed.contains(one)
+    s.rollback(outer)?
+    assert s.created.len() == 0 && s.destroyed.len() == 0 && s.journal.is_empty()
+    mark_created(mut s, one)
+    mark_destroyed(mut s, one)
+    s.end_transaction()
+    assert s.created.len() == 0 && s.destroyed.len() == 0
+}

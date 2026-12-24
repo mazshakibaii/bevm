@@ -57,6 +57,8 @@ pub enum Change {
     WarmAccount { address: Word }
     WarmSlot { key: StorageKey }
     Touch { address: Word }
+    Created { address: Word }
+    Destroyed { address: Word }
     Refund { previous: i64 }
     Log
 }
@@ -72,6 +74,10 @@ pub struct State {
     pub warm_slots: Set<StorageKey>
     /// EIP-161: recipients of nested calls. The transaction removes those that end empty.
     pub touched: Set<Word>
+    /// EIP-6780: accounts created in this transaction.
+    pub created: Set<Word>
+    /// Created accounts that ran SELFDESTRUCT. The transaction deletes them after it pays the fees.
+    pub destroyed: Set<Word>
     pub logs: Vec<Log>
     /// Signed, because a nested frame can take back a refund from its caller.
     pub refund: i64
@@ -92,6 +98,8 @@ pub fn State.new(complete: bool) -> State {
         warm_accounts: Set.new()
         warm_slots: Set.new()
         touched: Set.new()
+        created: Set.new()
+        destroyed: Set.new()
         logs: []
         refund: 0
         journal: []
@@ -183,6 +191,16 @@ pub fn State.touch(mut s: State, address: Word) {
     if s.touched.insert(address) { s.journal.push(.Touch { address }) }
 }
 
+/// Records that this transaction created the account. The account itself does not change.
+priv fn mark_created(mut s: State, address: Word) {
+    if s.created.insert(address) { s.journal.push(.Created { address }) }
+}
+
+/// Records that the transaction must delete the account at its end. The account itself does not change.
+priv fn mark_destroyed(mut s: State, address: Word) {
+    if s.destroyed.insert(address) { s.journal.push(.Destroyed { address }) }
+}
+
 pub fn State.add_log(mut s: State, move log: Log) {
     s.logs.push(move log)
     s.journal.push(.Log)
@@ -243,6 +261,12 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
             .Touch { address } => {
                 let _ = s.touched.remove(address)
             }
+            .Created { address } => {
+                let _ = s.created.remove(address)
+            }
+            .Destroyed { address } => {
+                let _ = s.destroyed.remove(address)
+            }
             .Refund { previous } => {
                 s.refund = previous
             }
@@ -260,6 +284,8 @@ pub fn State.end_transaction(mut s: State) {
     s.warm_accounts.clear()
     s.warm_slots.clear()
     s.touched.clear()
+    s.created.clear()
+    s.destroyed.clear()
     s.logs.clear()
     s.refund = 0
     s.journal.clear()
