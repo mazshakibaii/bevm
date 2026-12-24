@@ -27,7 +27,7 @@ pub struct NativeAnswer {
 pub struct Native {
     /// Without a backend every precompile call is `Unsupported`.
     pub on: bool
-    /// The backend answers in this process, so nothing becomes `pending`. Only the standalone build has one.
+    /// The `NativeBackend` in scope answers, so nothing becomes `pending`.
     pub in_process: bool
     pub answers: Vec<NativeAnswer>
     /// The first request without an answer. When set, the run has no Ethereum result and must start again with it answered.
@@ -39,3 +39,14 @@ pub struct Native {
 /// The in-process backend failed. Never an EVM outcome.
 @derive(Copy)
 pub struct NativeFault {}
+
+/// Precompiles in this process. Only a program's `main` or a test can link one, so the engine asks for it by name.
+pub service NativeBackend {
+    /// `address` is one of the 18 on Osaka. `.None` is a host fault.
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult>;
+}
+
+/// No backend: every call is a host fault. The functions without `needs` use this one.
+pub layer NativeBackend.Absent: NativeBackend {
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> { .None }
+}

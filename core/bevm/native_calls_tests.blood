@@ -184,29 +184,33 @@ test "Prague has no native precompiles" {
 }
 
 test "a request over a limit or an impossible answer is not asked for" {
-    let native = Native.with_answers([])
-    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777217, input: [] }).is_none()
-    let long: Vec<u8> = []
-    long.resize_u8(4194305, 0)
-    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 0, input: move long }).is_none()
-    assert native.pending.is_none()
-    let greedy = nc_answer(4, 60, [], .Done { gas_used: 61, output: [] })
-    assert native_call(mut greedy, .Osaka, NativeRequest { address: Word.of(4), gas: 60, input: [] }).is_none()
-    assert greedy.pending.is_none()
-    // Exactly at the gas limit is fine.
-    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777216, input: [] }).is_none()
-    assert native.pending.is_some()
+    provide { NativeBackend.Absent } {
+        let native = Native.with_answers([])
+        assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777217, input: [] }).is_none()
+        let long: Vec<u8> = []
+        long.resize_u8(4194305, 0)
+        assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 0, input: move long }).is_none()
+        assert native.pending.is_none()
+        let greedy = nc_answer(4, 60, [], .Done { gas_used: 61, output: [] })
+        assert native_call(mut greedy, .Osaka, NativeRequest { address: Word.of(4), gas: 60, input: [] }).is_none()
+        assert greedy.pending.is_none()
+        // Exactly at the gas limit is fine.
+        assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777216, input: [] }).is_none()
+        assert native.pending.is_some()
+    }
 }
 
 test "a case has at most 1024 answers" {
-    let answers: Vec<NativeAnswer> = []
-    for gas in 0..1024 {
-        answers.push(NativeAnswer { request: NativeRequest { address: Word.of(4), gas, input: [] }, result: .Halted })
+    provide { NativeBackend.Absent } {
+        let answers: Vec<NativeAnswer> = []
+        for gas in 0..1024 {
+            answers.push(NativeAnswer { request: NativeRequest { address: Word.of(4), gas, input: [] }, result: .Halted })
+        }
+        let native = Native.with_answers(move answers)
+        assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1023, input: [] }).is_some()
+        assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1024, input: [] }).is_none()
+        assert native.pending.is_none()
     }
-    let native = Native.with_answers(move answers)
-    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1023, input: [] }).is_some()
-    assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 1024, input: [] }).is_none()
-    assert native.pending.is_none()
 }
 
 /// The VM cannot hold 64 MiB, so this checks the rule without the bytes.

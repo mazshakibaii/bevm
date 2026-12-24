@@ -1,23 +1,21 @@
-/// An in-process backend that cannot answer. This build has none, so every call is a host fault.
+/// Host faults of an in-process backend. Without one every call is a fault.
 namespace bevm
 
-priv fn ndt_in_process() -> Native {
-    Native { on: true, in_process: true, answers: [], pending: .None, fault: false }
-}
+priv fn nf_direct() -> Native { Native { on: true, in_process: true, answers: [], pending: .None, fault: false } }
 
 test "a host fault ends a nested call without an Ethereum result" {
     for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
         let s = State.new(true)
         cl_account(mut s, 0xaa, 10, [])
         cl_account(mut s, 4, 1, [])
-        let native = ndt_in_process()
+        let native = nf_direct()
         assert nc_run(nc_identity(op), mut native, mut s).halt == Halt.Unsupported { op }
         assert native.fault && native.pending.is_none()
     }
 }
 
 test "a backend that charges more than the gas is at fault, and out of gas is not" {
-    let native = ndt_in_process()
+    let native = nf_direct()
     assert native_settle(mut native, 5, .Some(.Halted)) is .Some(_)
     assert native_settle(mut native, 5, .Some(.Done { gas_used: 5, output: [] })) is .Some(_)
     assert !native.fault

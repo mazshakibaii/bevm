@@ -1,5 +1,0 @@
-/// The in-process backend. This build has none. The standalone build replaces this file, see standalone/direct.
-namespace bevm
-
-/// `.None` is a host fault.
-priv fn native_direct(request: NativeRequest) -> Option<NativeResult> { .None }

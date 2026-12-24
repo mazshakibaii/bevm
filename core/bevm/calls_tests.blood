@@ -15,7 +15,9 @@ priv fn cl_run_limited(size: u64, code: [u8], mut s: State) -> Outcome {
     let data: Vec<u8> = []
     data.resize_u8(size, 0)
     let native = Native.off()
-    run_calls(Frame.with_buffers(100000, move data, []), .Osaka, code.to_vec(), ctx, env_at(10, []), 1 << 20, mut native, mut s)
+    provide { NativeBackend.Absent } {
+        run_calls(Frame.with_buffers(100000, move data, []), .Osaka, code.to_vec(), ctx, env_at(10, []), 1 << 20, mut native, mut s)
+    }
 }
 
 priv fn cl_account(mut s: State, address: u64, balance: u64, code: [u8]) {

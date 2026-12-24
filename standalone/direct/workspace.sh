@@ -12,8 +12,6 @@ dir=$(cd "$1" && pwd)
 
 cp -r "$root/core/bevm" "$root/core/eth_tx" "$dir/core/"
 bevm=$dir/core/bevm
-# The only files that may replace one of core/bevm.
-rm "$bevm/native_direct.blood" "$bevm/native_direct_tests.blood"
 
 flags=
 for name in crypto curves pairing; do
