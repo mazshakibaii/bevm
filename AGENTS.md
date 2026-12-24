@@ -27,9 +27,9 @@ For more than 4 tasks, use Claude cloud sessions on the `vena` environment, whic
 
 ## Branches and commits
 
-Both follow [Conventional Commits](https://www.conventionalcommits.org). Name a branch `type/short-name`, such as `feat/order-book` or `perf/hash-cache`. Write a commit or pull request title as `type: what changed`, starting in lower case, such as `fix: refuse an empty order`. The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style` and `revert`.
+Both follow [Conventional Commits](https://www.conventionalcommits.org). Name a branch `type/short-name`, such as `feat/order-book` or `perf/hash-cache`. Write a commit or pull request title as `type: what changed`, such as `fix: refuse an empty order`. The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style` and `revert`.
 
-- Run `bun install --frozen-lockfile` at the root of every fresh checkout or worktree. It installs the Husky hook, and commitlint then checks each commit message. `wt merge` and CI check them again. Never use `--no-verify`.
+- Run `bun install --frozen-lockfile` at the root of every fresh checkout or worktree. It installs the Husky hook, and commitlint then checks each commit message. `wt merge` and CI check them again, and CI checks the pull request title. Never use `--no-verify`. Reword the message that `git revert` writes to `revert: ...`.
 - A cloud session may start on a `claude/...` branch. The user wants it renamed before the first push: `git branch -m type/short-name`.
 
 ## Review
@@ -50,7 +50,7 @@ Push the branch, open a pull request, and take it through [review](#review). The
 
 Otherwise ask the user, and don't start work that depends on it until it merges.
 
-Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge.
+Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check. Subagents commit locally and never push or merge. Tell the user what merged.
 
 ## Performance
 
