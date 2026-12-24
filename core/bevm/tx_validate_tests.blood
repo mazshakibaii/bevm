@@ -153,7 +153,7 @@ test "an absent sender has nonce 0 and nothing to spend" {
     assert txv_verdict(tx, env, State.new(true)) == "ok"
 }
 
-/// Starts with every fault and mends them one at a time.
+/// Starts with every fault and mends them one at a time. The order is that of EELS 391d8a05.
 test "the first fault in the Osaka order wins" {
     let tx = txv_tx()
     let env = txv_env()
@@ -170,14 +170,14 @@ test "the first fault in the Osaka order wins" {
     tx.gas_limit = 21039
     assert txv_verdict(tx, env, s) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
     tx.gas_limit = 16777217
-    assert txv_verdict(tx, env, s) == "invalid NONCE_IS_MAX"
-    tx.nonce = 4
     assert txv_verdict(tx, env, s) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
     tx.gas_limit = 21040
-    assert txv_verdict(tx, env, s) == "invalid GAS_ALLOWANCE_EXCEEDED"
-    env.gas_limit = 21040
+    assert txv_verdict(tx, env, s) == "invalid NONCE_IS_MAX"
+    tx.nonce = 4
     assert txv_verdict(tx, env, s) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
     tx.priority_fee = Word.of(10)
+    assert txv_verdict(tx, env, s) == "invalid GAS_ALLOWANCE_EXCEEDED"
+    env.gas_limit = 21040
     assert txv_verdict(tx, env, s) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
     env.base_fee = Word.of(10)
     assert txv_verdict(tx, env, s) == "invalid NONCE_MISMATCH_TOO_LOW"

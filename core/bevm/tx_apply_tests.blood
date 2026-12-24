@@ -1,0 +1,37 @@
+/// The whole transaction: a refusal at either stage must leave the state and the environment alone.
+namespace bevm
+
+/// How `tx_apply` ends, after checking that a refusal changed nothing.
+priv fn txp_refusal(tx: Tx, code: [u8]) -> str {
+    let s = txt_state(1000000, code)
+    let env = txt_env(TXT_BENEFICIARY)
+    let reason = try {
+        let _ = tx_apply(tx, mut env, mut s)?
+        ""
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+    if reason.is_empty() { return "accepted" }
+    assert txt_has(s, TXT_SENDER, 4, Word.of(1000000))
+    assert txt_absent(s, TXT_BENEFICIARY)
+    assert s.logs.len() == 0
+    assert s.warm_accounts.len() == 0
+    assert env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef)
+    reason
+}
+
+test "a wrong nonce changes nothing, and the right one is accepted" {
+    let tx = txt_tx(TXT_TARGET, 21000, 5)
+    assert txp_refusal(tx, []) == "accepted"
+    tx.nonce = 3
+    assert txp_refusal(tx, []) == "NONCE_MISMATCH_TOO_LOW"
+    tx.nonce = 5
+    assert txp_refusal(tx, []) == "NONCE_MISMATCH_TOO_HIGH"
+}
+
+/// SSTORE(0, 1), LOG0 and then CALL.
+test "an unsupported opcode after a write and a log changes nothing" {
+    let code: Vec<u8> = [0x60, 1, 0x5f, 0x55, 0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0xf1]
+    assert txp_refusal(txt_tx(TXT_TARGET, 80000, 5), code) == "opcode 0xf1"
+}

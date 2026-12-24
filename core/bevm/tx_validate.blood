@@ -19,8 +19,11 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
     let floor = 21000 + 10 * (zeros + 4 * others)
     if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
     if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
-    if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
     if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
+    if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    if tx.kind == 2 && txv_above(tx.priority_fee, tx.max_fee) {
+        fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
+    }
     if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     let tip = txv_tip(tx, env.base_fee)?
     txv_sender(tx, s)?
@@ -51,9 +54,6 @@ priv fn txv_delegated(s: State, address: Word, role: str) -> bool fails { TxUnsu
 
 /// The beneficiary's price per gas. Adding the base fee gives the sender's price.
 priv fn txv_tip(tx: Tx, base_fee: Word) -> Word fails { TxInvalid } {
-    if tx.kind == 2 && txv_above(tx.priority_fee, tx.max_fee) {
-        fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
-    }
     if txv_above(base_fee, tx.max_fee) { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
     let spare = arith_sub(tx.max_fee, base_fee)
     if tx.kind == 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Join the Blood decoder, sender recovery and the Blood engine into one harness --engine command. See README.md.
+"""Join the Blood decoder, sender recovery and the Blood engine into one harness --engine command. See blood.md.
 
 Reads inputs.jsonl on stdin and writes one reply per case, in order. Needs the libraries of adapters/tx/requirements.txt.
 A fault in a child program or in the input exits 2 with no replies, so it cannot look like a rejection.
@@ -101,7 +101,7 @@ def run(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--decoder", required=True, help="Command built from eth_tx.cli.main")
-    p.add_argument("--engine", required=True, help="Command built from bevm.tx_cli.main")
+    p.add_argument("--engine", required=True, help="Command built from bevm_tx.cli.main")
     p.add_argument("--timeout", type=float, default=25, help="Seconds for each program. Keep twice this under the harness limit")
     return run(p.parse_args())
 
