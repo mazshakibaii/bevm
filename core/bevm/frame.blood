@@ -70,6 +70,9 @@ pub struct Frame {
     pub stack: Vec<Word>
     pub memory: Vec<u8>
     pub output: Vec<u8>
+    pub calldata: Vec<u8>
+    /// Output of the last call this frame made.
+    pub returndata: Vec<u8>
 }
 
 pub struct Outcome {
@@ -78,9 +81,9 @@ pub struct Outcome {
     pub output: Vec<u8>
 }
 
-/// Fresh, with empty stack, memory and output.
+/// Fresh, with empty stack, memory and buffers.
 pub fn Frame.new(gas: u64) -> Frame {
-    Frame { pc: 0, gas, stack: [], memory: [], output: [] }
+    Frame.with_buffers(gas, [], [])
 }
 
 /// The opcode at the program counter. Execution past the end is STOP.
@@ -134,11 +137,13 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
         f.charge(3)?
         let offset = f.pop()?
         let value = f.pop()?
-        let at = f.expand(offset, Word.of(32))?
+        let at = expand(mut f, op, offset, Word.of(32))?
         f.memory.put_u64_be(at, value.a)
         f.memory.put_u64_be(at + 8, value.b)
         f.memory.put_u64_be(at + 16, value.c)
         f.memory.put_u64_be(at + 24, value.d)
+    } else if is_memory_op(op) {
+        memory_op(mut f, op, code)?
     } else if op == 0x5f {
         f.charge(2)?
         f.push(Word.of(0))?
@@ -152,7 +157,7 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
     } else if op == 0xf3 || op == 0xfd {
         let offset = f.pop()?
         let size = f.pop()?
-        let at = f.expand(offset, size)?
+        let at = expand(mut f, op, offset, size)?
         f.output = f.memory.slice(at, at + size.d)
         if op == 0xf3 { fail Halt.Return } else { fail Halt.Revert }
     } else if is_assigned(op, fork) {
@@ -198,12 +203,21 @@ priv fn Frame.push(mut f: Frame, w: Word) fails { Halt } {
     f.stack.push(w)
 }
 
+// Blood keeps a private method in its own file. These let the other handler files use the frame's checks.
+priv fn charge(mut f: Frame, cost: u64) fails { Halt } { f.charge(cost)? }
+
+priv fn pop(mut f: Frame) -> Word fails { Halt } { f.pop()? }
+
+priv fn push(mut f: Frame, w: Word) fails { Halt } { f.push(w)? }
+
+/// No u64 gas budget can pay for 2^43 bytes. This bound also keeps offset and word arithmetic in range.
+priv const UNPAYABLE: u64 = 1 << 43
+
 /// Charge for and zero-fill memory up to `offset + size`. Returns the offset, or zero when `size` is zero.
-priv fn Frame.expand(mut f: Frame, offset: Word, size: Word) -> u64 fails { Halt } {
+/// Memory that is paid for but above `MEMORY_LIMIT` is refused as `Unsupported { op }` before allocating.
+priv fn expand(mut f: Frame, op: u8, offset: Word, size: Word) -> u64 fails { Halt } {
     if size == Word.of(0) { return 0 }
-    // No u64 gas budget can pay for 2^43 bytes. This bound also keeps the arithmetic below in range.
-    let limit: u64 = 1 << 43
-    if offset != Word.of(offset.d) || size != Word.of(size.d) || offset.d >= limit || size.d >= limit {
+    if offset != Word.of(offset.d) || size != Word.of(size.d) || offset.d >= UNPAYABLE || size.d >= UNPAYABLE {
         fail Halt.OutOfGas
     }
     let words = (offset.d + size.d + 31) / 32
@@ -211,6 +225,7 @@ priv fn Frame.expand(mut f: Frame, offset: Word, size: Word) -> u64 fails { Halt
     if words > old {
         let before = memory_cost(old)?
         f.charge(memory_cost(words)? - before)?
+        if words * 32 > MEMORY_LIMIT { fail Halt.Unsupported { op } }
         f.memory.resize_u8(words * 32, 0)
     }
     offset.d
