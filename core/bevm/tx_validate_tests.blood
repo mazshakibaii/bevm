@@ -200,8 +200,6 @@ test "what the engine cannot run is unsupported, never invalid" {
     tx.kind = 5
     assert txv_verdict(tx, env, txv_rich()) == "unsupported transaction type 5"
     tx.kind = 0
-    tx.to = .None
-    assert txv_verdict(tx, env, txv_rich()) == "unsupported contract creation"
     for address in [1u64, 0x11, 0x100] {
         tx.to = .Some(Word.of(address))
         assert txv_verdict(tx, env, txv_rich()) == "unsupported precompile target"
@@ -268,6 +266,45 @@ test "the balance is compared across limbs" {
     assert txv_verdict(tx, txv_env(), short) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
 }
 
+/// 21000 + 3 * 16 for the data, 32000 for the creation and 2 for its one word. The floor has only the data.
+test "a creation pays for the account and its init code" {
+    let tx = txv_tx()
+    tx.to = .None
+    tx.data = [0x60, 1, 0x50]
+    tx.gas_limit = 53049
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+    tx.gas_limit = 53050
+    let plan = tx_validate(tx, txv_env(), txv_rich())?
+    assert plan.intrinsic == 53050 && plan.floor == 21120
+    // 33 zero bytes are two words: 21000 + 132 + 32000 + 4.
+    tx.data = []
+    for _ in 0..33 { tx.data.push(0) }
+    tx.gas_limit = 60000
+    assert (tx_validate(tx, txv_env(), txv_rich())?).intrinsic == 53136
+}
+
+/// The order of EELS `validate_transaction`. The floor of 49153 zero bytes is 21000 + 491530.
+test "init code over 49152 bytes is invalid after the gas checks and before the gas limit cap" {
+    let tx = txv_tx()
+    tx.to = .None
+    tx.data = []
+    for _ in 0..49152 { tx.data.push(0) }
+    tx.gas_limit = 512520
+    // 21000 + 196608 + 32000 + 2 * 1536.
+    assert (tx_validate(tx, txv_env(), txv_rich())?).intrinsic == 252680
+    tx.data.push(0)
+    tx.gas_limit = 512529
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
+    tx.gas_limit = 512530
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "invalid INITCODE_SIZE_EXCEEDED"
+    tx.gas_limit = 16777217
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "invalid INITCODE_SIZE_EXCEEDED"
+    // The limit is only for init code.
+    tx.to = .Some(Word.of(0xb2))
+    tx.gas_limit = 512530
+    assert txv_verdict(tx, txv_env(), txv_rich()) == "ok"
+}
+
 priv fn txv_hash(version: u64) -> Word {
     Word { a: version << 56, b: 0, c: 0, d: 0xff }
 }
@@ -316,18 +353,20 @@ test "the first blob fault in the Osaka order wins" {
     let tx = txv_blob_tx()
     let env = txv_blob_env()
     let poor = txv_state(Word.of(0), [0xfe])
+    // 21000 and the creation cost, which comes before every fault here.
+    tx.gas_limit = 53000
     tx.to = .None
     tx.nonce = 4
     tx.priority_fee = Word.of(11)
     tx.max_blob_fee = Word.of(2)
     tx.blob_hashes = []
     for _ in 0..10 { tx.blob_hashes.push(txv_hash(2)) }
-    env.gas_limit = 20999
+    env.gas_limit = 52999
     env.base_fee = Word.of(20)
     assert txv_verdict(tx, env, poor) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
     tx.priority_fee = Word.of(10)
     assert txv_verdict(tx, env, poor) == "invalid GAS_ALLOWANCE_EXCEEDED"
-    env.gas_limit = 21000
+    env.gas_limit = 53000
     assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
     let _ = tx.blob_hashes.pop()?
     assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
@@ -345,6 +384,7 @@ test "the first blob fault in the Osaka order wins" {
     tx.max_blob_fee = Word.of(3)
     assert txv_verdict(tx, env, poor) == "invalid TYPE_3_TX_CONTRACT_CREATION"
     tx.to = .Some(Word.of(0xb2))
+    tx.gas_limit = 21000
     assert txv_verdict(tx, env, poor) == "invalid NONCE_MISMATCH_TOO_LOW"
     tx.nonce = 5
     assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
@@ -373,6 +413,7 @@ test "the first type 4 fault in the Osaka order wins" {
     let env = txv_env()
     tx.kind = 4
     tx.to = .None
+    tx.gas_limit = 53000
     tx.nonce = 4
     tx.priority_fee = Word.of(11)
     env.base_fee = Word.of(20)

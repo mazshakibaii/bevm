@@ -105,7 +105,7 @@ class SignedTransactions(unittest.TestCase):
 
     def test_refusals_carry_no_state(self):
         rows = [case("dynamic fee", 3), case("dynamic fee", 1), case("dynamic fee", 2, balance=189004),
-                case("legacy pre-155 create", 3), dict(case("blob", 0), txbytes=WRAPPER),
+                dict(case("blob", 0), txbytes=WRAPPER),
                 # CALL to precompile 1, with 28964 gas for the frame.
                 case("legacy EIP-155 call data", 0, account("0x01", "0x00", "0x5f5f5f5f5f60015af1"))]
         for n, row in enumerate(rows):
@@ -113,7 +113,7 @@ class SignedTransactions(unittest.TestCase):
         self.assertEqual(blood(rows), [{"id": str(n), "status": s, "reason": r} for n, (s, r) in enumerate([
             ("invalid", "NONCE_MISMATCH_TOO_LOW"), ("invalid", "NONCE_MISMATCH_TOO_HIGH"),
             # 21000 * 9 + 5 = 189005
-            ("invalid", "INSUFFICIENT_ACCOUNT_FUNDS"), ("unsupported", "contract creation"),
+            ("invalid", "INSUFFICIENT_ACCOUNT_FUNDS"),
             ("unsupported", "type 3 network wrapper with blobs"),
             ("unsupported", "opcode 0xf1")])])
 
@@ -127,8 +127,8 @@ class SignedTransactions(unittest.TestCase):
             with self.subTest(b["id"]):
                 self.assertEqual(plain(b), plain(r))
         self.assertEqual([(b["status"], r["status"]) for b, r in pairs if b["status"] != "accepted"],
-                         [("unsupported", "accepted")] + [("invalid", "invalid")] * 8)
-        self.assertEqual(len(accepted), 11)
+                         [("invalid", "invalid")] * 8)
+        self.assertEqual(len(accepted), 12)
 
 
 if __name__ == "__main__":

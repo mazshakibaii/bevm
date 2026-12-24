@@ -98,7 +98,7 @@ class ExecutionGate(unittest.TestCase):
 
     @unittest.skipUnless(SAMPLE, "Set OSAKA_CASES")
     def test_sample_equals_the_eels_fixtures(self):
-        """Three cases make nested calls. The one contract creation is a known gap. Fixtures do not publish output."""
+        """Three cases make nested calls and one is a contract creation. Fixtures do not publish output."""
         rows, oracle = ([json.loads(line) for line in (Path(SAMPLE) / name).read_text().splitlines()]
                         for name in ("inputs.jsonl", "oracle.jsonl"))
         self.assertEqual(len(rows), 20)
@@ -114,7 +114,7 @@ class ExecutionGate(unittest.TestCase):
                     continue
                 keys = ("success", "gasUsed", "logs", "post")
                 self.assertEqual({k: plain(reply)[k] for k in keys}, {k: plain(want)[k] for k in keys})
-        self.assertEqual(gaps, [{"id": "032a04587b0b16cf", "status": "unsupported", "reason": "contract creation"}])
+        self.assertEqual(gaps, [])
 
 
 if __name__ == "__main__":

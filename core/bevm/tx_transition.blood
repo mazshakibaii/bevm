@@ -38,12 +38,13 @@ pub fn tx_transition_with(
 priv fn txt_run(
     tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State
 ) -> Receipt fails { TxUnsupported } {
-    let .Some(to) = tx.to else { fail TxUnsupported { reason: "creation" } }
     if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
         fail TxUnsupported { reason: "gas limit below the plan" }
     }
     let sender = txt_read(s, tx.sender)?
     if sender.nonce == std.u64.MAX { fail TxUnsupported { reason: "nonce overflow" } }
+    // A creation uses the nonce before the increment.
+    let to = tx.to ?? create_address(tx.sender, sender.nonce)
     sender.nonce += 1
     txt_write(mut s, tx.sender, .Some(move sender))?
     txt_debit(mut s, tx.sender, txt_fee(tx.gas_limit, plan.gas_price)?)?
@@ -53,7 +54,12 @@ priv fn txt_run(
     let refund = txd_authorize(tx, env, mut s)?
     if refund != 0 { s.add_refund(refund.to_i64()) }
 
-    let done = txt_call(tx, to, tx.gas_limit - plan.intrinsic, env, mut native, mut s)?
+    let gas = tx.gas_limit - plan.intrinsic
+    let done = if tx.to.is_none() {
+        txt_create(tx, to, gas, env, mut native, mut s)?
+    } else {
+        txt_call(tx, to, gas, env, mut native, mut s)?
+    }
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
     let used = tx.gas_limit - done.gas_left
     // EIP-3529 caps the refund. EIP-7623 applies its minimum afterwards.
@@ -62,7 +68,10 @@ priv fn txt_run(
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
-    let touched: Vec<Word> = [tx.sender, to, env.beneficiary]
+    clear_destroyed(mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+    let touched: Vec<Word> = [tx.sender, env.beneficiary]
+    // A created account has nonce 1. A collision or a failure leaves the account as it was.
+    if tx.to.is_some() { touched.push(to) }
     for address in s.touched.items_view() { touched.push(address) }
     for address in touched { txt_clear_empty(mut s, address)? }
 
@@ -84,6 +93,25 @@ priv fn txt_call(
         }
     }
     txt_close(mut s, mark, done.halt is .Stop | .Return)
+    if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
+    done
+}
+
+/// Run the data as init code at `address` and store what it returns. A collision spends all the gas.
+priv fn txt_create(
+    tx: Tx, address: Word, gas: u64, env: Env, mut native: Native, mut s: State
+) -> Outcome fails { TxUnsupported } {
+    // The same code as CREATE. It only names the opcode in a halt, which becomes a reason here.
+    let op: u8 = 0xf0
+    let balance = (txt_read(s, tx.sender)?).balance
+    if word_below(balance, tx.value) { fail TxUnsupported { reason: "balance below the plan" } }
+    let begun = creation_begin(op, tx.sender, address, tx.value, mut s) catch {
+        _ => fail TxUnsupported { reason: "missing created account" }
+    }
+    let .Some(mark) = begun else { return Outcome { halt: .OutOfGas, gas_left: 0, output: [] } }
+    let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
+    let ran = execute_calls_with(Frame.new(gas), .Osaka, tx.data, ctx, env, mut native, mut s)
+    let done = creation_finish(address, mark, move ran, mut s)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
 }

@@ -346,3 +346,88 @@ test "fees use all 256 bits" {
     assert txt_has(s, TXT_SENDER, 5, Word { a: 0, b: 0, c: 0xffffffffffffadf8, d: 0 })
     assert txt_has(s, TXT_BENEFICIARY, 0, Word { a: 0, b: 0, c: 21000, d: 0 })
 }
+
+/// keccak(rlp([0x5e, 4])) from the independent `rlp` and `eth_hash` Python packages.
+priv const TXT_CREATED: str = "11f6de1e4d632e33d2310169888ab70d96b787e1"
+
+priv fn txt_creation(gas_limit: u64, value: u64, move init: Vec<u8>) -> Tx {
+    let tx = txt_tx(0, gas_limit, value)
+    tx.to = .None
+    tx.data = move init
+    tx
+}
+
+/// Whether the created account has exactly this nonce, balance and code.
+priv fn txt_deployed(s: State, nonce: u64, balance: u64, code: [u8]) -> bool {
+    let found = s.account(crt_word(TXT_CREATED)) catch { Missing {} => return false }
+    let .Some(account) = found else { return false }
+    account.nonce == nonce && account.balance == Word.of(balance) && account.code == code
+}
+
+test "a creation transaction stores the returned code" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    // Return one zero byte: 3 + 2 + 3 for memory, and 200 for the deposit. 53066 + 208 = 53274.
+    let receipt = tx_transition(txt_creation(60000, 5, [0x60, 1, 0x5f, 0xf3]), txt_plan(53066, 21160), mut env, mut s)?
+    assert receipt.success && receipt.gas_used == 53274 && receipt.output == [0]
+    assert txt_deployed(s, 1, 5, [0])
+    // 1000000 - 532740 - 5
+    assert txt_has(s, TXT_SENDER, 5, Word.of(467255)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(159822))
+}
+
+test "init code runs at the new warm address without calldata" {
+    let s = txt_state(9000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    // Return 11f6de1e4d632e33d2310169888ab70d96b787e1ESS and CALLDATASIZE as two words.
+    let init: Vec<u8> = [0x30, 0x5f, 0x52, 0x36, 0x60, 0x20, 0x52, 0x60, 0x40, 0x5f, 0xf3]
+    let receipt = tx_transition(txt_creation(100000, 0, move init), txt_plan(53178, 21440), mut env, mut s)?
+    let want: Vec<u8> = []
+    crt_word(TXT_CREATED).push_to(mut want)
+    Word.of(0).push_to(mut want)
+    assert receipt.success && receipt.output == want && txt_deployed(s, 1, 0, want)
+    // 11f6de1e4d632e33d2310169888ab70d96b787e1ESS 2, BALANCE 100 because it is warm, POP 2.
+    let again = txt_state(1000000, [])
+    let warm = tx_transition(txt_creation(60000, 0, [0x30, 0x31, 0x50, 0]), txt_plan(53054, 21130), mut env, mut again)?
+    assert warm.success && warm.gas_used == 53158 && txt_deployed(again, 1, 0, [])
+}
+
+test "a failed creation keeps the nonce and fee and undoes the account" {
+    let s = txt_state(1000000, [])
+    let env = txt_env(TXT_BENEFICIARY)
+    // Two PUSH0 and REVERT: 53050 + 4.
+    let receipt = tx_transition(txt_creation(60000, 5, [0x5f, 0x5f, 0xfd]), txt_plan(53050, 21120), mut env, mut s)?
+    assert !receipt.success && receipt.gas_used == 53054
+    assert (s.account(crt_word(TXT_CREATED))?).is_none() && txt_has(s, TXT_SENDER, 5, Word.of(469460))
+    // One gas short of the deposit: 53066 + 208 - 1.
+    let short = txt_state(1000000, [])
+    let failed = tx_transition(txt_creation(53273, 5, [0x60, 1, 0x5f, 0xf3]), txt_plan(53066, 21160), mut env, mut short)?
+    assert !failed.success && failed.gas_used == 53273 && failed.output.is_empty()
+    assert (short.account(crt_word(TXT_CREATED))?).is_none() && txt_has(short, TXT_SENDER, 5, Word.of(467270))
+}
+
+test "a creation at a used address spends all the gas" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(1000000, [])
+    s.load_account(crt_word(TXT_CREATED), .Some(txt_account(1, 9, [])))
+    let receipt = tx_transition(txt_creation(60000, 5, [0x60, 1, 0x5f, 0xf3]), txt_plan(53066, 21160), mut env, mut s)?
+    assert !receipt.success && receipt.gas_used == 60000 && receipt.output.is_empty()
+    assert txt_deployed(s, 1, 9, []) && txt_has(s, TXT_SENDER, 5, Word.of(400000))
+    // EIP-7610: storage alone is enough, and the account stays as it was.
+    let stored = txt_state(1000000, [])
+    let key = StorageKey { address: crt_word(TXT_CREATED), slot: Word.of(1) }
+    stored.load_account(key.address, .Some(txt_account(0, 0, [])))
+    stored.load_slot(key, Word.of(7))
+    let again = tx_transition(txt_creation(60000, 5, [0x60, 1, 0x5f, 0xf3]), txt_plan(53066, 21160), mut env, mut stored)?
+    assert !again.success && again.gas_used == 60000 && txt_deployed(stored, 0, 0, [])
+}
+
+test "a creation that the engine cannot finish changes nothing" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = State.new(false)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 1000000, [])))
+    let missing = txt_refusal(txt_creation(60000, 5, []), txt_plan(53000, 21000), mut env, mut s)
+    assert missing == "missing created account" && txt_has(s, TXT_SENDER, 4, Word.of(1000000)) && s.journal.is_empty()
+    let poor = txt_state(600004, [])
+    let short = txt_refusal(txt_creation(60000, 5, []), txt_plan(53000, 21000), mut env, mut poor)
+    assert short == "balance below the plan" && txt_has(poor, TXT_SENDER, 4, Word.of(600004))
+}
