@@ -285,6 +285,10 @@ class Dvp(unittest.TestCase):
         partial = toy.apply(start, 0, toy.Intent("I1", units=50))[0]
         self.assertEqual(toy.apply(partial, 1, toy.Intent("I3", units=50))[1], "committed")  # it has no fill ID
 
+    def test_offline_keccak_matches_the_library_on_every_scenario_preimage(self):
+        library = json.loads((ROOT / "evidence/S06/pyevm.json").read_text())["keccak"]
+        self.assertEqual(harness.keccak_summary(harness.keccak), library[1:])
+
     def test_second_engine_agrees(self):
         if "DVP_RESULTS" in os.environ:
             self.skipTest("py-evm comparison covers the committed traces only")

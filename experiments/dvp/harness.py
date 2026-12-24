@@ -298,6 +298,29 @@ def effects(output, logs):
     return hashlib.sha256(json.dumps([output, logs], sort_keys=True).encode()).hexdigest()
 
 
+def keccak_preimages():
+    """Every input hashed to build, name or decode the scenarios: addresses, terms, heads, selectors, topics."""
+    global keccak
+    seen, plain = set(), keccak
+    keccak = lambda data: (seen.add(bytes(data)), plain(data))[1]
+    topic.cache_clear()
+    try:
+        assert (TEST, GBP, DVP, MUTE, MUTE_DVP) == tuple(
+            created_by(WHO[who], n) for who, n in (("Registrar", 0), ("CashIssuer", 0), ("Writer", 0), ("Kim", 0), ("Kim", 1)))
+        plan()
+        for signature in (*EVENTS, *ERRORS):
+            topic(signature)
+    finally:
+        keccak = plain
+    return seen
+
+
+def keccak_summary(function):
+    """Preimage count and one digest over every (preimage, hash) pair under the given Keccak."""
+    pairs = sorted((p.hex(), function(p).hex()) for p in keccak_preimages())
+    return [len(pairs), hashlib.sha256(json.dumps(pairs).encode()).hexdigest()]
+
+
 def raw(path=None):
     return json.loads(Path(path or os.environ.get("DVP_RESULTS", COMMITTED)).read_text())
 

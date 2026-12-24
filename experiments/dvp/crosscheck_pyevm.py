@@ -4,12 +4,14 @@
   VENV/bin/python -B experiments/dvp/crosscheck_pyevm.py > evidence/S06/pyevm.json
 
 py-evm 0.12.1b1 stops at Prague while the REVM run uses Osaka. Gas is derived from the wei the sender lost.
+The harness Keccak is checked against eth-hash on every preimage the scenarios use before anything is replayed.
 tests/test_dvp.py compares the output with the committed traces.
 """
 from importlib.metadata import version
 import json
 
 from eth.vm.spoof import SpoofTransaction
+from eth_hash.auto import keccak
 from eth.constants import BLANK_ROOT_HASH
 from eth.db.atomic import AtomicDB
 from eth.exceptions import Revert
@@ -58,6 +60,9 @@ def replay(root, name, steps, rows):
     return root
 
 
+for preimage in harness.keccak_preimages():
+    if harness.keccak(preimage) != keccak(preimage):
+        raise SystemExit("harness Keccak disagrees with eth-hash on 0x" + preimage.hex())
 plan, rows = harness.plan(), {}
 genesis = state(BLANK_ROOT_HASH, 0)
 for who, wei in plan["funded"].items():
@@ -67,6 +72,7 @@ genesis.persist()
 start = replay(start, "setup", plan["setup"], rows)
 for name, steps in plan["scenarios"].items():
     replay(start, name, steps, rows)
-head = {"engine": f"py-evm {version('py-evm')} Prague", "columns": "status, gas used, nonce after, sha256 of output and logs"}
+head = {"engine": f"py-evm {version('py-evm')} Prague", "columns": "status, gas used, nonce after, sha256 of output and logs",
+        "keccak": [f"eth-hash {version('eth-hash')} with pycryptodome {version('pycryptodome')}", *harness.keccak_summary(keccak)]}
 body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in rows.items())
 print(json.dumps(head)[:-1] + ', "transactions": {\n' + body + "\n}}")

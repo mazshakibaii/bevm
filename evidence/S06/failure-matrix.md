@@ -1,6 +1,6 @@
 # S06 | Failure matrix
 
-24 December 2026. Observed on REVM 43.0.3 (Osaka) and repeated on py-evm 0.12.1b1 (Prague). Names in the first column are scenarios in [traces.json](traces.json). Each starts from Bea (0 units, 100,000 pence) and Sam (100, 0). "Unchanged" covers both assets, allowances, head, sequence and the instruction record. Every executed transaction advanced the writer's nonce by one and charged gas × price 10, of which 3 went to the beneficiary and 7 was burned.
+24 December 2026. Observed on REVM 43.0.3 (Osaka) and repeated on py-evm 0.12.1b1 (Prague). Names in the first column are scenarios in [traces.json](traces.json). Each starts from Bea (0 units, 100,000 pence) and Sam (100, 0). "Unchanged" covers both assets, allowances, head, sequence and the instruction record. Every executed transaction advanced its sender's nonce by one and charged gas × price 10, of which 3 went to the beneficiary and 7 was burned.
 
 | Scenario | Contract result | Economic effect and logs | Gas | Toy model |
 |---|---|---|---:|---|

@@ -1,4 +1,4 @@
-{"engine": "py-evm 0.12.1b1 Prague", "columns": "status, gas used, nonce after, sha256 of output and logs", "transactions": {
+{"engine": "py-evm 0.12.1b1 Prague", "columns": "status, gas used, nonce after, sha256 of output and logs", "keccak": ["eth-hash 0.8.0 with pycryptodome 3.24.1", 50, "c33c53a3d59278c8ef8c942e2b2cd92b3459b054999890defce32ad26a567447"], "transactions": {
   "setup/0/deploy TEST": ["success", 466747, 1, "64e0d2e91907727c0f2ef79c1afaafb6493a7cdeb48ca588a90c8b70451fdd5d"],
   "setup/1/deploy GBP-test": ["success", 466759, 1, "4da75d5c70ca95d184b58ea098df12175b45747722bb4ec9b0fb43f85f45966a"],
   "setup/2/deploy DvP": ["success", 1193247, 1, "3a974eb8ad536c2814b265362d2b18c82585a21d9af6b24a7211570b37c5c67a"],
