@@ -1,0 +1,132 @@
+{
+ "valid": [
+  {
+   "name": "legacy pre-155 create",
+   "txbytes": "0xf84f030983015f908080836001501ca07d323e825146b4b546bcfc94f835c77069621329484fd5c886c323d8ead35001a059859f8530898f1a6b6cf2767fe445c2e20bd6d52cf2918867841cfe12f7fa94",
+   "decoded": {
+    "status": "decoded",
+    "type": 0,
+    "nonce": "0x03",
+    "gasPrice": "0x09",
+    "gasLimit": "0x015f90",
+    "to": "0x",
+    "value": "0x",
+    "data": "0x600150",
+    "v": "0x1c",
+    "r": "0x7d323e825146b4b546bcfc94f835c77069621329484fd5c886c323d8ead35001",
+    "s": "0x59859f8530898f1a6b6cf2767fe445c2e20bd6d52cf2918867841cfe12f7fa94"
+   },
+   "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+   "hash": "0xee59f295886fdcc82cfd65e45d330056e30e1fe1dab48017d10b12ce54f26b39",
+   "intrinsicGas": "0xcf3a"
+  },
+  {
+   "name": "legacy EIP-155 call data",
+   "txbytes": "0xf861800982c350941111111111111111111111111111111111111111078300ff0126a0abedb45af907f1b4c50cadbb8fff13ff1add2504f67eaff0393e8ea700b12acc9f0810f54fae3a75164fba7a6eac4564488941b250596b26c22a9d1c25652b26",
+   "decoded": {
+    "status": "decoded",
+    "type": 0,
+    "nonce": "0x",
+    "gasPrice": "0x09",
+    "gasLimit": "0xc350",
+    "to": "0x1111111111111111111111111111111111111111",
+    "value": "0x07",
+    "data": "0x00ff01",
+    "v": "0x26",
+    "r": "0xabedb45af907f1b4c50cadbb8fff13ff1add2504f67eaff0393e8ea700b12acc",
+    "s": "0x0810f54fae3a75164fba7a6eac4564488941b250596b26c22a9d1c25652b26"
+   },
+   "sender": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+   "hash": "0x7e631da2d66377657b2c916ed9ca19fe69a899e9a6b6485b4f513b57df03fda1",
+   "intrinsicGas": "0x522c"
+  },
+  {
+   "name": "access list",
+   "txbytes": "0x01f89a01010982ea609411111111111111111111111111111111111111110580f838f7941111111111111111111111111111111111111111e1a0000000000000000000000000000000000000000000000000000000000000000180a0af4a736dafd69fd549d7d15039bfdbcfc10b133a2975537817491b6415839e41a02d6f9a8d75dbdbe0f801b52d8a8d3afca12aedd6d1071003ed9d31b2d538f91a",
+   "decoded": {
+    "status": "decoded",
+    "type": 1,
+    "chainId": "0x01",
+    "nonce": "0x01",
+    "gasPrice": "0x09",
+    "gasLimit": "0xea60",
+    "to": "0x1111111111111111111111111111111111111111",
+    "value": "0x05",
+    "data": "0x",
+    "v": "0x",
+    "r": "0xaf4a736dafd69fd549d7d15039bfdbcfc10b133a2975537817491b6415839e41",
+    "s": "0x2d6f9a8d75dbdbe0f801b52d8a8d3afca12aedd6d1071003ed9d31b2d538f91a"
+   },
+   "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+   "hash": "0x555b4a3e068f9fb15943efef6e2f3f0f1cd5a2a6521e4d73db39b5edb5eed2ae",
+   "intrinsicGas": "0x62d4"
+  },
+  {
+   "name": "dynamic fee",
+   "txbytes": "0x02f862010201098252089411111111111111111111111111111111111111110580c001a01d00401ef4087152ae3f6eea152d06b1d8b726841f98a5e01a62e30e75af9901a03653a991f819547a6b6e9088502abef29edac3b8f8091cee85252a537ae0276d",
+   "decoded": {
+    "status": "decoded",
+    "type": 2,
+    "chainId": "0x01",
+    "nonce": "0x02",
+    "maxPriorityFeePerGas": "0x01",
+    "maxFeePerGas": "0x09",
+    "gasLimit": "0x5208",
+    "to": "0x1111111111111111111111111111111111111111",
+    "value": "0x05",
+    "data": "0x",
+    "v": "0x01",
+    "r": "0x1d00401ef4087152ae3f6eea152d06b1d8b726841f98a5e01a62e30e75af9901",
+    "s": "0x3653a991f819547a6b6e9088502abef29edac3b8f8091cee85252a537ae0276d"
+   },
+   "sender": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+   "hash": "0xb36045bc33983fb5fbc715e99e7c90b4ee83ba9a1648878c10e11ac9a8bceb9e",
+   "intrinsicGas": "0x5208"
+  },
+  {
+   "name": "blob",
+   "txbytes": "0x03f88601800109830186a09411111111111111111111111111111111111111118080c001e1a0010000000000000000000000000000000000000000000000000000000000000080a0b7492b950b854c19e010deeb293f0ecdf4826f256c64102fac0068427554c0f1a0766e9533ed68f04a40bdd3690c80f43e76216be72e190916463c62073c5baaea",
+   "decoded": {
+    "status": "decoded",
+    "type": 3,
+    "chainId": "0x01",
+    "nonce": "0x",
+    "maxPriorityFeePerGas": "0x01",
+    "maxFeePerGas": "0x09",
+    "gasLimit": "0x0186a0",
+    "to": "0x1111111111111111111111111111111111111111",
+    "value": "0x",
+    "data": "0x",
+    "maxFeePerBlobGas": "0x01",
+    "v": "0x",
+    "r": "0xb7492b950b854c19e010deeb293f0ecdf4826f256c64102fac0068427554c0f1",
+    "s": "0x766e9533ed68f04a40bdd3690c80f43e76216be72e190916463c62073c5baaea"
+   },
+   "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+   "hash": "0x7fee766181021c9636d58fea0f4361121ea7121e53d5730764cc7289ed737b73",
+   "intrinsicGas": "0x5208"
+  },
+  {
+   "name": "set code",
+   "txbytes": "0x04f8c101800109830186a09411111111111111111111111111111111111111118080c0f85cf85a019411111111111111111111111111111111111111118080a0b82306df2a537fc4df4d65125372df683bb2f8bc203c3cd17104d7bbc1fb825fa00e1cb496469afa90e57684b63e05451cadd33c7daae1656d659a24272e245f9101a0f7e3538d15c73c0ee3be6140882922a4cee94528eefdac9934cc50b03eed216ca01d4c17ab299e0029b7706affc68c852b60becc55408aa88c5c9ec8a215fed1ce",
+   "decoded": {
+    "status": "decoded",
+    "type": 4,
+    "chainId": "0x01",
+    "nonce": "0x",
+    "maxPriorityFeePerGas": "0x01",
+    "maxFeePerGas": "0x09",
+    "gasLimit": "0x0186a0",
+    "to": "0x1111111111111111111111111111111111111111",
+    "value": "0x",
+    "data": "0x",
+    "v": "0x01",
+    "r": "0xf7e3538d15c73c0ee3be6140882922a4cee94528eefdac9934cc50b03eed216c",
+    "s": "0x1d4c17ab299e0029b7706affc68c852b60becc55408aa88c5c9ec8a215fed1ce"
+   },
+   "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+   "hash": "0x6aac6d278b6ed31b93739cafda49b58daa3ddd4ea7bb0ac1771f511ce8501793",
+   "intrinsicGas": "0xb3b0"
+  }
+ ]
+}
