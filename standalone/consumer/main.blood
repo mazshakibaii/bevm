@@ -1,0 +1,94 @@
+/// An outside program that depends only on `bevm_native`. test.sh installs the package from Git, then builds and runs this.
+namespace consumer
+
+/// The worked example of EIP-155. The EIP gives the private key 0x46 repeated 32 times, these bytes and chain 1.
+/// Nonce 9, 20 gwei, 21000 gas and 1 ether to 0x3535353535353535353535353535353535353535.
+priv const EIP155: str = "f86c098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a76400008025a028ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa636276a067cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83"
+/// The address of that key.
+priv const SIGNER: str = "9d8a62f656a8d1615c1294fd71e9cfb3e4855a4f"
+priv const ETHER: u64 = 1000000000000000000
+
+/// FIPS 180-2, SHA-256 of "abc".
+priv const SHA_ABC: str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault, bevm.Missing } {
+    provide { bevm_native.Linked } {
+        let signed = bevm_native.signed_tx(std.enc.hex_decode_vec(EIP155)?, 1)?
+        assert signed.sender == address(std.enc.hex_decode_vec(SIGNER)?)
+        let state = bevm.State.new(true)
+        state.load_account(signed.sender, .Some(bevm.Account { nonce: 9, balance: bevm.Word.of(2 * ETHER), code: [] }))
+        let env = block()
+        let native = bevm_native.direct()
+        let receipt = bevm.tx_apply_direct(signed, mut env, mut native, mut state)?
+        assert receipt.success && receipt.gas_used == 21000
+        assert balance(state, address(Vec.filled(20, 0x35u8)))? == ETHER
+        assert balance(state, signed.sender)? == ETHER - 21000 * 20000000000
+
+        // One precompile of each library. Gas and results are from the EIPs.
+        // SHA-256: 21000, 3 bytes at 16, and 60 + 12.
+        assert run(signed, 2, [0x61, 0x62, 0x63], 21120)? == std.enc.hex_decode_vec(SHA_ABC)?
+        // The BN254 pairing of nothing is one (EIP-197): 21000 and 45000 (EIP-1108).
+        let one: Vec<u8> = Vec.filled(32, 0)
+        one[31] = 1
+        assert run(signed, 8, [], 66000)? == one
+        // BLS12-381 infinity plus infinity (EIP-2537): 256 zero bytes at the floor of 10 (EIP-7623), over 1024 + 375.
+        assert run(signed, 11, Vec.filled(256, 0), 23560)? == Vec.filled(128, 0u8)
+        // The zero polynomial is 0 at 0. Its commitment and proof are infinity (EIP-4844).
+        let infinity: Vec<u8> = Vec.filled(48, 0)
+        infinity[0] = 0xc0
+        let proof = std.crypto.sha256(infinity).to_vec()
+        proof[0] = 1
+        proof.push_bytes(Vec.filled(64, 0u8))
+        proof.push_bytes(infinity)
+        proof.push_bytes(infinity)
+        let output = run(signed, 10, move proof, 0)?
+        assert output.len() == 64 && output[30] == 0x10 && output[31] == 0
+    }
+    std.sys.Stdio.write_out("ok\n")?
+}
+
+/// The output of a transaction to a precompile, which must use exactly `gas` unless that is 0.
+priv fn run(like: bevm.Tx, to: u64, move data: Vec<u8>, gas: u64) -> Vec<u8> needs { bevm.NativeBackend } fails { bevm.TxInvalid, bevm.TxUnsupported } {
+    let state = bevm.State.new(true)
+    state.load_account(like.sender, .Some(bevm.Account { nonce: 9, balance: bevm.Word.of(ETHER), code: [] }))
+    let tx = like.clone()
+    tx.to = .Some(bevm.Word.of(to))
+    tx.value = bevm.Word.of(0)
+    tx.gas_limit = 200000
+    tx.data = data
+    let env = block()
+    let native = bevm_native.direct()
+    let receipt = bevm.tx_apply_direct(tx, mut env, mut native, mut state)?
+    assert receipt.success && !native.fault && (gas == 0 || receipt.gas_used == gas)
+    receipt.output.clone()
+}
+
+priv fn address(bytes: [u8]) -> bevm.Word {
+    let full: Vec<u8> = Vec.filled(4, 0)
+    full.push_bytes(bytes)
+    bevm.Word { a: 0, b: std.bytes.load_u64_be(full, 0), c: std.bytes.load_u64_be(full, 8), d: std.bytes.load_u64_be(full, 16) }
+}
+
+/// Every balance here fits in the low 64 bits.
+priv fn balance(state: bevm.State, at: bevm.Word) -> u64 fails { bevm.Missing } {
+    if state.account(at)? is .Some(account) { account.balance.d } else { 0 }
+}
+
+/// A block of chain 1 without a base fee.
+priv fn block() -> bevm.Env {
+    let zero = bevm.Word.of(0)
+    bevm.Env {
+        chain_id: bevm.Word.of(1)
+        number: 1
+        timestamp: 0
+        beneficiary: zero
+        gas_limit: 30000000
+        base_fee: zero
+        prevrandao: zero
+        blob_base_fee: bevm.Word.of(1)
+        hashes: []
+        origin: zero
+        gas_price: zero
+        blob_hashes: []
+    }
+}
