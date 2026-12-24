@@ -96,8 +96,8 @@ def write():
         groups[name] = [data for _, data in generated(rng, [kind] * 16, EDGES[1:-1], (0, 1, 2, 5, 32, 33, 40, 81, 216))]
     tests = []
     for name, group in groups.items():
-        for at in range(0, len(group), 8):  # The VM limits the memory of one test.
-            rows = [(data, *model(data)) for data in group[at:at + 8]]
+        for at in range(0, len(group), 4):  # The VM limits the memory of one test.
+            rows = [(data, *model(data)) for data in group[at:at + 4]]
             text = "".join(f"{data.hex()} {gas} {output.hex()}\n" for data, gas, output in rows)
             tests.append(f'test "vectors, {name}, from {at}" {{\n    assert mxt_vectors("{text}")? == {len(rows)}\n}}\n')
     Path(__file__).resolve().parents[1].joinpath("vectors_tests.blood").write_text(
