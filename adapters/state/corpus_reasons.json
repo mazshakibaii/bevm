@@ -1,0 +1,16 @@
+{
+  "reject transactions from senders with deployed code": "SENDER_NOT_EOA",
+  "transaction gas limit \\(\\d+\\) is greater than the cap \\(\\d+\\)": "GAS_LIMIT_EXCEEDS_MAXIMUM",
+  "caller gas limit exceeds the block gas limit": "GAS_ALLOWANCE_EXCEEDED",
+  "invalid chain ID": "INVALID_CHAINID",
+  "create initcode size limit": "INITCODE_SIZE_EXCEEDED",
+  "priority fee is greater than max fee": "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS",
+  "empty blobs": "TYPE_3_TX_ZERO_BLOBS",
+  "too many blobs, have \\d+, max \\d+": "TYPE_3_TX_BLOB_COUNT_EXCEEDED",
+  "blob version not supported": "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH",
+  "blob gas price \\(\\d+\\) is greater than max fee per blob gas \\(\\d+\\)": "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS",
+  "empty authorization list": "TYPE_4_EMPTY_AUTHORIZATION_LIST",
+  "signature: Failed to recover the signer": "INVALID_SIGNATURE_VRS",
+  "transaction decode: invalid parity value": "INVALID_SIGNATURE_VRS",
+  "transaction decode: invalid bool value, must be 0 or 1": "INVALID_SIGNATURE_VRS"
+}
