@@ -22,13 +22,8 @@ priv fn is_memory_op(op: u8) -> bool {
 
 priv fn memory_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
     if op == 0x20 {
-        charge(mut f, 30)?
-        let offset = pop(mut f)?
-        let size = pop(mut f)?
-        charge_words(mut f, 6, size)?
-        let at = expand(mut f, op, offset, size)?
-        let hash = std.crypto.keccak256(f.memory[at..at + size.d])
-        push(mut f, immediate(hash, 0, 32))?
+        let input = hash_args(mut f, op)?
+        push(mut f, keccak_word(f.memory[input.from..input.to]))?
     } else if op == 0x35 {
         charge(mut f, 3)?
         let offset = pop(mut f)?
@@ -77,6 +72,23 @@ priv fn memory_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
         expand(mut f, op, last, size)?
         if size.d > 0 { f.memory.items.copy_within(target.d, source.d, size.d) }
     }
+}
+
+/// A paid range of memory.
+@derive(Copy)
+priv struct HashArgs {
+    from: u64
+    to: u64
+}
+
+/// Pop, check and pay for KECCAK256.
+priv fn hash_args(mut f: Frame, op: u8) -> HashArgs fails { Halt } {
+    charge(mut f, 30)?
+    let offset = pop(mut f)?
+    let size = pop(mut f)?
+    charge_words(mut f, 6, size)?
+    let from = expand(mut f, op, offset, size)?
+    HashArgs { from, to: from + size.d }
 }
 
 /// A paid copy into memory. `source` may lie past the end of the buffer.

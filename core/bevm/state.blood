@@ -95,6 +95,8 @@ pub struct State {
     pub journal: Vec<Change>
     /// Open checkpoints, newest last.
     priv marks: Vec<Mark>
+    /// Not state: what KECCAK256 gave before.
+    priv hashes: Hashes
     /// Never reused, not even after `end_transaction`.
     priv next_id: u64
 }
@@ -116,6 +118,7 @@ pub fn State.new(complete: bool) -> State {
         refund: 0
         journal: []
         marks: []
+        hashes: new_hashes()
         next_id: 0
     }
 }
@@ -351,6 +354,9 @@ pub fn State.end_transaction(mut s: State) {
     s.journal.clear()
     s.marks.clear()
 }
+
+/// KECCAK256 of `input`. This changes nothing that an execution can see.
+priv fn state_hash(mut s: State, input: [u8]) -> Word { known_hash(mut s.hashes, input) }
 
 /// EIP-2929 starts every transaction with the precompiles warm. The caller ends or undoes that with the transaction.
 priv fn set_warm_precompiles(mut s: State, warm: bool) { s.warm_precompiles = warm }
