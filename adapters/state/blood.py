@@ -16,6 +16,7 @@ import oracle
 
 INPUT = {"id", "fork", "env", "pre", "txbytes"}
 WIDTHS = {"nonce": 8, "gasLimit": 8, "value": 32, "maxFeePerGas": 32, "maxPriorityFeePerGas": 32}
+EMPTY_LIST = "TransactionException.TYPE_4_EMPTY_AUTHORIZATION_LIST"
 
 
 def child(name, command, rows, timeout):
@@ -61,11 +62,25 @@ def engine_tx(decoded, sender):
     return tx
 
 
+def refusal(txbytes, error):
+    """The decoder does no curve arithmetic, and EELS recovers the sender before it looks for an empty list."""
+    if error == EMPTY_LIST:
+        kind = txbytes[0]
+        fields = dict(zip(oracle.LAYOUT[kind], oracle.raw_items(txbytes, kind)))
+        oracle.recover_sender(txbytes, {"type": kind, **{k: "0x" + fields[k].hex() for k in oracle.SIGNATURE}})
+    return error
+
+
 def prepare(case, decoded):
     """Return (reply, None) when the case ends here, or (None, engine input)."""
     stop = lambda status, reason: ({"id": case["id"], "status": status, "reason": reason}, None)
     if decoded["status"] == "invalid":
-        return stop("invalid", decoded["error"])
+        try:
+            return stop("invalid", refusal(oracle.unhex(case["txbytes"]), decoded["error"]))
+        except oracle.Invalid as exc:
+            return stop("invalid", str(exc))
+        except oracle.Disagree as exc:
+            return stop("error", f"decoder: {exc}")
     if decoded["status"] == "unsupported":
         return stop("unsupported", decoded["reason"])
     if decoded["type"] > 2:
