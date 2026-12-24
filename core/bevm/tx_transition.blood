@@ -6,12 +6,20 @@ namespace bevm
 /// A receipt ends the transaction in `s`. A failure changes neither `s` nor `env`.
 /// `s` must have no open transaction: no logs, refund or warm entries.
 pub fn tx_transition(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receipt fails { TxUnsupported } {
+    let native = Native.off()
+    tx_transition_with(tx, plan, mut env, mut native, mut s)?
+}
+
+/// `tx_transition` with precompiles from `native`. After a failure, `native.pending` says whether an answer would help.
+pub fn tx_transition_with(
+    tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
+) -> Receipt fails { TxUnsupported } {
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender
     env.gas_price = plan.gas_price
     let outer = s.checkpoint()
-    let receipt = txt_run(tx, plan, env, mut s) catch {
+    let receipt = txt_run(tx, plan, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
             env.origin = origin
@@ -25,7 +33,9 @@ pub fn tx_transition(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receip
 }
 
 /// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails.
-priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails { TxUnsupported } {
+priv fn txt_run(
+    tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State
+) -> Receipt fails { TxUnsupported } {
     let .Some(to) = tx.to else { fail TxUnsupported { reason: "creation" } }
     if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
         fail TxUnsupported { reason: "gas limit below the plan" }
@@ -37,7 +47,7 @@ priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails {
     txt_debit(mut s, tx.sender, txt_fee(tx.gas_limit, plan.gas_price)?)?
     txt_warm(tx, to, env.beneficiary, mut s)
 
-    let done = txt_call(tx, to, tx.gas_limit - plan.intrinsic, env, mut s)?
+    let done = txt_call(tx, to, tx.gas_limit - plan.intrinsic, env, mut native, mut s)?
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
     let used = tx.gas_limit - done.gas_left
     // EIP-3529 caps the refund. EIP-7623 applies its minimum afterwards.
@@ -57,9 +67,11 @@ priv fn txt_run(tx: Tx, plan: TxPlan, env: Env, mut s: State) -> Receipt fails {
 }
 
 /// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
-priv fn txt_call(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome fails { TxUnsupported } {
+priv fn txt_call(
+    tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
+) -> Outcome fails { TxUnsupported } {
     let mark = s.checkpoint()
-    let done = txt_frame(tx, to, gas, env, mut s) catch {
+    let done = txt_frame(tx, to, gas, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, mark, false)
             fail TxUnsupported { reason }
@@ -70,12 +82,22 @@ priv fn txt_call(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome 
     done
 }
 
-priv fn txt_frame(tx: Tx, to: Word, gas: u64, env: Env, mut s: State) -> Outcome fails { TxUnsupported } {
+priv fn txt_frame(
+    tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
+) -> Outcome fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
+    // The address in the transaction, not one that EIP-7702 delegates to.
+    if is_precompile(.Osaka, to) {
+        let request = NativeRequest { address: to, gas, input: tx.data.clone() }
+        let .Some(done) = native_call(mut native, .Osaka, move request) else {
+            fail TxUnsupported { reason: "precompile target" }
+        }
+        return done
+    }
     let target = txt_read(s, to)?
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_calls(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut s)
+    execute_calls_with(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, target.code, ctx, env, mut native, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
