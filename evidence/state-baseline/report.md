@@ -64,7 +64,9 @@ python3 -I adapters/state/revm/corpus.py $S/state-target/release/state-reference
 ETH_TRIE=$S/bin21/eth-trie $S/stateenv/bin/python -B -m unittest tests.test_trie
 ```
 
-Kept outside Git for the later BEVM run: `~/sprint/osaka` (inputs and oracle), `~/sprint/fixtures.tar.gz`, `~/sprint/roots21` (lane replay logs) and `~/sprint/run21` (merged results, faults and build traces). They exist only on this sandbox.
+**Durability.** The host privately archived `~/sprint/roots21` (lane replay logs) and `~/sprint/run21` (merged results, faults, build traces, and the sample inputs and oracle in `osaka-fresh`) as `runs/evm-sprint/evidence21.tgz`, SHA-256 `3b51aa28eb3a9921c0e78337fbe0a82cac2ded2d228eb2cb906f3a02b653f382`, which the host reports verified on both host and sandbox. That copy outlives this sandbox. It is outside Git and not public. `fixtures.tar.gz` is not in it: fetch EELS `tests@v21.0.3` again and check SHA-256 `46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24`. Built binaries and environments under `~/sprint` are disposable and rebuilt by the replay.
+
+**Scope.** The host explicitly approved `tests/trie_fixtures.py`, which lies outside the issue's listed paths, to enable the replay.
 
 ## Limitations and gaps
 
