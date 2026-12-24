@@ -1,0 +1,15 @@
+#![no_std]
+#![forbid(unsafe_code, clippy::disallowed_methods, clippy::mem_forget)]
+use host::{Host, scope};
+
+pub fn execute<H: Host>(host: &mut H) {
+    scope(host, |mut parent| {
+        parent.store(10);
+        {
+            let mut child = parent.nest();
+            child.store(42);
+            child.commit(); //@valid
+        }
+        parent.commit()
+    });
+}

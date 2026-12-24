@@ -1,0 +1,140 @@
+$ python3 -B -m unittest tests/test_controls.py
+..F.EEFEFE.EEEFF
+======================================================================
+ERROR: test_lost_write_is_not_reported_as_correct (tests.test_controls.Classify.test_lost_write_is_not_reported_as_correct)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 114, in test_lost_write_is_not_reported_as_correct
+    self.check(built(stage(0, "slot=5\n")), ("differential", "rolled_back"), expected=42, rolled_back=5)
+  File "/home/user/bevm/tests/test_controls.py", line 57, in check
+    got = self.classify(stages, **more)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/bevm/tests/test_controls.py", line 54, in classify
+    return controls.classify(stages, expected, cause, "rust", **more)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: classify() got multiple values for argument 'rolled_back'
+
+======================================================================
+ERROR: test_malformed_output_is_inconclusive (tests.test_controls.Classify.test_malformed_output_is_inconclusive)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 95, in test_malformed_output_is_inconclusive
+    self.inconclusive(built(stage(0, text)))
+  File "/home/user/bevm/tests/test_controls.py", line 62, in inconclusive
+    self.classify(stages, **more)
+  File "/home/user/bevm/tests/test_controls.py", line 54, in classify
+    return controls.classify(stages, expected, cause, "rust", **more)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/bevm/experiments/controls/controls.py", line 63, in classify
+    slot = int(re.fullmatch(r"slot=(\d+)\n", stages["run"]["log"])[1])
+               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+======================================================================
+ERROR: test_missing_target_is_not_a_clock_detection (tests.test_controls.Classify.test_missing_target_is_not_a_clock_detection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 70, in test_missing_target_is_not_a_clock_detection
+    cause = controls.cause(SPEC, case, "rust_raii")
+            ^^^^^^^^^^^^^^
+AttributeError: module 'controls' has no attribute 'cause'
+
+======================================================================
+ERROR: test_unrelated_name_error_is_not_a_clock_detection (tests.test_controls.Classify.test_unrelated_name_error_is_not_a_clock_detection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 79, in test_unrelated_name_error_is_not_a_clock_detection
+    self.inconclusive(refused(text=log), cause=controls.cause(SPEC, "C1", "rust_raii"))
+                                               ^^^^^^^^^^^^^^
+AttributeError: module 'controls' has no attribute 'cause'
+
+======================================================================
+ERROR: setUpClass (tests.test_controls.Evidence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 163, in setUpClass
+    cls.results[where] = json.loads((ROOT / where / "results.json").read_text())["results"]
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1029, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1015, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/user/bevm/evidence/S04/nested/results.json'
+
+======================================================================
+ERROR: test_incomplete_table_is_refused (tests.test_controls.Runner.test_incomplete_table_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 155, in test_incomplete_table_is_refused
+    controls.rows(SPEC, broken, "evidence/S04")
+TypeError: rows() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_preflight_refuses_an_absent_bare_target (tests.test_controls.Runner.test_preflight_refuses_an_absent_bare_target)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 149, in test_preflight_refuses_an_absent_bare_target
+    controls.require_target(str(fake))
+    ^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 'controls' has no attribute 'require_target'
+
+======================================================================
+FAIL: test_crashed_compiler_is_inconclusive_even_with_the_cause (tests.test_controls.Classify.test_crashed_compiler_is_inconclusive_even_with_the_cause)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 83, in test_crashed_compiler_is_inconclusive_even_with_the_cause
+    self.inconclusive(refused(code))
+  File "/home/user/bevm/tests/test_controls.py", line 61, in inconclusive
+    with self.assertRaises(controls.Inconclusive):
+AssertionError: Inconclusive not raised
+
+======================================================================
+FAIL: test_missing_or_impossible_stages_are_inconclusive (tests.test_controls.Classify.test_missing_or_impossible_stages_are_inconclusive)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 100, in test_missing_or_impossible_stages_are_inconclusive
+    self.inconclusive({k: v for k, v in whole.items() if k != name})
+  File "/home/user/bevm/tests/test_controls.py", line 61, in inconclusive
+    with self.assertRaises(controls.Inconclusive):
+AssertionError: Inconclusive not raised
+
+======================================================================
+FAIL: test_only_a_recognised_trap_counts_as_runtime (tests.test_controls.Classify.test_only_a_recognised_trap_counts_as_runtime)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 87, in test_only_a_recognised_trap_counts_as_runtime
+    self.check(built(trap), ("runtime", "not_observed"))
+  File "/home/user/bevm/tests/test_controls.py", line 58, in check
+    self.assertEqual((got["first_detection"], got["safe"]), want)
+AssertionError: Tuples differ: ('runtime', 'yes') != ('runtime', 'not_observed')
+
+First differing element 1:
+'yes'
+'not_observed'
+
+- ('runtime', 'yes')
++ ('runtime', 'not_observed')
+
+======================================================================
+FAIL: test_replay_needs_an_output_directory (tests.test_controls.Runner.test_replay_needs_an_output_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 141, in test_replay_needs_an_output_directory
+    self.assertIn("Usage", self.run_tool("run").stderr)
+AssertionError: 'Usage' not found in 'Set BLOOD_LIBLLVM to libLLVM.so.20.1. Another version changes the native code\n'
+
+======================================================================
+FAIL: test_replay_never_writes_into_existing_evidence (tests.test_controls.Runner.test_replay_never_writes_into_existing_evidence)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/bevm/tests/test_controls.py", line 137, in test_replay_never_writes_into_existing_evidence
+    self.assertIn("new or empty directory", done.stderr)
+AssertionError: 'new or empty directory' not found in 'Set BLOOD_LIBLLVM to libLLVM.so.20.1. Another version changes the native code\n'
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.100s
+
+FAILED (failures=5, errors=7)
+exit 1
