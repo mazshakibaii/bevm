@@ -1,0 +1,7 @@
+Package {
+    name: "perf"
+    version: "0.0.1"
+    entry: "perf.cli.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }, Dep { name: "bench", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}
