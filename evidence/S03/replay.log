@@ -50,4 +50,3 @@ exit 0
 235 frames. 156 agrees, 79 unsupported by bevm
 exit 3
 As recorded. 79 known gaps still fail the full smoke, so BEVM does not claim parity.
-
