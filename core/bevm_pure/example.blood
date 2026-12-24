@@ -1,0 +1,39 @@
+/// `blood run bevm_pure.example.main`: one transaction whose contract calls RIPEMD-160, without any linked library.
+namespace bevm_pure.example
+
+pub const ALICE: u64 = 1001
+priv const CONTRACT: u64 = 1002
+
+pub fn main() needs { std.sys.Stdio } fails { bevm.TxInvalid, bevm.TxUnsupported, std.sys.IoError } {
+    let native = bevm_pure.native()
+    let state = bevm.State.new(true)
+    let receipt = call(3, mut native, mut state)?
+    std.sys.Stdio.write_out("RIPEMD-160 of \"abc\": ${std.enc.hex_str(receipt.output[12..32])}\n")?
+    std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
+}
+
+/// Alice calls a contract that sends "abc" to the precompile at `address` with 65535 gas. It returns one word of the
+/// answer, then a word that is 1 if the call succeeded. Alice has 1000000 wei and pays 1 wei per unit of gas.
+pub fn call(
+    address: u8, mut native: bevm.Native, mut state: bevm.State
+) -> bevm.Receipt fails { bevm.TxInvalid, bevm.TxUnsupported } {
+    let zero = bevm.Word.of(0)
+    let one = bevm.Word.of(1)
+    // MSTORE(0, "abc"), MSTORE(32, STATICCALL(0xffff, address, 29, 3, 0, 32)), RETURN(0, 64)
+    let code: Vec<u8> = [
+        0x62, 'a', 'b', 'c', 0x5f, 0x52, 0x60, 32, 0x5f, 0x60, 3, 0x60, 29, 0x60, address, 0x61, 0xff, 0xff, 0xfa
+        0x60, 32, 0x52, 0x60, 64, 0x5f, 0xf3
+    ]
+    state.load_account(bevm.Word.of(ALICE), .Some(bevm.Account { nonce: 0, balance: bevm.Word.of(1000000), code: [] }))
+    state.load_account(bevm.Word.of(CONTRACT), .Some(bevm.Account { nonce: 1, balance: zero, code: move code }))
+    let env = bevm.Env {
+        chain_id: one, number: 1, timestamp: 0, beneficiary: zero, gas_limit: 30000000, base_fee: one, prevrandao: zero
+        blob_base_fee: one, hashes: [], origin: zero, gas_price: zero, blob_hashes: []
+    }
+    let tx = bevm.Tx {
+        kind: 2, sender: bevm.Word.of(ALICE), nonce: 0, gas_limit: 100000, to: .Some(bevm.Word.of(CONTRACT))
+        value: zero, data: [], max_fee: one, priority_fee: zero, access_list: [], max_blob_fee: zero, blob_hashes: []
+        authorizations: []
+    }
+    provide { bevm_pure.Pure } { bevm.tx_apply_direct(tx, mut env, mut native, mut state)? }
+}
