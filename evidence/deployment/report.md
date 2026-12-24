@@ -65,11 +65,12 @@ Skips: 4 need bench binaries, 2 private S05 pairs, 1 `DVP_RUNNER`, and the pinne
 - **SHA-256:** `bevm-tx` `e6c804e95ec979b56884529d3330bb7564d635864362bff4b91aa5459078e33a`, `state-reference` `b3d64ea32a9a9e8c490fdd3fa47f1c3e8ddf5261ce9b785188584bf04885fc16`, `full.jsonl` `9ad2840ea31cebdf468f233dbb5a2968014d2a15caea3de5d0234b1bbbb36427`, `full.json` `e31b931cac68433dcea663a7b6065ec97647203a1c38aa19bc709ba7df3e7d47`. A fresh clone reproduced `bevm-tx`. Its `tx` and `eth-trie` had other hashes than the cached builds; the cause was not investigated.
 - **Toolchain:** Blood 0.0.21 (`ecd70744`), Clang and LLVM 18.1.3-1ubuntu1, GNU ld 2.42-4ubuntu2.10, glibc 2.39-0ubuntu8.8, `BLOOD_LIBLLVM` libLLVM 20.1.2. **Flags:** `blood build --release`, `BLOOD_CPU` unset, offline, verdict cache off. The linker target was not traced.
 - **Host:** Ubuntu 24.04, Linux 7.0.0-44-generic, x86-64, 8 CPUs, Python 3.12.3.
-- **Logs:** `/tmp/evidence34.tgz`, SHA-256 `fed0b8729a2ebc619b5741b424d637f42443c9720dddda06a756adec9654bef0`, for the host to keep as `runs/evm-sprint/evidence34.tgz`. The host has not confirmed that copy yet.
+- **Logs:** `runs/evm-sprint/evidence34.tgz` on the host, SHA-256 `fed0b8729a2ebc619b5741b424d637f42443c9720dddda06a756adec9654bef0`. The host verified and retained it.
 
 ## Replay
+The targeted checks are in [replay.sh](replay.sh).
 ```sh
-. ~/sprint/env; bash ~/sprint/commands34 NEW_DIR   # targeted: builds, 14 tests, deployment case, 3 controls; 28 s in a fresh clone
+. ~/sprint/env; bash evidence/deployment/replay.sh NEW_DIR   # targeted: builds, 14 tests, deployment case, 3 controls; 28 s in a fresh clone
 b=NEW_DIR/bin; TX=$b/tx BEVM_TX=$b/bevm-tx TRIE=$b/eth-trie bash evidence/osaka-execution/run.sh NEW_FULL   # 44 s, exit 1
 bash tools/ci/verify.sh; blood check; blood lint; blood test --engine vm; blood test --engine native; blood test --engine native --release
 ```
