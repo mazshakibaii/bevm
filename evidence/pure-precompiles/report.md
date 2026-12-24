@@ -2,7 +2,7 @@
 
 24 December 2026 · code and scripts `135671a`
 
-How much slower is a precompile written in Blood than the native library that the standalone program links? **On one cloud VM, SHA-256 and BLAKE2 F took 1% to 21% less time than native, RIPEMD-160 took 36% to 42% more, and MODEXP ranged from 29% less to 5.2 times as long.** Every control was clean, on the first and only attempt.
+How much slower is a precompile written in Blood than the native library that the standalone program links? **On one cloud VM, SHA-256 and BLAKE2 F took 1% to 21% less time than native, RIPEMD-160 took 36% to 42% more, and MODEXP ranged from 29% less to 5.2 times as long.** Every control was clean, on the first run under this rule. Earlier runs came before it, as the [limits](#limits) say.
 
 Below 1 means that Blood took less time.
 
