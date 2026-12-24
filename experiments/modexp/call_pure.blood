@@ -1,0 +1,13 @@
+/// The pure Blood side.
+namespace bevm.modexp_bench
+
+pub bundle MxbSide = { MxbCall.Side }
+
+pub layer MxbCall.Side: MxbCall {
+    fn call(gas: u64, input: [u8]) -> Option<(u64, Vec<u8>)> {
+        match eth_modexp.precompile(gas, input) {
+            .Done { gas_used, output } => .Some((gas_used, output))
+            .Halted => .None
+        }
+    }
+}
