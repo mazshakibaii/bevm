@@ -16,9 +16,11 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
     for entry in tx.access_list {
         intrinsic += 2400 + 1900 * entry.slots.len()
     }
+    if tx.to.is_none() { intrinsic += txv_creation_cost(tx.data.len()) }
     let floor = 21000 + 10 * (zeros + 4 * others)
     if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
     if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
+    if tx.to.is_none() && tx.data.len() > MAX_INIT_CODE_SIZE { fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" } }
     if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
     if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
     if tx.kind == 2 && txv_above(tx.priority_fee, tx.max_fee) {
@@ -32,12 +34,21 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
 
 priv fn txv_supported(tx: Tx, s: State) fails { TxUnsupported } {
     if tx.kind > 2 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
-    let .Some(to) = tx.to else { fail TxUnsupported { reason: "contract creation" } }
+    // A creation has no target. Its new address may hold no code, so it cannot be delegated.
+    let .Some(to) = tx.to else {
+        if txv_delegated(s, tx.sender, "sender")? { fail TxUnsupported { reason: "delegated sender" } }
+        return
+    }
     if to == Word.of(to.d) && (to.d >= 1 && to.d <= 0x11 || to.d == 0x100) {
         fail TxUnsupported { reason: "precompile target" }
     }
     if txv_delegated(s, tx.sender, "sender")? { fail TxUnsupported { reason: "delegated sender" } }
     if txv_delegated(s, to, "target")? { fail TxUnsupported { reason: "delegated target" } }
+}
+
+/// EIP-2 and EIP-3860: the account, and 2 gas for each word of init code. The EIP-7623 floor has no such part.
+priv fn txv_creation_cost(size: u64) -> u64 {
+    32000 + 2 * ((size + 31) / 32)
 }
 
 /// Whether the code starts like an EIP-7702 delegation.
