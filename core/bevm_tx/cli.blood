@@ -1,0 +1,45 @@
+/// JSONL transactions: one reply line for each input line, in order. tx_wire.blood has both shapes.
+namespace bevm_tx.cli
+
+/// The reply line without its newline. `id` is the one read from `line`.
+priv fn answer(id: str, line: str) -> str {
+    try {
+        let c = bevm.tx_parse(line)?
+        let r = bevm.tx_apply(c.tx, mut c.env, mut c.state)?
+        bevm.tx_accepted(id, r, c.state)
+    } catch {
+        bevm.TxInvalid { name } => bevm.tx_stopped(id, "invalid", name)
+        bevm.TxUnsupported { reason } => bevm.tx_stopped(id, "unsupported", reason)
+        std.json.Bad { at, expected, .. } => bevm.tx_stopped(id, "error", "bad JSON at byte $at, expected $expected")
+        std.Malformed { .. } => bevm.tx_stopped(id, "error", "malformed engine input")
+    }
+}
+
+/// Exit status 2 and no replies if a line has no readable id, because a reply could not name its case.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if std.os.args().len() > 0 {
+        std.sys.Stdio.eprintln("usage: bevm-tx < cases.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch {
+        _ => {
+            std.sys.Stdio.eprintln("the input is not UTF-8")
+            return 2
+        }
+    }
+    let out = ""
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        let .Some(id) = bevm.tx_id(line) else {
+            std.sys.Stdio.eprintln("line $number has no readable id")
+            return 2
+        }
+        out.push(answer(id, line))
+        out.push("\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}
