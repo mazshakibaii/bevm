@@ -31,8 +31,7 @@
 
 ## Red and green
 
-- **Workers:** both reported their tests red first. Integration did not replay that.
-- **Fault wrapper:** 7 of 7 subtests failed without it, then passed.
+- **Workers:** both reported their tests red first. Integration did not replay that. **Fault wrapper:** 7 of 7 subtests failed without it, then passed.
 - **Merge fault:** the first combined `verify.sh` failed with 165 run, 1 error. `test_corpus_freeze` left its `harness` module loaded, which broke `test_dvp`. The test now unloads it.
 
 | Command | Result |
@@ -42,8 +41,7 @@
 | `blood check`, `blood lint` | clean, 0 findings |
 | `blood test --engine vm`, `--engine native` | 62/62 each |
 | `cargo test --release --locked --offline`, REVM adapter | 8/8 |
-| `tests.test_trie` and `tests.test_state_baseline` in `stateenv` | 22/22 |
-| `tests.test_tx` with native `eth-tx` | 17/17 |
+| `tests.test_trie` and `tests.test_state_baseline` in `stateenv`; `tests.test_tx` with native `eth-tx` | 22/22; 17/17 |
 | `framebuild`, then `adapters/smoke.py` | 235/235 for each engine, all steps agree |
 
 Skips: 6 need S05 binaries or raw pairs, 1 needs `DVP_RUNNER`, 1 needs the pinned trie (run separately above).
@@ -55,8 +53,7 @@ Skips: 6 need S05 binaries or raw pairs, 1 needs `DVP_RUNNER`, 1 needs the pinne
 - **Corpus SHA-256:** inputs `f7ea61d9c4bfbd0bc8b82c3940c75fab05783d6228db40bdcb6e1283a96985fc`, oracle `10757da2e6207c9003d36c8abb7e76c8ed47c74febfe9f49dd547f60993a61a3`, manifest `976c2dc9299040c193377d7bfdde28aa116260758e40eeddabd9b26f17837162`.
 - **REVM** v120 `6b2e655b91f21c3a21770bed78def5b379ed1d17`, rustc and Cargo 1.97.1, binary `b3d64ea32a9a9e8c490fdd3fa47f1c3e8ddf5261ce9b785188584bf04885fc16`. Rebuilt offline with cached dependencies.
 - **Blood** 0.0.21 (`ecd70744`), `eth-trie` `e345a9bad21585cd9d39962f7d839483c09e63ebba67a72a554c85162ef81aa8`, the same from a cold store. #21 recorded `2b48dad3…`. The cause of that difference was not investigated.
-- **Native flags:** `clang-18 -c -O3 -march=x86-64-v3 -ffp-contract=off -ffunction-sections -fdata-sections -faddrsig -fPIC`. Link: `--gc-sections --build-id=none -z relro -z now -z pack-relative-relocs -s`.
-- **Compiler:** Clang and LLVM 18.1.3-1ubuntu1, GNU ld 2.42-4ubuntu2.10, glibc 2.39-0ubuntu8.8. `BLOOD_LIBLLVM` names LLVM 20.1.2, which #21 found unused with `BLOOD_CC` set.
+- **Native flags:** `clang-18 -c -O3 -march=x86-64-v3 -ffp-contract=off -ffunction-sections -fdata-sections -faddrsig -fPIC`. Link: `--gc-sections --build-id=none -z relro -z now -z pack-relative-relocs -s`. **Compiler:** Clang and LLVM 18.1.3-1ubuntu1, GNU ld 2.42-4ubuntu2.10, glibc 2.39-0ubuntu8.8. `BLOOD_LIBLLVM` names LLVM 20.1.2, which #21 found unused with `BLOOD_CC` set.
 - **Host:** Ubuntu 24.04.4, Linux 7.0.0-44-generic, x86-64 (AMD EPYC, 8 CPUs), Python 3.12.3.
 
 ## Replay
@@ -83,7 +80,5 @@ python3 -B adapters/state/corpus_score.py $S/new-corpus --manifest $S/new-corpus
 - After 20 isolated faults (`--isolate`), remaining bad batches are reported whole. `--timeout` applies per batch.
 - State fixtures publish no return data, so `output` is checked for form only. Block-level behaviour is out of scope.
 - One x86-64 machine. CI has no corpus or REVM binary, so it runs only the synthetic corpus tests.
-- Next: feed a Blood stateful executor these same inputs.
 
-**Spend.** Issue wall from 02:20:45 UTC to this report: about 12 minutes. Aggregate worker effort is estimated at 14 minutes, including integration. Cost and token usage are unavailable.
-**Approvals pending.** Review of the reason table, separate Boat review, host PR and CI, and any gate decision by its named owner.
+**Spend.** Issue wall from 02:20:45 UTC to this report: about 11 minutes. Aggregate worker effort is estimated at 14 minutes, including integration. Cost and token usage are unavailable. **Approvals pending.** Review of the reason table, separate Boat review, host PR and CI, and any gate decision by its named owner.
