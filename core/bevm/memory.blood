@@ -5,9 +5,13 @@ namespace bevm
 /// `Unsupported`. Reaching it takes more than 8.5 billion gas.
 pub const MEMORY_LIMIT: u64 = 64 << 20
 
+/// Room for this many words comes with the frame. A deeper stack grows.
+priv const STACK_START: u64 = 32
+
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
-    Frame { pc: 0, gas, stack: [], memory: [], output: [], calldata, returndata, starts: [] }
+    let stack = Vec.with_capacity<Word>(STACK_START)
+    Frame { pc: 0, gas, stack: move stack, memory: [], output: [], calldata, returndata, starts: [], scanned: 0 }
 }
 
 /// Opcodes `memory_op` handles. MSTORE stays in the main dispatch.

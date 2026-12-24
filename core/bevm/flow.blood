@@ -60,18 +60,18 @@ priv fn Frame.flow_jump(mut f: Frame, target: Word, code: [u8]) fails { Halt } {
     f.pc = target.d
 }
 
-/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data. The first jump to a JUMPDEST byte decodes the
-/// whole code once, so later jumps cost one lookup however the code is laid out.
+/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data. That depends only on the code before it, so each
+/// jump past the known part decodes up to its target, and no part of the code is decoded twice.
 priv fn Frame.flow_is_destination(mut f: Frame, code: [u8], at: u64) -> bool {
     if at >= code.len() || code[at] != 0x5b { return false }
-    if f.starts.is_empty() {
-        f.starts.resize_u8(code.len(), 0)
-        let i: u64 = 0
-        while i < code.len() {
-            f.starts[i] = 1
-            i += 1 + flow_push_size(code[i])
-        }
+    if f.starts.is_empty() { f.starts.resize_u8(code.len(), 0) }
+    let i = f.scanned
+    while i <= at {
+        let op = code[i]
+        f.starts[i] = if op == 0x5b { 1 } else { 0 }
+        i += 1 + flow_push_size(op)
     }
+    f.scanned = i
     f.starts[at] == 1
 }
 
@@ -148,6 +148,9 @@ priv fn Word.flow_left(w: Word, amount: u64) -> Word {
     let m = 64 - n
     Word { a: r.a << n | r.b >> m, b: r.b << n | r.c >> m, c: r.c << n | r.d >> m, d: r.d << n }
 }
+
+/// Shift right by 0 to 256 bits, with zeros from the left.
+priv fn shift_right(w: Word, amount: u64) -> Word { w.flow_right(amount, 0) }
 
 /// Shift right by 0 to 256 bits. `fill` is all zeros or all ones and enters from the left.
 priv fn Word.flow_right(w: Word, amount: u64, fill: u64) -> Word {

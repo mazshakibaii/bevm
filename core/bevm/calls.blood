@@ -88,10 +88,12 @@ priv fn run_calls(
     }
 }
 
-/// Run one instruction of `run`, which has `depth` callers holding `held` of at most `limit` bytes.
+/// Run `run` up to and including the next instruction that `run_ahead` refuses. It has `depth` callers holding `held` of at
+/// most `limit` bytes.
 priv fn take_turn(
     mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut native: Native, mut s: State
 ) -> Turn {
+    run_ahead(mut run.frame, run.code)
     let op = run.frame.opcode(run.code)
     let creates = is_create_op(op)
     if !creates && !is_call_op(op) {

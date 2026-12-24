@@ -1,0 +1,189 @@
+/// `run_ahead` against `Frame.step`, which never uses it.
+namespace bevm
+
+priv const RT_HIGH: u64 = 0xfedcba9876543210
+
+priv fn rt_frame(gas: u64) -> Frame {
+    let data: Vec<u8> = []
+    for i in 0..40 { data.push((i * 7 + 129 & 0xff).to_u8()) }
+    Frame.with_buffers(gas, move data, [1, 2, 3])
+}
+
+/// After each `run_ahead` the frame is one that stepping also reaches, and both halt alike. Every instruction that does not
+/// halt costs gas, so the gas left names the step to compare with.
+priv fn rt_agrees(fork: Fork, code: [u8], gas: u64) -> bool {
+    let f = rt_frame(gas)
+    let g = rt_frame(gas)
+    loop {
+        run_ahead(mut f, code)
+        while g.gas > f.gas {
+            if g.step(fork, code) is .Some(_) { return false }
+        }
+        if f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
+        let x = f.step(fork, code)
+        let y = g.step(fork, code)
+        if x != y || f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
+        if x.is_some() { return f.output == g.output }
+    }
+}
+
+/// At every gas from nothing to one more than the code uses.
+priv fn rt_every_gas(code: [u8]) -> bool {
+    let plenty: u64 = 1 << 20
+    let used = plenty - execute(.Osaka, code, plenty).gas_left
+    // A fault takes all the gas. Those codes are short.
+    let most = if used == plenty { 40 } else { used + 1 }
+    for gas in 0..=most {
+        if !rt_agrees(.Osaka, code, gas) { return false }
+    }
+    rt_agrees(.Prague, code, plenty) && rt_agrees(.Osaka, code, std.u64.MAX)
+}
+
+/// `words` pushed in order with PUSH32, then `tail`.
+priv fn rt_code(words: [Word], tail: [u8]) -> Vec<u8> {
+    let code: Vec<u8> = []
+    for w in words {
+        code.push(0x7f)
+        w.push_to(mut code)
+    }
+    for b in tail { code.push(b) }
+    code
+}
+
+/// Every opcode in the range at every gas and up to three operands, and with pairs of small, high and full operands.
+priv fn rt_opcodes(first: u64, last: u64) -> bool {
+    let edges: [Word; 6] = [
+        Word.of(0)
+        Word.of(1)
+        Word.of(33)
+        Word { a: 0, b: 0, c: 1, d: 0 }
+        Word { a: RT_HIGH, b: ~RT_HIGH, c: 7, d: RT_HIGH }
+        Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    ]
+    for op in first..=last {
+        // The result is used twice more.
+        let tail: [u8; 5] = [op.to_u8(), 0x5b, 0x80, 0x01, 0x5b]
+        for height in 0..4 {
+            if !rt_every_gas(rt_code(edges[1..1 + height], tail)) { return false }
+        }
+        for x in edges {
+            for y in edges {
+                if !rt_agrees(.Osaka, rt_code([edges[4], y, x], tail), 100000) { return false }
+            }
+        }
+    }
+    true
+}
+
+// In parts, because the VM engine caps the memory of one test.
+test "arithmetic agrees at every gas and stack height" { assert rt_opcodes(0x00, 0x0f) }
+
+test "comparisons and bit logic agree at every gas and stack height" { assert rt_opcodes(0x10, 0x1f) }
+
+test "hashing agrees at every gas and stack height" { assert rt_opcodes(0x20, 0x2f) }
+
+test "call data and code agree at every gas and stack height" { assert rt_opcodes(0x30, 0x3a) }
+
+test "code access and block opcodes agree at every gas and stack height" { assert rt_opcodes(0x3b, 0x4f) }
+
+test "memory and jumps agree at every gas and stack height" { assert rt_opcodes(0x50, 0x5f) }
+
+test "pushes agree at every gas and stack height" { assert rt_opcodes(0x60, 0x7f) }
+
+test "dups agree at every gas and stack height" { assert rt_opcodes(0x80, 0x8f) }
+
+test "swaps agree at every gas and stack height" { assert rt_opcodes(0x90, 0x9f) }
+
+test "logs agree at every gas and stack height" { assert rt_opcodes(0xa0, 0xb7) }
+
+test "unassigned opcodes agree at every gas and stack height" { assert rt_opcodes(0xb8, 0xcf) }
+
+test "more unassigned opcodes agree at every gas and stack height" { assert rt_opcodes(0xd0, 0xe7) }
+
+test "calls and creations agree at every gas and stack height" { assert rt_opcodes(0xe8, 0xff) }
+
+test "deep stacks agree up to the limit" {
+    for op in [0x5fu64, 0x60, 0x61, 0x7f, 0x80, 0x82, 0x8f, 0x91, 0x9f, 0x50, 0x01, 0x36, 0x5a] {
+        for height in [1u64, 2, 15, 16, 17, 31, 32, 33, 1022, 1023, 1024] {
+            let code: Vec<u8> = []
+            for i in 0..height { code.push(if i % 3 == 0 { 0x5a } else { 0x58 }) }
+            for _ in 0..3 { code.push(op.to_u8()) }
+            assert rt_agrees(.Osaka, code, 100000)
+        }
+    }
+}
+
+test "a push at the end of the code happens once" {
+    let done = execute(.Osaka, [0x5f], 2)
+    assert done.halt == Halt.Stop && done.gas_left == 0
+    // Missing PUSH data is zero, for every size and every number of bytes present.
+    for size in 1..=32 {
+        for present in 0..=size {
+            let code: Vec<u8> = [(0x5f + size).to_u8()]
+            for i in 0..present { code.push((i + 129).to_u8()) }
+            assert rt_every_gas(code)
+        }
+    }
+}
+
+test "jumps agree, also to 0, into PUSH data and past the end" {
+    // JUMPDEST GAS PUSH1 9 LT PUSH1 0 JUMPI: back to 0 until the gas runs low.
+    for gas in 0..100 { assert rt_agrees(.Osaka, [0x5b, 0x5a, 0x60, 9, 0x10, 0x60, 0, 0x57], gas) }
+    assert rt_agrees(.Osaka, [0x5b, 0x5f, 0x56], 1000)
+    for target in 0..12 {
+        // PUSH1 target JUMP, PUSH2 5b 5b, JUMPDEST, PUSH1 5b, JUMPDEST at the end.
+        assert rt_every_gas([0x60, target.to_u8(), 0x56, 0x61, 0x5b, 0x5b, 0x5b, 0x60, 0x5b, 0x5b])
+    }
+    // The target has a high limb.
+    assert rt_agrees(.Osaka, rt_code([Word { a: 0, b: 0, c: 1, d: 34 }], [0x56, 0x5b]), 100)
+    // Forward past code that no jump decoded yet, then back into it.
+    assert rt_every_gas([0x60, 9, 0x56, 0x5b, 0x5f, 0x5f, 0xf3, 0x60, 0x5b, 0x5b, 0x60, 3, 0x56])
+}
+
+test "branches agree, taken or not" {
+    for target in 0..12 {
+        assert rt_every_gas([0x60, 1, 0x60, target.to_u8(), 0x57, 0x61, 0x5b, 0x5b, 0x5b, 0x60, 0x5b, 0x5b])
+        assert rt_every_gas([0x5f, 0x60, target.to_u8(), 0x57, 0x5b])
+    }
+}
+
+test "memory agrees around each word and past what gas can buy" {
+    for op in [0x51u64, 0x52, 0x53] {
+        for offset in [0u64, 1, 31, 32, 33, 64, 700, 0x8000] {
+            let at = Word.of(offset)
+            let high = Word { a: RT_HIGH, b: 2, c: 3, d: ~RT_HIGH }
+            let code = rt_code([high, at, high, at], [op.to_u8(), op.to_u8(), 0x59, 0x5f, 0x51])
+            if offset < 700 { assert rt_every_gas(code) } else { assert rt_agrees(.Osaka, code, 1 << 20) }
+        }
+        for at in [Word.of(MEMORY_LIMIT), Word.of(UNPAYABLE), Word.of(std.u64.MAX), Word { a: 0, b: 0, c: 1, d: 0 }] {
+            assert rt_agrees(.Osaka, rt_code([Word.of(1), at], [op.to_u8()]), std.u64.MAX)
+        }
+    }
+}
+
+test "the product keeps the low 256 bits of every pair of limbs" {
+    // 2^i * 2^j is 2^(i + j), or 0 from 2^256 on.
+    for i in 0..256 {
+        for j in 0..256 {
+            let got = arith_mul(Word.of(1).rt_shifted(i), Word.of(1).rt_shifted(j))
+            assert got == Word.of(1).rt_shifted(i + j)
+        }
+    }
+    // (2^256 - 1)^2 = 1 and (2^192 - 1)^2 = 1 - 2^193, modulo 2^256. Every column carries.
+    let max = std.u64.MAX
+    assert arith_mul(Word { a: max, b: max, c: max, d: max }, Word { a: max, b: max, c: max, d: max }) == Word.of(1)
+    assert arith_mul(Word { a: 0, b: max, c: max, d: max }, Word { a: 0, b: max, c: max, d: max })
+        == Word { a: max - 1, b: 0, c: 0, d: 1 }
+}
+
+/// 2^n for `w` = 1, written without the engine's shifts.
+priv fn Word.rt_shifted(w: Word, n: u64) -> Word {
+    let bit = w.d << n % 64
+    match n / 64 {
+        0 => Word { a: 0, b: 0, c: 0, d: bit }
+        1 => Word { a: 0, b: 0, c: bit, d: 0 }
+        2 => Word { a: 0, b: bit, c: 0, d: 0 }
+        3 => Word { a: bit, b: 0, c: 0, d: 0 }
+        _ => Word.of(0)
+    }
+}
