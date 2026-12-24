@@ -71,7 +71,7 @@ def verdict(variant, got):
         return "valid_accepted" if got["first_detection"] == "none" else "valid_rejected"
     if got["first_detection"] in ("compiler", "lint"):
         return f"rejected_by_{got['first_detection']}"
-    return {"yes": "prevented_by_automatic_rollback", "rolled_back": "escaped_with_lost_write"}.get(got["safe"], "escaped")
+    return {"yes": "prevented_by_automatic_rollback", "rolled_back": "lost_write_found_by_oracle"}.get(got["safe"], "wrong_state_found_by_oracle")
 
 
 def rows(spec, results):

@@ -8,7 +8,7 @@
 
 ## Results
 
-First stage to object to each mutant. All 23 valid twins built, passed lint and gave the expected slot, so there were no false positives.
+First stage to object to each mutant. All 25 valid twins built, passed lint and gave the expected slot, so there were no false positives.
 
 | Case | Mutation | Blood | Rust, RAII guard | Rust, typestate scope |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ First stage to object to each mutant. All 23 valid twins built, passed lint and 
 | X1 | Clock that needs no declaration | **Differential** | Compiler (`forbid(unsafe_code)`) | Not run |
 | X2 | The same clock inside a dependency | **Differential** | **Differential** | Not run |
 
-[controls.csv](controls.csv) has all 46 rows and [diagnostics/](diagnostics/) has every command, output and exit status. "Differential" means only the comparison with the hand-worked slot found it. X1 and X2 were added after the first results and are exploratory.
+[controls.csv](controls.csv) has all 50 rows and [diagnostics/](diagnostics/) has every command, output and exit status. "Differential" means only the comparison with the hand-worked slot found it. X1 and X2 were added after the first results and are exploratory.
 
 - **Wrong parent is a logic error in both languages.** W1 is well typed and leaves 5 where 10 is right. The independent state oracle stays mandatory. W2 is caught because a child owns its parent in Blood and borrows it in Rust.
 - **Rust escapes too.** In X2 a `no_std` dependency calls `_rdtsc` in an `unsafe` block and passes the host build, bare target and lint.
@@ -99,7 +99,7 @@ The commit that adds this report also corrects the effort column. Its own verify
 
 ## Spend and assumptions
 
-About 10 minutes of worker time, 0.02 person-days at 8 h/day including setup, against a cap of 1.5. Host review is not included. `engineering_minutes` divides that session evenly over the 46 rows. It is not a per-case or per-language measurement, so it cannot support a claim about which language costs less.
+About 10 minutes of worker time, 0.02 person-days at 8 h/day including setup, against a cap of 1.5. Host review is not included. `engineering_minutes` divides that session evenly over the 50 rows. It is not a per-case or per-language measurement, so it cannot support a claim about which language costs less.
 
 Assumed: the bare-target build and clippy are required checks in the Rust design, and third-party dependencies are not linted.
 
