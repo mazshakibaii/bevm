@@ -1,0 +1,116 @@
+{
+  "status": "inconclusive",
+  "pairs": 50,
+  "iterations": {
+    "exact-42": 1080941,
+    "short-42": 2053425,
+    "revert-42": 1062848,
+    "sum-squares": 3375
+  },
+  "hashes": {
+    "A": "4e69310fbff19fa95549f06d429aa7a47bdddb00fdf45c9ad843976571ad6a00",
+    "B": "db808b34ef71ea203a868200994b5676c1f6b3863ad892bbe4f0175eb14491f7"
+  },
+  "aa": {
+    "exact-42": {
+      "pairs": 50,
+      "medianA_ns": 146.0301320793642,
+      "medianB_ns": 138.2370249625095,
+      "pairedMedianRatio": 1.0225147984595844,
+      "bootstrap95": [
+        0.9888994081680405,
+        1.0529858903807174
+      ],
+      "assessment": "noisy",
+      "halves": [
+        1.0373201550039037,
+        1.0011932459690347
+      ]
+    },
+    "short-42": {
+      "pairs": 50,
+      "medianA_ns": 127.08861804059072,
+      "medianB_ns": 132.31598646164335,
+      "pairedMedianRatio": 0.9902759139038393,
+      "bootstrap95": [
+        0.9655512501722785,
+        1.0146303120322968
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9782890928484911,
+        0.993608586602002
+      ]
+    },
+    "revert-42": {
+      "pairs": 50,
+      "medianA_ns": 137.4670785474499,
+      "medianB_ns": 138.81609411693864,
+      "pairedMedianRatio": 0.9783928495921187,
+      "bootstrap95": [
+        0.9546307325684444,
+        1.020086077863113
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9842761951377618,
+        0.9775808305747571
+      ]
+    },
+    "sum-squares": {
+      "pairs": 50,
+      "medianA_ns": 37903.42577777778,
+      "medianB_ns": 38295.11007407407,
+      "pairedMedianRatio": 0.9882667951766106,
+      "bootstrap95": [
+        0.9725101712544064,
+        0.9958607107786304
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9781866633481524,
+        0.9938346988624703
+      ]
+    }
+  },
+  "reason": "REVM against itself failed the gate",
+  "commit": "778a955a4fce589cdadc7708c92e9c235d248241",
+  "primary": "sum-squares",
+  "wrongEngine": "refused",
+  "warmup": {
+    "exact-42": 100000,
+    "short-42": 100000,
+    "revert-42": 100000,
+    "sum-squares": 1000
+  },
+  "seconds": 81.0,
+  "machine": {
+    "cpu": "AMD EPYC",
+    "kernel": "7.0.0-44-generic",
+    "core": "cpu7",
+    "quietBefore": {
+      "cpu0": 0.0,
+      "cpu1": 0.003,
+      "cpu2": 0.003,
+      "cpu3": 0.007,
+      "cpu4": 0.0,
+      "cpu5": 0.007,
+      "cpu6": 0.003,
+      "cpu7": 0.003
+    },
+    "busyDuring": {
+      "cpu0": 0.02,
+      "cpu1": 0.017,
+      "cpu2": 0.017,
+      "cpu3": 0.016,
+      "cpu4": 0.016,
+      "cpu5": 0.015,
+      "cpu6": 0.016,
+      "cpu7": 0.995
+    },
+    "stealTicks": 18
+  },
+  "raw": {
+    "aa.jsonl": "c51b97c368e61a2f7164cfde5344eaa53207f3c5a02d90e3a0c452eb5237b866"
+  }
+}

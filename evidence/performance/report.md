@@ -1,5 +1,7 @@
 # Faster frames in Blood (#47)
 
+**Later validation.** [The direct REVM comparison and full Osaka replay](revm.md) were authorized after the Blood-only study below. With the precompile backend enabled all 14,664 cases passed. On the same VM, the optimized interpreter took 26.3% less time than REVM on the 1,000-turn arithmetic frame. The two studies have different controls and baselines.
+
 24 December 2026 · base `6c9ff69` · timed engine `0c0700b` · old Blood engine against new Blood engine only · sign-off **pending**
 
 How much less time does the new engine take than the one at `6c9ff69`?
@@ -122,4 +124,4 @@ python3 -B parity/tools/parity.py smoke -- /tmp/b47/new-frame
 
 ## Next decision
 
-Keep `main` and the release reference unchanged. The next check is the full corpus replay with the precompile backend. A figure for `sum-squares` needs a new plan and a quieter machine, because this plan allows no further run.
+The [host follow-up](revm.md) completed the backend replay. Keep the existing release reference. Before any adoption decision, measure representative blocks and the cost of maintaining two paths for common opcodes. The Blood-only arithmetic timing plan has no attempts left.
