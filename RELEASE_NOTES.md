@@ -1,6 +1,6 @@
 # Draft release notes: BEVM Osaka execution prototype
 
-**Draft for a private prototype.** Nothing has been published. No version has been assigned and no licence chosen for BEVM's own code. All nine investment gates remain open. Use synthetic data only. The [release process](docs/release.md) covers packaging and who decides.
+**Draft for a private prototype.** Nothing has been published. No version has been assigned and no licence chosen for BEVM's own code. All nine investment gates remain open. Use synthetic data only. The [release process](docs/release.md) covers packaging and [who decides](docs/release.md#who-decides).
 
 ## What it does
 
@@ -66,13 +66,13 @@ Passing this selection does not show general Ethereum equivalence.
 
 **REVM remains the recommended default.** The [comparison report](evidence/comparison/report.md) has the method, failed runs and limits.
 
-- **Speed:** in the one clean run of four attempts, BEVM took about 2.0 times as long as REVM on a loop. It was faster on three tiny frames, where setup cost dominates. Transactions were not timed.
+- **Speed:** the planned two-attempt test was inconclusive. An extra comparison on a dedicated VM was exploratory, with no registered amendment. Its first run failed the control. Its repeat passed, and BEVM took about 2.0 times as long as REVM on a loop and less time on three tiny frames. Setup cost may explain the tiny frames, but this was not tested. Transactions were not timed.
 - **Safety:** Blood and Rust compilers caught the same 4 of 7 planted faults.
 - **Agent work:** on two small tasks Rust was quicker to write and build. Blood programs were about 35% smaller.
 
 ## Before any release
 
-- **Gates:** all nine are open. Only their named owners can close them.
+- **Gates:** all nine are open. Only the [owning roles](docs/release.md#who-decides) can close them.
 - **Licence:** BEVM has none, and the notices of linked dependencies are not collected. See the [release process](docs/release.md#limits).
 - **Review:** no independent security review or sign-off exists.
 - **Package:** the host must replay and pack the final merged commit. Its checksums belong in #45, not here.

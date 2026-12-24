@@ -2,19 +2,23 @@
 
 24 December 2026 · synthetic inputs only · engine unchanged since [#38](../sprint/report.md) · sign-off **pending**
 
-**Recommendation: keep REVM as the default.** Nothing here shows a BEVM advantage that would justify adopting it. BEVM remains a working prototype and a second implementation to test against. All nine gates stay open.
+**Recommendation: keep REVM as the default unless later, planned evidence shows a BEVM advantage.** These comparisons do not show one that would justify adoption. BEVM remains a working prototype and a second implementation to test against.
+
+**The planned speed test was inconclusive.** Neither of its two allowed attempts gave a usable BEVM/REVM ratio. The speed ratios below come from an extra, exploratory comparison on a dedicated VM. It was outside the original plan and no amendment was registered for it. All nine gates stay open.
 
 | Question | Finding | Strength |
 |---|---|---|
-| Does BEVM run faster than REVM? | **Not on the main test.** BEVM took about 2.0 times as long on a 1,000-turn loop. It was faster on three tiny frames, where setup cost dominates | One clean run out of four attempts |
+| Does BEVM run faster than REVM? | **Inconclusive in the planned test.** In the exploratory run, BEVM took about 2.0 times as long on a 1,000-turn loop and less time on three tiny frames | Exploratory. One of four measured runs passed its controls and finished |
 | Does Blood catch more mistakes than Rust? | **No difference.** Each compiler rejected the same 4 of 7 planted faults | Seven small faults, one author |
 | Do agents work faster in Blood? | **No.** Rust sessions were shorter in all four pairings | One session per cell |
 | Which builds faster? | **Rust**, by about 6 times from empty caches | Three rounds, different work |
 | Which makes smaller programs? | **Blood**, by about 35% | Same bytes in every build |
 
-## 1. Running EVM code
+## 1. Running EVM code: planned test inconclusive
 
-Dedicated VM, run-02. Ratio is BEVM time over REVM time, so **above 1 means BEVM is slower**. There are 50 alternating pairs per case.
+### Exploratory result, dedicated VM run-02
+
+This is not the result of the planned test. Ratio is BEVM time over REVM time, so **above 1 means BEVM is slower**. There are 50 alternating pairs per case.
 
 | Case | BEVM/REVM | 95% interval | First half, second half | REVM against itself |
 |---|---:|---|---|---|
@@ -23,7 +27,7 @@ Dedicated VM, run-02. Ratio is BEVM time over REVM time, so **above 1 means BEVM
 | `short-42` | 0.35 | 0.33–0.36 | 0.36, 0.34 | 1.000, 0.988–1.017 |
 | `revert-42` | 0.53 | 0.51–0.54 | 0.53, 0.52 | 1.003, 0.991–1.037 |
 
-- **Tiny frames are not a speed win.** They run a handful of instructions. REVM analyses the code and reserves a full stack for every frame, and BEVM does not ([S05](../S05/report.md)).
+- **Tiny frames are not a speed win.** They run a handful of instructions. One possible explanation is setup: REVM analyses the code and reserves a full stack for every frame, and BEVM does not ([S05](../S05/report.md)). This was not tested.
 - **Answers were checked.** Every batch returned the expected status, gas and output. A BEVM with one wrong gas cost was refused before each run.
 
 ### Every attempt
@@ -32,14 +36,15 @@ The [rule](../../experiments/comparison/runtime/RULE.md) was committed first. RE
 
 | Machine | Run | Outcome |
 |---|---|---|
-| Shared | Two starts | Refused, machine busy. After the first, the idle limit for the timed CPU went from 5% to 15%, before any pair was timed |
-| Shared | run-01 | **Failed.** `exact-42` and `short-42` were too noisy |
-| Shared | run-02 | **Incomplete.** The control passed, then a 150 s operator limit stopped it at pair 47 of 50. No ratio was computed |
-| Dedicated | [run-01](dedicated-runtime/run-01.json) | **Failed.** `sum-squares` against itself was 0.984, 0.937–0.999, and a batch lasted only 48.5 ms |
-| Dedicated | [run-02](dedicated-runtime/run-02.json) | **Clean.** Source of the table above |
+| Shared, planned | Two starts | Refused, machine busy. After the first, the idle limit for the timed CPU went from 5% to 15%, before any pair was timed |
+| Shared, planned | run-01 | **Failed.** `exact-42` and `short-42` were too noisy |
+| Shared, planned | run-02 | **Incomplete.** The control passed, then a 150 s operator limit stopped it at pair 47 of 50. No ratio was computed |
+| Dedicated, exploratory | [run-01](dedicated-runtime/run-01.json) | **Failed.** `sum-squares` against itself was 0.984, 0.937–0.999, and a batch lasted only 48.5 ms |
+| Dedicated, exploratory | [run-02](dedicated-runtime/run-02.json) | **Passed its numerical controls** and finished, with no operator time limit. Source of the table above |
 
-**Caveats on the clean run**
-- The rule allows two runs and does not mention a second machine. The host added one, with the same commit and binaries. File times suggest it started before the first shared run finished, but no amendment was committed.
+**Caveats on the exploratory run**
+
+- The rule allows two runs and does not mention a second machine. The host added one after the user asked for a quiet VM, with the same commit and binaries. The host confirms it launched at 04:35:20 UTC, before the first measured shared run ended. No amendment was registered, so it cannot replace the planned result or support a gate.
 - The loop ratio drifted between halves, single pairs ranged from 1.46 to 3.58, and REVM's own median loop time was 25% higher in the BEVM pairs than in its control. Treat 2.0 as a rough size.
 - "Dedicated" means no other jobs in the VM. The physical processor may have been shared.
 - This merge and some file reads overlapped the end of the shared run-02 control and the start of its BEVM pairs.
@@ -132,4 +137,4 @@ The build study needs the original programs at `c58c567`. [agents.md](agents.md#
 
 ## Next decision
 
-The owners of G0 to G3 decide what follows. If BEVM work continues, first find out why the loop is slow. Then time whole transactions under a new rule committed in advance, with a dedicated core. A safety claim needs larger faults and an experienced reviewer.
+The owners of G0 to G3 decide what follows. If BEVM work continues, first check whether the slower loop repeats and why. Then time whole transactions under a new rule committed in advance, with a dedicated core. A safety claim needs larger faults and an experienced reviewer.

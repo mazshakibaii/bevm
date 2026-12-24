@@ -1,6 +1,6 @@
 # #45 · Does current BEVM cost more per frame than the pinned REVM?
 
-> **Shared machine only.** A later run on a dedicated VM finished cleanly. It is reported separately in the [comparison report](report.md#1-running-evm-code).
+> **This is the planned test, and it was inconclusive.** An extra comparison on a dedicated VM was exploratory, with no registered amendment. It does not change this result and is [reported separately](report.md#exploratory-result-dedicated-vm-run-02).
 
 24 December 2026 · base 0b40106 · measured commit 6a5ba1c · [rule](../../experiments/comparison/runtime/RULE.md) · about 15 minutes elapsed, over the 13 minute cap. Reviewer: **pending**.
 

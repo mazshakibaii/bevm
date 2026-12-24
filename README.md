@@ -10,11 +10,11 @@ The engine passes **all 14,664** frozen Osaka `state_test` cases from EELS `test
 
 That is a result on one frozen selection. The [draft release notes](RELEASE_NOTES.md#test-coverage) list the test families, transaction types and gaps. It does not establish Ethereum equivalence.
 
-**REVM remains the recommended default.** The [comparison](evidence/comparison/report.md) used small synthetic tests and found no BEVM advantage that would justify adopting it:
+**REVM remains the recommended default.** The [comparison](evidence/comparison/report.md) used small synthetic tests and did not show a BEVM advantage that would justify adopting it. The planned speed test was inconclusive:
 
 | Compared | Result |
 |---|---|
-| Speed against [REVM](https://github.com/bluealloy/revm) | BEVM took about 2.0 times as long on a loop and was faster on three tiny frames. One clean run of four attempts |
+| Speed against [REVM](https://github.com/bluealloy/revm) | **Planned test inconclusive.** An extra, exploratory run outside the plan had BEVM taking about 2.0 times as long on a loop and less time on three tiny frames |
 | Mistakes caught, Blood and Rust | The same 4 of 7 planted faults |
 | Agent time on two small tasks | Rust was shorter each time |
 | Clean build of those tasks | Rust 0.26 to 0.34 s, Blood 1.66 to 1.97 s. Blood also builds its standard library |

@@ -42,6 +42,20 @@ Directories and binaries have mode 0700, other files 0600. A copy may lose these
 - A replay of another commit or toolchain, missing files, extra binaries, links, or bytes that differ from the replay's digests.
 - Rows that fail the committed `replay.sh --check`, other transaction results, a sample that is not 20 passes, or a control that did not fail as intended.
 
+## Who decides
+
+Packing a preview approves nothing. The [handover](../parity/BEVM-Handover.md) assigns each gate to a role and requires dated evidence, an accountable owner and an independent reviewer.
+
+| Decision | Owner in the handover |
+|---|---|
+| G0, trust the measurements | QA lead |
+| G1, fund a BEVM slice | VM lead |
+| G2, expand execution coverage | Execution lead |
+| G3, adopt BEVM as an embedded engine | Performance + assurance |
+| G8, promote a named deployment | Release board |
+
+The handover lists G4 to G7 too. No person is recorded here as holding these roles, and no gate has been approved.
+
 ## Limits
 
 - **Trust.** The checks catch partial, stale and accidentally changed replays. Someone who can rewrite the whole replay directory can make a consistent false one. Run the replay yourself on a machine you trust. The seal shows that a copy is unchanged. It is not a signature.
