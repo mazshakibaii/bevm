@@ -145,6 +145,8 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
         let size = (op - 0x5f).to_u64()
         f.push(immediate(code, f.pc, size))?
         f.pc += size
+    } else if flow_handles(op) {
+        flow_step(mut f, op, code)?
     } else if op == 0xf3 || op == 0xfd {
         let offset = f.pop()?
         let size = f.pop()?
