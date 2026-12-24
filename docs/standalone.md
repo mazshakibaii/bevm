@@ -6,7 +6,7 @@ It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as b
 
 ## Build
 
-You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18`, the C++ headers and static runtime of GCC 13, and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18`, `libstdc++-13-dev` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It uses neither Python nor Rust.
+You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18`, the C++ headers and static runtime of GCC 13, and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18`, `libstdc++-13-dev` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
 
 ```bash
 bash standalone/build.sh ./bevm-signed
@@ -57,11 +57,43 @@ Versions, digests and licences are in the [dependency list](dependencies.md#in-t
 
 ## Use from Blood
 
-`tx_apply_direct` runs a transaction with the `NativeBackend` in scope and a `Native.direct()`, which [native_direct.blood](../standalone/direct/native_direct.blood) defines together with the linked backend. `NativeBackend` is a Blood service with one function, `answer`, which returns `.None` if the host failed. The layer `NativeBackend.Linked` calls the libraries. `NativeBackend.Absent`, in `core/bevm`, always fails.
+The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux, Blood 0.0.22 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it.
 
-**After `TxUnsupported`, check `native.fault`.** If it is true, the backend failed and the result is an error. Otherwise the engine met one of its limits. Neither is an Ethereum result.
+First allow the two packages that it brings along. `bevm` and `eth_tx` each contain a small command-line program, so Blood asks you to grant what those programs need, although the library functions need nothing. Put this in your `package.blood`, inside `Package { … }`:
 
-Only `main` or a test can open the linked libraries, so follow [signed_cli.blood](../standalone/signed/signed_cli.blood). The other entry points need no backend and behave as before.
+```blood
+grants: [
+    Grant { via: ["bevm_native", "bevm"], caps: [.Env, .Stdio] }
+    Grant { via: ["bevm_native", "eth_tx"], caps: [.Env, .Stdio] }
+]
+```
+
+If your package has a `caps` list, it must contain `.Env` and `.Stdio`. Then add the package. `REV` is a full commit, or use `--tag` instead:
+
+```bash
+blood pkg add https://github.com/mazshakibaii/bevm.git --rev REV --path standalone/bevm_native --caps Env,Stdio --allow-ffi
+```
+
+`package.lock` then pins the commit and a hash of every file, the archive included. Your `main` provides the libraries and runs a transaction:
+
+```blood
+provide { bevm_native.Linked } {
+    let tx = bevm_native.signed_tx(raw, 1)?
+    let native = bevm_native.direct()
+    let receipt = bevm.tx_apply_direct(tx, mut env, mut native, mut state)?
+}
+```
+
+| Item | What it does |
+|---|---|
+| `Linked` | Everything a `main` or a test provides: the C functions and a `bevm.NativeBackend` for all 18 addresses |
+| `direct()` | The `bevm.Native` for `tx_apply_direct` |
+| `signed_tx(raw, chain_id)` | Decodes the bytes of a signed transaction for that chain and recovers the sender and the type 4 authorities. Use the same `chain_id` in `Env` |
+| `recover_key(digest, compact, parity)` | The 64 byte public key of a signature. `.None` is an invalid signature. Low `s` is your rule |
+
+**After `TxUnsupported`, check `native.fault`.** If it is true, the backend failed and the result is an error. Otherwise the engine met one of its limits. Neither is an Ethereum result, and `NativeFault` from the other two functions is not one either.
+
+Only `main` or a test can open the linked libraries. [consumer/main.blood](../standalone/consumer/main.blood) is a complete program and [signed_cli.blood](../standalone/signed/signed_cli.blood) is the one behind `bevm-signed`. The other entry points of `bevm` need no backend and behave as before. Without `bevm_native`, `bevm` links nothing.
 
 ## Test
 
@@ -71,10 +103,11 @@ On a clean commit, with the [prepared environment](evm-replay.md) in `$S` and `s
 bash tools/release/standalone.sh ../standalone-verified --prepared "$S"
 ```
 
-It builds the program from an empty store, runs the tests of each library binding, then tests that file with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores all 14,664 frozen Osaka state cases with it. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
+It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores all 14,664 frozen Osaka state cases with it. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
 
 ## Limits
 
+- The `bevm_native` package is for x86-64 Linux only.
 - The program is experimental and nobody has reviewed its security. A flaw in a linked C or C++ library runs inside the process.
 - BLS12-381 and KZG use the same libraries as the Rust backend. Agreement between the two says nothing about that arithmetic. The EELS fixtures are the independent check.
 - The frozen fixtures use chain ID 1 only. Other chain IDs rest on smaller tests.

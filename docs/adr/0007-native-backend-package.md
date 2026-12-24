@@ -1,0 +1,58 @@
+# ADR 0007 · The native backend is a package with a prebuilt archive
+
+24 December 2026. It adds to [ADR 0005](0005-standalone-links-native-libraries.md). The decision to keep a binary in the repository needs the owner's approval, see [below](#for-the-owner).
+
+## Context
+
+The linked precompiles existed only inside `bevm-signed`. [workspace.sh](../../standalone/direct/workspace.sh) copied the engine, the bindings and three archives into one temporary package, so nobody else could add the backend with `blood pkg add`. The open question was how five C, C++ and assembly libraries reach a consumer.
+
+## What Blood 0.0.22 allows
+
+Each row is a small package, fetched with `blood pkg add file://… --rev … --path … --allow-ffi` from a local Git repository into an outside project and then built there. To repeat one, take a package with an `extern service`, one C function and the `Link` field shown.
+
+| Tried | Result |
+|---|---|
+| A layer for a service that another package declares, provided by an outside `main` | Works, with `allow_ffi` on the dependency |
+| Sibling workspace packages of a package fetched by `--path` | Resolved from the same commit |
+| `c_sources: ["native/a.c"]` | Works |
+| `c_sources: ["native/b.cpp"]` | Refused: `external C source must end in lowercase .c or .m` |
+| `c_sources: ["native/c.S"]` | Refused with the same message |
+| `c_flags: ["-xc++"]` | Refused: `'-xc++' is not allowed in 'c_flags'` |
+| `__asm__` inside a `.c` file | Refused, because Blood compiles fetched C with `-fno-gnu-inline-asm` |
+| `lib_dirs: ["native"], libs: ["x"]` with `native/libx.a` in the package | Works |
+| `libs: ["x"]` without the archive, and the consumer sets `LIBRARY_PATH` | Works. Without the variable, the link fails |
+| `lib_dirs` or `-L` with an absolute path | Refused: a path stays inside its package |
+
+## Options
+
+| | (a) Sources that Blood compiles | (b) Prebuilt archive in the package | (c) A setup script that the consumer runs |
+|---|---|---|---|
+| Works through `blood pkg add` | Not for evmone, which is C++, nor for blst's assembly. libcrypto needs its own configure step and generated assembly | Yes, for everything | Only after a second step, and every later build needs `LIBRARY_PATH` |
+| Repository size | Not measured, because it cannot carry all five | 9.3 MB, 3.6 MB compressed, again for each update | Nothing |
+| Pinned by digest | `package.lock` covers the sources | `package.lock` covers the archive. `SHA256SUMS` and the build script tie it to its sources | Only the script checks digests. The lock file does not see the library |
+| Trust | The upstream projects | Also whoever built the archive, until someone rebuilds it | The upstream projects and the consumer's own compiler |
+| Licences | Notices in the sources | Notices must be added, because this distributes binaries | The consumer collects them |
+
+## Decision
+
+**(b).** [standalone/bevm_native](../../standalone/bevm_native/README.md) depends on `bevm` and `eth_tx`, provides the linked `NativeBackend` and recovers signers. `core/bevm` stays pure Blood without FFI.
+
+- **One archive with one object.** It holds only the code that the nine `bevm_*` functions reach and shows no other function, so its OpenSSL and blst cannot meet another copy in the consumer's program.
+- **The binary is checkable.** [build.sh](../../standalone/bevm_native/native/build.sh) builds it from sources pinned by digest. The [release check](../standalone.md#test) builds it again and stops unless the bytes are the same.
+- **One copy of the bindings.** `bevm-signed` uses the same package. Its build still compiles the archive from source and never uses the committed file.
+- **A fault stays a fault.** Any other address, and any failure inside a library, is `.None`, as in [ADR 0004](0004-unsupported-is-not-a-result.md).
+
+## Consequences
+
+- The package works on x86-64 Linux only. Another platform needs its own archive.
+- A security fix in a library reaches consumers only when we rebuild, commit and tag. The [package README](../../standalone/bevm_native/README.md#the-archive) has the steps.
+- The rebuild must use the same versions of `clang-18`, binutils and the GCC headers. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
+- The history keeps every version of the archive.
+
+**Installing takes two grants, not one command.** `core/bevm` and `core/eth_tx` declare `.Env` and `.Stdio` for the small programs inside them, and Blood 0.0.22 asks every consumer to approve what a dependency declares. If `core/bevm/cli.blood` and `core/eth_tx/cli.blood` moved to packages of their own, both libraries could declare `caps: []`. In a trial of that change, `blood pkg add … --path standalone/bevm_native --allow-ffi` alone was enough. It changes how `bevm-frame` and `eth-tx` are built, so it is a separate decision.
+
+## For the owner
+
+1. Accept a 9.3 MB binary in this public repository, and its update policy. The alternative is (c).
+2. Move the two command-line programs out of the libraries, or keep the grants.
+3. Have someone review the notices, because the repository now distributes the libraries in binary form.
