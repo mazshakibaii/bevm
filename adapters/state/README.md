@@ -44,3 +44,22 @@ Exit 0 means all cases passed and 1 means some did not. Exit 2 means the run can
 - Inputs carry no chain id, so extraction accepts chain 1 only.
 - The upstream fixture hash covers its test private key. The key is dropped after that check, so inputs and oracle are pinned by their own digests.
 - Blob, access-list and set-code transactions are not in the sample.
+
+## Full Osaka corpus
+
+[corpus_freeze.py](corpus_freeze.py) freezes all 14,664 Osaka `state_test` fixtures, one line per post variant, in the format above. [corpus_score.py](corpus_score.py) scores them in batches under the same rules. Keep the corpus out of Git and compare it with the [recorded digests](../../evidence/osaka-corpus/summary.json).
+
+```sh
+python3 -B adapters/state/corpus_freeze.py freeze ~/sprint/fixtures.tar.gz ~/sprint/corpus29
+python3 -B adapters/state/corpus_freeze.py check ~/sprint/corpus29 --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py"
+python3 -B adapters/state/corpus_score.py ~/sprint/corpus29 \
+  --engine ./engine --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" \
+  --reasons adapters/state/revm/reasons.json --reasons adapters/state/corpus_reasons.json \
+  --out results.jsonl --summary summary.json
+```
+
+- **Outcomes:** each case is `pass`, `fail` (mismatch or wrong refusal), `unsupported`, `crash`, `timeout` or `error` (missing or malformed). Non-passes carry a class with actual and expected values. Exit 1 on any of them.
+- **Binding:** the folder must match its own `summary.json` and the recorded digests, by hash and by count, or the run exits 2. Fixtures the freeze could not convert score `unsupported`. `--pins` names another reviewed record. Only the #21 sample, `~/sprint/osaka --manifest evidence/state-baseline/manifest.jsonl`, runs without a summary.
+- **Targeted runs:** add `--key KEY_OR_CASE_ID`, `--group prague/eip7702_set_code_tx` or `--rerun results.jsonl`. The output always states how many of the manifest's cases were selected.
+- **Negative controls:** [corpus_fault.py](corpus_fault.py) wraps an engine, or the `--check-roots` command, and spoils one case.
+- **Reasons:** [corpus_reasons.json](corpus_reasons.json) names exceptions for REVM's wording. It was written after seeing REVM's messages.
