@@ -1,0 +1,272 @@
+/// The JSONL shapes the transaction engine reads and writes. Input is strict, so an expected value cannot reach the engine.
+namespace bevm
+
+pub struct TxCase {
+    pub id: str
+    pub tx: Tx
+    pub env: Env
+    pub state: State
+}
+
+priv fn txw_shape() -> std.Malformed { std.Malformed { at: 0 } }
+
+/// Refuse an object unless it has exactly the fields in `names`, once each.
+priv fn txw_exact(c: std.json.Cursor, names: [str]) fails { std.json.Bad, std.Malformed } {
+    let seen: Vec<bool> = []
+    for _ in names { seen.push(false) }
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let known = false
+        for i in 0..names.len() {
+            if !f.key_raw.eq(names[i]) { continue }
+            if seen[i] { fail txw_shape() }
+            seen[i] = true
+            known = true
+        }
+        if !known { fail txw_shape() }
+    }
+    for found in seen {
+        if !found { fail txw_shape() }
+    }
+}
+
+/// `0x` and whole bytes.
+priv fn txw_data(text: str) -> Vec<u8> fails { std.Malformed } {
+    if !text.starts_with("0x") { fail txw_shape() }
+    std.enc.hex_decode_vec(text[2..])?
+}
+
+/// Big-endian bytes of any length. A value over 256 bits is a limit of this engine.
+priv fn txw_word(bytes: [u8], what: str) -> Word fails { TxUnsupported } {
+    let limbs: [u64; 4] = [0, 0, 0, 0]
+    for i in 0..bytes.len() {
+        let place = bytes.len() - 1 - i
+        if place < 32 {
+            limbs[place / 8] |= bytes[i].to_u64() << (place % 8 * 8)
+        } else if bytes[i] != 0 {
+            fail TxUnsupported { reason: "$what is over 256 bits" }
+        }
+    }
+    Word { a: limbs[3], b: limbs[2], c: limbs[1], d: limbs[0] }
+}
+
+priv fn txw_u64(w: Word, what: str) -> u64 fails { TxUnsupported } {
+    if w != Word.of(w.d) { fail TxUnsupported { reason: "$what is over 64 bits" } }
+    w.d
+}
+
+/// An address or a 32-byte word, by its exact length.
+priv fn txw_fixed(text: str, len: u64) -> Word fails { TxUnsupported, std.Malformed } {
+    let bytes = txw_data(text)?
+    if bytes.len() != len { fail txw_shape() }
+    txw_word(bytes, "fixed bytes")?
+}
+
+/// `0x` and 1 to 64 digits, as the prestate and environment write integers.
+priv fn txw_quantity(text: str) -> Word fails { TxUnsupported, std.Malformed } {
+    if text.len() < 3 || text.len() > 66 || !text.starts_with("0x") { fail txw_shape() }
+    let bytes = if text.len() % 2 == 1 { txw_data("0x0${text[2..]}")? } else { txw_data(text)? }
+    txw_word(bytes, "quantity")?
+}
+
+priv fn txw_field_quantity(c: std.json.Cursor, name: str) -> Word fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    txw_quantity(c.field(name)?.as_str()?)?
+}
+
+/// A transaction integer: big-endian bytes, where `0x` is zero.
+priv fn txw_field_integer(c: std.json.Cursor, name: str) -> Word fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    txw_word(txw_data(c.field(name)?.as_str()?)?, name)?
+}
+
+priv fn txw_key(f: std.json.Field) -> str fails { std.Malformed } { std.text.from_utf8_slice(f.key_raw)? }
+
+priv fn txw_env(c: std.json.Cursor) -> Env fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    txw_exact(c, [
+        "currentCoinbase", "currentGasLimit", "currentNumber", "currentTimestamp"
+        "currentRandom", "currentDifficulty", "currentBaseFee", "currentExcessBlobGas"
+    ])?
+    if txw_field_quantity(c, "currentDifficulty")? != Word.of(0) {
+        fail TxUnsupported { reason: "currentDifficulty is not zero" }
+    }
+    if txw_field_quantity(c, "currentExcessBlobGas")? != Word.of(0) {
+        fail TxUnsupported { reason: "currentExcessBlobGas is not zero" }
+    }
+    Env {
+        chain_id: Word.of(1)
+        number: txw_u64(txw_field_quantity(c, "currentNumber")?, "currentNumber")?
+        timestamp: txw_u64(txw_field_quantity(c, "currentTimestamp")?, "currentTimestamp")?
+        beneficiary: txw_fixed(c.field("currentCoinbase")?.as_str()?, 20)?
+        gas_limit: txw_u64(txw_field_quantity(c, "currentGasLimit")?, "currentGasLimit")?
+        base_fee: txw_field_quantity(c, "currentBaseFee")?
+        prevrandao: txw_field_quantity(c, "currentRandom")?
+        // EIP-4844: the minimum price, 1, when there is no excess.
+        blob_base_fee: Word.of(1)
+        hashes: []
+        origin: Word.of(0)
+        gas_price: Word.of(0)
+        blob_hashes: []
+    }
+}
+
+/// The whole allocation. Two spellings of one address or slot are refused.
+priv fn txw_pre(c: std.json.Cursor) -> State fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let s = State.new(true)
+    let accounts = c
+    while accounts.next_field()? is .Some(f) {
+        let address = txw_fixed(txw_key(f)?, 20)?
+        if s.accounts.contains(address) { fail txw_shape() }
+        txw_exact(f.value, ["nonce", "balance", "code", "storage"])?
+        s.load_account(address, .Some(Account {
+            nonce: txw_u64(txw_field_quantity(f.value, "nonce")?, "account nonce")?
+            balance: txw_field_quantity(f.value, "balance")?
+            code: txw_data(f.value.field("code")?.as_str()?)?
+        }))
+        let slots = f.value.field("storage")?
+        while slots.next_field()? is .Some(entry) {
+            let key = StorageKey { address, slot: txw_quantity(txw_key(entry)?)? }
+            if s.storage.contains(key) { fail txw_shape() }
+            s.load_slot(key, txw_quantity(entry.value.as_str()?)?)
+        }
+    }
+    s
+}
+
+priv fn txw_access(c: std.json.Cursor) -> Vec<TxAccess> fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let out: Vec<TxAccess> = []
+    let entries = c
+    while entries.next_elem()? is .Some(entry) {
+        txw_exact(entry, ["address", "storageKeys"])?
+        let slots: Vec<Word> = []
+        let keys = entry.field("storageKeys")?
+        while keys.next_elem()? is .Some(key) { slots.push(txw_fixed(key.as_str()?, 32)?) }
+        out.push(TxAccess { address: txw_fixed(entry.field("address")?.as_str()?, 20)?, slots: move slots })
+    }
+    out
+}
+
+priv fn txw_tx(c: std.json.Cursor) -> Tx fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    txw_exact(c, [
+        "type", "sender", "nonce", "gasLimit", "to", "value", "data"
+        "maxFeePerGas", "maxPriorityFeePerGas", "accessList"
+    ])?
+    let kind = c.field("type")?.as_u64()?
+    if kind > 255 { fail TxUnsupported { reason: "transaction type is over 8 bits" } }
+    let to = c.field("to")?.as_str()?
+    let target: Option<Word> = if to == "0x" { .None } else { .Some(txw_fixed(to, 20)?) }
+    Tx {
+        kind: kind.to_u8()
+        sender: txw_fixed(c.field("sender")?.as_str()?, 20)?
+        nonce: txw_u64(txw_field_integer(c, "nonce")?, "nonce")?
+        gas_limit: txw_u64(txw_field_integer(c, "gasLimit")?, "gasLimit")?
+        to: target
+        value: txw_field_integer(c, "value")?
+        data: txw_data(c.field("data")?.as_str()?)?
+        max_fee: txw_field_integer(c, "maxFeePerGas")?
+        priority_fee: txw_field_integer(c, "maxPriorityFeePerGas")?
+        access_list: txw_access(c.field("accessList")?)?
+    }
+}
+
+/// One engine input line. `TxUnsupported` is a limit of this engine. The other failures are a malformed line.
+pub fn tx_parse(line: str) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let docs = std.json.Cursor.new(line)
+    let count: u64 = 0
+    while docs.next_doc()?.is_some() { count += 1 }
+    if count != 1 { fail txw_shape() }
+    let row = std.json.Cursor.new(line)
+    txw_exact(row, ["id", "fork", "env", "pre", "tx"])?
+    let id = row.field("id")?.as_str()?
+    if row.field("fork")?.as_str()? != "Osaka" { fail TxUnsupported { reason: "fork is not Osaka" } }
+    TxCase { id, tx: txw_tx(row.field("tx")?)?, env: txw_env(row.field("env")?)?, state: txw_pre(row.field("pre")?)? }
+}
+
+/// The id of a line `tx_parse` may refuse. `.None` if there is no single string id before any JSON error.
+pub fn tx_id(line: str) -> Option<str> {
+    let found: Option<str> = .None
+    let fields = std.json.Cursor.new(line)
+    loop {
+        let next = try { fields.next_field()? } catch { std.json.Bad { .. } => .None }
+        let .Some(f) = next else { return found }
+        if !f.key_raw.eq("id") { continue }
+        if found.is_some() { return .None }
+        found = try { .Some(f.value.as_str()?) } catch { std.json.Bad { .. } => return .None }
+    }
+}
+
+priv fn txw_bytes(w: Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+priv fn txw_push_address(mut out: str, w: Word) {
+    out.push("\"0x${std.enc.hex_str(txw_bytes(w)[12..])}\"")
+}
+
+/// Whole bytes without leading zeros. Zero is `0x00`.
+priv fn txw_push_quantity(mut out: str, w: Word) {
+    let bytes = txw_bytes(w)
+    let start: u64 = 0
+    while start < 31 && bytes[start] == 0 { start += 1 }
+    out.push("\"0x${std.enc.hex_str(bytes[start..])}\"")
+}
+
+priv fn txw_push_logs(mut out: str, logs: [Log]) {
+    for i in 0..logs.len() {
+        if i > 0 { out.push(",") }
+        out.push("{\"address\":")
+        txw_push_address(mut out, logs[i].address)
+        out.push(",\"topics\":[")
+        for j in 0..logs[i].topics.len() {
+            if j > 0 { out.push(",") }
+            out.push("\"0x${std.enc.hex_str(txw_bytes(logs[i].topics[j]))}\"")
+        }
+        out.push("],\"data\":\"0x${std.enc.hex_str(logs[i].data)}\"}")
+    }
+}
+
+/// Every present account with its non-zero slots, in the order the state first saw them.
+priv fn txw_push_post(mut out: str, s: State) {
+    let storage: Map<Word, Vec<StorageKey>> = Map.new()
+    for key in s.storage.keys_view() { storage.push_entry(key.address, key) }
+    let first = true
+    for address in s.accounts.keys_view() {
+        let .Some(known) = s.accounts.get_view(address) else { continue }
+        let .Some(account) = known else { continue }
+        if !first { out.push(",") }
+        first = false
+        txw_push_address(mut out, address)
+        out.push(":{\"nonce\":")
+        txw_push_quantity(mut out, Word.of(account.nonce))
+        out.push(",\"balance\":")
+        txw_push_quantity(mut out, account.balance)
+        out.push(",\"code\":\"0x${std.enc.hex_str(account.code)}\",\"storage\":{")
+        let empty = true
+        if storage.get_view(address) is .Some(keys) {
+            for key in keys.view_of() {
+                let .Some(slot) = s.storage.lookup(key) else { continue }
+                if slot.current == Word.of(0) { continue }
+                if !empty { out.push(",") }
+                empty = false
+                out.push("\"0x${std.enc.hex_str(txw_bytes(key.slot))}\":")
+                txw_push_quantity(mut out, slot.current)
+            }
+        }
+        out.push("}}")
+    }
+}
+
+/// The reply for an executed transaction, without its newline. `s` is the state after it.
+pub fn tx_accepted(id: str, r: Receipt, s: State) -> str {
+    let out = "{\"id\":${std.json.encode(id)},\"status\":\"accepted\",\"output\":\"0x${std.enc.hex_str(r.output)}\",\"gasUsed\":${r.gas_used},\"success\":${r.success},\"logs\":["
+    txw_push_logs(mut out, r.logs)
+    out.push("],\"post\":{")
+    txw_push_post(mut out, s)
+    out.push("}}")
+    out
+}
+
+/// The reply for a transaction with no receipt, without its newline. `status` is `invalid`, `unsupported` or `error`.
+pub fn tx_stopped(id: str, status: str, reason: str) -> str {
+    "{\"id\":${std.json.encode(id)},\"status\":${std.json.encode(status)},\"reason\":${std.json.encode(reason)}}"
+}
