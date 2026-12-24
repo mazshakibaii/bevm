@@ -1,0 +1,128 @@
+[
+  {
+    "id": "PC01",
+    "address": "0x01",
+    "name": "ECRECOVER",
+    "check": "Padded and truncated inputs, v and scalar validity, recovered address or empty output.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC02",
+    "address": "0x02",
+    "name": "SHA256",
+    "check": "Empty and 31/32/33-byte inputs, digest and word cost.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC03",
+    "address": "0x03",
+    "name": "RIPEMD160",
+    "check": "Verify the left-padded 20-byte digest and word cost.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC04",
+    "address": "0x04",
+    "name": "IDENTITY",
+    "check": "Check the exact copied bytes, including leading zeroes, and word cost.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC05",
+    "address": "0x05",
+    "name": "MODEXP",
+    "check": "Test length caps, virtual zero padding, zero modulus and Osaka repricing.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC06",
+    "address": "0x06",
+    "name": "ALT_BN128_ADD",
+    "check": "Check infinity, invalid coordinates, padding and expected sum.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC07",
+    "address": "0x07",
+    "name": "ALT_BN128_MUL",
+    "check": "Check infinity, zero scalar and invalid encodings.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC08",
+    "address": "0x08",
+    "name": "ALT_BN128_PAIRING_CHECK",
+    "check": "Empty pairing, valid / invalid tuples, non-multiple length, per-pair gas.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC09",
+    "address": "0x09",
+    "name": "BLAKE2F",
+    "check": "Check 213-byte input, rounds, final flag and output endianness.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0A",
+    "address": "0x0a",
+    "name": "POINT_EVALUATION",
+    "check": "Check blob versioned hash, point, proof and exact required output.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0B",
+    "address": "0x0b",
+    "name": "BLS12_G1_ADD",
+    "check": "Check lengths, point encoding, infinity and invalid point.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0C",
+    "address": "0x0c",
+    "name": "BLS12_G1_MSM",
+    "check": "Check tuple count, subgroup validation, multiscalar discount and empty input.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0D",
+    "address": "0x0d",
+    "name": "BLS12_G2_ADD",
+    "check": "Check G2 coordinate encoding, infinity, length and invalid point.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0E",
+    "address": "0x0e",
+    "name": "BLS12_G2_MSM",
+    "check": "Check tuple count, subgroup validation, multiscalar discount and empty input.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC0F",
+    "address": "0x0f",
+    "name": "BLS12_PAIRING",
+    "check": "Check input grouping, subgroup validation and true / false return encoding.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC10",
+    "address": "0x10",
+    "name": "BLS12_MAP_FP_TO_G1",
+    "check": "Check canonical field input, padding and mapped point encoding.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC11",
+    "address": "0x11",
+    "name": "BLS12_MAP_FP2_TO_G2",
+    "check": "Check two field components, order, padding and output shape.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  },
+  {
+    "id": "PC100",
+    "address": "0x100",
+    "name": "P256VERIFY",
+    "check": "Check 160-byte input, success word versus empty output and 6,900-gas boundary.",
+    "source": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/src/ethereum/forks/osaka/vm/precompiled_contracts/mapping.py"
+  }
+]

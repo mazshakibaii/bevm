@@ -1,0 +1,218 @@
+{
+  "personDays": 10.0,
+  "spikes": [
+    {
+      "id": "S01",
+      "name": "Define one trade and its trust boundary",
+      "days": 0.5,
+      "lead": "Product",
+      "needs": "None",
+      "work": "Agree who can issue, move, freeze and finalise each leg of a 100-unit trade. Define throughput, tail latency, privacy, recovery and cost targets before benchmarking.",
+      "artifact": "trade.md and signed target sheet",
+      "stop": "If the registers, users or authority are unknown, limit work to simulation."
+    },
+    {
+      "id": "S02",
+      "name": "Rebuild and falsify the harness",
+      "days": 1,
+      "lead": "Tooling",
+      "needs": "S01",
+      "work": "Build pinned Blood and REVM. Verify the EELS archive and freeze one Osaka manifest. Check an altered and a missing result each fail. Rebuild the tiny Blood program twice.",
+      "artifact": "lock.json, manifests and negative CI logs",
+      "stop": "If the compiler or reference build cannot be reproduced, isolate that lane. Preserve failing inputs."
+    },
+    {
+      "id": "S03",
+      "name": "Run the same small frame twice",
+      "days": 2,
+      "lead": "VM",
+      "needs": "S02",
+      "work": "Wrap REVM and a minimal Blood interpreter behind the frame protocol. Start with exact-42, short-42 and revert-42. Stretch to CLZ and Prague invalidity. Record all unsupported instructions.",
+      "artifact": "paired traces and one replay command",
+      "stop": "If time runs out, use the REVM adapter for the product and retain Blood as a research branch."
+    },
+    {
+      "id": "S04",
+      "name": "Try to break the guarantees",
+      "days": 1.5,
+      "lead": "Assurance",
+      "needs": "S02",
+      "work": "Implement a checkpoint and supplied host in both languages. Try a dropped and a reused checkpoint, a hidden clock, and a wrong rollback with matching valid programs. Record the first detection stage.",
+      "artifact": "controls.csv, snippets and diagnostics",
+      "stop": "If invalid code compiles, narrow the claimed guarantee immediately. No compile-time credit for runtime detection."
+    },
+    {
+      "id": "S05",
+      "name": "Measure the cost of a frame",
+      "days": 1,
+      "lead": "Performance",
+      "needs": "S03",
+      "work": "Calibrate the same batch size for both builds. Exercise the tiny paired screen and a separate REVM vs REVM noise check. Retain raw pairs with compiler flags.",
+      "artifact": "raw pairs and environment record",
+      "stop": "If results disagree, debug first. If noisy, keep timing inconclusive. No speed claims from tiny frames."
+    },
+    {
+      "id": "S06",
+      "name": "Settle without a new VM",
+      "days": 2,
+      "lead": "Settlement",
+      "needs": "S01",
+      "work": "Use an existing EVM harness with one atomic swap of two test assets. Exercise a failing second leg, expired authority and duplicate settlement. Compare the toy model and sketch a constrained host command.",
+      "artifact": "EVM traces, failure matrix and gap list",
+      "stop": "If ordinary contracts satisfy the target, default to them. If setup stalls, keep the model and record missing evidence."
+    },
+    {
+      "id": "S07",
+      "name": "Choose who orders and recovers",
+      "days": 1,
+      "lead": "Protocol",
+      "needs": "S01",
+      "work": "Use two valid proposals consuming the same parent. Walk through a lost sequencer, withheld data and recovery for each credible route. Estimate cost and disclose who can read each field.",
+      "artifact": "trust matrix, state diagram and shortlist",
+      "stop": "Reject any route with no authoritative conflict rule or viable data recovery. Use a local log for further experiments."
+    },
+    {
+      "id": "S08",
+      "name": "Decide what gets funded",
+      "days": 1,
+      "lead": "Technical lead",
+      "needs": "S03–S07 reports, including blockers",
+      "work": "Review evidence and unresolved risks. Compare cost of the next milestone to REVM, an existing client, and contract-only settlement. Set owners and the next spend limit.",
+      "artifact": "G0 and G1 records, G5 and G6 shortlist",
+      "stop": "Expire incomplete spikes. Only authorise a bounded retry with new evidence or a changed assumption."
+    }
+  ],
+  "gates": [
+    {
+      "id": "G0",
+      "name": "Trust the measurements",
+      "owner": "QA lead",
+      "needs": "S01–S02",
+      "go": "Immutable pins, clean rebuilds, archive inventory reconciled, deliberate mismatch and omission fail CI. Targets agreed.",
+      "no": "Quarantine affected runs and repair the harness before scoring.",
+      "status": "open"
+    },
+    {
+      "id": "G1",
+      "name": "Fund a BEVM slice",
+      "owner": "VM lead",
+      "needs": "G0, S03–S05, S08",
+      "go": "Three matching frame traces, bounded compiler risks and one repeatable advantage worth testing against idiomatic Rust. Cost screen recorded or explicitly inconclusive.",
+      "no": "Embed REVM. Keep a small Blood lab only if a named blocker can be retested.",
+      "status": "open"
+    },
+    {
+      "id": "G2",
+      "name": "Expand execution coverage",
+      "owner": "Execution lead",
+      "needs": "G1, P01–P05, relevant V/J/T",
+      "go": "235 smoke cases and a pinned signed transfer pass. CLZ fork boundary, nested revert and invalid transaction match independent expectations. One root discrepancy is a stop.",
+      "no": "Reproduce and reduce failures. Freeze feature expansion.",
+      "status": "open"
+    },
+    {
+      "id": "G3",
+      "name": "Adopt BEVM as an embedded engine",
+      "owner": "Performance + assurance",
+      "needs": "G2, V/J/C/T, H01, Q01–Q05, R01–R05",
+      "go": "All advertised transaction and state fixtures pass. Reproduced assurance or performance advantage meets the published adoption rule. Release profile and exclusions named.",
+      "no": "Keep REVM as the default. BEVM can remain a differential oracle for covered cases.",
+      "status": "open"
+    },
+    {
+      "id": "G4",
+      "name": "Build Beth",
+      "owner": "Client lead + product",
+      "needs": "G3, B01–B07 and an explicit operator need",
+      "go": "Offline block parity and replay for the intended profile, maintained fork calendar, concrete need for independent payload or sync control and funded operations.",
+      "no": "Use an existing client through supported APIs. Keep BEVM independently usable.",
+      "status": "open"
+    },
+    {
+      "id": "G5",
+      "name": "Fund native semantics",
+      "owner": "Settlement + assurance",
+      "needs": "S06, D01–D03",
+      "go": "A named workflow fails an agreed hard requirement with contracts and a restricted host module. A portable, metered third-party program is necessary and a sponsor funds its audit.",
+      "no": "Ship contracts or a fixed module. No custom ISA. Review only on new requirements.",
+      "status": "open"
+    },
+    {
+      "id": "G6",
+      "name": "Select one trust model",
+      "owner": "Protocol + operators",
+      "needs": "S07, F01–F05 assessment and chosen-route drill",
+      "go": "Owner for each register, finality predicate, fault assumptions, confidentiality map, data recovery and cost targets pass. Two conflicts cannot both settle.",
+      "no": "Remain in simulation. Change the route or the trust assumptions explicitly.",
+      "status": "open"
+    },
+    {
+      "id": "G7",
+      "name": "Permit BloodVM writes in a private pilot",
+      "owner": "Security + settlement",
+      "needs": "G5, G6, D04–D08, G3 if BEVM is used",
+      "go": "Independent replay and a read-only shadow meet native criteria. Atomicity, resource safety, metering, crash and upgrade drills pass. Reviewers authorise a capped activation at a fixed epoch.",
+      "no": "Keep BloodVM disabled. Use an approved simpler path for new trades. Preserve the historical reader.",
+      "status": "open"
+    },
+    {
+      "id": "G8",
+      "name": "Promote a named deployment",
+      "owner": "Release board",
+      "needs": "All gates applicable to this build, including G6 for ledger deployments",
+      "go": "Independent review, reproducible binaries, release suites, shadow and recovery thresholds, key governance, live monitoring and incident ownership pass. Beth needs G4 plus N and relevant H. Native needs G7.",
+      "no": "No live value. Continue shadow operation or suspend intake. Record next review.",
+      "status": "open"
+    }
+  ],
+  "controls": [
+    {
+      "id": "L01",
+      "name": "Declared dependencies",
+      "blood": "needs, provide, explicit effect or failure surface",
+      "rust": "Narrow Host trait, private constructors, disallowed APIs and a sandbox",
+      "probe": "Add an undeclared clock or network read directly and through a helper. Valid twin uses supplied block time.",
+      "score": "Compiler vs lint vs sandbox. Test a native escape separately. Never infer full determinism."
+    },
+    {
+      "id": "L02",
+      "name": "One-use checkpoints",
+      "blood": "Linear token consumed by commit or discard",
+      "rust": "Non-Clone move-only token, typestate, must_use and rollback on Drop",
+      "probe": "Reuse a token, drop it on early return, then explicitly close both branches.",
+      "score": "Record which uses fail compilation and which safely unwind. Include forgotten closure and panic paths."
+    },
+    {
+      "id": "L03",
+      "name": "Host failure isolation",
+      "blood": "Declared fails and exhaustive handling",
+      "rust": "Result, exhaustive match and typed errors",
+      "probe": "Replace missing state with zero, swallow a host fault or turn it into an EVM revert. Valid twin bubbles the fault.",
+      "score": "Distinguish missing handling from deliberately wrong handling. Compare the resulting root and classified error."
+    },
+    {
+      "id": "L04",
+      "name": "Conservation and rollback",
+      "blood": "requires / ensures in checked builds plus verify.compare and bounded models",
+      "rust": "Assertions plus proptest and Kani over identical bounds",
+      "probe": "Leak a reverted log, restore the wrong parent or credit twice. Valid twin conserves balances.",
+      "score": "Report runtime checks, shrunk witness, bound, seed and time. Classify exhaustive, bounded and sampled runs separately."
+    },
+    {
+      "id": "L05",
+      "name": "Resource predictability",
+      "blood": "@budget on a chosen path, allocation counters and timing with the guard off and on",
+      "rust": "Explicit gas checks, allocation instrumentation and a matching watchdog",
+      "probe": "Add an allocation or extra loop to the metered path. Control changes only input data.",
+      "score": "Compare detection, inlining, p99 and peak bytes. Keep Ethereum gas exactly equal in every build."
+    },
+    {
+      "id": "L06",
+      "name": "Change cost",
+      "blood": "Inject a second state service and trace handler through declared interfaces",
+      "rust": "REVM database interface, inspector and equivalent Rust wrapper",
+      "probe": "Add a fork rule, replay reader and trace sink in counterbalanced order. Replay identical failures.",
+      "score": "Count review hours, touched modules, escapes, missed mutants and instrumentation cost. Separate wrapper edits from engine edits."
+    }
+  ]
+}

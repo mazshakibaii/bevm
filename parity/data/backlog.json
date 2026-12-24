@@ -1,0 +1,793 @@
+{
+  "groups": {
+    "P": {
+      "name": "Test infrastructure",
+      "goal": "Build reproducible inputs and one reporting path before adding features."
+    },
+    "V": {
+      "name": "Bytecode interpreter",
+      "goal": "Run isolated frames with deterministic inputs and measured execution gas."
+    },
+    "J": {
+      "name": "State and calls",
+      "goal": "Prove nested execution rolls back exactly the changes owned by each frame."
+    },
+    "C": {
+      "name": "Precompiles",
+      "goal": "Exercise every active address through ordinary calls using established cryptographic backends."
+    },
+    "T": {
+      "name": "Transactions and state roots",
+      "goal": "Execute one signed transaction under Osaka and compare the exact post-state."
+    },
+    "B": {
+      "name": "Block execution",
+      "goal": "Validate complete blocks from an explicit parent state with no networking."
+    },
+    "H": {
+      "name": "Fork coverage",
+      "goal": "Add profiles independently. Require historical parity to claim replay from genesis."
+    },
+    "N": {
+      "name": "Execution client",
+      "goal": "Build the networked client around the same block executor. Pair it with a consensus client."
+    },
+    "Q": {
+      "name": "Release evidence",
+      "goal": "Run these checks throughout development and require them for the relevant release scope."
+    },
+    "S": {
+      "name": "Discovery",
+      "goal": "Stop at ten person-days. A blocked spike still produces evidence."
+    },
+    "R": {
+      "name": "REVM comparison",
+      "goal": "Run both the engine contest and the language experiment. Preserve unfavourable results."
+    },
+    "D": {
+      "name": "Settlement and BloodVM",
+      "goal": "Start with a single-ledger contract. Stop before a custom VM unless G5 passes."
+    },
+    "F": {
+      "name": "Ordering and finality",
+      "goal": "Assess every option. Build only the chosen route and retain evidence for any exclusion."
+    }
+  },
+  "tasks": [
+    {
+      "id": "S01",
+      "group": "S",
+      "name": "Define one trade and its trust boundary",
+      "accept": "0.5 days · Product · Start here. Agree who can issue, move, freeze and finalise each leg of a 100-unit trade. Define throughput, tail latency, privacy, recovery and cost targets before benchmarking. Save trade.md and signed target sheet. If the registers, users or authority are unknown, limit work to simulation.",
+      "example": ""
+    },
+    {
+      "id": "S02",
+      "group": "S",
+      "name": "Rebuild and falsify the harness",
+      "accept": "1 day · Tooling · Depends on S01. Build pinned Blood and REVM. Verify the EELS archive and freeze one Osaka manifest. Check an altered and a missing result each fail. Rebuild the tiny Blood program twice. Save lock.json, manifests and negative CI logs. If the compiler or reference build cannot be reproduced, isolate that lane. Preserve failing inputs.",
+      "example": ""
+    },
+    {
+      "id": "S03",
+      "group": "S",
+      "name": "Run the same small frame twice",
+      "accept": "2 days · VM · Depends on S02. Wrap REVM and a minimal Blood interpreter behind the frame protocol. Start with exact-42, short-42 and revert-42. Stretch to CLZ and Prague invalidity. Record all unsupported instructions. Save paired traces and one replay command. If time runs out, use the REVM adapter for the product and retain Blood as a research branch.",
+      "example": ""
+    },
+    {
+      "id": "S04",
+      "group": "S",
+      "name": "Try to break the guarantees",
+      "accept": "1.5 days · Assurance · Depends on S02. Implement a checkpoint and supplied host in both languages. Try a dropped and a reused checkpoint, a hidden clock, and a wrong rollback with matching valid programs. Record the first detection stage. Save controls.csv, snippets and diagnostics. If invalid code compiles, narrow the claimed guarantee immediately. No compile-time credit for runtime detection.",
+      "example": ""
+    },
+    {
+      "id": "S05",
+      "group": "S",
+      "name": "Measure the cost of a frame",
+      "accept": "1 day · Performance · Depends on S03. Calibrate the same batch size for both builds. Exercise the tiny paired screen and a separate REVM vs REVM noise check. Retain raw pairs with compiler flags. Save raw pairs and environment record. If results disagree, debug first. If noisy, keep timing inconclusive. No speed claims from tiny frames.",
+      "example": ""
+    },
+    {
+      "id": "S06",
+      "group": "S",
+      "name": "Settle without a new VM",
+      "accept": "2 days · Settlement · Depends on S01. Use an existing EVM harness with one atomic swap of two test assets. Exercise a failing second leg, expired authority and duplicate settlement. Compare the toy model and sketch a constrained host command. Save EVM traces, failure matrix and gap list. If ordinary contracts satisfy the target, default to them. If setup stalls, keep the model and record missing evidence.",
+      "example": ""
+    },
+    {
+      "id": "S07",
+      "group": "S",
+      "name": "Choose who orders and recovers",
+      "accept": "1 day · Protocol · Depends on S01. Use two valid proposals consuming the same parent. Walk through a lost sequencer, withheld data and recovery for each credible route. Estimate cost and disclose who can read each field. Save trust matrix, state diagram and shortlist. Reject any route with no authoritative conflict rule or viable data recovery. Use a local log for further experiments.",
+      "example": ""
+    },
+    {
+      "id": "S08",
+      "group": "S",
+      "name": "Decide what gets funded",
+      "accept": "1 day · Technical lead · Depends on S03–S07 reports, including blockers. Review evidence and unresolved risks. Compare cost of the next milestone to REVM, an existing client, and contract-only settlement. Set owners and the next spend limit. Save G0 and G1 records, G5 and G6 shortlist. Expire incomplete spikes. Only authorise a bounded retry with new evidence or a changed assumption.",
+      "example": ""
+    },
+    {
+      "id": "R01",
+      "group": "R",
+      "name": "Reproduce both engines",
+      "accept": "Freeze both commits, builds, features, backend, CPU and identical inputs. Record an A/A run and a blind wrong-output check.",
+      "example": ""
+    },
+    {
+      "id": "R02",
+      "group": "R",
+      "name": "Separate frame and full costs",
+      "accept": "Run warmed paired frames and in-memory transitions. Add real blocks and storage-inclusive replay for a block or client claim. Keep validation and hashing costs visible.",
+      "example": ""
+    },
+    {
+      "id": "R03",
+      "group": "R",
+      "name": "Adversarial workloads",
+      "accept": "Include cold storage, nested failures, large memory and precompile-heavy blocks. Publish all failures, tail costs, RSS and allocations.",
+      "example": ""
+    },
+    {
+      "id": "R04",
+      "group": "R",
+      "name": "Compare language controls",
+      "accept": "Run L01–L06 with valid twins and the strongest equivalent Rust design. Publish first detection stage, escape surface and effort.",
+      "example": ""
+    },
+    {
+      "id": "R05",
+      "group": "R",
+      "name": "Repeat independently",
+      "accept": "Repeat on a clean second architecture with raw samples, paired intervals, flags and a signed decision against the predeclared thresholds.",
+      "example": ""
+    },
+    {
+      "id": "D01",
+      "group": "D",
+      "name": "Register and rights",
+      "accept": "Identify authority for each asset and command. Freeze units, policy version, expiry, identity disclosure, issuance and revocation rules.",
+      "example": ""
+    },
+    {
+      "id": "D02",
+      "group": "D",
+      "name": "Contract baseline",
+      "accept": "Run one successful DvP, failed second leg, duplicate and competing reservation. Reconcile exact balances, logs, fees and nonces.",
+      "example": ""
+    },
+    {
+      "id": "D03",
+      "group": "D",
+      "name": "Restricted host alternative",
+      "accept": "Test the same commands with a fixed allowlisted module and compare its maintenance, trust, privacy and performance to contracts. Record any residual gap.",
+      "example": ""
+    },
+    {
+      "id": "D04",
+      "group": "D",
+      "name": "Specify the native guest",
+      "accept": "Freeze portable bytecode, canonical encoding, deterministic arithmetic, resource kinds, verifier, capability scope, version and metering. Reject unknown versions.",
+      "example": ""
+    },
+    {
+      "id": "D05",
+      "group": "D",
+      "name": "Attempt illegal transitions",
+      "accept": "Reject duplicated assets, moved-from references, stale grants, leaked locks and out-of-fuel during cleanup. Compare interpreter and independent state model.",
+      "example": ""
+    },
+    {
+      "id": "D06",
+      "group": "D",
+      "name": "Integrate one commit path",
+      "accept": "Stage both namespaces in one overlay. Inject interruption before and after the durable write. Rebuild exact roots, receipts and outbox with no double effects.",
+      "example": ""
+    },
+    {
+      "id": "D07",
+      "group": "D",
+      "name": "Shadow without authority",
+      "accept": "Replay successful and rejected commands read-only against the baseline. Compare economic outcomes and separate gas and fees. Block all external writes.",
+      "example": ""
+    },
+    {
+      "id": "D08",
+      "group": "D",
+      "name": "Rehearse activation and exit",
+      "accept": "Dry-run a versioned cutover, pause, restore and reader retention. Prove invariant preservation for open locks, balances, retries and old receipts.",
+      "example": ""
+    },
+    {
+      "id": "F01",
+      "group": "F",
+      "name": "One-writer prototype",
+      "accept": "Check parent and next sequence atomically, deduplicate commands, recover after commit before reply and isolate a stale leader. Document operator trust.",
+      "example": ""
+    },
+    {
+      "id": "F02",
+      "group": "F",
+      "name": "Ethereum and validity settlement",
+      "accept": "Define the canonical contract, proof inputs, single-use predecessor, data publication and finality depth or finalised checkpoint. Exercise competing proofs, delay, forced inclusion and reconstruction.",
+      "example": ""
+    },
+    {
+      "id": "F03",
+      "group": "F",
+      "name": "Permissioned ordering",
+      "accept": "For a BFT candidate exercise one unavailable signer, a quorum loss, rejoin and membership rotation. Verify ordered replay and query consistency.",
+      "example": ""
+    },
+    {
+      "id": "F04",
+      "group": "F",
+      "name": "Canton fit",
+      "accept": "Assign Daml parties, rights, disclosures and synchronizer. Test both legs on the same ledger or record the distinct evidence and recovery for an external leg.",
+      "example": ""
+    },
+    {
+      "id": "F05",
+      "group": "F",
+      "name": "Failure and cost review",
+      "accept": "For the selected route rehearse data withholding, authority loss, delayed confirmation, upgrade and recovery. Measure time to durable finality, bytes and cost per completed trade.",
+      "example": ""
+    },
+    {
+      "id": "P01",
+      "group": "P",
+      "name": "Toolchain lock",
+      "accept": "Record the Blood revision, native dependencies, target and flags. Replay the same inputs on clean builds and compare byte-for-byte results.",
+      "example": ""
+    },
+    {
+      "id": "P02",
+      "group": "P",
+      "name": "Release inventory",
+      "accept": "Verify the archive SHA-256 and reconcile each format with the official totals. Preserve the fork and transitions exactly as indexed.",
+      "example": ""
+    },
+    {
+      "id": "P03",
+      "group": "P",
+      "name": "Input adapters",
+      "accept": "Decode hex quantities separately from byte arrays. Preserve leading zero bytes and reject malformed sizes. Expand every post variant.",
+      "example": ""
+    },
+    {
+      "id": "P04",
+      "group": "P",
+      "name": "Failure reporting",
+      "accept": "Perturb one expected word, root or error in a copy. Confirm a failed comparison, a nonzero exit and an exact reproduction command.",
+      "example": ""
+    },
+    {
+      "id": "P05",
+      "group": "P",
+      "name": "Runner integrity",
+      "accept": "Unknown cases, duplicate results, unsupported tests, crashes, timeouts and unexecuted rows must prevent a green selection.",
+      "example": ""
+    },
+    {
+      "id": "V01",
+      "group": "V",
+      "name": "Frame boundary",
+      "accept": "Return 42 from 0x602a5f5260205ff3 at 16 gas. At 15 gas the frame halts exceptionally. Start with no intrinsic transaction cost.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/ported_static/vmIOandFlowOperations/test_return.py"
+    },
+    {
+      "id": "V02",
+      "group": "V",
+      "name": "Dispatch",
+      "accept": "Classify every byte from 0x00 to 0xff. STOP and fall-through succeed. All non-dispatch bytes halt exceptionally on execution.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_all_opcodes.py"
+    },
+    {
+      "id": "V03",
+      "group": "V",
+      "name": "Stack",
+      "accept": "Check the 1,024-word limit, underflow, DUP1–16 and SWAP1–16 including exact minimum heights.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_dup.py"
+    },
+    {
+      "id": "V04",
+      "group": "V",
+      "name": "Immediates",
+      "accept": "PUSH0–32 charge correctly. Right-pad truncated immediates with zero bytes. Exclude PUSH data from jump destinations.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_push.py"
+    },
+    {
+      "id": "V05",
+      "group": "V",
+      "name": "Arithmetic",
+      "accept": "Exercise operand order, wraparound, zero divisors, minimum signed integer divided by minus one, SMOD and SIGNEXTEND.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/ported_static/vmArithmeticTest/test_sdiv.py"
+    },
+    {
+      "id": "V06",
+      "group": "V",
+      "name": "Wide arithmetic",
+      "accept": "Check ADDMOD and MULMOD with full intermediate precision and zero modulus. Meter EXP by exponent byte length.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/ported_static/vmArithmeticTest/test_mulmod.py"
+    },
+    {
+      "id": "V07",
+      "group": "V",
+      "name": "Boolean and bit logic",
+      "accept": "Verify comparisons, sign handling, BYTE order and shifts of 0, 255, 256 and larger.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/constantinople/eip145_bitwise_shift/test_shift_combinations.py"
+    },
+    {
+      "id": "V08",
+      "group": "V",
+      "name": "CLZ",
+      "accept": "Return 256 for zero and 0 for the top bit. Charge five gas. Check before and after activation using the appropriate fork.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7939_count_leading_zeros/test_count_leading_zeros.py"
+    },
+    {
+      "id": "V09",
+      "group": "V",
+      "name": "Control flow",
+      "accept": "Reject a taken jump into PUSH data. Ignore an invalid destination on untaken JUMPI. Confirm PC, GAS and JUMPDEST costs.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_dynamic_jump.py"
+    },
+    {
+      "id": "V10",
+      "group": "V",
+      "name": "Memory",
+      "accept": "Check 31/32/33 byte growth, zero initialisation, MSIZE rounding and quadratic expansion. Charge before allocating.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/ported_static/stMemoryTest/test_mem33b_single_byte.py"
+    },
+    {
+      "id": "V11",
+      "group": "V",
+      "name": "Copies and hashing",
+      "accept": "Test copy padding, overlapping MCOPY in both directions and a zero length at a huge offset. Verify Ethereum Keccak on empty and nonempty memory.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip5656_mcopy/test_mcopy.py"
+    },
+    {
+      "id": "V12",
+      "group": "V",
+      "name": "Environment",
+      "accept": "Check address context, calldata, code, caller, origin, price, value and block fields. Check BLOCKHASH at distances 0, 1, 256 and 257.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_blockhash.py"
+    },
+    {
+      "id": "V13",
+      "group": "V",
+      "name": "Blob context",
+      "accept": "Check indexed versioned hashes, missing hashes, BLOBBASEFEE and transaction-specific visibility.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip4844_blobs/test_blobhash_opcode.py"
+    },
+    {
+      "id": "V14",
+      "group": "V",
+      "name": "Return and halt",
+      "accept": "Preserve output on RETURN and REVERT. Treat exceptional faults separately. RETURNDATACOPY must fault beyond the buffer.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/byzantium/eip211_return_data/test_call.py"
+    },
+    {
+      "id": "J01",
+      "group": "J",
+      "name": "Accounts",
+      "accept": "Separate absent, empty, touched and deleted accounts. Compare EXTCODEHASH and storage after deleting and recreating an account.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/constantinople/eip1052_extcodehash/test_extcodehash.py"
+    },
+    {
+      "id": "J02",
+      "group": "J",
+      "name": "Journal",
+      "accept": "Commit a child then revert the parent. Recover balances, nonces, code, storage, logs, refunds and deletion markers.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip6780_selfdestruct/test_journal_revert.py"
+    },
+    {
+      "id": "J03",
+      "group": "J",
+      "name": "Storage",
+      "accept": "Cover clean, dirty, restored and cleared SSTORE patterns with original/current/new values, the stipend guard and correct refund accounting.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/istanbul/eip2200_net_gas_metering/test_sstore_combinations.py"
+    },
+    {
+      "id": "J04",
+      "group": "J",
+      "name": "Warm access",
+      "accept": "Seed access lists, sender, destination, coinbase and precompiles as applicable. Revert child-only warming and preserve caller warming.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/berlin/eip2929_gas_cost_increases/test_warm_status_revert.py"
+    },
+    {
+      "id": "J05",
+      "group": "J",
+      "name": "Transient state",
+      "accept": "Test TSTORE and TLOAD ownership across CALL and DELEGATECALL, rollback and reset at the next transaction.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip1153_tstore/test_tstorage_clear_after_tx.py"
+    },
+    {
+      "id": "J06",
+      "group": "J",
+      "name": "Logs",
+      "accept": "Exercise LOG0–4 data, topics, emitting address, order, bloom and removal of child logs on revert.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_log.py"
+    },
+    {
+      "id": "J07",
+      "group": "J",
+      "name": "Calls",
+      "accept": "Test CALL, CALLCODE, DELEGATECALL and STATICCALL for caller, value, code and storage ownership. Verify output buffer copying and result flags.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_call.py"
+    },
+    {
+      "id": "J08",
+      "group": "J",
+      "name": "Gas forwarding",
+      "accept": "Cover the 63/64 cap, stipend, depth limit, insufficient balance, value transfer, account creation and unused child gas.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/opcodes/test_call_and_callcode_gas_calculation.py"
+    },
+    {
+      "id": "J09",
+      "group": "J",
+      "name": "Static protection",
+      "accept": "Reject storage writes, TSTORE, logs, value-transferring CALL, creation and SELFDESTRUCT in static execution, including nested calls.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/byzantium/eip214_staticcall/test_staticcall.py"
+    },
+    {
+      "id": "J10",
+      "group": "J",
+      "name": "Deployment",
+      "accept": "Check CREATE and CREATE2 addresses, creator nonce, collisions, constructor revert, code deposit gas and forbidden code prefix.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/constantinople/eip1014_create2/test_deterministic_deployment.py"
+    },
+    {
+      "id": "J11",
+      "group": "J",
+      "name": "Initcode and runtime limits",
+      "accept": "Test one byte below, at and above each limit. Check word rounding and the different effects on transactions and internal creation.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/shanghai/eip3860_initcode/test_initcode.py"
+    },
+    {
+      "id": "J12",
+      "group": "J",
+      "name": "SELFDESTRUCT",
+      "accept": "Separate balance transfer from deletion. Cover same-transaction creation, a pre-existing contract, self-beneficiary and reverted calls.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip6780_selfdestruct/test_selfdestruct.py"
+    },
+    {
+      "id": "C01",
+      "group": "C",
+      "name": "Registry",
+      "accept": "Cover all 18 addresses, activation forks, warm access, value handling and calls to an inactive address.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/precompiles/test_precompile_absence.py"
+    },
+    {
+      "id": "C02",
+      "group": "C",
+      "name": "Basic precompiles",
+      "accept": "Check ECRECOVER including invalid inputs, SHA-256, RIPEMD-160 padding and IDENTITY at length 0, 1, 32 and 33.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/precompiles/test_precompiles.py"
+    },
+    {
+      "id": "C03",
+      "group": "C",
+      "name": "MODEXP bounds",
+      "accept": "Reject oversized operands using Osaka rules before allocation. Test truncated, empty and boundary inputs.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7823_modexp_upper_bounds/test_modexp_upper_bounds.py"
+    },
+    {
+      "id": "C04",
+      "group": "C",
+      "name": "MODEXP pricing",
+      "accept": "Exercise the repriced thresholds with exact gas and one less. Verify output length, leading zeros and zero modulus.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7883_modexp_gas_increase/test_modexp_thresholds.py"
+    },
+    {
+      "id": "C05",
+      "group": "C",
+      "name": "BN254 and BLAKE2F",
+      "accept": "Check ADD, MUL and PAIRING, invalid encodings, empty pairing, BLAKE2F length, final flag and round-based charging.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/byzantium/eip197_ec_pairing/test_ecpairing.py"
+    },
+    {
+      "id": "C06",
+      "group": "C",
+      "name": "Point evaluation",
+      "accept": "Check commitment, versioned hash, proof, input length and specified success output via a pinned KZG library.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/cancun/eip4844_blobs/test_point_evaluation_precompile.py"
+    },
+    {
+      "id": "C07",
+      "group": "C",
+      "name": "BLS12-381",
+      "accept": "Exercise all seven operations, encoding, infinity, subgroup checks where required, MSM discounts and malformed lengths.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip2537_bls_12_381_precompiles/test_bls12_variable_length_input_contracts.py"
+    },
+    {
+      "id": "C08",
+      "group": "C",
+      "name": "P256VERIFY",
+      "accept": "Test address 0x100, invalid input returning empty data, successful output and the 6,900-gas boundary.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7951_p256verify_precompiles/test_p256verify.py"
+    },
+    {
+      "id": "T01",
+      "group": "T",
+      "name": "Envelope and RLP",
+      "accept": "Decode legacy and types 1–4. Reject noncanonical lengths, trailing bytes, unsupported tags and malformed access lists.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/validation/test_transaction_rlp.py"
+    },
+    {
+      "id": "T02",
+      "group": "T",
+      "name": "Signatures",
+      "accept": "Check sender recovery, chain ID, parity, scalar ranges, high-s rules and transaction hash with a reviewed backend.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/spurious_dragon/eip155_simple_replay_attack_protection/test_chain_id.py"
+    },
+    {
+      "id": "T03",
+      "group": "T",
+      "name": "Validity",
+      "accept": "Check nonce, max nonce, sender code restrictions and funding. Invalid transactions must leave state untouched.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/validation/test_transaction.py"
+    },
+    {
+      "id": "T04",
+      "group": "T",
+      "name": "Fee market",
+      "accept": "Check base fee, fee caps, priority fee, upfront affordability, effective gas price, fee burn and beneficiary credit.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/london/eip1559_fee_market_change/test_tx_type.py"
+    },
+    {
+      "id": "T05",
+      "group": "T",
+      "name": "Intrinsic gas",
+      "accept": "Exercise calldata, access-list duplicates, creation and initcode, calldata floor, refunds and the exact block gas remaining.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip7623_increase_calldata_cost/test_refunds.py"
+    },
+    {
+      "id": "T06",
+      "group": "T",
+      "name": "Osaka gas limit",
+      "accept": "Check transaction gas limit immediately below, at and above 2^24 and at the activation boundary.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7825_transaction_gas_limit_cap/test_tx_gas_limit.py"
+    },
+    {
+      "id": "T07",
+      "group": "T",
+      "name": "Blob transactions",
+      "accept": "Check destination, versioned hashes, count caps, blob fee cap, execution effects and separation of pooled sidecars from block bytes.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7594_peerdas/test_max_blob_per_tx.py"
+    },
+    {
+      "id": "T08",
+      "group": "T",
+      "name": "Set code",
+      "accept": "Check authorisation tuples, skipped invalid entries, authority nonce, delegated calls, clearing, refunds and persistence across execution revert.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip7702_set_code_tx/test_set_code_txs.py"
+    },
+    {
+      "id": "T09",
+      "group": "T",
+      "name": "Settlement",
+      "accept": "Separate pre-execution rejection, success, REVERT and exceptional halt. Check nonce, gas charged, logs, receipt status and returned data.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip7623_increase_calldata_cost/test_execution_gas.py"
+    },
+    {
+      "id": "T10",
+      "group": "T",
+      "name": "State commitment",
+      "accept": "Build storage and account Merkle Patricia tries with canonical RLP, compact paths, embedded nodes and deletion. Compare full rebuild and incremental roots.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/mpt/test_storage_trie_structure.py"
+    },
+    {
+      "id": "T11",
+      "group": "T",
+      "name": "State runner",
+      "accept": "For every selected post entry compare its state root, logs hash, expected exception alternatives, receipt and specified state fields when present.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/mpt/test_account_trie_structure.py"
+    },
+    {
+      "id": "T12",
+      "group": "T",
+      "name": "Differential replay",
+      "accept": "Run identical transactions through EELS and Geth. Minimise mismatches and add regressions. Investigate all disagreements against the pinned spec.",
+      "example": ""
+    },
+    {
+      "id": "B01",
+      "group": "B",
+      "name": "Header and body",
+      "accept": "Check parent linkage, time, number, gas, base fee, withdrawals, post-Merge header constraints and encoded block size at the exact limit.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7934_block_rlp_limit/test_max_block_rlp_size.py"
+    },
+    {
+      "id": "B02",
+      "group": "B",
+      "name": "System calls",
+      "accept": "Apply beacon roots and history storage at their specified points. Check gas treatment and system effects without extra user receipts.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip2935_historical_block_hashes_from_state/test_block_hashes.py"
+    },
+    {
+      "id": "B03",
+      "group": "B",
+      "name": "Withdrawals and requests",
+      "accept": "Apply withdrawals and derive deposit, withdrawal and consolidation requests in canonical order. Recompute the requests hash.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/prague/eip7685_general_purpose_el_requests/test_multi_type_requests.py"
+    },
+    {
+      "id": "B04",
+      "group": "B",
+      "name": "Blob schedule",
+      "accept": "Load the chain-configured BPO schedule. Test excess blob gas, Osaka reserve pricing, target and maximum across transitions.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7918_blob_reserve_price/test_blob_reserve_price_with_bpo_transitions.py"
+    },
+    {
+      "id": "B05",
+      "group": "B",
+      "name": "Commitments",
+      "accept": "Recompute transactions, receipts, withdrawals and state roots, cumulative gas, logs bloom, blob fields and block hash.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/mpt/test_index_trie_structure.py"
+    },
+    {
+      "id": "B06",
+      "group": "B",
+      "name": "Block runner",
+      "accept": "Replay genesis and ordered RLP blocks. Reject at the specified block and error class, protect the last valid state and compare the expected head.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/frontier/validation/test_header.py"
+    },
+    {
+      "id": "B07",
+      "group": "B",
+      "name": "Canonical replay",
+      "accept": "Pin reproducible mainnet block ranges, parent snapshots and hashes. Compare each intermediate header commitment on replay and restart.",
+      "example": ""
+    },
+    {
+      "id": "H01",
+      "group": "H",
+      "name": "Fork selector",
+      "accept": "Resolve rules once from chain config, block and timestamp plus Merge context. Fail closed on unknown forks. Exercise boundaries before, at and after.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7825_transaction_gas_limit_cap/test_tx_gas_limit_transition_fork.py"
+    },
+    {
+      "id": "H02",
+      "group": "H",
+      "name": "Recent history",
+      "accept": "Work back through Prague, Cancun, Shanghai and Paris. Check opcode availability, gas schedules, transaction types and system contracts.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/osaka/eip7951_p256verify_precompiles/test_p256verify_before_fork.py"
+    },
+    {
+      "id": "H03",
+      "group": "H",
+      "name": "Earlier history",
+      "accept": "Cover pre-Merge execution, rewards, uncles, difficulty rules, DAO state change and historical gas schedules. Distinguish supported replay and header verification.",
+      "example": ""
+    },
+    {
+      "id": "H04",
+      "group": "H",
+      "name": "Transitions",
+      "accept": "Run every advertised transition label separately including scheduled special transitions. Exercise reorganisations both ways when a node is available.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/reorg/test_fork_boundary_reorg.py"
+    },
+    {
+      "id": "H05",
+      "group": "H",
+      "name": "Amsterdam readiness",
+      "accept": "Pin scheduled activation independently. Track instruction bytes, block access lists, gas, logs, size and request changes. Test every adopted EIP and transitions on both sides before enabling.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/amsterdam/eip7928_block_level_access_lists/test_block_access_lists.py"
+    },
+    {
+      "id": "N01",
+      "group": "N",
+      "name": "Durable chain",
+      "accept": "Commit blocks, state and indices atomically. Test interruption, restart, unwind, pruning, receipts and side branches against reference roots.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/mpt/test_account_trie_structure.py"
+    },
+    {
+      "id": "N02",
+      "group": "N",
+      "name": "Engine API",
+      "accept": "Version methods by fork. Check authentication, capability negotiation, payload validation, status, latest valid hash and error codes.",
+      "example": "https://github.com/ethereum/execution-apis/tree/main/src/engine"
+    },
+    {
+      "id": "N03",
+      "group": "N",
+      "name": "Fork choice",
+      "accept": "Preserve canonical, safe and finalised references. Handle absent parents and competing branches using allowed Engine API outcomes.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/reorg/test_forkchoice_behaviour.py"
+    },
+    {
+      "id": "N04",
+      "group": "N",
+      "name": "Reorganisations",
+      "accept": "Run each reorg fixture in isolation. Follow permitted branches, verify receipts and log removal and reinsert eligible transactions.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/reorg/test_tx_receipts_logs_reorg.py"
+    },
+    {
+      "id": "N05",
+      "group": "N",
+      "name": "Transaction pool",
+      "accept": "Exercise nonce gaps, repricing, replacement, eviction, revalidation, blob sidecars and propagation. Keep local policy separate from validity.",
+      "example": ""
+    },
+    {
+      "id": "N06",
+      "group": "N",
+      "name": "Block production",
+      "accept": "Build, retrieve and re-import payloads. Check fee recipient, withdrawals, ordering, transaction selection and fork constraints.",
+      "example": "https://github.com/ethereum/execution-specs/blob/391d8a05d5cb182542ac7e7330c858b6ee03f990/tests/reorg/test_payload_building_reorg.py"
+    },
+    {
+      "id": "N07",
+      "group": "N",
+      "name": "Public RPC",
+      "accept": "Run the execution-apis compatibility tests. Add receipt, log, state-tag, call, estimate and subscription cases around reorgs.",
+      "example": "https://github.com/ethereum/execution-apis/tree/main/tests"
+    },
+    {
+      "id": "N08",
+      "group": "N",
+      "name": "Networking",
+      "accept": "Check discovery, peer handshake, eth messages, block and transaction propagation, supported sync protocols and peer recovery.",
+      "example": "https://github.com/ethereum/hive/blob/master/docs/overview.md"
+    },
+    {
+      "id": "N09",
+      "group": "N",
+      "name": "Synchronisation",
+      "accept": "Exercise supported sync modes, verify downloaded roots, resume after disconnect and check catch-up against an independent peer.",
+      "example": "https://github.com/ethereum/hive/blob/master/docs/overview.md"
+    },
+    {
+      "id": "N10",
+      "group": "N",
+      "name": "Interoperability",
+      "accept": "Run pinned Hive RLP, Engine, Engine X, wire, sync and reorg suites separately. Exercise live testnet operation with multiple CL implementations.",
+      "example": "https://github.com/ethereum/hive/blob/master/docs/overview.md"
+    },
+    {
+      "id": "Q01",
+      "group": "Q",
+      "name": "Fork and format gates",
+      "accept": "Reject an empty selection and any missing, excluded, timed-out or failed in-scope case. Preserve pass identities between builds.",
+      "example": ""
+    },
+    {
+      "id": "Q02",
+      "group": "Q",
+      "name": "Property tests",
+      "accept": "Generate bounded sequences of nested calls, checkpoints and faults. Verify rollback, isolation, determinism and equivalent trie roots.",
+      "example": ""
+    },
+    {
+      "id": "Q03",
+      "group": "Q",
+      "name": "Differential tests",
+      "accept": "Reproduce on two architectures and debug and optimised builds. Store seeds, trace the first divergence and reduce to one case.",
+      "example": ""
+    },
+    {
+      "id": "Q04",
+      "group": "Q",
+      "name": "Resource limits",
+      "accept": "Measure peak memory and timing on worst-case valid workloads. Extreme offsets must produce protocol outcomes without host overflow or process failure.",
+      "example": ""
+    },
+    {
+      "id": "Q05",
+      "group": "Q",
+      "name": "Performance",
+      "accept": "Apply R01–R05 against frozen REVM, separating core, storage and hashing. Compare Beth separately with a pinned client only for matching end-to-end scope.",
+      "example": ""
+    },
+    {
+      "id": "Q06",
+      "group": "Q",
+      "name": "Operational readiness",
+      "accept": "For a live node require dependency and compiler review, independent assessment, upgrade rehearsals, monitoring, recovery drills and a shadow run.",
+      "example": ""
+    }
+  ]
+}

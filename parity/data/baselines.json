@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-23",
+  "fork": "Osaka",
+  "blood": {
+    "repo": "anomalyco/blood",
+    "tag": "v0.0.21",
+    "commit": "37743b769c9addf5c6ed0357caede6d6e8979992"
+  },
+  "revm": {
+    "repo": "bluealloy/revm",
+    "tag": "v120",
+    "commit": "6b2e655b91f21c3a21770bed78def5b379ed1d17",
+    "crate": "43.0.3"
+  },
+  "geth": {
+    "repo": "ethereum/go-ethereum",
+    "tag": "v1.17.12",
+    "commit": "d3ba1c855165511672968a391c4b51dbfc8db3a0"
+  },
+  "reth": {
+    "repo": "paradigmxyz/reth",
+    "tag": "v2.12.1",
+    "commit": "749867fecaafa39bdc1b176976df0cee2c8f8f37"
+  }
+}

@@ -1,0 +1,335 @@
+[
+  {
+    "name": "Frontier",
+    "activation": "Block 0",
+    "eips": [],
+    "meta": [],
+    "status": "historical or active"
+  },
+  {
+    "name": "Frontier Thawing",
+    "activation": "Block 200000",
+    "eips": [],
+    "meta": [],
+    "status": "historical or active"
+  },
+  {
+    "name": "Homestead",
+    "activation": "Block 1150000",
+    "eips": [
+      "EIP-2",
+      "EIP-7",
+      "EIP-8"
+    ],
+    "meta": [
+      "EIP-606"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "DAO Fork",
+    "activation": "Block 1920000",
+    "eips": [],
+    "meta": [
+      "EIP-779"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Tangerine Whistle",
+    "activation": "Block 2463000",
+    "eips": [
+      "EIP-150"
+    ],
+    "meta": [
+      "EIP-608"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Spurious Dragon",
+    "activation": "Block 2675000",
+    "eips": [
+      "EIP-155",
+      "EIP-160",
+      "EIP-161",
+      "EIP-170"
+    ],
+    "meta": [
+      "EIP-607"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Byzantium",
+    "activation": "Block 4370000",
+    "eips": [
+      "EIP-100",
+      "EIP-140",
+      "EIP-196",
+      "EIP-197",
+      "EIP-198",
+      "EIP-211",
+      "EIP-214",
+      "EIP-649",
+      "EIP-658"
+    ],
+    "meta": [
+      "EIP-609"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Constantinople",
+    "activation": "Block 7280000",
+    "eips": [
+      "EIP-145",
+      "EIP-1014",
+      "EIP-1052",
+      "EIP-1234",
+      "EIP-1283"
+    ],
+    "meta": [
+      "EIP-1013"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Petersburg",
+    "activation": "Block 7280000",
+    "eips": [
+      "EIP-145",
+      "EIP-1014",
+      "EIP-1052",
+      "EIP-1234"
+    ],
+    "meta": [
+      "EIP-1716"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Istanbul",
+    "activation": "Block 9069000",
+    "eips": [
+      "EIP-152",
+      "EIP-1108",
+      "EIP-1344",
+      "EIP-1884",
+      "EIP-2028",
+      "EIP-2200"
+    ],
+    "meta": [
+      "EIP-1679"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Muir Glacier",
+    "activation": "Block 9200000",
+    "eips": [
+      "EIP-2384"
+    ],
+    "meta": [
+      "EIP-2387"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Berlin",
+    "activation": "Block 12244000",
+    "eips": [
+      "EIP-2565",
+      "EIP-2929",
+      "EIP-2718",
+      "EIP-2930"
+    ],
+    "meta": [
+      "EIP-2070",
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "London",
+    "activation": "Block 12965000",
+    "eips": [
+      "EIP-1559",
+      "EIP-3198",
+      "EIP-3529",
+      "EIP-3541",
+      "EIP-3554"
+    ],
+    "meta": [
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Arrow Glacier",
+    "activation": "Block 13773000",
+    "eips": [
+      "EIP-4345"
+    ],
+    "meta": [
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Gray Glacier",
+    "activation": "Block 15050000",
+    "eips": [
+      "EIP-5133"
+    ],
+    "meta": [
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Paris",
+    "activation": "Block 15537394",
+    "eips": [
+      "EIP-3675",
+      "EIP-4399"
+    ],
+    "meta": [
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Shanghai",
+    "activation": "Timestamp 1681338455",
+    "eips": [
+      "EIP-3651",
+      "EIP-3855",
+      "EIP-3860",
+      "EIP-4895"
+    ],
+    "meta": [
+      "EIP-7568"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Cancun",
+    "activation": "Timestamp 1710338135",
+    "eips": [
+      "EIP-1153",
+      "EIP-4788",
+      "EIP-4844",
+      "EIP-5656",
+      "EIP-6780",
+      "EIP-7044",
+      "EIP-7045",
+      "EIP-7514",
+      "EIP-7516"
+    ],
+    "meta": [
+      "EIP-7569"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Prague",
+    "activation": "Timestamp 1746612311",
+    "eips": [
+      "EIP-2537",
+      "EIP-2935",
+      "EIP-6110",
+      "EIP-7002",
+      "EIP-7251",
+      "EIP-7549",
+      "EIP-7623",
+      "EIP-7685",
+      "EIP-7691",
+      "EIP-7702"
+    ],
+    "meta": [
+      "EIP-7600"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Osaka",
+    "activation": "Timestamp 1764798551",
+    "eips": [
+      "EIP-7594",
+      "EIP-7642",
+      "EIP-7823",
+      "EIP-7825",
+      "EIP-7883",
+      "EIP-7892",
+      "EIP-7910",
+      "EIP-7917",
+      "EIP-7918",
+      "EIP-7934",
+      "EIP-7935",
+      "EIP-7939",
+      "EIP-7951"
+    ],
+    "meta": [
+      "EIP-7607"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "BPO1",
+    "activation": "Timestamp 1765290071",
+    "eips": [
+      "EIP-7892"
+    ],
+    "meta": [
+      "EIP-8134"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "BPO2",
+    "activation": "Timestamp 1767747671",
+    "eips": [
+      "EIP-7892"
+    ],
+    "meta": [
+      "EIP-8135"
+    ],
+    "status": "historical or active"
+  },
+  {
+    "name": "Amsterdam",
+    "activation": "Mainnet scheduled 26 Jan 2027, 14:40:23 UTC · Geth v1.17.12",
+    "eips": [
+      "EIP-2780",
+      "EIP-7708",
+      "EIP-7778",
+      "EIP-7843",
+      "EIP-7928",
+      "EIP-7954",
+      "EIP-7976",
+      "EIP-7981",
+      "EIP-7997",
+      "EIP-8024",
+      "EIP-8037",
+      "EIP-8038",
+      "EIP-8246",
+      "EIP-8282"
+    ],
+    "meta": [
+      "EIP-7773"
+    ],
+    "status": "scheduled after fixture pin",
+    "source_url": "https://github.com/ethereum/go-ethereum/releases/tag/v1.17.12",
+    "fixture_pin_activation": "TBD"
+  },
+  {
+    "name": "Bogota",
+    "activation": "TBD",
+    "eips": [],
+    "meta": [
+      "EIP-8081"
+    ],
+    "status": "preview"
+  }
+]

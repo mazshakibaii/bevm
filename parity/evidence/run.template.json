@@ -1,0 +1,17 @@
+{
+  "cpu": "<supply>",
+  "os": "<supply>",
+  "affinity": "<supply>",
+  "governor": "<supply>",
+  "compilerFlags": "<supply>",
+  "rustc": "<supply>",
+  "bloodBuild": "<supply>",
+  "allocator": "<supply>",
+  "revmFeatures": "<supply>",
+  "bevmCommit": "<supply>",
+  "adapterCommits": "<supply>",
+  "buildLog": "<supply>",
+  "reviewer": "<supply>",
+  "bloodCommit": "37743b769c9addf5c6ed0357caede6d6e8979992",
+  "revmCommit": "6b2e655b91f21c3a21770bed78def5b379ed1d17"
+}
