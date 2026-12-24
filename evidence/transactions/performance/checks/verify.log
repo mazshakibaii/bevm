@@ -1,0 +1,293 @@
+test_refusals_have_no_result (test_bench.Contract.test_refusals_have_no_result) ... skipped 'set BEVM_BENCH and REVM_BENCH'
+test_responses (test_bench.Contract.test_responses) ... skipped 'set BEVM_BENCH and REVM_BENCH'
+test_the_check_is_cheap_for_every_case (test_bench.Contract.test_the_check_is_cheap_for_every_case) ... skipped 'set BEVM_BENCH and REVM_BENCH'
+test_time_grows_with_the_count (test_bench.Contract.test_time_grows_with_the_count) ... skipped 'set BEVM_BENCH and REVM_BENCH'
+test_both_runs_are_complete_and_inconclusive (test_bench.Evidence.test_both_runs_are_complete_and_inconclusive) ... skipped 'set S05_PAIRS to verify private raw pairs'
+test_the_same_binaries_ran_and_the_wrong_one_aborted (test_bench.Evidence.test_the_same_binaries_ran_and_the_wrong_one_aborted) ... skipped 'set S05_PAIRS to verify private raw pairs'
+test_a_wrong_result_aborts_the_comparison (test_bench.Runner.test_a_wrong_result_aborts_the_comparison) ... ok
+test_control_intervals_block_both_runs (test_bench.Summaries.test_control_intervals_block_both_runs) ... ok
+test_binary_identity (test_bench.Verdict.test_binary_identity) ... ok
+test_clean_runs_report_each_case (test_bench.Verdict.test_clean_runs_report_each_case) ... ok
+test_control_from_another_setup (test_bench.Verdict.test_control_from_another_setup) ... ok
+test_divergent_result (test_bench.Verdict.test_divergent_result) ... ok
+test_missing_mutant_cannot_count_as_a_wrong_result (test_bench.Verdict.test_missing_mutant_cannot_count_as_a_wrong_result) ... ok
+test_missing_pair (test_bench.Verdict.test_missing_pair) ... ok
+test_missing_run (test_bench.Verdict.test_missing_run) ... ok
+test_noisy_control (test_bench.Verdict.test_noisy_control) ... ok
+test_short_batch (test_bench.Verdict.test_short_batch) ... ok
+test_automatic_rollback_is_safe_and_undetected (test_controls.Classify.test_automatic_rollback_is_safe_and_undetected) ... ok
+test_compiler_rejection_needs_the_declared_cause (test_controls.Classify.test_compiler_rejection_needs_the_declared_cause) ... ok
+test_crashed_compiler_is_inconclusive_even_with_the_cause (test_controls.Classify.test_crashed_compiler_is_inconclusive_even_with_the_cause) ... ok
+test_lint_rejection_still_reports_the_unsafe_run (test_controls.Classify.test_lint_rejection_still_reports_the_unsafe_run) ... ok
+test_lost_write_is_not_reported_as_correct (test_controls.Classify.test_lost_write_is_not_reported_as_correct) ... ok
+test_malformed_output_is_inconclusive (test_controls.Classify.test_malformed_output_is_inconclusive) ... ok
+test_missing_or_impossible_stages_are_inconclusive (test_controls.Classify.test_missing_or_impossible_stages_are_inconclusive) ... ok
+test_missing_target_is_not_a_clock_detection (test_controls.Classify.test_missing_target_is_not_a_clock_detection) ... ok
+test_only_a_recognised_trap_counts_as_runtime (test_controls.Classify.test_only_a_recognised_trap_counts_as_runtime) ... ok
+test_unrelated_name_error_is_not_a_clock_detection (test_controls.Classify.test_unrelated_name_error_is_not_a_clock_detection) ... ok
+test_wrong_state_is_found_by_the_oracle_only (test_controls.Classify.test_wrong_state_is_found_by_the_oracle_only) ... ok
+test_csv_follows_from_the_recorded_stages (test_controls.Evidence.test_csv_follows_from_the_recorded_stages) ... ok
+test_diagnostics_support_each_rejection (test_controls.Evidence.test_diagnostics_support_each_rejection) ... ok
+test_each_program_differs_only_at_marked_lines (test_controls.Evidence.test_each_program_differs_only_at_marked_lines) ... ok
+test_every_case_has_a_mutant_and_a_twin (test_controls.Evidence.test_every_case_has_a_mutant_and_a_twin) ... ok
+test_every_valid_twin_builds_lints_and_matches (test_controls.Evidence.test_every_valid_twin_builds_lints_and_matches) ... ok
+test_header_matches_the_frozen_template (test_controls.Evidence.test_header_matches_the_frozen_template) ... ok
+test_later_cases_are_labelled (test_controls.Evidence.test_later_cases_are_labelled) ... ok
+test_preregistered_cases_are_unchanged (test_controls.Evidence.test_preregistered_cases_are_unchanged) ... ok
+test_incomplete_table_is_refused (test_controls.Runner.test_incomplete_table_is_refused) ... ok
+test_preflight_refuses_an_absent_bare_target (test_controls.Runner.test_preflight_refuses_an_absent_bare_target) ... ok
+test_replay_needs_an_output_directory (test_controls.Runner.test_replay_needs_an_output_directory) ... ok
+test_replay_never_writes_into_existing_evidence (test_controls.Runner.test_replay_never_writes_into_existing_evidence) ... ok
+test_check_finds_changed_corpus_and_wrong_roots (test_corpus_freeze.Freeze.test_check_finds_changed_corpus_and_wrong_roots) ... roots differ two
+ok
+test_existing_directory_is_kept (test_corpus_freeze.Freeze.test_existing_directory_is_kept) ... ok
+test_one_line_per_variant_in_path_order (test_corpus_freeze.Freeze.test_one_line_per_variant_in_path_order) ... ok
+test_other_chain_is_recorded_and_stays_in_the_denominator (test_corpus_freeze.Freeze.test_other_chain_is_recorded_and_stays_in_the_denominator) ... ok
+test_unsound_archives_are_refused_and_leave_nothing (test_corpus_freeze.Freeze.test_unsound_archives_are_refused_and_leave_nothing) ... ok
+test_whole_osaka_selection_and_the_sample (test_corpus_freeze.Frozen.test_whole_osaka_selection_and_the_sample) ... skipped 'No frozen corpus'
+test_a_crash_costs_one_case (test_corpus_score.Corpus.test_a_crash_costs_one_case) ... ok
+test_a_dead_engine_does_not_isolate_forever (test_corpus_score.Corpus.test_a_dead_engine_does_not_isolate_forever) ... ok
+test_a_fault_that_does_not_recur_alone_still_fails_the_run (test_corpus_score.Corpus.test_a_fault_that_does_not_recur_alone_still_fails_the_run) ... ok
+test_a_hang_with_a_child_holding_the_pipe_is_stopped (test_corpus_score.Corpus.test_a_hang_with_a_child_holding_the_pipe_is_stopped) ... ok
+test_a_shortened_or_unbound_freeze_is_refused (test_corpus_score.Corpus.test_a_shortened_or_unbound_freeze_is_refused) ... ok
+test_a_wrong_second_root_program_is_caught (test_corpus_score.Corpus.test_a_wrong_second_root_program_is_caught) ... ok
+test_batches_cover_every_case_once (test_corpus_score.Corpus.test_batches_cover_every_case_once) ... ok
+test_corpus_reasons_name_one_exception_each (test_corpus_score.Corpus.test_corpus_reasons_name_one_exception_each) ... ok
+test_filters_select_without_hiding_the_denominator (test_corpus_score.Corpus.test_filters_select_without_hiding_the_denominator) ... ok
+test_fixtures_the_freeze_could_not_convert_stay_in_the_denominator (test_corpus_score.Corpus.test_fixtures_the_freeze_could_not_convert_stay_in_the_denominator) ... ok
+test_rerun_selects_earlier_non_passes (test_corpus_score.Corpus.test_rerun_selects_earlier_non_passes) ... ok
+test_the_fault_wrapper_spoils_one_case (test_corpus_score.Corpus.test_the_fault_wrapper_spoils_one_case) ... ok
+test_unattributable_output_is_isolated (test_corpus_score.Corpus.test_unattributable_output_is_isolated) ... ok
+test_unsound_inputs_stop_the_run (test_corpus_score.Corpus.test_unsound_inputs_stop_the_run) ... ok
+test_wrong_fields_and_host_faults_keep_their_class (test_corpus_score.Corpus.test_wrong_fields_and_host_faults_keep_their_class) ... ok
+test_wrong_summary_totals_are_refused (test_corpus_score.Corpus.test_wrong_summary_totals_are_refused) ... ok
+test_a_balance_alone_is_no_collision (test_deployment.SignedCreations.test_a_balance_alone_is_no_collision) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_collision_spends_all_the_gas (test_deployment.SignedCreations.test_a_collision_spends_all_the_gas) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_refused_deposit_spends_all_the_gas (test_deployment.SignedCreations.test_a_refused_deposit_spends_all_the_gas) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_revert_returns_its_output_and_the_value (test_deployment.SignedCreations.test_a_revert_returns_its_output_and_the_value) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_deploys_the_returned_code (test_deployment.SignedCreations.test_deploys_the_returned_code) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_init_code_creates_a_child_that_destroys_itself (test_deployment.SignedCreations.test_init_code_creates_a_child_that_destroys_itself) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_init_code_size_limit (test_deployment.SignedCreations.test_init_code_size_limit) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_init_code_that_destroys_itself_leaves_no_account (test_deployment.SignedCreations.test_init_code_that_destroys_itself_leaves_no_account) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_blockers_and_assignments (test_discovery.Discovery.test_blockers_and_assignments) ... ok
+test_briefs_and_caps (test_discovery.Discovery.test_briefs_and_caps) ... ok
+test_frontier (test_discovery.Discovery.test_frontier) ... ok
+test_vendored_skills (test_discovery.Discovery.test_vendored_skills) ... ok
+test_a_refreshed_parent_cannot_spend_the_units_again (test_dvp.Dvp.test_a_refreshed_parent_cannot_spend_the_units_again) ... ok
+test_an_allowance_is_not_a_reservation (test_dvp.Dvp.test_an_allowance_is_not_a_reservation) ... ok
+test_attempt_propagates_failures_outside_the_allowlist (test_dvp.Dvp.test_attempt_propagates_failures_outside_the_allowlist) ... ok
+test_attempt_records_a_terminal_rejection (test_dvp.Dvp.test_attempt_records_a_terminal_rejection) ... ok
+test_attempt_records_each_other_allowlisted_reason (test_dvp.Dvp.test_attempt_records_each_other_allowlisted_reason) ... ok
+test_both_assets_are_conserved_in_every_state (test_dvp.Dvp.test_both_assets_are_conserved_in_every_state) ... ok
+test_changed_terms_conflict_and_keep_the_record (test_dvp.Dvp.test_changed_terms_conflict_and_keep_the_record) ... ok
+test_every_transaction_reconciles_gas_and_nonce (test_dvp.Dvp.test_every_transaction_reconciles_gas_and_nonce) ... ok
+test_exceptional_halt_consumes_the_whole_limit (test_dvp.Dvp.test_exceptional_halt_consumes_the_whole_limit) ... ok
+test_expiry_is_exclusive_at_tick_20 (test_dvp.Dvp.test_expiry_is_exclusive_at_tick_20) ... ok
+test_failed_second_leg_undoes_the_delivery_that_ran (test_dvp.Dvp.test_failed_second_leg_undoes_the_delivery_that_ran) ... ok
+test_identical_retry_returns_the_saved_disposition_even_after_expiry (test_dvp.Dvp.test_identical_retry_returns_the_saved_disposition_even_after_expiry) ... ok
+test_live_replay_is_identical (test_dvp.Dvp.test_live_replay_is_identical) ... skipped 'set DVP_RUNNER to replay the committed traces'
+test_lost_acknowledgement_is_recovered_without_a_second_transfer (test_dvp.Dvp.test_lost_acknowledgement_is_recovered_without_a_second_transfer) ... ok
+test_malformed_instructions_are_refused (test_dvp.Dvp.test_malformed_instructions_are_refused) ... ok
+test_offline_keccak_matches_the_library_on_every_scenario_preimage (test_dvp.Dvp.test_offline_keccak_matches_the_library_on_every_scenario_preimage) ... ok
+test_one_fill_settles_once_under_any_id (test_dvp.Dvp.test_one_fill_settles_once_under_any_id) ... ok
+test_only_the_first_successor_of_p0_commits (test_dvp.Dvp.test_only_the_first_successor_of_p0_commits) ... ok
+test_plain_revert_leaves_the_id_usable (test_dvp.Dvp.test_plain_revert_leaves_the_id_usable) ... ok
+test_revoked_grant_and_foreign_writer_are_refused (test_dvp.Dvp.test_revoked_grant_and_foreign_writer_are_refused) ... ok
+test_second_engine_agrees (test_dvp.Dvp.test_second_engine_agrees) ... ok
+test_starved_attempt_stays_retryable (test_dvp.Dvp.test_starved_attempt_stays_retryable) ... ok
+test_success_receipt_matches_raw_literals (test_dvp.Dvp.test_success_receipt_matches_raw_literals) ... ok
+test_success_settles_the_s01_trade_in_one_call (test_dvp.Dvp.test_success_settles_the_s01_trade_in_one_call) ... ok
+test_toy_model_agrees_on_balances_and_differs_where_reported (test_dvp.Dvp.test_toy_model_agrees_on_balances_and_differs_where_reported) ... ok
+test_zero_identifiers_are_refused_before_any_lookup (test_dvp.Dvp.test_zero_identifiers_are_refused_before_any_lookup) ... ok
+test_returning_child_keeps_state_log_and_refund (test_execution_gate.ExecutionGate.test_returning_child_keeps_state_log_and_refund) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_reverting_child_leaves_no_state_log_or_refund (test_execution_gate.ExecutionGate.test_reverting_child_leaves_no_state_log_or_refund) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_reverting_child_undoes_a_grandchild_that_succeeded (test_execution_gate.ExecutionGate.test_reverting_child_undoes_a_grandchild_that_succeeded) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_sample_equals_the_eels_fixtures (test_execution_gate.ExecutionGate.test_sample_equals_the_eels_fixtures)
+Three cases make nested calls and one is a contract creation. Fixtures do not publish output. ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_signed_transfer (test_execution_gate.ExecutionGate.test_signed_transfer) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_wrong_nonce_returns_no_state_and_does_not_affect_its_neighbours (test_execution_gate.ExecutionGate.test_wrong_nonce_returns_no_state_and_does_not_affect_its_neighbours)
+The refusals surround an accepted run of the same bytes. Each reply is complete, so none carries a post state. ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_canton_bytes_per_submission_and_per_final (test_finality.Costs.test_canton_bytes_per_submission_and_per_final) ... ok
+test_ethereum_gas_for_the_mix_and_for_successes_only (test_finality.Costs.test_ethereum_gas_for_the_mix_and_for_successes_only) ... ok
+test_hand_worked_variable_cost_includes_failures (test_finality.Costs.test_hand_worked_variable_cost_includes_failures) ... ok
+test_s01_denominator (test_finality.Costs.test_s01_denominator) ... ok
+test_zero_finals_fails (test_finality.Costs.test_zero_finals_fails) ... ok
+test_every_s01_constraint_and_route_is_mapped (test_finality.Evidence.test_every_s01_constraint_and_route_is_mapped) ... ok
+test_receipt_diagram_never_skips_finality (test_finality.Evidence.test_receipt_diagram_never_skips_finality) ... ok
+test_results_replay_exactly (test_finality.Evidence.test_results_replay_exactly) ... ok
+test_walk_outcomes_by_hand (test_finality.Evidence.test_walk_outcomes_by_hand)
+Literals reasoned from the rules, so regenerating results.json cannot hide a change. ... ok
+test_batch_acceptance_reorgs_with_the_base_chain (test_finality.Routes.test_batch_acceptance_reorgs_with_the_base_chain) ... ok
+test_batch_contract_refuses_bad_proof_and_missing_data (test_finality.Routes.test_batch_contract_refuses_bad_proof_and_missing_data) ... ok
+test_canton_timeout_rejects_and_lost_sequencer_stalls (test_finality.Routes.test_canton_timeout_rejects_and_lost_sequencer_stalls) ... ok
+test_external_cash_release_needs_both_issuers (test_finality.Routes.test_external_cash_release_needs_both_issuers) ... ok
+test_reconstruction_needs_an_authentic_copy (test_finality.Routes.test_reconstruction_needs_an_authentic_copy) ... ok
+test_removing_the_rule_or_trust_assumption_is_detected (test_finality.Routes.test_removing_the_rule_or_trust_assumption_is_detected) ... ok
+test_reorg_moves_inclusion_and_only_finality_reports (test_finality.Routes.test_reorg_moves_inclusion_and_only_finality_reports) ... ok
+test_safe_configurations_close_without_violation (test_finality.Routes.test_safe_configurations_close_without_violation) ... ok
+test_three_of_four_votes_are_needed (test_finality.Routes.test_three_of_four_votes_are_needed) ... ok
+test_commitment_matches_a_hand_written_post_state (test_finality.Successors.test_commitment_matches_a_hand_written_post_state) ... ok
+test_fenced_writer_ablation (test_finality.Successors.test_fenced_writer_ablation) ... ok
+test_proofs_answer_different_questions (test_finality.Successors.test_proofs_answer_different_questions) ... ok
+test_stale_writer_cannot_append (test_finality.Successors.test_stale_writer_cannot_append) ... ok
+test_two_valid_successors_of_one_parent (test_finality.Successors.test_two_valid_successors_of_one_parent) ... ok
+test_bad_input_fails_the_run (test_frames.Engines.test_bad_input_fails_the_run) ... ok
+test_every_opcode_is_classified (test_frames.Engines.test_every_opcode_is_classified) ... ok
+test_frames_do_not_share_state (test_frames.Engines.test_frames_do_not_share_state) ... ok
+test_results (test_frames.Engines.test_results) ... ok
+test_unsupported_is_not_an_evm_outcome (test_frames.Engines.test_unsupported_is_not_an_evm_outcome) ... ok
+test_committed_traces_match_the_literals (test_frames.Evidence.test_committed_traces_match_the_literals) ... ok
+test_first_divergence_names_the_step (test_frames.Evidence.test_first_divergence_names_the_step) ... ok
+test_unsupported_hides_nothing_before_it (test_frames.Evidence.test_unsupported_hides_nothing_before_it) ... ok
+test_a_gap_in_both_engines_is_rejected (test_frames.Gate.test_a_gap_in_both_engines_is_rejected) ... ok
+test_a_missing_row_is_rejected (test_frames.Gate.test_a_missing_row_is_rejected) ... ok
+test_a_shared_wrong_result_is_rejected (test_frames.Gate.test_a_shared_wrong_result_is_rejected) ... ok
+test_a_wrong_result_is_rejected (test_frames.Gate.test_a_wrong_result_is_rejected) ... ok
+test_a_wrong_step_with_the_right_result_is_rejected (test_frames.Gate.test_a_wrong_step_with_the_right_result_is_rejected) ... ok
+test_an_engine_crash_is_an_infrastructure_error (test_frames.Gate.test_an_engine_crash_is_an_infrastructure_error) ... ok
+test_an_unsupported_frame_is_rejected (test_frames.Gate.test_an_unsupported_frame_is_rejected) ... ok
+test_comparison_errors_are_not_divergences (test_frames.Gate.test_comparison_errors_are_not_divergences) ... ok
+test_full_agreement_passes (test_frames.Gate.test_full_agreement_passes) ... ok
+test_an_answer_to_another_request_is_no_progress (test_precompile_bridge.Bridge.test_an_answer_to_another_request_is_no_progress) ... ok
+test_answer_limit_is_the_engine_limit (test_precompile_bridge.Bridge.test_answer_limit_is_the_engine_limit) ... ok
+test_bad_input_stops_before_any_child_runs (test_precompile_bridge.Bridge.test_bad_input_stops_before_any_child_runs) ... ok
+test_byte_limit_is_unsupported (test_precompile_bridge.Bridge.test_byte_limit_is_unsupported) ... ok
+test_child_faults_stop_the_run (test_precompile_bridge.Bridge.test_child_faults_stop_the_run) ... ok
+test_dependent_calls_are_replayed_from_the_same_case (test_precompile_bridge.Bridge.test_dependent_calls_are_replayed_from_the_same_case) ... ok
+test_halted_is_an_answer_but_a_backend_refusal_ends_the_case (test_precompile_bridge.Bridge.test_halted_is_an_answer_but_a_backend_refusal_ends_the_case) ... ok
+test_order_dedupe_and_stats_over_mixed_cases (test_precompile_bridge.Bridge.test_order_dedupe_and_stats_over_mixed_cases) ... ok
+test_the_deadline_covers_all_rounds (test_precompile_bridge.Bridge.test_the_deadline_covers_all_rounds) ... ok
+test_without_a_backend_the_engine_runs_without_native (test_precompile_bridge.Bridge.test_without_a_backend_the_engine_runs_without_native) ... ok
+test_signed_transaction_hashes_twice (test_precompile_bridge.Real.test_signed_transaction_hashes_twice)
+The signed vector of tests/test_tx_vectors.json calls code that returns sha256(sha256(calldata)). ... skipped 'Set TX_PYTHON, TX_DECODE, BEVM_TX and NATIVE_PRECOMPILE for the real run'
+test_an_answer_that_does_not_match_is_not_used (test_precompile_bridge.RealEngine.test_an_answer_that_does_not_match_is_not_used) ... ok
+test_the_engine_stops_at_its_own_answer_limit (test_precompile_bridge.RealEngine.test_the_engine_stops_at_its_own_answer_limit) ... ok
+test_frozen_empty_list (test_rejection_order.RejectionOrder.test_frozen_empty_list) ... skipped 'Needs TX_PYTHON libraries and TX_DECODE'
+test_order (test_rejection_order.RejectionOrder.test_order) ... skipped 'Needs TX_PYTHON libraries and TX_DECODE'
+test_candidate_is_complete_private_and_reproducible (test_release_package.Build.test_candidate_is_complete_private_and_reproducible) ... ok
+test_changed_checkouts_are_refused (test_release_package.Checkout.test_changed_checkouts_are_refused) ... ok
+test_output_must_be_new_and_outside_the_checkout (test_release_package.Checkout.test_output_must_be_new_and_outside_the_checkout) ... ok
+test_replay_of_another_commit_is_stale (test_release_package.Checkout.test_replay_of_another_commit_is_stale) ... ok
+test_bad_replays_are_refused (test_release_package.Replay.test_bad_replays_are_refused) ... ok
+test_tampered_candidates_are_refused (test_release_package.Verify.test_tampered_candidates_are_refused) ... ok
+test_changed_expected_output_is_an_error (test_repro.Falsify.test_changed_expected_output_is_an_error) ... ok
+test_changed_frame_expectation_fails (test_repro.Falsify.test_changed_frame_expectation_fails) ... ok
+test_complete_control_passes (test_repro.Falsify.test_complete_control_passes) ... ok
+test_duplicate_result_is_an_error (test_repro.Falsify.test_duplicate_result_is_an_error) ... ok
+test_missing_result_fails (test_repro.Falsify.test_missing_result_fails) ... ok
+test_shortened_selection_is_an_error (test_repro.Falsify.test_shortened_selection_is_an_error) ... ok
+test_unsupported_result_fails (test_repro.Falsify.test_unsupported_result_fails) ... ok
+test_faults_are_refused (test_sprint_replay.Check.test_faults_are_refused) ... ok
+test_rows_must_match_their_summary (test_sprint_replay.Check.test_rows_must_match_their_summary) ... ok
+test_whole_run_passes (test_sprint_replay.Check.test_whole_run_passes) ... ok
+test_existing_output_is_refused (test_sprint_replay.Usage.test_existing_output_is_refused) ... ok
+test_changed_or_shortened_inputs_stop_the_run (test_state_baseline.Harness.test_changed_or_shortened_inputs_stop_the_run) ... ok
+test_correct_answers_pass_in_any_order (test_state_baseline.Harness.test_correct_answers_pass_in_any_order) ... ok
+test_each_wrong_field_fails (test_state_baseline.Harness.test_each_wrong_field_fails) ... ok
+test_malformed_replies_are_errors (test_state_baseline.Harness.test_malformed_replies_are_errors) ... ok
+test_missing_crash_and_timeout_are_distinct (test_state_baseline.Harness.test_missing_crash_and_timeout_are_distinct) ... ok
+test_only_the_expected_validation_class_passes (test_state_baseline.Harness.test_only_the_expected_validation_class_passes) ... ok
+test_quantity_spelling_and_zero_slots_do_not_matter (test_state_baseline.Harness.test_quantity_spelling_and_zero_slots_do_not_matter) ... ok
+test_reason_table_maps_whole_engine_messages (test_state_baseline.Harness.test_reason_table_maps_whole_engine_messages) ... ok
+test_rejecting_a_valid_transaction_fails (test_state_baseline.Harness.test_rejecting_a_valid_transaction_fails) ... ok
+test_reviewed_revm_reasons_name_one_exception_each (test_state_baseline.Harness.test_reviewed_revm_reasons_name_one_exception_each) ... ok
+test_second_root_program_is_compared (test_state_baseline.Harness.test_second_root_program_is_compared) ... ok
+test_unattributable_output_stops_the_run (test_state_baseline.Harness.test_unattributable_output_stops_the_run) ... ok
+test_unsupported_and_error_are_never_rejections (test_state_baseline.Harness.test_unsupported_and_error_are_never_rejections) ... ok
+test_frozen_selection (test_state_baseline.Manifest.test_frozen_selection) ... ok
+test_published_values (test_state_baseline.Roots.test_published_values) ... skipped 'needs the pinned trie environment, see adapters/state/README.md'
+test_an_unrecoverable_authority_is_sent_as_0x (test_state_blood.Driver.test_an_unrecoverable_authority_is_sent_as_0x) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_bad_input_stops_before_any_child_runs (test_state_blood.Driver.test_bad_input_stops_before_any_child_runs) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_bad_signature_is_an_ethereum_rejection (test_state_blood.Driver.test_bad_signature_is_an_ethereum_rejection) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_child_faults_stop_the_run_and_are_never_rejections (test_state_blood.Driver.test_child_faults_stop_the_run_and_are_never_rejections) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_engine_gets_explicit_fields_and_the_recovered_sender (test_state_blood.Driver.test_engine_gets_explicit_fields_and_the_recovered_sender) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_integer_with_a_leading_zero_is_a_decoder_error (test_state_blood.Driver.test_integer_with_a_leading_zero_is_a_decoder_error) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_real_decoder_gives_the_same_fields (test_state_blood.Driver.test_real_decoder_gives_the_same_fields) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_refusals_keep_input_order_and_never_reach_the_engine (test_state_blood.Driver.test_refusals_keep_input_order_and_never_reach_the_engine) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_a_reverting_child_and_a_successful_one (test_state_exec.SignedTransactions.test_a_reverting_child_and_a_successful_one) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_legacy_call_writes_logs_and_returns (test_state_exec.SignedTransactions.test_legacy_call_writes_logs_and_returns) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_refusals_carry_no_state (test_state_exec.SignedTransactions.test_refusals_carry_no_state) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_sample_replies_equal_revm (test_state_exec.SignedTransactions.test_sample_replies_equal_revm)
+Includes output, which the fixtures do not publish. ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_type_1_clears_a_warm_slot_for_a_refund (test_state_exec.SignedTransactions.test_type_1_clears_a_warm_slot_for_a_refund) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_type_2_transfer (test_state_exec.SignedTransactions.test_type_2_transfer) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_kept_child_removes_it (test_touch.TouchedAccounts.test_a_kept_child_removes_it) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_reverted_child_keeps_it (test_touch.TouchedAccounts.test_a_reverted_child_keeps_it) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_reverted_root_keeps_it (test_touch.TouchedAccounts.test_a_reverted_root_keeps_it) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_touch_outside_the_reverted_child_counts (test_touch.TouchedAccounts.test_a_touch_outside_the_reverted_child_counts) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_an_absent_account_stays_absent (test_touch.TouchedAccounts.test_an_absent_account_stays_absent) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_call_and_staticcall_remove_it (test_touch.TouchedAccounts.test_call_and_staticcall_remove_it) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_callcode_and_delegatecall_do_not_touch_the_code_account (test_touch.TouchedAccounts.test_callcode_and_delegatecall_do_not_touch_the_code_account) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_empty (test_trie.Commitment.test_empty) ... ok
+test_log_order_changes_the_hash (test_trie.Commitment.test_log_order_changes_the_hash) ... ok
+test_order_padding_and_zero_slots_do_not_change_the_root (test_trie.Commitment.test_order_padding_and_zero_slots_do_not_change_the_root) ... ok
+test_published_fixture (test_trie.Commitment.test_published_fixture) ... ok
+test_python_trie_agrees (test_trie.Commitment.test_python_trie_agrees) ... skipped 'pinned trie and rlp are not installed'
+test_refused_lines_keep_their_id_and_place (test_trie.Commitment.test_refused_lines_keep_their_id_and_place) ... ok
+test_refused_text (test_trie.Commitment.test_refused_text) ... ok
+test_accepting_malformed_bytes_is_not_repaired (test_tx.Adapter.test_accepting_malformed_bytes_is_not_repaired) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_independent_transactions_recover_sender_hash_and_gas (test_tx.Adapter.test_independent_transactions_recover_sender_hash_and_gas) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_missing_field_is_a_disagreement (test_tx.Adapter.test_missing_field_is_a_disagreement) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_signature_errors_belong_to_the_adapter (test_tx.Adapter.test_signature_errors_belong_to_the_adapter) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_wrong_field_is_a_disagreement (test_tx.Adapter.test_wrong_field_is_a_disagreement) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_wrong_list_is_a_disagreement (test_tx.Adapter.test_wrong_list_is_a_disagreement) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_crash_is_reported (test_tx.Harness.test_crash_is_reported) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_generic_rejection_only_matches_its_own_class (test_tx.Harness.test_generic_rejection_only_matches_its_own_class) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_infrastructure_failures_are_never_rejections (test_tx.Harness.test_infrastructure_failures_are_never_rejections) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_right_answers_score_94_and_only_txbytes_is_sent (test_tx.Harness.test_right_answers_score_94_and_only_txbytes_is_sent) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_timeout_is_reported (test_tx.Harness.test_timeout_is_reported) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_unsupported_is_reported (test_tx.Harness.test_unsupported_is_reported) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_batch_answers_in_order (test_tx.Native.test_batch_answers_in_order) ... skipped 'Set TX_DECODE and TX_PYTHON for native checks'
+test_every_truncation_and_trailing_byte_is_rejected (test_tx.Native.test_every_truncation_and_trailing_byte_is_rejected) ... skipped 'Set TX_DECODE and TX_PYTHON for native checks'
+test_list_fields_are_reported (test_tx.Native.test_list_fields_are_reported) ... skipped 'Set TX_DECODE and TX_PYTHON for native checks'
+test_malformed_controls_get_their_own_error (test_tx.Native.test_malformed_controls_get_their_own_error) ... skipped 'Set TX_DECODE and TX_PYTHON for native checks'
+test_valid_transactions_are_not_rejected (test_tx.Native.test_valid_transactions_are_not_rejected) ... skipped 'Set TX_DECODE and TX_PYTHON for native checks'
+test_authorities_match_libsecp256k1 (test_typed_execution.Recovery.test_authorities_match_libsecp256k1) ... skipped 'TX_PYTHON lacks adapters/tx/requirements.txt'
+test_a_flipped_parity_never_delegates_the_signer (test_typed_execution.TypedTransactions.test_a_flipped_parity_never_delegates_the_signer) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_target_runs_the_code_it_delegates_to_in_the_same_transaction (test_typed_execution.TypedTransactions.test_a_target_runs_the_code_it_delegates_to_in_the_same_transaction) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_a_tuple_delegates_an_existing_account (test_typed_execution.TypedTransactions.test_a_tuple_delegates_an_existing_account) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_an_authority_with_real_code_is_skipped (test_typed_execution.TypedTransactions.test_an_authority_with_real_code_is_skipped) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_bad_tuples_are_skipped_and_still_charged (test_typed_execution.TypedTransactions.test_bad_tuples_are_skipped_and_still_charged) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_blob_refusals (test_typed_execution.TypedTransactions.test_blob_refusals) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_blob_transaction_pays_for_its_blob_and_sees_the_hash (test_typed_execution.TypedTransactions.test_blob_transaction_pays_for_its_blob_and_sees_the_hash) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_the_zero_address_clears_a_delegation (test_typed_execution.TypedTransactions.test_the_zero_address_clears_a_delegation) ... skipped 'Set TX_DECODE and BEVM_TX, and see adapters/tx/README.md'
+test_one_gas_short (test_vm_arithmetic.Engines.test_one_gas_short) ... ok
+test_results_at_exact_gas (test_vm_arithmetic.Engines.test_results_at_exact_gas) ... ok
+test_underflow (test_vm_arithmetic.Engines.test_underflow) ... ok
+test_literals (test_vm_arithmetic.Oracle.test_literals) ... ok
+test_a_hostile_jump_loop_is_cheap (test_vm_flow.Flow.test_a_hostile_jump_loop_is_cheap) ... ok
+test_bit_heights_and_gas (test_vm_flow.Flow.test_bit_heights_and_gas) ... ok
+test_bit_literals (test_vm_flow.Flow.test_bit_literals) ... ok
+test_bit_operands_against_python (test_vm_flow.Flow.test_bit_operands_against_python) ... ok
+test_dup_and_swap_heights (test_vm_flow.Flow.test_dup_and_swap_heights) ... ok
+test_iszero (test_vm_flow.Flow.test_iszero) ... ok
+test_jumps (test_vm_flow.Flow.test_jumps) ... ok
+test_jumps_in_the_largest_code_end (test_vm_flow.Flow.test_jumps_in_the_largest_code_end) ... ok
+test_pc_gas_jumpdest (test_vm_flow.Flow.test_pc_gas_jumpdest) ... ok
+test_stack_limit_and_gas (test_vm_flow.Flow.test_stack_limit_and_gas) ... ok
+test_every_line (test_vm_hosted.Hosted.test_every_line) ... skipped 'set BEVM_HOSTED'
+test_bevm (test_vm_memory.Memory.test_bevm) ... ok
+test_revm (test_vm_memory.Memory.test_revm) ... ok
+test_every_step_agrees (test_vm_random.Random.test_every_step_agrees) ... ok
+
+----------------------------------------------------------------------
+Ran 265 tests in 82.127s
+
+OK (skipped=75)
+test_adapter_protocol (test_parity.Harness.test_adapter_protocol) ... ok
+test_archive_and_selection (test_parity.Harness.test_archive_and_selection) ... ok
+test_invalid_index (test_parity.Harness.test_invalid_index) ... ok
+test_missing_duplicate_extra_and_failures (test_parity.Harness.test_missing_duplicate_extra_and_failures) ... ok
+test_packaged_inventory (test_parity.Harness.test_packaged_inventory) ... ok
+test_correctness_before_speed (test_roadmap.Roadmap.test_correctness_before_speed) ... ok
+test_lost_reply_and_conflicts (test_roadmap.Roadmap.test_lost_reply_and_conflicts) ... ok
+test_paired_screen (test_roadmap.Roadmap.test_paired_screen) ... ok
+test_run_and_fault (test_roadmap.Roadmap.test_run_and_fault) ... ok
+test_scope (test_roadmap.Roadmap.test_scope) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.159s
+
+OK
+Two valid successors from one parent. The version check admits only the first.
+10000 length-four traces checked in the toy model only.
