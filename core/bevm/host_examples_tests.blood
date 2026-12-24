@@ -1,0 +1,550 @@
+/// Worked host examples through the public API. Gas, words and logs are derived by hand from the EIPs, not from the handlers.
+/// Prices: PUSH0 2, other PUSH 3, NOT 3, one-word MSTORE 3 + 3, RETURN and REVERT 0 without expansion.
+namespace bevm
+
+priv const HX_ME: u64 = 0xaa
+priv const HX_OTHER: u64 = 0xbb
+
+/// PUSH0 MSTORE PUSH1 32 PUSH0 RETURN. 2 + 6 + 3 + 2 = 13 gas.
+priv const HX_RETURN_TOP: [u8; 6] = [0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+
+/// Slot 0 := 0, transient 0 := 5, an empty LOG0, then BALANCE of 0xbb.
+/// With slot 0 at 1 and all cold: (4 + 2100 + 2900) + (5 + 100) + (4 + 375) + (3 + 2600) = 8091.
+priv const HX_EFFECTS: [u8; 13] = [0x5f, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0, 0x60, 0xbb, 0x31]
+
+priv fn hx_ctx(is_static: bool) -> CallContext {
+    CallContext { address: Word.of(HX_ME), caller: Word.of(0xcc), value: Word.of(0), is_static }
+}
+
+priv fn hx_env(number: u64) -> Env {
+    Env {
+        chain_id: Word.of(1)
+        number
+        timestamp: 1
+        beneficiary: Word.of(0xc0)
+        gas_limit: 30000000
+        base_fee: Word.of(1)
+        prevrandao: Word.of(1)
+        blob_base_fee: Word.of(1)
+        hashes: []
+        origin: Word.of(0xcc)
+        gas_price: Word.of(1)
+        blob_hashes: []
+    }
+}
+
+priv fn hx_run(code: [u8], gas: u64, mut s: State) -> Outcome {
+    execute_in(Frame.new(gas), .Osaka, code, hx_ctx(false), hx_env(1000), mut s)
+}
+
+priv fn hx_run_static(code: [u8], gas: u64, mut s: State) -> Outcome {
+    execute_in(Frame.new(gas), .Osaka, code, hx_ctx(true), hx_env(1000), mut s)
+}
+
+priv fn hx_join(first: [u8], second: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in first { out.push(b) }
+    for b in second { out.push(b) }
+    out
+}
+
+priv fn hx_key(slot: u64) -> StorageKey {
+    StorageKey { address: Word.of(HX_ME), slot: Word.of(slot) }
+}
+
+/// A complete state whose slot 0 started this transaction at `value`.
+priv fn hx_stored(value: u64) -> State {
+    let s = State.new(true)
+    s.load_slot(hx_key(0), Word.of(value))
+    s
+}
+
+/// `original * 1000 + current` of slot 0 for small values. 999999 when missing.
+priv fn hx_slot(s: State) -> u64 {
+    let found = s.slot(hx_key(0)) catch { Missing {} => return 999999 }
+    found.original.d * 1000 + found.current.d
+}
+
+/// 32 bytes of output, read back as a word.
+priv fn hx_word(o: Outcome) -> Word {
+    let limbs: Vec<u64> = [0, 0, 0, 0]
+    for i in 0..32 { limbs[i / 8] = limbs[i / 8] << 8 | o.output[i].to_u64() }
+    Word { a: limbs[0], b: limbs[1], c: limbs[2], d: limbs[3] }
+}
+
+priv fn hx_account(nonce: u64, balance: u64, move code: Vec<u8>) -> Option<Account> {
+    .Some(Account { nonce, balance: Word.of(balance), code })
+}
+
+// 1. SSTORE
+
+test "host example: sstore zero to one is 22105 gas exactly" {
+    // PUSH1 1, PUSH0, SSTORE: 3 + 2 + 2100 cold + 20000 set.
+    let code: [u8; 4] = [0x60, 0x01, 0x5f, 0x55]
+    let s = State.new(true)
+    let done = hx_run(code, 22105, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert hx_slot(s) == 1
+    assert s.refund == 0
+    let short = State.new(true)
+    assert hx_run(code, 22104, mut short).halt == Halt.OutOfGas
+    assert hx_slot(short) == 0
+}
+
+test "host example: sstore one to zero is 5004 gas and refunds 4800" {
+    // PUSH0, PUSH0, SSTORE: 2 + 2 + 2100 cold + 2900 reset.
+    let code: [u8; 3] = [0x5f, 0x5f, 0x55]
+    let s = hx_stored(1)
+    let done = hx_run(code, 5004, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert hx_slot(s) == 1000
+    assert s.refund == 4800
+    let short = hx_stored(1)
+    assert hx_run(code, 5003, mut short).halt == Halt.OutOfGas
+    assert hx_slot(short) == 1001
+    assert short.refund == 0
+}
+
+test "host example: sstore of the same value costs only access" {
+    // 3 + 2 + 2100 cold + 100 = 2205. Warm: 3 + 2 + 100 = 105.
+    let code: [u8; 4] = [0x60, 0x01, 0x5f, 0x55]
+    let s = hx_stored(1)
+    assert hx_run(code, 10000, mut s).gas_left == 7795
+    assert hx_run(code, 10000, mut s).gas_left == 9895
+    assert hx_slot(s) == 1001
+    assert s.refund == 0
+}
+
+test "host example: a warm slot skips the 2100 surcharge" {
+    // 3 + 2 + 20000.
+    let s = State.new(true)
+    assert s.warm_slot(hx_key(0))
+    let done = hx_run([0x60, 0x01, 0x5f, 0x55], 20005, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+}
+
+test "host example: dirty slots cost 100 and settle the refund" {
+    // From 0. 0 -> 1 -> 0: 22105 + (2 + 2 + 100) = 22209, refund 20000 - 100 = 19900.
+    let back = State.new(true)
+    let done = hx_run([0x60, 0x01, 0x5f, 0x55, 0x5f, 0x5f, 0x55], 30000, mut back)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 7791
+    assert back.refund == 19900
+    assert hx_slot(back) == 0
+
+    // 0 -> 1 -> 2: 22105 + (3 + 2 + 100) = 22210, no refund.
+    let on = State.new(true)
+    assert hx_run([0x60, 0x01, 0x5f, 0x55, 0x60, 0x02, 0x5f, 0x55], 30000, mut on).gas_left == 7790
+    assert on.refund == 0
+    assert hx_slot(on) == 2
+
+    // From 1. 1 -> 0 -> 1: 5004 + 105 = 5109, refund 4800 - 4800 + (2900 - 100) = 2800.
+    let restored = hx_stored(1)
+    assert hx_run([0x5f, 0x5f, 0x55, 0x60, 0x01, 0x5f, 0x55], 10000, mut restored).gas_left == 4891
+    assert restored.refund == 2800
+
+    // 1 -> 0 -> 2: 5109, and the clearing refund is taken back.
+    let refilled = hx_stored(1)
+    assert hx_run([0x5f, 0x5f, 0x55, 0x60, 0x02, 0x5f, 0x55], 10000, mut refilled).gas_left == 4891
+    assert refilled.refund == 0
+
+    // 1 -> 2 -> 0: 5005 + 104 = 5109, refund 4800.
+    let cleared = hx_stored(1)
+    assert hx_run([0x60, 0x02, 0x5f, 0x55, 0x5f, 0x5f, 0x55], 10000, mut cleared).gas_left == 4891
+    assert cleared.refund == 4800
+}
+
+test "host example: sstore needs more than the 2300 stipend" {
+    // A warm no-op costs 5 + 100, but 2300 left at SSTORE is refused and 2301 is enough.
+    let code: [u8; 4] = [0x60, 0x01, 0x5f, 0x55]
+    let s = hx_stored(1)
+    assert s.warm_slot(hx_key(0))
+    assert hx_run(code, 2305, mut s).halt == Halt.OutOfGas
+    let done = hx_run(code, 2306, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 2201
+}
+
+// 2. Reads
+
+test "host example: sload is 2100 cold then 100 warm" {
+    // (2 + 2100) + (2 + 100) + 13 = 2217.
+    let code = hx_join([0x5f, 0x54, 0x5f, 0x54], HX_RETURN_TOP)
+    let s = hx_stored(7)
+    let done = hx_run(code, 2217, mut s)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 0
+    assert hx_word(done) == Word.of(7)
+    let short = hx_stored(7)
+    assert hx_run(code, 2216, mut short).halt == Halt.OutOfGas
+}
+
+test "host example: account reads share one warm set" {
+    // BALANCE cold 3 + 2600, then EXTCODESIZE and EXTCODEHASH warm at 3 + 100 each: 2809.
+    let s = State.new(true)
+    s.load_account(Word.of(HX_OTHER), hx_account(1, 9, [0x61, 0x62, 0x63]))
+    let done = hx_run([0x60, 0xbb, 0x31, 0x60, 0xbb, 0x3b, 0x60, 0xbb, 0x3f], 2809, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert !s.warm_account(Word.of(HX_OTHER))
+
+    // Each value alone, warm: 3 + 100 + 13 = 116.
+    let balance = hx_run(hx_join([0x60, 0xbb, 0x31], HX_RETURN_TOP), 116, mut s)
+    assert balance.gas_left == 0
+    assert hx_word(balance) == Word.of(9)
+    assert hx_word(hx_run(hx_join([0x60, 0xbb, 0x3b], HX_RETURN_TOP), 116, mut s)) == Word.of(3)
+    // keccak256("abc")
+    assert hx_word(hx_run(hx_join([0x60, 0xbb, 0x3f], HX_RETURN_TOP), 116, mut s)) == Word {
+        a: 0x4e03657aea45a94f
+        b: 0xc7d47ba826c8d667
+        c: 0xc0d1e6e33a64a036
+        d: 0xec44f58fa12d6c45
+    }
+}
+
+test "host example: an address is the low 160 bits of its word" {
+    // PUSH32 with 0xff in the 12 high bytes, then the 20 address bytes 1 to 20.
+    let code: Vec<u8> = [0x7f]
+    for _ in 0..12 { code.push(0xff) }
+    for i in 1..21 { code.push(i.to_u8()) }
+    code.push(0x31)
+    let address = Word { a: 0, b: 0x01020304, c: 0x05060708090a0b0c, d: 0x0d0e0f1011121314 }
+    let s = State.new(true)
+    s.load_account(address, hx_account(0, 9, []))
+    assert hx_word(hx_run(hx_join(code, HX_RETURN_TOP), 10000, mut s)) == Word.of(9)
+    assert !s.warm_account(address)
+}
+
+test "host example: every account opcode tells full-width addresses apart" {
+    // The two accounts differ only in the top byte of the 20.
+    let address = Word { a: 0, b: 0x01020304, c: 0x05060708090a0b0c, d: 0x0d0e0f1011121314 }
+    let near = Word { a: 0, b: 0x02020304, c: 0x05060708090a0b0c, d: 0x0d0e0f1011121314 }
+    let push: Vec<u8> = [0x73]
+    for i in 1..21 { push.push(i.to_u8()) }
+    // BALANCE and EXTCODESIZE of the first account: 9 and 2, not 7 and 1.
+    let s = State.new(false)
+    s.load_account(address, hx_account(1, 9, [0xab, 0xcd]))
+    s.load_account(near, hx_account(1, 7, [0xef]))
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x31]), HX_RETURN_TOP), 10000, mut s)) == Word.of(9)
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x3b]), HX_RETURN_TOP), 10000, mut s)) == Word.of(2)
+    // EXTCODECOPY of 2 bytes to 0, then RETURN them: PUSH1 2 PUSH0 PUSH0 before the address.
+    let copy = hx_join(hx_join([0x60, 0x02, 0x5f, 0x5f], push), [0x3c, 0x60, 0x02, 0x5f, 0xf3])
+    assert hx_run(copy, 10000, mut s).output == [0xab, 0xcd]
+    // An absent account hashes to zero. Its neighbour, which has code, does not.
+    let t = State.new(true)
+    t.load_account(near, hx_account(1, 7, [0xef]))
+    assert hx_word(hx_run(hx_join(hx_join(push, [0x3f]), HX_RETURN_TOP), 10000, mut t)) == Word.of(0)
+    assert t.warm_account(near)
+}
+
+test "host example: extcodecopy pads with zeros over old memory" {
+    // Fill a word with ones: PUSH0 NOT PUSH0 MSTORE, 2 + 3 + 2 + 6 = 13.
+    // Copy 4 bytes from code offset 1: 3 + 3 + 2 + 3, 2600 cold, 3 for one word = 2614. Return 5 bytes: 5.
+    let code: [u8; 16] = [
+        0x5f, 0x19, 0x5f, 0x52, 0x60, 0x04, 0x60, 0x01, 0x5f, 0x60, 0xbb, 0x3c, 0x60, 0x05, 0x5f, 0xf3
+    ]
+    let s = State.new(true)
+    s.load_account(Word.of(HX_OTHER), hx_account(1, 0, [0x11, 0x22, 0x33]))
+    let done = hx_run(code, 2632, mut s)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 0
+    assert done.output == [0x22, 0x33, 0x00, 0x00, 0xff]
+    // Warm now: 2632 - 2600 + 100 = 132.
+    assert hx_run(code, 132, mut s).halt == Halt.Return
+    assert hx_run(code, 131, mut s).halt == Halt.OutOfGas
+}
+
+test "host example: extcodehash separates empty from codeless" {
+    let code = hx_join([0x60, 0xbb, 0x3f], HX_RETURN_TOP)
+    // keccak256 of no bytes
+    let empty_hash = Word {
+        a: 0xc5d2460186f7233c
+        b: 0x927e7db2dcc703c0
+        c: 0xe500b653ca82273b
+        d: 0x7bfad8045d85a470
+    }
+    let absent = State.new(true)
+    absent.load_account(Word.of(HX_OTHER), .None)
+    assert hx_word(hx_run(code, 10000, mut absent)) == Word.of(0)
+    let empty = State.new(true)
+    empty.load_account(Word.of(HX_OTHER), hx_account(0, 0, []))
+    assert hx_word(hx_run(code, 10000, mut empty)) == Word.of(0)
+    let funded = State.new(true)
+    funded.load_account(Word.of(HX_OTHER), hx_account(0, 1, []))
+    assert hx_word(hx_run(code, 10000, mut funded)) == empty_hash
+    let used = State.new(true)
+    used.load_account(Word.of(HX_OTHER), hx_account(1, 0, []))
+    assert hx_word(hx_run(code, 10000, mut used)) == empty_hash
+}
+
+test "host example: selfbalance does not warm the account" {
+    // SELFBALANCE 5, ADDRESS 2, BALANCE 2600 because still cold: 2607.
+    let s = State.new(true)
+    s.load_account(Word.of(HX_ME), hx_account(1, 9, []))
+    let done = hx_run([0x47, 0x30, 0x31], 2607, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert hx_word(hx_run(hx_join([0x47], HX_RETURN_TOP), 18, mut s)) == Word.of(9)
+}
+
+// 3. Logs and static calls
+
+test "host example: log0 records its bytes and emitter" {
+    // MSTORE 0x2a at 0: 3 + 2 + 6. PUSH1 2, PUSH1 30, LOG0: 6 + 375 + 8 * 2. Total 408.
+    let code: [u8; 9] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x02, 0x60, 0x1e, 0xa0]
+    let s = State.new(true)
+    let done = hx_run(code, 408, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert s.logs == [Log { address: Word.of(HX_ME), topics: [], data: [0x00, 0x2a] }]
+    let short = State.new(true)
+    assert hx_run(code, 407, mut short).halt == Halt.OutOfGas
+    assert short.logs.is_empty()
+}
+
+test "host example: log4 keeps topics in stack order" {
+    // Four PUSH1 12, PUSH1 1 and PUSH0 5, 375 + 4 * 375 + 8, one new word 3: 1903.
+    let code: [u8; 12] = [0x60, 0x04, 0x60, 0x03, 0x60, 0x02, 0x60, 0x01, 0x60, 0x01, 0x5f, 0xa4]
+    let s = State.new(true)
+    let done = hx_run(code, 1903, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert s.logs == [Log {
+        address: Word.of(HX_ME)
+        topics: [Word.of(1), Word.of(2), Word.of(3), Word.of(4)]
+        data: [0x00]
+    }]
+    let short = State.new(true)
+    assert hx_run(code, 1902, mut short).halt == Halt.OutOfGas
+}
+
+test "host example: a static frame cannot write or log" {
+    let s = hx_stored(1)
+    s.transient_set(hx_key(0), Word.of(9))
+    s.add_log(Log { address: Word.of(HX_OTHER), topics: [], data: [] })
+    s.add_refund(7)
+    let mark = s.journal.len()
+    let sstore = hx_run_static([0x5f, 0x5f, 0x55], 100000, mut s)
+    assert sstore.halt == Halt.StaticViolation
+    assert sstore.gas_left == 0
+    assert hx_run_static([0x5f, 0x5f, 0x5d], 100000, mut s).halt == Halt.StaticViolation
+    assert hx_run_static([0x5f, 0x5f, 0xa0], 100000, mut s).halt == Halt.StaticViolation
+    assert hx_run_static([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0xa4], 100000, mut s).halt == Halt.StaticViolation
+    assert hx_slot(s) == 1001
+    assert s.transient_get(hx_key(0)) == Word.of(9)
+    assert s.logs.len() == 1
+    assert s.refund == 7
+    assert s.journal.len() == mark
+    assert s.warm_slot(hx_key(0))
+    // Reads are still allowed.
+    assert hx_run_static([0x5f, 0x54, 0x5f, 0x5c], 100000, mut s).halt == Halt.Stop
+}
+
+// 4. Rollback
+
+/// The caller had transient 9, one log and refund 7 before the frame. Warm sets are checked last because asking warms.
+priv fn hx_is_untouched(mut s: State, mark: u64) -> bool {
+    hx_slot(s) == 1001 && s.transient_get(hx_key(0)) == Word.of(9) && s.logs.len() == 1 && s.refund == 7
+        && s.journal.len() == mark && s.warm_slot(hx_key(0)) && s.warm_account(Word.of(HX_OTHER))
+}
+
+priv fn hx_caller_state() -> State {
+    let s = hx_stored(1)
+    s.transient_set(hx_key(0), Word.of(9))
+    s.add_log(Log { address: Word.of(HX_OTHER), topics: [], data: [] })
+    s.add_refund(7)
+    s
+}
+
+test "host example: a failed frame undoes every effect" {
+    // PUSH0 PUSH0 REVERT adds 4 to 8091.
+    let reverted = hx_caller_state()
+    let mark = reverted.journal.len()
+    let done = hx_run(hx_join(HX_EFFECTS, [0x5f, 0x5f, 0xfd]), 10000, mut reverted)
+    assert done.halt == Halt.Revert
+    assert done.gas_left == 1905
+    assert hx_is_untouched(mut reverted, mark)
+
+    // MSTORE at 2^256 - 1 is unpayable.
+    let spent = hx_caller_state()
+    let short = hx_run(hx_join(HX_EFFECTS, [0x5f, 0x5f, 0x19, 0x52]), 100000, mut spent)
+    assert short.halt == Halt.OutOfGas
+    assert short.gas_left == 0
+    assert hx_is_untouched(mut spent, mark)
+
+    let refused = hx_caller_state()
+    assert hx_run(hx_join(HX_EFFECTS, [0xf1]), 100000, mut refused).halt == Halt.Unsupported { op: 0xf1 }
+    assert hx_is_untouched(mut refused, mark)
+}
+
+test "host example: an outer checkpoint undoes a successful frame" {
+    let s = hx_caller_state()
+    let mark = s.journal.len()
+    let outer = s.checkpoint()
+    let done = hx_run(HX_EFFECTS, 8091, mut s)
+    assert done.halt == Halt.Stop
+    assert done.gas_left == 0
+    assert hx_slot(s) == 1000
+    assert s.transient_get(hx_key(0)) == Word.of(5)
+    assert s.logs.len() == 2
+    assert s.refund == 4807
+    assert !s.warm_account(Word.of(HX_OTHER))
+    s.rollback(outer)?
+    assert hx_is_untouched(mut s, mark)
+}
+
+// 5. Missing data
+
+/// The halt of `code` when the prestate lists nothing.
+priv fn hx_unlisted(code: [u8], complete: bool) -> Outcome {
+    let s = State.new(complete)
+    hx_run(code, 100000, mut s)
+}
+
+test "host example: missing state is unsupported and never zero" {
+    assert hx_unlisted([0x60, 0xbb, 0x31], false).halt == Halt.Unsupported { op: 0x31 }
+    assert hx_unlisted([0x60, 0xbb, 0x3b], false).halt == Halt.Unsupported { op: 0x3b }
+    assert hx_unlisted([0x60, 0x01, 0x5f, 0x5f, 0x60, 0xbb, 0x3c], false).halt == Halt.Unsupported { op: 0x3c }
+    assert hx_unlisted([0x60, 0xbb, 0x3f], false).halt == Halt.Unsupported { op: 0x3f }
+    assert hx_unlisted([0x47], false).halt == Halt.Unsupported { op: 0x47 }
+    assert hx_unlisted([0x5f, 0x54], false).halt == Halt.Unsupported { op: 0x54 }
+    assert hx_unlisted([0x5f, 0x5f, 0x55], false).halt == Halt.Unsupported { op: 0x55 }
+}
+
+test "host example: the same code on a complete state reads zero" {
+    assert hx_word(hx_unlisted(hx_join([0x60, 0xbb, 0x31], HX_RETURN_TOP), true)) == Word.of(0)
+    assert hx_word(hx_unlisted(hx_join([0x60, 0xbb, 0x3b], HX_RETURN_TOP), true)) == Word.of(0)
+    assert hx_word(hx_unlisted(hx_join([0x60, 0xbb, 0x3f], HX_RETURN_TOP), true)) == Word.of(0)
+    assert hx_word(hx_unlisted(hx_join([0x47], HX_RETURN_TOP), true)) == Word.of(0)
+    assert hx_word(hx_unlisted(hx_join([0x5f, 0x54], HX_RETURN_TOP), true)) == Word.of(0)
+    assert hx_unlisted([0x60, 0x01, 0x5f, 0x5f, 0x60, 0xbb, 0x3c], true).halt == Halt.Stop
+    assert hx_unlisted([0x5f, 0x5f, 0x55], true).halt == Halt.Stop
+}
+
+test "host example: a slot is known when its account is absent" {
+    let code = hx_join([0x5f, 0x54], HX_RETURN_TOP)
+    let absent = State.new(false)
+    absent.load_account(Word.of(HX_ME), .None)
+    assert hx_word(hx_run(code, 100000, mut absent)) == Word.of(0)
+    let present = State.new(false)
+    present.load_account(Word.of(HX_ME), hx_account(1, 0, []))
+    assert hx_run(code, 100000, mut present).halt == Halt.Unsupported { op: 0x54 }
+}
+
+test "host example: out of gas beats missing" {
+    // 3 + 2600 for BALANCE and 2 + 2100 for SLOAD.
+    let s = State.new(false)
+    assert hx_run([0x60, 0xbb, 0x31], 2602, mut s).halt == Halt.OutOfGas
+    assert hx_run([0x60, 0xbb, 0x31], 2603, mut s).halt == Halt.Unsupported { op: 0x31 }
+    assert hx_run([0x5f, 0x54], 2101, mut s).halt == Halt.OutOfGas
+    assert hx_run([0x5f, 0x54], 2102, mut s).halt == Halt.Unsupported { op: 0x54 }
+}
+
+// 6. Block and blob hashes
+
+priv fn hx_in_env(push: [u8], op: u8, env: Env, gas: u64) -> Outcome {
+    let code = hx_join(push, [op])
+    let s = State.new(true)
+    execute_in(Frame.new(gas), .Osaka, hx_join(code, HX_RETURN_TOP), hx_ctx(false), env, mut s)
+}
+
+test "host example: blockhash sees the last 256 ancestors" {
+    // The out-of-range blocks are listed too, so zero comes from the range rule.
+    let env = hx_env(1000)
+    env.hashes = [
+        BlockHash { number: 1000, hash: Word.of(0x66) }
+        BlockHash { number: 999, hash: Word.of(0x77) }
+        BlockHash { number: 744, hash: Word.of(0x88) }
+        BlockHash { number: 743, hash: Word.of(0x99) }
+    ]
+    // PUSH2 3 + BLOCKHASH 20 + 13 = 36.
+    assert hx_word(hx_in_env([0x61, 0x03, 0xe7], 0x40, env, 36)) == Word.of(0x77)
+    assert hx_in_env([0x61, 0x03, 0xe7], 0x40, env, 35).halt == Halt.OutOfGas
+    assert hx_word(hx_in_env([0x61, 0x02, 0xe8], 0x40, env, 36)) == Word.of(0x88)
+    assert hx_word(hx_in_env([0x61, 0x03, 0xe8], 0x40, env, 36)) == Word.of(0)
+    assert hx_word(hx_in_env([0x61, 0x02, 0xe7], 0x40, env, 36)) == Word.of(0)
+    // 2^64 + 999 is not block 999.
+    assert hx_word(hx_in_env([0x68, 1, 0, 0, 0, 0, 0, 0, 0x03, 0xe7], 0x40, env, 36)) == Word.of(0)
+    // 998 is in range but not listed, even though the state is complete.
+    assert hx_in_env([0x61, 0x03, 0xe6], 0x40, env, 100).halt == Halt.Unsupported { op: 0x40 }
+}
+
+test "host example: blockhash near genesis does not underflow" {
+    assert hx_word(hx_in_env([0x5f], 0x40, hx_env(0), 100)) == Word.of(0)
+    let env = hx_env(5)
+    env.hashes = [BlockHash { number: 0, hash: Word.of(0x55) }]
+    assert hx_word(hx_in_env([0x5f], 0x40, env, 100)) == Word.of(0x55)
+    assert hx_word(hx_in_env([0x60, 0x05], 0x40, env, 100)) == Word.of(0)
+    assert hx_in_env([0x60, 0x04], 0x40, env, 100).halt == Halt.Unsupported { op: 0x40 }
+}
+
+test "host example: blobhash is zero past the end" {
+    let env = hx_env(1000)
+    env.blob_hashes = [Word.of(0x11), Word.of(0x22)]
+    // PUSH1 3 + BLOBHASH 3 + 13 = 19.
+    assert hx_word(hx_in_env([0x60, 0x01], 0x49, env, 19)) == Word.of(0x22)
+    assert hx_in_env([0x60, 0x01], 0x49, env, 18).halt == Halt.OutOfGas
+    assert hx_word(hx_in_env([0x60, 0x02], 0x49, env, 19)) == Word.of(0)
+    // 2^64
+    assert hx_word(hx_in_env([0x68, 1, 0, 0, 0, 0, 0, 0, 0, 0], 0x49, env, 19)) == Word.of(0)
+}
+
+// 7. Transaction boundary
+
+test "host example: the next transaction keeps storage only" {
+    let s = State.new(true)
+    // 0 -> 1, transient 0 := 5, LOG0: 22105 + 105 + 379 = 22589.
+    let first = hx_run([0x60, 0x01, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0], 22589, mut s)
+    assert first.halt == Halt.Stop
+    assert first.gas_left == 0
+    s.add_refund(7)
+    s.end_transaction()
+    assert hx_slot(s) == 1001
+    assert s.logs.is_empty()
+    assert s.refund == 0
+    assert s.journal.len() == 0
+    // PUSH0 TLOAD: 2 + 100 + 13.
+    assert hx_word(hx_run(hx_join([0x5f, 0x5c], HX_RETURN_TOP), 115, mut s)) == Word.of(0)
+    // A clean, cold 1 -> 0 again: 5004 and 4800, not the 100 and 19900 of a dirty slot.
+    let second = hx_run([0x5f, 0x5f, 0x55], 5004, mut s)
+    assert second.halt == Halt.Stop
+    assert second.gas_left == 0
+    assert s.refund == 4800
+}
+
+// 8. What stays unsupported
+
+test "host example: hostless sload and hosted call stay unsupported" {
+    assert execute(.Osaka, [0x5f, 0x54], 100).halt == Halt.Unsupported { op: 0x54 }
+    assert hx_unlisted([0xf1], true).halt == Halt.Unsupported { op: 0xf1 }
+}
+
+test "host example: step_in advances past a host opcode" {
+    let s = hx_stored(7)
+    let f = Frame.new(5000)
+    let code: [u8; 2] = [0x5f, 0x54]
+    assert f.step_in(.Osaka, code, hx_ctx(false), hx_env(1000), mut s) is .None
+    assert f.step_in(.Osaka, code, hx_ctx(false), hx_env(1000), mut s) is .None
+    assert f.pc == 2
+    assert f.gas == 2898
+    assert f.stack == [Word.of(7)]
+}
+
+test "host example: prague reads its environment and storage and has no clz" {
+    // NUMBER PUSH0 SSTORE 0 to 1000 cold: 4 + 22100. PUSH0 SLOAD warm: 102. Return the word: 13. Total 22219.
+    let code = hx_join([0x43, 0x5f, 0x55, 0x5f, 0x54], HX_RETURN_TOP)
+    let s = State.new(true)
+    let done = execute_in(Frame.new(22219), .Prague, code, hx_ctx(false), hx_env(1000), mut s)
+    assert done.halt == Halt.Return && done.gas_left == 0
+    assert hx_word(done) == Word.of(1000)
+    // CLZ arrives in Osaka. In Prague it fails and undoes the store.
+    let clz: [u8; 5] = [0x43, 0x5f, 0x55, 0x5f, 0x1e]
+    let t = State.new(true)
+    assert execute_in(Frame.new(50000), .Prague, clz, hx_ctx(false), hx_env(1000), mut t).halt == Halt.InvalidOpcode
+    assert t.slot(hx_key(0))?.current == Word.of(0)
+    assert execute_in(Frame.new(50000), .Osaka, clz, hx_ctx(false), hx_env(1000), mut t).halt == Halt.Stop
+    assert t.slot(hx_key(0))?.current == Word.of(1000)
+}

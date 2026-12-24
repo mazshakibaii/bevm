@@ -1,0 +1,254 @@
+/// Accounts, storage, logs, refunds and warm sets, with a journal that undoes them in reverse order.
+namespace bevm
+
+@derive(Eq)
+pub struct Account {
+    pub nonce: u64
+    pub balance: Word
+    pub code: Vec<u8>
+}
+
+@derive(Copy, Eq, Hash)
+pub struct StorageKey {
+    pub address: Word
+    pub slot: Word
+}
+
+/// `original` is the value when the transaction started.
+@derive(Copy, Eq)
+pub struct Slot {
+    pub original: Word
+    pub current: Word
+}
+
+@derive(Eq)
+pub struct Log {
+    pub address: Word
+    pub topics: Vec<Word>
+    pub data: Vec<u8>
+}
+
+/// The prestate does not say. This is never an EVM result.
+@derive(Copy)
+pub struct Missing {}
+
+/// Names one open checkpoint of the `State` that made it. Pass it to `rollback` or `release` once.
+@derive(Copy)
+pub struct Checkpoint {
+    priv id: u64
+}
+
+/// The checkpoint is already closed, or a newer one is still open. The state did not change.
+@derive(Copy)
+pub struct StaleCheckpoint {}
+
+/// An open checkpoint and the journal length when it was made.
+@derive(Copy)
+priv struct Mark {
+    id: u64
+    length: u64
+}
+
+/// How to undo one change.
+pub enum Change {
+    Account { address: Word, previous: Option<Account> }
+    Storage { key: StorageKey, previous: Word }
+    Transient { key: StorageKey, previous: Word }
+    WarmAccount { address: Word }
+    WarmSlot { key: StorageKey }
+    Refund { previous: i64 }
+    Log
+}
+
+pub struct State {
+    /// Whether an unlisted account is absent and an unlisted slot is zero. Otherwise both are `Missing`.
+    pub complete: bool
+    /// `.None` is an account known to be absent.
+    pub accounts: Map<Word, Option<Account>>
+    pub storage: Map<StorageKey, Slot>
+    pub transient: Map<StorageKey, Word>
+    pub warm_accounts: Set<Word>
+    pub warm_slots: Set<StorageKey>
+    pub logs: Vec<Log>
+    /// Signed, because a nested frame can take back a refund from its caller.
+    pub refund: i64
+    pub journal: Vec<Change>
+    /// Open checkpoints, newest last.
+    priv marks: Vec<Mark>
+    /// Never reused, not even after `end_transaction`.
+    priv next_id: u64
+}
+
+/// Reads of an unlisted account or slot are empty if `complete`, and `Missing` otherwise.
+pub fn State.new(complete: bool) -> State {
+    State {
+        complete
+        accounts: Map.new()
+        storage: Map.new()
+        transient: Map.new()
+        warm_accounts: Set.new()
+        warm_slots: Set.new()
+        logs: []
+        refund: 0
+        journal: []
+        marks: []
+        next_id: 0
+    }
+}
+
+/// Prestate. Not journaled, so no rollback removes it.
+pub fn State.load_account(mut s: State, address: Word, move account: Option<Account>) {
+    s.accounts.insert(address, move account)
+}
+
+/// Prestate. Not journaled, so no rollback removes it.
+pub fn State.load_slot(mut s: State, key: StorageKey, value: Word) {
+    s.storage.insert(key, Slot { original: value, current: value })
+}
+
+pub fn State.account(s: State, address: Word) -> Option<view Account> fails { Missing } {
+    match s.accounts.get_view(address) {
+        .Some(known) => match known {
+            .Some(account) => .Some(account)
+            .None => .None
+        }
+        .None => {
+            if !s.complete {
+                fail Missing {}
+            }
+            .None
+        }
+    }
+}
+
+pub fn State.set_account(mut s: State, address: Word, move account: Option<Account>) fails { Missing } {
+    if !s.complete && !s.accounts.contains(address) {
+        fail Missing {}
+    }
+    let previous = s.accounts.replace(address, move account) ?? .None
+    s.journal.push(.Account { address, previous: move previous })
+}
+
+/// An account known to be absent has only zero slots, even if the prestate is not complete.
+pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
+    if s.storage.lookup(key) is .Some(slot) {
+        return slot
+    }
+    if (s.account(key.address)?).is_some() && !s.complete {
+        fail Missing {}
+    }
+    Slot { original: Word.of(0), current: Word.of(0) }
+}
+
+/// Changes the current value and leaves the original.
+pub fn State.set_slot(mut s: State, key: StorageKey, value: Word) fails { Missing } {
+    let slot = s.slot(key)?
+    s.storage.insert(key, Slot { original: slot.original, current: value })
+    s.journal.push(.Storage { key, previous: slot.current })
+}
+
+pub fn State.transient_get(s: State, key: StorageKey) -> Word {
+    s.transient.lookup(key) ?? Word.of(0)
+}
+
+pub fn State.transient_set(mut s: State, key: StorageKey, value: Word) {
+    let previous = s.transient.replace(key, value) ?? Word.of(0)
+    s.journal.push(.Transient { key, previous })
+}
+
+/// Whether the account was cold. It is warm afterwards.
+pub fn State.warm_account(mut s: State, address: Word) -> bool {
+    let cold = s.warm_accounts.insert(address)
+    if cold {
+        s.journal.push(.WarmAccount { address })
+    }
+    cold
+}
+
+/// Whether the slot was cold. It is warm afterwards. This does not warm its account.
+pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
+    let cold = s.warm_slots.insert(key)
+    if cold {
+        s.journal.push(.WarmSlot { key })
+    }
+    cold
+}
+
+pub fn State.add_log(mut s: State, move log: Log) {
+    s.logs.push(move log)
+    s.journal.push(.Log)
+}
+
+pub fn State.add_refund(mut s: State, delta: i64) {
+    let previous = s.refund
+    s.refund = previous + delta
+    s.journal.push(.Refund { previous })
+}
+
+/// Opens a checkpoint. Close it with `rollback` or `release`, newest first.
+pub fn State.checkpoint(mut s: State) -> Checkpoint {
+    let id = s.next_id
+    s.next_id += 1
+    s.marks.push(Mark { id, length: s.journal.len() })
+    Checkpoint { id }
+}
+
+/// Closes the newest checkpoint and returns its journal length.
+priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint } {
+    let open = s.marks.len()
+    if open == 0 || s.marks[open - 1].id != c.id { fail StaleCheckpoint {} }
+    let length = s.marks[open - 1].length
+    s.marks.truncate(open - 1)
+    length
+}
+
+/// Keeps the changes since `c` and closes it. An enclosing checkpoint can still undo them.
+pub fn State.release(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
+    let _ = close_mark(mut s, c)?
+}
+
+/// Undoes every change since `c`, newest first, and closes it.
+pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
+    let length = close_mark(mut s, c)?
+    while s.journal.len() > length {
+        let .Some(change) = s.journal.try_pop() else { return }
+        match move change {
+            .Account { address, previous } => {
+                s.accounts.insert(address, move previous)
+            }
+            .Storage { key, previous } => {
+                // The entry is there: set_slot listed it.
+                if s.storage.lookup(key) is .Some(slot) {
+                    s.storage.insert(key, Slot { original: slot.original, current: previous })
+                }
+            }
+            .Transient { key, previous } => {
+                s.transient.insert(key, previous)
+            }
+            .WarmAccount { address } => {
+                let _ = s.warm_accounts.remove(address)
+            }
+            .WarmSlot { key } => {
+                let _ = s.warm_slots.remove(key)
+            }
+            .Refund { previous } => {
+                s.refund = previous
+            }
+            .Log => s.logs.truncate(s.logs.len() - 1)
+        }
+    }
+}
+
+/// Keeps accounts and storage for the next transaction, clears the rest and closes every checkpoint. Read logs and the refund first.
+pub fn State.end_transaction(mut s: State) {
+    for i in 0..s.storage.len() {
+        s.storage.with_value_mut(i) { slot => slot.original = slot.current }
+    }
+    s.transient.clear()
+    s.warm_accounts.clear()
+    s.warm_slots.clear()
+    s.logs.clear()
+    s.refund = 0
+    s.journal.clear()
+    s.marks.clear()
+}

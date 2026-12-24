@@ -1,0 +1,123 @@
+namespace bevm
+
+priv fn wide(d: u64) -> Word { Word { a: 0xa1, b: 0xb2, c: 0xc3, d } }
+
+priv fn env_context() -> CallContext {
+    CallContext {
+        address: Word { a: 0, b: 0, c: 0x11, d: 0x30 }
+        caller: Word { a: 0, b: 0, c: 0x22, d: 0x33 }
+        value: wide(0x34)
+        is_static: true
+    }
+}
+
+/// Every field is distinct, so reading the wrong one shows.
+priv fn env_at(number: u64, move hashes: Vec<BlockHash>) -> Env {
+    Env {
+        chain_id: wide(0x46)
+        number
+        timestamp: 0x42
+        beneficiary: Word { a: 0, b: 0, c: 0x33, d: 0x41 }
+        gas_limit: 0x45
+        base_fee: wide(0x48)
+        prevrandao: wide(0x44)
+        blob_base_fee: wide(0x4a)
+        hashes
+        origin: Word { a: 0, b: 0, c: 0x44, d: 0x32 }
+        gas_price: wide(0x3a)
+        blob_hashes: [wide(0x490), wide(0x491)]
+    }
+}
+
+/// Run with a host to the halt and keep the frame, so a test can see the stack.
+priv fn env_run(mut f: Frame, env: Env, code: [u8]) -> Halt {
+    let s = State.new(false)
+    loop {
+        if f.step_in(.Osaka, code, env_context(), env, mut s) is .Some(halt) { return halt }
+    }
+}
+
+/// The one word that `code` leaves on the stack for exactly `gas`.
+priv fn env_reads(code: [u8], gas: u64, env: Env) -> Word {
+    let f = Frame.new(gas)
+    assert env_run(mut f, env, code) == Halt.Stop
+    assert f.gas == 0
+    assert f.stack.len() == 1
+    f.stack[0]
+}
+
+test "context, transaction and block fields cost 2 gas each" {
+    let env = env_at(0x43, [])
+    assert env_reads([0x30], 2, env) == Word { a: 0, b: 0, c: 0x11, d: 0x30 }
+    assert env_reads([0x32], 2, env) == Word { a: 0, b: 0, c: 0x44, d: 0x32 }
+    assert env_reads([0x33], 2, env) == Word { a: 0, b: 0, c: 0x22, d: 0x33 }
+    assert env_reads([0x34], 2, env) == wide(0x34)
+    assert env_reads([0x3a], 2, env) == wide(0x3a)
+    assert env_reads([0x41], 2, env) == Word { a: 0, b: 0, c: 0x33, d: 0x41 }
+    assert env_reads([0x42], 2, env) == Word.of(0x42)
+    assert env_reads([0x43], 2, env) == Word.of(0x43)
+    assert env_reads([0x44], 2, env) == wide(0x44)
+    assert env_reads([0x45], 2, env) == Word.of(0x45)
+    assert env_reads([0x46], 2, env) == wide(0x46)
+    assert env_reads([0x48], 2, env) == wide(0x48)
+    assert env_reads([0x4a], 2, env) == wide(0x4a)
+}
+
+test "environment opcodes check gas and the stack" {
+    let env = env_at(300, [])
+    let ops: Vec<u8> = [0x30, 0x32, 0x33, 0x34, 0x3a, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x48, 0x4a]
+    for op in ops {
+        let short = Frame.new(1)
+        assert env_run(mut short, env, [op]) == Halt.OutOfGas
+        let full = Frame.new(2)
+        for _ in 0..1024 { full.stack.push(Word.of(0)) }
+        assert env_run(mut full, env, [op]) == Halt.StackOverflow
+    }
+    // PUSH0 is 2, BLOCKHASH 20 and BLOBHASH 3.
+    let hash = Frame.new(21)
+    assert env_run(mut hash, env, [0x5f, 0x40]) == Halt.OutOfGas
+    let blob = Frame.new(4)
+    assert env_run(mut blob, env, [0x5f, 0x49]) == Halt.OutOfGas
+    let empty = Frame.new(100)
+    assert env_run(mut empty, env, [0x40]) == Halt.StackUnderflow
+    let bare = Frame.new(100)
+    assert env_run(mut bare, env, [0x49]) == Halt.StackUnderflow
+}
+
+test "block hashes cover the last 256 blocks" {
+    // Block 1000 sees 744 to 999. The listed hashes for 743 and 1000 must not leak out. PUSH2 3 + BLOCKHASH 20.
+    let env = env_at(1000, [
+        BlockHash { number: 743, hash: wide(1) }
+        BlockHash { number: 744, hash: wide(2) }
+        BlockHash { number: 999, hash: wide(3) }
+        BlockHash { number: 1000, hash: wide(4) }
+    ])
+    assert env_reads([0x61, 0x02, 0xe7, 0x40], 23, env) == Word.of(0)
+    assert env_reads([0x61, 0x02, 0xe8, 0x40], 23, env) == wide(2)
+    assert env_reads([0x61, 0x03, 0xe7, 0x40], 23, env) == wide(3)
+    assert env_reads([0x61, 0x03, 0xe8, 0x40], 23, env) == Word.of(0)
+    // 2^64 + 999 is not block 999. PUSH9.
+    assert env_reads([0x68, 1, 0, 0, 0, 0, 0, 0, 0x03, 0xe7, 0x40], 23, env) == Word.of(0)
+}
+
+test "block hashes near genesis do not underflow" {
+    let genesis: Vec<BlockHash> = [BlockHash { number: 0, hash: wide(9) }]
+    assert env_reads([0x5f, 0x40], 22, env_at(0, genesis.clone())) == Word.of(0)
+    assert env_reads([0x5f, 0x40], 22, env_at(1, genesis.clone())) == wide(9)
+    assert env_reads([0x5f, 0x40], 22, env_at(256, genesis.clone())) == wide(9)
+    assert env_reads([0x5f, 0x40], 22, env_at(257, genesis.clone())) == Word.of(0)
+}
+
+test "an unlisted block hash in range is missing data" {
+    let f = Frame.new(100)
+    assert env_run(mut f, env_at(10, []), [0x60, 9, 0x40]) == Halt.Unsupported { op: 0x40 }
+}
+
+test "blob hashes past the end are zero" {
+    let env = env_at(1, [])
+    assert env_reads([0x5f, 0x49], 5, env) == wide(0x490)
+    assert env_reads([0x60, 1, 0x49], 6, env) == wide(0x491)
+    assert env_reads([0x60, 2, 0x49], 6, env) == Word.of(0)
+    // Index 2^64 has a zero low limb.
+    assert env_reads([0x68, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x49], 6, env) == Word.of(0)
+}

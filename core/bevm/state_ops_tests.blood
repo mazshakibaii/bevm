@@ -1,0 +1,250 @@
+/// These call the handler directly. The step_in join is tested in the environment and example lanes.
+/// Gas sums are written out from EIP-2200, 2929, 3529 and 1153, not taken from the implementation.
+namespace bevm
+
+priv const OPS_SELF: u64 = 0xaa
+
+priv fn ops_ctx(is_static: bool) -> CallContext {
+    CallContext { address: Word.of(OPS_SELF), caller: Word.of(0xcc), value: Word.of(0), is_static }
+}
+
+priv fn ops_key(slot: u64) -> StorageKey { StorageKey { address: Word.of(OPS_SELF), slot: Word.of(slot) } }
+
+priv fn ops_try(mut f: Frame, op: u8, is_static: bool, mut s: State) -> Option<Halt> {
+    try {
+        state_op(mut f, op, ops_ctx(is_static), mut s)?
+        .None
+    } catch {
+        halt => .Some(halt)
+    }
+}
+
+/// Run to the halt, sending state opcodes to their handler as step_in does.
+priv fn ops_run(mut f: Frame, code: [u8], is_static: bool, mut s: State) -> Halt {
+    loop {
+        let op = f.opcode(code)
+        let halt: Option<Halt> = if is_state_op(op) {
+            f.pc += 1
+            ops_try(mut f, op, is_static, mut s)
+        } else {
+            f.step(.Osaka, code)
+        }
+        if halt is .Some(h) { return h }
+    }
+}
+
+test "sload is cold once and then warm" {
+    let s = State.new(false)
+    s.load_slot(ops_key(1), Word.of(7))
+    // 2 * PUSH1 3 + cold 2100 + warm 100 = 2206.
+    let f = Frame.new(2206)
+    assert ops_run(mut f, [0x60, 1, 0x54, 0x60, 1, 0x54], false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert f.stack[0] == Word.of(7) && f.stack[1] == Word.of(7)
+}
+
+test "exactly the state opcodes are claimed" {
+    let claimed: Vec<u8> = [0x31, 0x3b, 0x3c, 0x3f, 0x47, 0x54, 0x55, 0x5c, 0x5d, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4]
+    for i in 0..256 {
+        let op = i.to_u8()
+        assert is_state_op(op) == claimed.contains(op)
+    }
+}
+
+/// Store each value in slot 0, which starts warm, and check gas used and the refund.
+priv fn ops_store_case(original: u64, values: [u8], used: u64, refund: i64) {
+    let s = State.new(false)
+    s.load_slot(ops_key(0), Word.of(original))
+    s.warm_slot(ops_key(0))
+    let code: Vec<u8> = []
+    for v in values {
+        code.push(0x60)
+        code.push(v)
+        code.push(0x60)
+        code.push(0)
+        code.push(0x55)
+    }
+    let f = Frame.new(100000)
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert 100000 - f.gas == used
+    assert s.refund == refund
+    let slot = s.slot(ops_key(0)) catch { Missing {} => Slot { original: Word.of(99), current: Word.of(99) } }
+    assert slot.original == Word.of(original)
+    assert slot.current == Word.of(values[values.len() - 1].to_u64())
+}
+
+test "sstore gas and refunds match the table in EIP-3529" {
+    ops_store_case(0, [0, 0], 212, 0)
+    ops_store_case(0, [0, 1], 20112, 0)
+    ops_store_case(0, [1, 0], 20112, 19900)
+    ops_store_case(0, [1, 2], 20112, 0)
+    ops_store_case(0, [1, 1], 20112, 0)
+    ops_store_case(1, [0, 0], 3012, 4800)
+    ops_store_case(1, [0, 1], 3012, 2800)
+    ops_store_case(1, [0, 2], 3012, 0)
+    ops_store_case(1, [2, 0], 3012, 4800)
+    ops_store_case(1, [2, 3], 3012, 0)
+    ops_store_case(1, [2, 1], 3012, 2800)
+    ops_store_case(1, [2, 2], 3012, 0)
+    ops_store_case(1, [1, 0], 3012, 4800)
+    ops_store_case(1, [1, 2], 3012, 0)
+    ops_store_case(1, [1, 1], 212, 0)
+    ops_store_case(0, [1, 0, 1], 40118, 19900)
+    ops_store_case(1, [0, 1, 0], 5918, 7600)
+}
+
+test "sstore pays for a cold slot and needs more than 2300 gas" {
+    // 2 * PUSH1 6 + cold 2100 + set 20000 = 22106.
+    let code: [u8; 5] = [0x60, 1, 0x60, 0, 0x55]
+    let s = State.new(true)
+    let f = Frame.new(22106)
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert f.gas == 0
+    let t = State.new(true)
+    let short = Frame.new(22105)
+    assert ops_run(mut short, code, false, mut t) == Halt.OutOfGas
+    // A warm no-op costs 100, yet 2300 gas left is refused and 2301 is enough.
+    let same: [u8; 5] = [0x60, 0, 0x60, 0, 0x55]
+    let w = State.new(true)
+    w.warm_slot(ops_key(0))
+    let at = Frame.new(2306)
+    assert ops_run(mut at, same, false, mut w) == Halt.OutOfGas
+    let over = Frame.new(2307)
+    assert ops_run(mut over, same, false, mut w) == Halt.Stop
+    assert over.gas == 2201
+}
+
+priv fn ops_accounts() -> State {
+    let s = State.new(false)
+    s.load_account(Word.of(1), .Some(Account { nonce: 0, balance: Word.of(5), code: [] }))
+    s.load_account(Word.of(2), .Some(Account { nonce: 1, balance: Word.of(0), code: [0xaa, 0xbb, 0xcc] }))
+    s.load_account(Word.of(3), .Some(Account { nonce: 0, balance: Word.of(0), code: [] }))
+    s.load_account(Word.of(4), .None)
+    s.load_account(Word.of(5), .Some(Account { nonce: 1, balance: Word.of(0), code: [0] }))
+    s.load_account(Word.of(OPS_SELF), .Some(Account { nonce: 1, balance: Word.of(9), code: [] }))
+    s
+}
+
+test "account reads share one warm set and ignore the top 96 address bits" {
+    let s = ops_accounts()
+    // BALANCE of 2^160 + 1 is cold: 3 + 2600. EXTCODESIZE of 1 is then warm: 3 + 100. SELFBALANCE 5.
+    let code: Vec<u8> = [0x74, 1]
+    for _ in 0..19 { code.push(0) }
+    let tail: [u8; 6] = [1, 0x31, 0x60, 1, 0x3b, 0x47]
+    for b in tail { code.push(b) }
+    let f = Frame.new(2711)
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert f.stack[0] == Word.of(5) && f.stack[1] == Word.of(0) && f.stack[2] == Word.of(9)
+    // SELFBALANCE did not warm the account.
+    assert s.warm_account(Word.of(OPS_SELF))
+}
+
+test "extcodehash tells absent, empty, funded and code apart" {
+    let s = ops_accounts()
+    // Accounts 4, 3, 1 and 5, all cold: 4 * 2603.
+    let f = Frame.new(10412)
+    assert ops_run(mut f, [0x60, 4, 0x3f, 0x60, 3, 0x3f, 0x60, 1, 0x3f, 0x60, 5, 0x3f], false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert f.stack[0] == Word.of(0) && f.stack[1] == Word.of(0)
+    // Published Keccak-256 of the empty string and of one zero byte.
+    assert f.stack[2]
+        == Word { a: 0xc5d2460186f7233c, b: 0x927e7db2dcc703c0, c: 0xe500b653ca82273b, d: 0x7bfad8045d85a470 }
+    assert f.stack[3]
+        == Word { a: 0xbc36789e7a1e2814, b: 0x36464229828f817d, c: 0x6612f7b477d66591, d: 0xff96a9e064bcc98a }
+}
+
+test "extcodecopy pads with zeros and pays before reading" {
+    // MSTORE8 0xff at 2: 3 + 3 + 3 + 3 = 12. Copy 4 bytes from 1 to 0: pushes 11, cold 2600, one word 3. Total 2626.
+    let code: [u8; 13] = [0x60, 0xff, 0x60, 2, 0x53, 0x60, 4, 0x60, 1, 0x5f, 0x60, 2, 0x3c]
+    let s = ops_accounts()
+    let f = Frame.new(2626)
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert f.memory[0] == 0xbb && f.memory[1] == 0xcc && f.memory[2] == 0 && f.memory[3] == 0
+    // An absent account clears the range as well. The account is missing data only once everything is paid for.
+    let absent = State.new(true)
+    let g = Frame.new(2626)
+    assert ops_run(mut g, code, false, mut absent) == Halt.Stop
+    assert g.memory[2] == 0
+    let unknown = State.new(false)
+    let short = Frame.new(2625)
+    assert ops_run(mut short, code, false, mut unknown) == Halt.OutOfGas
+    let again = State.new(false)
+    let paid = Frame.new(2626)
+    assert ops_run(mut paid, code, false, mut again) == Halt.Unsupported { op: 0x3c }
+}
+
+test "missing prestate is an engine gap and never zero" {
+    let reads: [u8; 4] = [0x31, 0x3b, 0x3f, 0x54]
+    for op in reads {
+        let s = State.new(false)
+        let f = Frame.new(10000)
+        assert ops_run(mut f, [0x60, 1, op], false, mut s) == Halt.Unsupported { op }
+        assert f.stack.is_empty()
+    }
+    let s = State.new(false)
+    let self_balance = Frame.new(10000)
+    assert ops_run(mut self_balance, [0x47], false, mut s) == Halt.Unsupported { op: 0x47 }
+    let store_op = Frame.new(10000)
+    assert ops_run(mut store_op, [0x60, 1, 0x60, 1, 0x55], false, mut s) == Halt.Unsupported { op: 0x55 }
+    // PUSH1 3 and cold 2600 come first.
+    let t = State.new(false)
+    let short = Frame.new(2602)
+    assert ops_run(mut short, [0x60, 1, 0x31], false, mut t) == Halt.OutOfGas
+}
+
+test "transient storage costs 100 each way and leaves storage alone" {
+    // TSTORE 7 at 1: 6 + 100. TLOAD 1 and 2: 2 * 103.
+    let s = State.new(false)
+    let f = Frame.new(312)
+    let code: [u8; 11] = [0x60, 7, 0x60, 1, 0x5d, 0x60, 1, 0x5c, 0x60, 2, 0x5c]
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert f.stack[0] == Word.of(7) && f.stack[1] == Word.of(0)
+    assert s.transient_get(ops_key(1)) == Word.of(7)
+    assert s.storage.len() == 0
+}
+
+test "log4 keeps topic order, data and emitter" {
+    // MSTORE8 0xab at 31: 6 + 3 + 3. Six PUSH1 18. LOG4 of 2 bytes at 30: 375 + 4 * 375 + 8 * 2 = 1891. Total 1921.
+    let code: [u8; 18] = [0x60, 0xab, 0x60, 31, 0x53, 0x60, 4, 0x60, 3, 0x60, 2, 0x60, 1, 0x60, 2, 0x60, 30, 0xa4]
+    let s = State.new(false)
+    let f = Frame.new(1921)
+    assert ops_run(mut f, code, false, mut s) == Halt.Stop
+    assert f.gas == 0
+    assert s.logs.len() == 1
+    assert s.logs[0].address == Word.of(OPS_SELF)
+    assert s.logs[0].topics == [Word.of(1), Word.of(2), Word.of(3), Word.of(4)]
+    assert s.logs[0].data == [0, 0xab]
+    let t = State.new(false)
+    let short = Frame.new(1920)
+    assert ops_run(mut short, code, false, mut t) == Halt.OutOfGas
+    assert t.logs.is_empty()
+}
+
+test "a log size that no gas can pay for does not wrap" {
+    // Size 2^61, where 8 gas a byte is 2^64. Then LOG0 of nothing at a huge offset, which is free of memory cost.
+    let s = State.new(true)
+    let f = Frame.new(std.u64.MAX)
+    assert ops_run(mut f, [0x67, 0x20, 0, 0, 0, 0, 0, 0, 0, 0x5f, 0xa0], false, mut s) == Halt.OutOfGas
+    // PUSH0 2 + PUSH8 3 + 375.
+    let g = Frame.new(380)
+    assert ops_run(mut g, [0x5f, 0x67, 0x20, 0, 0, 0, 0, 0, 0, 0, 0xa0], false, mut s) == Halt.Stop
+    assert g.gas == 0 && g.memory.is_empty()
+    assert s.logs.len() == 1 && s.logs[0].data.is_empty()
+}
+
+test "a static frame reads but cannot write or log" {
+    let writes: [u8; 7] = [0x55, 0x5d, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4]
+    for op in writes {
+        // The violation comes before the 2300 gas check and before operands are popped.
+        let s = State.new(true)
+        let f = Frame.new(100)
+        assert ops_run(mut f, [op], true, mut s) == Halt.StaticViolation
+        assert s.logs.is_empty() && s.storage.len() == 0 && s.transient.len() == 0
+    }
+    let s = State.new(true)
+    let f = Frame.new(10000)
+    assert ops_run(mut f, [0x5f, 0x54, 0x5f, 0x5c, 0x5f, 0x31, 0x47], true, mut s) == Halt.Stop
+}

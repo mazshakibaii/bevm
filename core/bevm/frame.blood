@@ -23,6 +23,8 @@ pub enum Halt {
     InvalidOpcode
     InvalidJump
     ReturnDataOutOfBounds
+    /// A state change or log in a static context.
+    StaticViolation
     Unsupported { op: u8 }
 }
 
@@ -30,7 +32,7 @@ pub enum Halt {
 ///
 /// `uint.U256` from Blood 0.0.21 has everything used here and full arithmetic. It would also need a root `package.lock`
 /// and a package fetch, which the offline workspace check refuses. arithmetic.blood works on these limbs instead.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Hash, Show)
 pub struct Word {
     pub a: u64
     pub b: u64

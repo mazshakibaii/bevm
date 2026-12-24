@@ -1,0 +1,136 @@
+/// Opcodes that read or change accounts, storage, transient storage and logs. Nothing here rolls back.
+/// Costs that do not depend on the prestate are charged before it is read, so OutOfGas comes before missing data.
+namespace bevm
+
+priv const COLD_ACCOUNT_GAS: u64 = 2600
+priv const COLD_SLOT_GAS: u64 = 2100
+priv const WARM_GAS: u64 = 100
+/// EIP-2200: SSTORE needs more gas than a plain transfer leaves.
+priv const SSTORE_SENTRY: u64 = 2300
+
+/// Opcodes `state_op` handles.
+priv fn is_state_op(op: u8) -> bool {
+    op == 0x31 || op == 0x3b || op == 0x3c || op == 0x3f || op == 0x47 || op == 0x54 || op == 0x55 || op == 0x5c
+        || op == 0x5d || op >= 0xa0 && op <= 0xa4
+}
+
+/// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
+priv fn state_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
+    let changes = op == 0x55 || op == 0x5d || op >= 0xa0
+    if changes && ctx.is_static { fail Halt.StaticViolation }
+    if op == 0x3c {
+        ext_code_copy(mut f, op, mut s)?
+    } else if op == 0x31 || op == 0x3b || op == 0x3f {
+        let address = pop_address(mut f)?
+        charge_account(mut f, address, mut s)?
+        push(mut f, account_word(s, op, address)?)?
+    } else if op == 0x47 {
+        charge(mut f, 5)?
+        push(mut f, account_word(s, op, ctx.address)?)?
+    } else if op == 0x54 {
+        let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
+        charge(mut f, if s.warm_slot(key) { COLD_SLOT_GAS } else { WARM_GAS })?
+        let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
+        push(mut f, slot.current)?
+    } else if op == 0x55 {
+        store(mut f, op, ctx.address, mut s)?
+    } else if op == 0x5c {
+        charge(mut f, WARM_GAS)?
+        let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
+        push(mut f, s.transient_get(key))?
+    } else if op == 0x5d {
+        charge(mut f, WARM_GAS)?
+        let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
+        s.transient_set(key, pop(mut f)?)
+    } else {
+        append_log(mut f, op, ctx.address, mut s)?
+    }
+}
+
+/// An address operand. The EVM ignores its top 96 bits.
+priv fn pop_address(mut f: Frame) -> Word fails { Halt } {
+    let w = pop(mut f)?
+    Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
+}
+
+/// EIP-2929 account access.
+priv fn charge_account(mut f: Frame, address: Word, mut s: State) fails { Halt } {
+    charge(mut f, if s.warm_account(address) { COLD_ACCOUNT_GAS } else { WARM_GAS })?
+}
+
+/// What BALANCE, SELFBALANCE, EXTCODESIZE or EXTCODEHASH pushes. An absent account gives zero.
+priv fn account_word(s: State, op: u8, address: Word) -> Word fails { Halt } {
+    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let .Some(account) = found else { return Word.of(0) }
+    if op == 0x3b {
+        Word.of(account.code.len())
+    } else if op != 0x3f {
+        account.balance
+    } else if account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty() {
+        // EIP-1052: an empty account hashes to zero, not to the hash of no code.
+        Word.of(0)
+    } else {
+        immediate(std.crypto.keccak256(account.code), 0, 32)
+    }
+}
+
+priv fn ext_code_copy(mut f: Frame, op: u8, mut s: State) fails { Halt } {
+    let address = pop_address(mut f)?
+    let target = pop(mut f)?
+    let source = pop(mut f)?
+    let size = pop(mut f)?
+    charge_account(mut f, address, mut s)?
+    charge_words(mut f, 3, size)?
+    let at = expand(mut f, op, target, size)?
+    let c = CopyArgs { target: at, source, size: size.d }
+    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    if found is .Some(account) {
+        copy_padded(mut f.memory, c, account.code)
+    } else {
+        copy_padded(mut f.memory, c, [])
+    }
+}
+
+/// SSTORE under EIP-2200, EIP-2929 and EIP-3529.
+priv fn store(mut f: Frame, op: u8, address: Word, mut s: State) fails { Halt } {
+    if f.gas <= SSTORE_SENTRY { fail Halt.OutOfGas }
+    let key = StorageKey { address, slot: pop(mut f)? }
+    let value = pop(mut f)?
+    if s.warm_slot(key) { charge(mut f, COLD_SLOT_GAS)? }
+    let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
+    let zero = Word.of(0)
+    if slot.current == value {
+        charge(mut f, WARM_GAS)?
+        return
+    }
+    let refund: i64 = 0
+    if slot.original == slot.current {
+        charge(mut f, if slot.original == zero { 20000 } else { 2900 })?
+        if value == zero { refund = 4800 }
+    } else {
+        charge(mut f, WARM_GAS)?
+        if slot.original != zero {
+            if slot.current == zero {
+                refund = -4800
+            } else if value == zero {
+                refund = 4800
+            }
+        }
+        if slot.original == value { refund += if slot.original == zero { 19900 } else { 2800 } }
+    }
+    s.set_slot(key, value) catch { Missing {} => fail Halt.Unsupported { op } }
+    if refund != 0 { s.add_refund(refund) }
+}
+
+/// LOG0 to LOG4.
+priv fn append_log(mut f: Frame, op: u8, address: Word, mut s: State) fails { Halt } {
+    let count = (op - 0xa0).to_u64()
+    let offset = pop(mut f)?
+    let size = pop(mut f)?
+    let topics: Vec<Word> = []
+    for _ in 0..count { topics.push(pop(mut f)?) }
+    if size != Word.of(size.d) || size.d >= UNPAYABLE { fail Halt.OutOfGas }
+    charge(mut f, 375 + 375 * count + 8 * size.d)?
+    let at = expand(mut f, op, offset, size)?
+    s.add_log(Log { address, topics, data: f.memory.slice(at, at + size.d) })
+}
