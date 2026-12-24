@@ -4,6 +4,8 @@ How much build time can the edit loop save without changing the compiler, the en
 
 **Give each program its own kept store, and build in two lanes.** All four programs then rebuild after an engine edit in about 1.5 s instead of 11.3 s, with the same bytes.
 
+These timings are for the engine at `6c9ff69`. This branch has since changed the engine, and [After integration](#after-integration) has the pass or fail checks for it, without new timings. This page covers build time only. Read the [engine report](report.md) for how fast the engine runs and the [host checks](host.md) for its regression results.
+
 ## Results
 
 Seconds for all four programs (`bevm_tx`, `bevm`, `eth_tx`, `eth_trie`), three samples. [Raw rows](build.tsv).
@@ -27,6 +29,51 @@ The edit charges 3 gas for `PUSH0` in `Frame.dispatch`, where EIP-3855 says 2. `
 | `eth_trie` | `a7e93dba933fefd88a96b9cb380528ed7525efee4c62aa63096e3498e5b8b87c` |
 
 The three that #38 also built have the same hashes there.
+
+## After integration
+
+`measure.sh` ran again on 24 December 2026 at `ea90464`, which is this study merged into `slice/47` with the control fixed as described below. Its `core` tree is `93b8476`, the same as at `0c0700b`. **This run gives pass or fail results only.** It is not a timing sample, so its rows are not in `build.tsv`, and the ratios above were not measured again for the new engine.
+
+| Check, on new scratch copies of a commit | New engine, `ea90464` | Old engine, `809b23f` |
+|---|---|---|
+| Both flows give the same four programs, clean and after the edit | Pass | Pass |
+| The `PUSH0` frames leave the expected gas, clean and after the edit | Pass | Pass |
+| The undo restores the clean programs | Pass | Pass |
+| A type error leaves no program to run | Pass | Pass |
+| Another checkout cannot use the stores | Pass | Pass |
+| The next good build gives the clean programs again | Pass | Pass |
+
+`809b23f` still has the `core` tree of `6c9ff69`. With the new `measure.sh` copied in, it gave the same clean and edited programs as in `build.tsv`. The programs of this branch are:
+
+| Program | SHA-256 |
+|---|---|
+| `bevm_tx` | `123c43382edf51043d1f2d647abe82c4ac3e891ae3ddde86ae6369f1d5ee644d` |
+| `bevm` | `5eab6d335088acbd8db2a0f979e7b239d151ca26bb07c4c46216c00fc1750aa1` |
+| `eth_tx` | `0699b34442539ca153d6814d9a4d41b36f80488e9789c3203491435bea428d8b` |
+| `eth_trie` | `b90134b77b316e95887ce78747732e1eafe0998b4abf96399f50e01cbadf85c2` |
+
+The first two are the final `bevm-tx` and `bevm-frame` in the [host checks](host.md). `eth_tx` and `eth_trie` also have new hashes, although none of their files changed. Their instructions are the same, in the same order, apart from numbers such as addresses. So compare hashes only between builds of one commit.
+
+**The old control failed on this branch.** At the merge, `437af84`, it stopped with `PUSH0 left 98 of 100 gas, want 97`, as the host had seen. The new dispatcher has the price of `PUSH0` in three places: `Frame.dispatch`, `Run.first` for an empty stack, and `run_ahead` for any other stack. The control edited only the first, which `5f00` no longer reaches. `measure.sh` now edits all three, or only `Frame.dispatch` in an engine without `run.blood`, and stops unless each edit changes exactly one line. It runs `5f00` and `60005f00`, both plain and with `--trace`, which only uses `Frame.step`. They leave 98, 95, 98 and 95 gas, and 97, 94, 97 and 94 after the edit. Leaving out any one of the three edits gives other numbers.
+
+The same holds for edits by hand: an opcode that `run.blood` handles has its price there and in its `Frame.step` handler.
+
+## `Frame.starts` and `Frame.scanned`
+
+The new engine also changes the public `Frame`. `scanned` is a new public field, and `starts` has a new meaning.
+
+| | At `6c9ff69` | Now |
+|---|---|---|
+| `starts[i]` is 1 | An instruction starts at `i` | A JUMPDEST instruction is at `i` |
+| `starts[i]` is 0 | `i` is PUSH data | Anything else, or not decoded yet if `i` is at or after `scanned` |
+| Decoded | All the code, at the first jump to a JUMPDEST byte | Up to the target of each such jump. The next instruction to decode begins at `scanned` |
+
+- Create frames with `Frame.new` or `Frame.with_buffers`. A `Frame` literal now also needs `scanned: 0`.
+- Do not read `starts` as a map of instructions any more.
+- Reset both fields or neither. With `starts` emptied and `scanned` kept, a valid jump to earlier code halts as `InvalidJump`.
+- Both fields belong to one code. As before, pass the same code to every step.
+
+The [frames report](../frames/report.md) describes the old map.
 
 ## Why
 
@@ -77,7 +124,7 @@ Own stores in turn, without lanes, took 10.3 s clean. The Blood daemon and in-me
 - **Two lanes use eight jobs.** With fewer than eight CPUs the script uses one lane. On a host shared by several agents, run it under `taskset -c 0-3` to get the same.
 - Kept stores are for the edit loop. Release evidence should still come from empty stores, as `replay.sh` and `check.sh` do. Neither was changed.
 - "Clean" means empty stores with the compiler and sources already in the system's file cache.
-- The timings predate the name check and unique temporary file in `build.sh`.
+- The timings predate the name check and unique temporary file in `build.sh`, the merge and the new engine. They were not repeated.
 - One edit, three samples, one host. No full gate, corpus or `blood test` run. `bevm_tx` changed hash with the edit, but only `bevm` was run.
 - The stores for four programs take about 150 MB. Growth over many edits was not measured.
 
