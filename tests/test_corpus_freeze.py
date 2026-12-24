@@ -16,6 +16,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "adapters/state"))
 import corpus_freeze as corpus
+# experiments/dvp has its own harness module, which test_dvp must be able to import in the same process.
+sys.modules.pop("harness")
 
 CORPUS = Path(os.environ.get("BEVM_CORPUS", Path.home() / "sprint/corpus29"))
 A = "0x" + "11" * 20

@@ -106,6 +106,15 @@ class Corpus(unittest.TestCase):
         self.assertEqual((code, {r["status"] for r in rows.values()}), (1, {"pass"}))
         self.assertEqual((self.summary["unreproducedFaults"], self.summary["faults"][0]["cases"]), (1, IDS[:4]))
 
+    def test_the_fault_wrapper_spoils_one_case(self):
+        fault = f"{sys.executable} -B {STATE / 'corpus_fault.py'}"
+        for kind, status, failure in (("gas", "fail", "gas-used"), ("post", "fail", "state-root"), ("logs", "fail", "logs"),
+                                      ("status", "fail", "rejected-valid"), ("unsupported", "unsupported", "unsupported"),
+                                      ("missing", "error", "missing"), ("crash", "crash", "engine-crash")):
+            with self.subTest(kind):
+                rows = self.only("", "02", status, failure, "--engine", f"{fault} {kind} 02 {sys.executable} {self.dir}/engine.py")
+                self.assertEqual(rows["02"]["key"], "key-02")
+
     def test_a_dead_engine_does_not_isolate_forever(self):
         code, rows = self.score("sys.exit(3)", "--isolate", "2", "--jobs", "1")
         self.assertEqual((code, {r["status"] for r in rows.values()}), (1, {"crash"}))
