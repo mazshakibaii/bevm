@@ -1,0 +1,39 @@
+/// Frame execution with a host: the call context, the block environment and the state.
+namespace bevm
+
+/// Execute one instruction with a host. `.None` means the frame continues.
+/// Only the environment and state opcodes differ from `Frame.step`. A halt here does not undo state changes.
+pub fn Frame.step_in(
+    mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
+) -> Option<Halt> {
+    let op = f.opcode(code)
+    let for_env = is_env_op(op)
+    if !for_env && !is_state_op(op) { return f.step(fork, code) }
+    f.pc += 1
+    try {
+        if for_env {
+            env_op(mut f, op, ctx, env)?
+        } else {
+            state_op(mut f, op, ctx, mut s)?
+        }
+        .None
+    } catch {
+        halt => .Some(halt)
+    }
+}
+
+/// Run `f` to its halt. Only STOP and RETURN keep the frame's state changes.
+///
+/// Logs, refunds and warm entries stay in `s` for the caller. The caller warms addresses and moves value
+/// beforehand.
+pub fn execute_in(
+    move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
+) -> Outcome {
+    let mark = s.checkpoint()
+    loop {
+        if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
+            if !(halt is .Stop | .Return) { s.rollback(mark) }
+            return Frame.finish(move f, halt)
+        }
+    }
+}

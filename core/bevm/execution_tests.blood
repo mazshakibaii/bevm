@@ -1,0 +1,71 @@
+namespace bevm
+
+/// TSTORE 7 at slot 1, then LOG0 with no data.
+priv const CHANGES: [u8; 8] = [0x60, 7, 0x60, 1, 0x5d, 0x5f, 0x5f, 0xa0]
+
+priv fn host_context() -> CallContext {
+    CallContext { address: Word.of(0xaa), caller: Word.of(0xbb), value: Word.of(0), is_static: false }
+}
+
+priv fn host_run(tail: [u8], gas: u64, mut s: State) -> Outcome {
+    let code: Vec<u8> = []
+    for byte in CHANGES { code.push(byte) }
+    for byte in tail { code.push(byte) }
+    execute_in(Frame.new(gas), .Osaka, code, host_context(), env_at(10, []), mut s)
+}
+
+priv fn host_slot(s: State) -> Word { s.transient_get(StorageKey { address: Word.of(0xaa), slot: Word.of(1) }) }
+
+test "stop and return keep state changes" {
+    // 3 + 3 + 100 for the store, 2 + 2 + 375 for the log.
+    let s = State.new(true)
+    let stop = host_run([], 485, mut s)
+    assert stop.halt == Halt.Stop
+    assert stop.gas_left == 0
+    assert host_slot(s) == Word.of(7)
+    assert s.logs.len() == 1
+    let t = State.new(true)
+    // PUSH0, PUSH0, RETURN adds 4.
+    let done = host_run([0x5f, 0x5f, 0xf3], 500, mut t)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 11
+    assert host_slot(t) == Word.of(7)
+    assert t.logs.len() == 1
+}
+
+test "every other halt undoes only this frame" {
+    let s = State.new(true)
+    s.transient_set(StorageKey { address: Word.of(0xaa), slot: Word.of(1) }, Word.of(5))
+    let before = s.checkpoint()
+    let revert = host_run([0x5f, 0x5f, 0xfd], 500, mut s)
+    assert revert.halt == Halt.Revert
+    assert revert.gas_left == 11
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    let short = host_run([0x5f], 486, mut s)
+    assert short.halt == Halt.OutOfGas
+    assert short.gas_left == 0
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    assert host_run([0xfe], 500, mut s).halt == Halt.InvalidOpcode
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+    // CALL needs an engine that can call.
+    assert host_run([0xf1], 500, mut s).halt == Halt.Unsupported { op: 0xf1 }
+    assert host_slot(s) == Word.of(5) && s.logs.is_empty() && s.checkpoint() == before
+}
+
+test "a host changes nothing for pure code" {
+    // PUSH1 42, MSTORE at 0, RETURN 32 bytes: 16 gas.
+    let code: [u8; 8] = [0x60, 0x2a, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+    let s = State.new(false)
+    let done = execute_in(Frame.new(20), .Osaka, code, host_context(), env_at(10, []), mut s)
+    assert done.halt == Halt.Return
+    assert done.gas_left == 4
+    assert done.output.len() == 32 && done.output[31] == 42
+    // CLZ is not in Prague.
+    let old = execute_in(Frame.new(20), .Prague, [0x5f, 0x1e], host_context(), env_at(10, []), mut s)
+    assert old.halt == Halt.InvalidOpcode
+}
+
+test "without a host the environment stays unsupported" {
+    assert execute(.Osaka, [0x30], 100).halt == Halt.Unsupported { op: 0x30 }
+    assert execute(.Osaka, [0x5f, 0x40], 100).halt == Halt.Unsupported { op: 0x40 }
+}
