@@ -307,14 +307,14 @@ priv fn cl_unsupported(mut s: State, value: u8, expected: u8) {
 }
 
 test "unsupported in any frame stops the run and undoes everything" {
-    // CREATE two levels down, after a value transfer.
+    // BLOCKHASH of a hash the environment does not have, two levels down, after a value transfer.
     let s = State.new(true)
     cl_account(mut s, 0xaa, 10, [])
-    cl_account(mut s, 0xdd, 0, [0x5f, 0x5f, 0x5f, 0xf0])
+    cl_account(mut s, 0xdd, 0, [0x60, 9, 0x40])
     let middle: Vec<u8> = []
     cl_call(mut middle, 0xf4, 0xdd, 0, 0, 0, 0)
     cl_account(mut s, 0xbb, 1, middle)
-    cl_unsupported(mut s, 2, 0xf0)
+    cl_unsupported(mut s, 2, 0x40)
     assert cl_balance(s, 0xaa) == 10 && cl_balance(s, 0xbb) == 1
     // An unknown target.
     let t = State.new(false)
