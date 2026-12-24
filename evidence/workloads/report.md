@@ -24,10 +24,10 @@ The last two columns show billions of gas per second of timed execution. The mix
 
 ## Revisions and machine
 
-On 24 December 2026 we built the adapters at `6f62726` on two separate Boat machines. Both binaries matched byte for byte between machines. The paired timing run used [the frozen rule and runner at 46f809e](https://github.com/mazshakibaii/bevm/tree/46f809e3db182e956d4dd787280e7fd5222dd5ee/experiments/workloads). The [Geth check](oracle.log) at `014c76f` used identical binaries and input hashes. The engine is unchanged from the [optimized replay](../performance/revm.md#replay-with-precompiles). After review, we clarified the timing boundary in comments and closed the CPU and memory metadata files explicitly to fix Python resource warnings. The raw hashes refer to the frozen versions.
+On 24 December 2026 we built the adapters at `6f62726` on two separate Boat machines. Both binaries matched byte for byte between machines. See the [second build and focused checks](checks.log). The paired timing run used [the frozen rule and runner at 46f809e](https://github.com/mazshakibaii/bevm/tree/46f809e3db182e956d4dd787280e7fd5222dd5ee/experiments/workloads). The [Geth check](oracle.log) at `014c76f` used identical binaries and input hashes. The engine is unchanged from the [optimized replay](../performance/revm.md#replay-with-precompiles). After review, we clarified the timing boundary in comments and closed the CPU and memory metadata files explicitly to fix Python resource warnings. The raw hashes refer to the frozen versions.
 
 - AMD EPYC guest, 8 vCPUs, pinned to CPU 7. Host model and governor unavailable. Linux 7.0.0-44-generic, glibc 2.39, Python 3.12.3, libLLVM 20.1.2, Clang 18.1.3, GNU ld 2.42. See the [Blood](blood.log) and [Rust](revm.log) build logs.
-- The controlled run took 101.1 seconds. Setup, implementation, checks and documentation took about 20 minutes elapsed across three Boat VMs, within the 75-minute cap. Guest steal time increased by 30 ticks. The workload and control batches stayed above the predeclared minimum. This is a single-machine measurement. No release or investment decision follows from it.
+- The controlled run took 101.1 seconds. The first 20 minutes of work through 06:53:52 UTC used $0.07008 at Boat’s list rate across three VMs, shared with the review. This excludes subsequent review and CI. Final charges and model token totals were unavailable. Guest steal time increased by 30 ticks. The workload and control batches stayed above the predeclared minimum. This is a single-machine measurement. No release or investment decision follows from it.
 
 ## Workloads and timer
 
@@ -46,7 +46,7 @@ The [rule](../../experiments/workloads/RULE.md) was written before any timed pai
 
 - REVM analyses bytecode once, before its timer. BEVM finds jump targets during execution, inside its timer, and repeats this for each frame that jumps.
 - BEVM copies account code on account reads and scans all storage entries after each transaction. Both are timed. REVM uses `CacheDB`, with shared bytecode.
-- Blood 0.0.21 builds with `--release` and targets x86-64-v3 by default. Rust 1.97.1 uses `opt-level` 3, thin LTO and generic x86-64 with 16 codegen units. This time Rust used its normal release overflow settings. REVM 43.0.3 comes from the repository’s pinned v120 revision `6b2e655b`.
+- Blood 0.0.21 builds with `--release` and targets x86-64-v3 by default. Rust 1.97.1 uses `opt-level` 3, thin LTO and generic x86-64 with 16 codegen units. Blood kept overflow checks on. Rust used its normal release setting of off and LLD 22.1.6. We did not isolate the effect of the flag or target differences. REVM 43.0.3 comes from the repository’s pinned v120 revision `6b2e655b`.
 
 ## Checks
 
@@ -55,7 +55,7 @@ The [rule](../../experiments/workloads/RULE.md) was written before any timed pai
 3. Geth v1.17.12 replayed all four cases under Osaka rules. Both engines matched its results, state roots and receipts roots, recorded in [oracle.json](oracle.json). The checker reconstructs roots from the emitted allocations and receipts, outside the timer.
 4. Every timed pass must repeat the reference receipts. The last pass must also repeat the final state.
 
-The checker refused one extra gas unit in every case. The runner passed 22 tests and the fixtures passed 10, including the independent Python execution checks. The Geth comparison includes negative tests for altered gas, log order, storage and transaction order.
+The checker refused one extra gas unit in every case. The runner passed 22 tests and the fixtures passed 10, including the independent Python execution checks. In a [separate manual check](checks.log), we passed the unmodified Blood block replies to `oracle/agree.py` against the Geth output. Then we made four independent changes at `block-203-swap`. We added one gas unit, reversed the four logs, changed one storage value or exchanged replies 203 and 204. All four failed at the altered transaction. The committed unit tests cover simpler mutations.
 
 ## Failure found
 

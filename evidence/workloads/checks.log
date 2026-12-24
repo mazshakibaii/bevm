@@ -1,0 +1,96 @@
+Second Boat VM, same source and independent toolchain caches
+rustc 1.97.1 (8bab26f4f 2026-07-14)
+binary: rustc
+commit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452
+commit-date: 2026-07-14
+host: x86_64-unknown-linux-gnu
+release: 1.97.1
+LLVM version: 22.1.6
+cargo 1.97.1 (c980f4866 2026-06-30)
+Python 3.12.3
+ldd (Ubuntu GLIBC 2.39-0ubuntu8.8) 2.39
+Ubuntu clang version 18.1.3 (1ubuntu1)
+Linux 7.0.0-44-generic
+model name	: AMD EPYC 4585PX 16-Core Processor
+4c575b0f0902f900e075a58ff018ddc24fc724c4b878d5ad75eac2e67b892426  /home/user/native51/cases/block.jsonl
+eeefc315f1444636c683ecdc5e23a11f83f85d876f7f7b72da5d11dd626aa109  /home/user/native51/cases/eth.jsonl
+d11445a20eadaa53e089acf8398dcb9eed20367eeb3a5c5be6d50feb22e5c685  /home/user/native51/cases/swap.jsonl
+03a08faafc4bd1e52db550c4c8c21109b72d8f1ed4b0c93f70e04e86f229df49  /home/user/native51/cases/transfer.jsonl
+ok: 0 lint findings
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built workloads.cli.main -> /home/user/native51/blood/bevm-bench
+smoke: ok
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/native51/blood/bevm-bench
+   Compiling revm v43.0.3 (https://github.com/bluealloy/revm?rev=6b2e655b91f21c3a21770bed78def5b379ed1d17#6b2e655b)
+   Compiling state-reference v0.0.0 (/home/user/native51/rust/crate)
+    Finished `release` profile [optimized] target(s) in 29.09s
+b3abe5a69a14d7a9db06f59f5417a57a733366b910795bf96d33f01316d115bc  /home/user/native51/rust/revm-bench
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/native51/blood/bevm-bench
+b3abe5a69a14d7a9db06f59f5417a57a733366b910795bf96d33f01316d115bc  /home/user/native51/rust/revm-bench
+BUILT
+
+Fixture tests, PYEVM_PYTHON set, excerpt from 014c76f
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 7.953s
+
+OK
+tests ok
+014c76f84d0c75bdb69333ccb6d3708ac0374529
+ 30 files changed, 3269 insertions(+)
+
+Post-review adapter and runner checks on the second build VM
+0c84e581b60e68b94516e05f0843c2312f8a5b41
+......................
+----------------------------------------------------------------------
+Ran 22 tests in 5.776s
+
+OK
+2026-12-24T06:52:21Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T06:52:21Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T06:52:21Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T06:52:22Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T06:52:22Z ready both engines did the same checked work. Nothing was timed
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built workloads.cli.main -> /home/user/recheck51/bevm-bench
+smoke: ok
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/recheck51/bevm-bench
+2026-12-24T06:52:27Z preflight eth 1 tx, 21000 gas, equal and checked
+2026-12-24T06:52:27Z preflight transfer 1 tx, 34295 gas, equal and checked
+2026-12-24T06:52:27Z preflight swap 1 tx, 78575 gas, equal and checked
+2026-12-24T06:52:27Z preflight block 256 tx, 10765456 gas, equal and checked
+2026-12-24T06:52:27Z ready both engines did the same checked work. Nothing was timed
+   Compiling state-reference v0.0.0 (/home/user/native51/rust/crate)
+    Finished `release` profile [optimized] target(s) in 4.27s
+     Running unittests src/main.rs (/home/user/native51/rust/target/release/deps/state_reference-28d5ec59873c40b0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (/home/user/native51/rust/target/release/deps/cli-6bd8717b0199beeb)
+
+running 4 tests
+test transfers_share_state ... ok
+test storage_and_logs_share_state ... ok
+test a_cleared_slot_disappears_and_output_returns ... ok
+test bad_sequences_fail_without_output ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+CHECKS-PASS
+OK
+Two valid successors from one parent. The version check admits only the first.
+10000 length-four traces checked in the toy model only.
+FINAL OK
+
+Manual Geth comparison against the measured Blood binary on the second VM
+Original block accepted, then four independent edits. Diagnostic prefixes limited to 164 characters.
+unaltered exit 0 {"case": "block", "agrees": true, "transactions": 256, "logs": 384, "gasUsed": 10765456, "gasLimitSum": 26944000, "blockGasLimit": 30000000, "stateRoot": "0x89ab9b6
+gas +1 exit 1 block: Mismatch: block-203-swap gasUsed: got 78600, want 78599
+reversed logs exit 1 block: Mismatch: block-203-swap logs: got [('0x0a9386155577d1fbe1f940be6af113a422abe34d', ['0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822', '0x
+changed slot exit 1 block: Mismatch: block-203-swap account 0x3a38710f35a182a31a562ec52b591907af3a436d: got (1, 0, '0x608060405234801561000f575f5ffd5b5060043610610090575f3560e01c806331
+swapped replies exit 1 block: Mismatch: block-203-swap id: got block-204-transfer, want block-203-swap
