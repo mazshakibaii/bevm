@@ -14,7 +14,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "adapters"))
 import compare
-import smoke
 
 ENGINES = {"bevm": os.environ.get("BEVM_FRAME"), "revm": os.environ.get("REVM_FRAME")}
 WORD = "0x" + "00" * 31
@@ -55,7 +54,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(compare.divergence(a, a[:2])["step"], 2)
 
     def test_unsupported_hides_nothing_before_it(self):
-        # PUSH0 DUP1 STOP. BEVM stops at DUP1, so only the steps up to there can be compared.
+        # PUSH0 DUP1 STOP, from an engine without DUP1. It stops there, so only the steps up to there can be compared.
         steps = [{"pc": 0, "op": "0x5f", "gas": 9}, {"pc": 1, "op": "0x80", "gas": 7}]
         gap = {"status": "unsupported", "opcode": "0x80"}
         revm = [*steps, {"pc": 2, "op": "0x00", "gas": 4}, {"status": "success"}]
@@ -75,7 +74,7 @@ class Gate(unittest.TestCase):
         self.root = Path(temp.name)
         kit = map(json.loads, (ROOT / "parity/data/smoke.jsonl").read_text().splitlines())
         self.revm = {r["id"]: {"id": r["id"], **r["expected"]} for r in kit}
-        self.bevm = {k: self.gap(k) if k in smoke.GAPS else v for k, v in self.revm.items()}
+        self.bevm = dict(self.revm)
 
     def gap(self, name):
         return {"id": name, "status": "unsupported", "opcode": "0x80"}
@@ -103,28 +102,40 @@ class Gate(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0, done.stdout)
         self.assertIn(text, done.stdout + done.stderr)
 
-    def test_known_gaps_stay_visible(self):
+    def test_full_agreement_passes(self):
         done = self.gate(self.engine("bevm", self.bevm))
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        for text in ("Smoke: 156/235 passed. Missing 0.\nexit 1", "Smoke: 235/235 passed. Missing 0.\nexit 0",
-                     "79 known gaps still fail"):
-            self.assertIn(text, done.stdout)
+        self.assertEqual(done.stdout.count("Smoke: 235/235 passed. Missing 0.\nexit 0"), 2)
+        self.assertIn("235 frames. 235 agrees\nexit 0", done.stdout)
 
-    def test_a_new_gap_is_rejected(self):
-        self.assertRejected(self.gate(self.engine("bevm", {**self.bevm, "exact-42": self.gap("exact-42")})), "exact-42")
+    def test_an_unsupported_frame_is_rejected(self):
+        for engines in ({"bevm": self.gap("dup-1")}, {"revm": self.gap("dup-1")}):
+            rows = {e: self.engine(e, {**self.revm, **({"dup-1": engines[e]} if e in engines else {})})
+                    for e in ENGINES}
+            done = self.gate(rows["bevm"], rows["revm"])
+            self.assertRejected(done, "Smoke: 234/235 passed")
+            self.assertIn("got unsupported", done.stdout)
+
+    def test_a_gap_in_both_engines_is_rejected(self):
+        # They agree with each other here, so only the kit's expected value and the step verdict can object.
+        rows = {**self.revm, "dup-1": self.gap("dup-1")}
+        done = self.gate(self.engine("bevm", rows), self.engine("revm", rows))
+        self.assertRejected(done, "1 unsupported by bevm and revm")
+        self.assertEqual(done.stdout.count("Smoke: 234/235 passed"), 2)
 
     def test_a_wrong_result_is_rejected(self):
-        # The count stays at 156, but one gap is now a wrong EVM result.
-        rows = {**self.bevm, "dup-1": {"id": "dup-1", "status": "exception", "gasLeft": 0, "output": "0x"}}
-        self.assertRejected(self.gate(self.engine("bevm", rows)), "dup-1")
+        for field, value in (("status", "exception"), ("gasLeft", 1), ("output", "0x01")):
+            rows = {**self.bevm, "dup-1": {**self.bevm["dup-1"], field: value}}
+            with self.subTest(field=field):
+                self.assertNotEqual(rows["dup-1"], self.bevm["dup-1"])
+                self.assertRejected(self.gate(self.engine("bevm", rows)), "FAIL dup-1")
 
-    def test_a_swapped_gap_is_rejected(self):
-        # Also 156/235. A count alone would miss this.
-        rows = {**self.bevm, "dup-1": self.revm["dup-1"], "exact-42": self.gap("exact-42")}
-        self.assertRejected(self.gate(self.engine("bevm", rows)), "exact-42")
-
-    def test_a_closed_gap_needs_the_list_updated(self):
-        self.assertRejected(self.gate(self.engine("bevm", {**self.bevm, "dup-1": self.revm["dup-1"]})), "dup-1")
+    def test_a_shared_wrong_result_is_rejected(self):
+        # Both engines agree on it, so the step comparison passes. The kit's literal must fail it.
+        rows = {**self.revm, "dup-1": {**self.revm["dup-1"], "gasLeft": 1}}
+        done = self.gate(self.engine("bevm", rows), self.engine("revm", rows))
+        self.assertRejected(done, "FAIL dup-1")
+        self.assertIn("235 agrees", done.stdout)
 
     def test_a_missing_row_is_rejected(self):
         rows = dict(self.bevm)
@@ -137,8 +148,8 @@ class Gate(unittest.TestCase):
         self.assertRejected(self.gate(self.engine("bevm", self.bevm), crash), "Adapter exited with 101")
         self.assertRejected(self.gate(self.root / "absent"), "exit 2")
 
-    def test_a_divergence_before_a_known_gap_is_rejected(self):
-        # The kit sees only the final status, so both smoke counts are as pinned.
+    def test_a_wrong_step_with_the_right_result_is_rejected(self):
+        # The kit sees only the final result, so both smoke counts are 235.
         bevm = self.engine("bevm", self.bevm, step={"pc": 0, "op": "0x5f", "gas": 8})
         self.assertRejected(self.gate(bevm), "dup-1 first divergence")
 
@@ -176,26 +187,30 @@ class Engines(unittest.TestCase):
             self.assertEqual((last["status"], last["gasLeft"]), ("exception", 0), engine)
 
     def test_unsupported_is_not_an_evm_outcome(self):
-        # SLOAD needs a host that the frame protocol does not supply. ADD is only missing from BEVM.
-        for engine, code, op in (("bevm", "0x5f54", "0x54"), ("revm", "0x5f54", "0x54"), ("bevm", "0x5f5f01", "0x01")):
+        # SLOAD, ADDRESS and CALL need a host that the frame protocol does not supply.
+        for engine, code, op in ((e, *c) for e in ENGINES
+                                 for c in (("0x5f54", "0x54"), ("0x30", "0x30"), ("0x5f5f5f5f5f5f5ff1", "0xf1"))):
             done = self.run_engine(engine, row("x", "Osaka", code, 10000))
             self.assertEqual(json.loads(done.stdout), {"id": "x", "status": "unsupported", "opcode": op}, engine)
             self.assertIn("unsupported", done.stderr)
 
     def test_every_opcode_is_classified(self):
-        # Assignment comes from the frozen catalogue. The handled and host sets are this slice's stated scope.
+        # Assignment comes from the frozen catalogue. The host set is the stated limit of the frame protocol, and both
+        # engines must report exactly that set. Seven zeros let every other opcode finish, except a jump to 0.
         catalogue = json.loads((ROOT / "parity/data/opcodes.json").read_text())
         assigned = {int(r["byte"], 16) for r in catalogue if r["dispatch"]}
         self.assertEqual(len(catalogue), 256)
-        handled = {0x00, 0x19, 0x1e, 0x52, *range(0x5f, 0x80), 0xf3, 0xfd}
         host = {*range(0x30, 0x35), 0x3a, 0x3b, 0x3c, *range(0x3f, 0x4b), 0x54, 0x55, 0x5c, 0x5d, *range(0xa0, 0xa5),
                 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff}
         text = "".join(row(str(op), "Osaka", f"0x5f5f5f5f5f5f5f{op:02x}", 10**6) for op in range(256))
-        for engine, missing in (("bevm", assigned - handled), ("revm", host)):
+        results = {}
+        for engine in ENGINES:
             rows = [json.loads(line) for line in self.run_engine(engine, text).stdout.splitlines()]
             status = {int(r["id"]): r["status"] for r in rows}
-            self.assertEqual({op for op, s in status.items() if s == "unsupported"}, missing, engine)
+            self.assertEqual({op for op, s in status.items() if s == "unsupported"}, host, engine)
             self.assertEqual({status[op] for op in set(range(256)) - assigned}, {"exception"}, engine)
+            results[engine] = rows
+        self.assertEqual(results["bevm"], results["revm"])
 
     def test_bad_input_fails_the_run(self):
         good = row("x", "Osaka", "0x00", 1)

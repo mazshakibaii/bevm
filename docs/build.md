@@ -22,7 +22,19 @@ blood --version
 blood test --engine vm
 ```
 
-[The probe](../core/probe/probe_tests.blood) checks one fixed integer expression in a capability-free package. It proves the toolchain can run a test. It does not implement an Ethereum frame, DvP or the REVM comparator. Use `core/bevm/` for S03. Record the Rust version, REVM commit, Cargo.lock, features, build flags and provider libraries during S02. Do not claim native or arm64 validation from a VM run on x86-64.
+[The probe](../core/probe/probe_tests.blood) checks one fixed integer expression in a capability-free package. It proves the toolchain can run a test. It does not implement an Ethereum frame, DvP or the REVM comparator. Record the Rust version, REVM commit, Cargo.lock, features, build flags and provider libraries during S02. Do not claim native or arm64 validation from a VM run on x86-64.
+
+## Frame engine
+
+[core/bevm](../core/bevm/frame.blood) runs one frame. It covers every opcode that needs no host. `bash adapters/replay.sh NEW_DIR` builds it and pinned REVM from clean state, checks the S03 traces and opcode tests, and requires 235/235 kit smoke frames from both engines. It needs network access. With two built executables, run the checks alone:
+
+```bash
+export BEVM_FRAME=/path/to/bevm-frame REVM_FRAME=/path/to/revm-frame
+python3 -B -m unittest discover -s tests
+python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
+```
+
+Without those variables the native tests skip, so a green `verify.sh` does not show that the engine works. Opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
 
 ## Parity
 

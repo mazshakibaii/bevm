@@ -1,0 +1,127 @@
+/// Memory, copy, hash and buffer opcodes. Every handler pays before it allocates or hashes.
+namespace bevm
+
+/// Largest memory one frame may hold, in bytes. An engine limit, not an EVM rule: a frame that pays for more stops as
+/// `Unsupported`. Reaching it takes more than 8.5 billion gas.
+pub const MEMORY_LIMIT: u64 = 64 << 20
+
+/// A fresh frame with call data, and the return data of its last call.
+pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
+    Frame { pc: 0, gas, stack: [], memory: [], output: [], calldata, returndata, starts: [] }
+}
+
+/// Opcodes `memory_op` handles. MSTORE stays in the main dispatch.
+priv fn is_memory_op(op: u8) -> bool {
+    op == 0x20 || op >= 0x35 && op <= 0x39 || op == 0x3d || op == 0x3e || op == 0x51 || op == 0x53 || op == 0x59
+        || op == 0x5e
+}
+
+priv fn memory_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
+    if op == 0x20 {
+        charge(mut f, 30)?
+        let offset = pop(mut f)?
+        let size = pop(mut f)?
+        charge_words(mut f, 6, size)?
+        let at = expand(mut f, op, offset, size)?
+        let hash = std.crypto.keccak256(f.memory[at..at + size.d])
+        push(mut f, immediate(hash, 0, 32))?
+    } else if op == 0x35 {
+        charge(mut f, 3)?
+        let offset = pop(mut f)?
+        let inside = offset == Word.of(offset.d) && offset.d < f.calldata.len()
+        push(mut f, if inside { immediate(f.calldata, offset.d, 32) } else { Word.of(0) })?
+    } else if op == 0x36 {
+        charge(mut f, 2)?
+        push(mut f, Word.of(f.calldata.len()))?
+    } else if op == 0x37 {
+        let c = copy_args(mut f, op)?
+        copy_padded(mut f.memory, c, f.calldata)
+    } else if op == 0x38 {
+        charge(mut f, 2)?
+        push(mut f, Word.of(code.len()))?
+    } else if op == 0x39 {
+        let c = copy_args(mut f, op)?
+        copy_padded(mut f.memory, c, code)
+    } else if op == 0x3d {
+        charge(mut f, 2)?
+        push(mut f, Word.of(f.returndata.len()))?
+    } else if op == 0x3e {
+        let c = copy_args(mut f, op)?
+        copy_padded(mut f.memory, c, f.returndata)
+    } else if op == 0x51 {
+        charge(mut f, 3)?
+        let offset = pop(mut f)?
+        let at = expand(mut f, op, offset, Word.of(32))?
+        push(mut f, immediate(f.memory, at, 32))?
+    } else if op == 0x53 {
+        charge(mut f, 3)?
+        let offset = pop(mut f)?
+        let value = pop(mut f)?
+        let at = expand(mut f, op, offset, Word.of(1))?
+        f.memory[at] = (value.d & 0xff).to_u8()
+    } else if op == 0x59 {
+        charge(mut f, 2)?
+        push(mut f, Word.of(f.memory.len()))?
+    } else {
+        charge(mut f, 3)?
+        let target = pop(mut f)?
+        let source = pop(mut f)?
+        let size = pop(mut f)?
+        charge_words(mut f, 3, size)?
+        // The larger offset decides the growth, so the smaller one is in range as well.
+        let last = if source.above(target) { source } else { target }
+        expand(mut f, op, last, size)?
+        if size.d > 0 { f.memory.items.copy_within(target.d, source.d, size.d) }
+    }
+}
+
+/// A paid copy into memory. `source` may lie past the end of the buffer.
+@derive(Copy)
+priv struct CopyArgs {
+    target: u64
+    source: Word
+    size: u64
+}
+
+/// Pop, check and pay for CALLDATACOPY, CODECOPY and RETURNDATACOPY.
+priv fn copy_args(mut f: Frame, op: u8) -> CopyArgs fails { Halt } {
+    charge(mut f, 3)?
+    let target = pop(mut f)?
+    let source = pop(mut f)?
+    let size = pop(mut f)?
+    charge_words(mut f, 3, size)?
+    if op == 0x3e {
+        // EIP-211: reading past the end faults, even for zero bytes.
+        let len = f.returndata.len()
+        if source != Word.of(source.d) || source.d > len || size.d > len - source.d { fail Halt.ReturnDataOutOfBounds }
+    }
+    let at = expand(mut f, op, target, size)?
+    CopyArgs { target: at, source, size: size.d }
+}
+
+/// Copy into memory that is already large enough. Bytes past the end of `from` are zero.
+priv fn copy_padded(mut memory: Vec<u8>, c: CopyArgs, from: [u8]) {
+    if c.size == 0 { return }
+    let start = if c.source == Word.of(c.source.d) { std.num.min(c.source.d, from.len()) } else { from.len() }
+    let count = std.num.min(c.size, from.len() - start)
+    memory.copy_from_slice(c.target, from, start, count)
+    std.slice.fill(mut memory.items.slice_mut(c.target + count, c.target + c.size), 0)
+}
+
+/// `rate` gas for each started word of `size`. Afterwards `size` fits in its low limb.
+priv fn charge_words(mut f: Frame, rate: u64, size: Word) fails { Halt } {
+    if size != Word.of(size.d) || size.d >= UNPAYABLE { fail Halt.OutOfGas }
+    charge(mut f, rate * ((size.d + 31) / 32))?
+}
+
+priv fn Word.above(x: Word, y: Word) -> bool {
+    if x.a != y.a {
+        x.a > y.a
+    } else if x.b != y.b {
+        x.b > y.b
+    } else if x.c != y.c {
+        x.c > y.c
+    } else {
+        x.d > y.d
+    }
+}

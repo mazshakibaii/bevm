@@ -33,7 +33,7 @@ test "clz is assigned in osaka only" {
 }
 
 test "a missing handler is not an invalid opcode" {
-    assert execute(.Osaka, [0x5f, 0x5f, 0x01], 100).halt == Halt.Unsupported { op: 0x01 }
+    assert execute(.Osaka, [0x5f, 0x54], 100).halt == Halt.Unsupported { op: 0x54 }
     assert execute(.Osaka, [0xfe], 100).halt == Halt.InvalidOpcode
     assert execute(.Osaka, [0x0c], 100).halt == Halt.InvalidOpcode
 }

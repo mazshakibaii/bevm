@@ -1,0 +1,64 @@
+namespace bevm
+
+priv const SIGN_BIT: Word = Word { a: 0x8000000000000000, b: 0, c: 0, d: 0 }
+priv const ONES: Word = Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+
+test "dup and swap need their exact height" {
+    let code: Vec<u8> = []
+    for _ in 0..15 { code.push(0x5f) }
+    let short = code.clone()
+    short.push(0x8f)
+    assert execute(.Osaka, short, 1000).halt == Halt.StackUnderflow
+    code.push(0x5f)
+    let dup = code.clone()
+    dup.push(0x8f)
+    assert execute(.Osaka, dup, 35).halt == Halt.Stop
+    let swap = code.clone()
+    swap.push(0x9f)
+    assert execute(.Osaka, swap, 1000).halt == Halt.StackUnderflow
+    code.push(0x5f)
+    code.push(0x9f)
+    assert execute(.Osaka, code, 37).halt == Halt.Stop
+}
+
+test "a jump lands only on an instruction" {
+    assert execute(.Osaka, [0x60, 0x03, 0x56, 0x5b], 12).halt == Halt.Stop
+    // PUSH1 data at 4, then PUSH2 data behind a PUSH-like byte.
+    assert execute(.Osaka, [0x60, 0x04, 0x56, 0x60, 0x5b], 1000).halt == Halt.InvalidJump
+    assert execute(.Osaka, [0x60, 0x05, 0x56, 0x61, 0x60, 0x5b], 1000).halt == Halt.InvalidJump
+    // The PUSH-like byte at 4 is data, so 5 is real.
+    assert execute(.Osaka, [0x60, 0x05, 0x56, 0x60, 0x60, 0x5b], 12).halt == Halt.Stop
+    // 2^64 + 12 has a JUMPDEST in its low limb.
+    assert execute(.Osaka, [0x68, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0x56, 0, 0x5b], 1000).halt == Halt.InvalidJump
+}
+
+test "an untaken jump ignores its destination" {
+    assert execute(.Osaka, [0x5f, 0x60, 0xff, 0x57], 15).halt == Halt.Stop
+    assert execute(.Osaka, [0x60, 0x01, 0x60, 0xff, 0x57], 1000).halt == Halt.InvalidJump
+}
+
+test "a loop ends with its gas" {
+    assert execute(.Osaka, [0x5b, 0x5f, 0x56], 100000).halt == Halt.OutOfGas
+}
+
+test "shifts saturate at 256" {
+    let one = Word.of(1)
+    let big = Word { a: 0, b: 0, c: 1, d: 0 }
+    assert flow_binary(0x1b, Word.of(255), one) == SIGN_BIT
+    assert flow_binary(0x1b, Word.of(256), one) == Word.of(0)
+    assert flow_binary(0x1b, Word.of(64), one) == big
+    assert flow_binary(0x1c, Word.of(255), SIGN_BIT) == one
+    assert flow_binary(0x1c, big, SIGN_BIT) == Word.of(0)
+    assert flow_binary(0x1d, Word.of(255), SIGN_BIT) == ONES
+    assert flow_binary(0x1d, big, SIGN_BIT) == ONES
+    assert flow_binary(0x1d, Word.of(1), SIGN_BIT) == Word { a: 0xc000000000000000, b: 0, c: 0, d: 0 }
+}
+
+test "signed order and byte order" {
+    assert flow_binary(0x12, SIGN_BIT, Word.of(0)) == Word.of(1)
+    assert flow_binary(0x10, SIGN_BIT, Word.of(0)) == Word.of(0)
+    assert flow_binary(0x13, Word.of(0), ONES) == Word.of(1)
+    assert flow_binary(0x1a, Word.of(0), SIGN_BIT) == Word.of(0x80)
+    assert flow_binary(0x1a, Word.of(31), SIGN_BIT) == Word.of(0)
+    assert flow_binary(0x1a, Word.of(32), ONES) == Word.of(0)
+}
