@@ -1,0 +1,65 @@
+/// Fixed hosted frames through the public API of `bevm`, one line each. tests/test_vm_hosted.py holds the expected lines.
+/// This is a synthetic harness, not a transaction engine.
+namespace hosted.cli
+
+priv const ME: u64 = 0xaa
+
+priv fn context(is_static: bool) -> bevm.CallContext {
+    let zero = bevm.Word.of(0)
+    bevm.CallContext { address: bevm.Word.of(ME), caller: bevm.Word.of(0xcc), value: zero, is_static }
+}
+
+priv fn environment() -> bevm.Env {
+    let one = bevm.Word.of(1)
+    bevm.Env {
+        chain_id: one
+        number: 1000
+        timestamp: 1
+        beneficiary: one
+        gas_limit: 30000000
+        base_fee: one
+        prevrandao: one
+        blob_base_fee: one
+        hashes: []
+        origin: bevm.Word.of(0xcc)
+        gas_price: one
+        blob_hashes: []
+    }
+}
+
+/// Run one Osaka frame, then describe its result and what it left in the state.
+priv fn report(mut out: str, name: str, code: [u8], gas: u64, is_static: bool, mut s: bevm.State) {
+    let done = bevm.execute_in(bevm.Frame.new(gas), .Osaka, code, context(is_static), environment(), mut s)
+    let key = bevm.StorageKey { address: bevm.Word.of(ME), slot: bevm.Word.of(0) }
+    let slot = try { "${s.slot(key)?.original.d}/${s.slot(key)?.current.d}" } catch { bevm.Missing {} => "missing" }
+    out.push("$name ${std.text.show(done.halt)} gas=${done.gas_left} output=${std.enc.hex_str(done.output)} slot=$slot transient=${s.transient_get(key).d} logs=${s.logs.len()} refund=${s.refund}\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let me = bevm.Word.of(ME)
+    let key = bevm.StorageKey { address: me, slot: bevm.Word.of(0) }
+    let out = ""
+    let s = bevm.State.new(false)
+    s.load_account(me, .Some(bevm.Account { nonce: 1, balance: bevm.Word.of(9), code: [] }))
+    s.load_slot(key, bevm.Word.of(1))
+    // Slot 0 := 0, transient 0 := 5, LOG0.
+    let effects: [u8; 10] = [0x5f, 0x5f, 0x55, 0x60, 0x05, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0]
+    report(mut out, "static", effects, 10000, true, mut s)
+    report(mut out, "short", effects, 5487, false, mut s)
+    let outer = s.checkpoint()
+    report(mut out, "exact", effects, 5488, false, mut s)
+    s.rollback(outer)
+    // SLOAD 0 then return it: cold again after the outer rollback.
+    let load: [u8; 8] = [0x5f, 0x54, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+    report(mut out, "undone", load, 2115, false, mut s)
+    // SLOAD 1 is not in the prestate.
+    report(mut out, "missing", [0x60, 0x01, 0x54], 10000, false, mut s)
+    report(mut out, "again", effects, 10000, false, mut s)
+    s.end_transaction()
+    // The caller can change an account between frames. SELFBALANCE then returns the new balance.
+    let account = bevm.Account { nonce: 1, balance: bevm.Word.of(7), code: [] }
+    s.set_account(me, .Some(move account)) catch { bevm.Missing {} => return 1 }
+    report(mut out, "next", [0x47, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3], 10000, false, mut s)
+    std.sys.Stdio.write_out(out)?
+    0
+}

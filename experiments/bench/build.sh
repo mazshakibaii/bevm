@@ -19,6 +19,8 @@ build_blood() { # directory, binary, optional sed fault
   mkdir -p "$1/core"
   cp workspace.blood "$1/"
   cp -r core/bevm "$1/core/bevm"
+  # Lint needs the caller of the host API.
+  cp -r core/hosted "$1/core/hosted"
   cp -r adapters/bench/blood "$1/core/bench"
   cd "$1"
   blood_env "$1"

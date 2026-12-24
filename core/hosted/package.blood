@@ -1,0 +1,7 @@
+Package {
+    name: "hosted"
+    version: "0.0.1"
+    entry: "hosted.cli.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}
