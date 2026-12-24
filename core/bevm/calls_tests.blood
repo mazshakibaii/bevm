@@ -1,0 +1,357 @@
+/// The nested call loop. Expected gas is summed by hand from EIP-150, 2929 and the Yellow Paper call prices.
+namespace bevm
+
+/// The root frame runs as 0xaa, called by 0xcc with value 5.
+priv fn cl_run(code: [u8], gas: u64, mut s: State) -> Outcome { cl_run_frame(Frame.new(gas), code, mut s) }
+
+priv fn cl_run_frame(move f: Frame, code: [u8], mut s: State) -> Outcome {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    execute_calls(move f, .Osaka, code, ctx, env_at(10, []), mut s)
+}
+
+priv fn cl_account(mut s: State, address: u64, balance: u64, code: [u8]) {
+    s.load_account(Word.of(address), .Some(Account { nonce: 0, balance: Word.of(balance), code: code.to_vec() }))
+}
+
+priv fn cl_balance(s: State, address: u64) -> u64 {
+    let found = s.account(Word.of(address)) catch { Missing {} => .None }
+    if found is .Some(account) { account.balance.d } else { 999 }
+}
+
+priv fn cl_transient(s: State, address: u64) -> u64 {
+    s.transient_get(StorageKey { address: Word.of(address), slot: Word.of(0) }).d
+}
+
+/// Output range, input range, value for CALL and CALLCODE, target, 0xffff gas, opcode. Pushes cost 21, or 18 without value.
+priv fn cl_call(mut code: Vec<u8>, op: u8, to: u8, value: u8, input_size: u8, output_at: u8, output_size: u8) {
+    for b in [0x60u8, output_size, 0x60, output_at, 0x60, input_size, 0x60, 0] { code.push(b) }
+    if op == 0xf1 || op == 0xf2 {
+        code.push(0x60)
+        code.push(value)
+    }
+    for b in [0x60u8, to, 0x61, 0xff, 0xff, op] { code.push(b) }
+}
+
+priv fn cl_then(mut code: Vec<u8>, tail: [u8]) { for b in tail { code.push(b) } }
+
+test "a call to an account with no code costs its access" {
+    let code: [u8; 12] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x61, 0xff, 0xff, 0xf1, 0x00]
+    // 5 * 2 + 3 + 3 + 2600 = 2616.
+    for spare in [0u64, 97384] {
+        let s = State.new(true)
+        cl_account(mut s, 0xbb, 1, [])
+        let done = cl_run(code, 2616 + spare, mut s)
+        assert done.halt == Halt.Stop
+        assert done.gas_left == spare
+    }
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 1, [])
+    assert cl_run(code, 2615, mut s).halt == Halt.OutOfGas
+}
+
+/// Store the call's flag at 96 and return memory 0 to 128.
+priv const CL_REPORT: [u8; 7] = [0x60, 96, 0x52, 0x60, 128, 0x5f, 0xf3]
+/// Return ADDRESS, CALLER and CALLVALUE.
+priv const CL_CONTEXT: [u8; 15] = [0x30, 0x5f, 0x52, 0x33, 0x60, 32, 0x52, 0x34, 0x60, 64, 0x52, 0x60, 96, 0x5f, 0xf3]
+/// TSTORE 7 at slot 0, then LOG0 with no data.
+priv const CL_CHANGE: [u8; 7] = [0x60, 7, 0x5f, 0x5d, 0x5f, 0x5f, 0xa0]
+
+test "each opcode gives the callee its context" {
+    // Opcode, then the address, caller and value the callee sees.
+    let table: Vec<[u8; 4]> = [[0xf1, 0xbb, 0xaa, 1], [0xf2, 0xaa, 0xaa, 1], [0xf4, 0xaa, 0xcc, 5], [0xfa, 0xbb, 0xaa, 0]]
+    for row in table {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        cl_account(mut s, 0xbb, 1, CL_CONTEXT)
+        let code: Vec<u8> = []
+        cl_call(mut code, row[0], 0xbb, 1, 0, 0, 96)
+        cl_then(mut code, CL_REPORT)
+        let done = cl_run(code, 100000, mut s)
+        assert done.halt == Halt.Return
+        assert done.output[31] == row[1] && done.output[63] == row[2] && done.output[95] == row[3]
+        assert done.output[127] == 1
+        // Only CALL moves the value.
+        let moved: u64 = if row[0] == 0xf1 { 1 } else { 0 }
+        assert cl_balance(s, 0xaa) == 10 - moved && cl_balance(s, 0xbb) == 1 + moved
+    }
+}
+
+test "state changes go to the context address and static calls refuse them" {
+    for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        cl_account(mut s, 0xbb, 1, CL_CHANGE)
+        let code: Vec<u8> = []
+        cl_call(mut code, op, 0xbb, 0, 0, 0, 0)
+        cl_then(mut code, CL_REPORT)
+        let done = cl_run(code, 100000, mut s)
+        assert done.halt == Halt.Return
+        assert done.output[127] == (if op == 0xfa { 0 } else { 1 })
+        assert cl_transient(s, 0xbb) == (if op == 0xf1 { 7 } else { 0 })
+        assert cl_transient(s, 0xaa) == (if op == 0xf2 || op == 0xf4 { 7 } else { 0 })
+        assert s.logs.len() == (if op == 0xfa { 0 } else { 1 })
+    }
+}
+
+test "static is inherited by nested calls" {
+    for op in [0xf1u8, 0xf2, 0xf4] {
+        let s = State.new(true)
+        cl_account(mut s, 0xdd, 0, CL_CHANGE)
+        let middle: Vec<u8> = []
+        cl_call(mut middle, op, 0xdd, 0, 0, 0, 0)
+        cl_then(mut middle, CL_REPORT)
+        cl_account(mut s, 0xbb, 0, middle)
+        let code: Vec<u8> = []
+        cl_call(mut code, 0xfa, 0xbb, 0, 0, 0, 128)
+        cl_then(mut code, [0x50, 0x60, 128, 0x5f, 0xf3])
+        let done = cl_run(code, 200000, mut s)
+        // The middle frame returned, and its own call failed.
+        assert done.halt == Halt.Return && done.output[127] == 0
+        assert s.logs.is_empty() && s.journal.len() == 2
+    }
+}
+
+test "an outer revert or fault undoes a successful child" {
+    for last in [0xfdu8, 0xfe] {
+        let s = State.new(true)
+        cl_account(mut s, 0xaa, 10, [])
+        cl_account(mut s, 0xbb, 1, CL_CHANGE)
+        let outer = s.checkpoint()
+        let code: Vec<u8> = []
+        cl_call(mut code, 0xf1, 0xbb, 1, 0, 0, 0)
+        // Return the flag as revert data, so the child is known to have succeeded.
+        cl_then(mut code, [0x5f, 0x52, 0x60, 32, 0x5f, last])
+        let done = cl_run(code, 100000, mut s)
+        if last == 0xfd {
+            assert done.halt == Halt.Revert && done.output[31] == 1
+        } else {
+            assert done.halt == Halt.InvalidOpcode && done.gas_left == 0
+        }
+        assert cl_balance(s, 0xaa) == 10 && cl_balance(s, 0xbb) == 1
+        assert cl_transient(s, 0xbb) == 0 && s.logs.is_empty()
+        assert s.warm_accounts.len() == 0 && s.journal.is_empty()
+        assert (try s.release(outer)).is_ok()
+    }
+}
+
+test "a reverted middle frame undoes its child but not its sibling" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    cl_account(mut s, 0xdd, 0, CL_CHANGE)
+    cl_account(mut s, 0xee, 0, CL_CHANGE)
+    let middle: Vec<u8> = []
+    cl_call(mut middle, 0xf1, 0xdd, 0, 0, 0, 0)
+    cl_then(mut middle, [0x5f, 0x5f, 0xfd])
+    cl_account(mut s, 0xbb, 1, middle)
+    let outer = s.checkpoint()
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xee, 0, 0, 0, 0)
+    cl_call(mut code, 0xf1, 0xbb, 3, 0, 0, 0)
+    cl_then(mut code, CL_REPORT)
+    let done = cl_run(code, 200000, mut s)
+    assert done.halt == Halt.Return && done.output[127] == 0
+    assert cl_transient(s, 0xee) == 7 && cl_transient(s, 0xdd) == 0
+    assert s.logs.len() == 1 && s.logs[0].address == Word.of(0xee)
+    assert cl_balance(s, 0xaa) == 10 && cl_balance(s, 0xbb) == 1
+    // The failed callee stays warm, the account it touched does not.
+    assert s.warm_accounts.contains(Word.of(0xbb)) && !s.warm_accounts.contains(Word.of(0xdd))
+    assert (try s.release(outer)).is_ok()
+}
+
+test "output fills only the bytes both sides have" {
+    // The callee fills 32 bytes with 0xff and returns or reverts with them.
+    for last in [0xf3u8, 0xfd] {
+        // Output size asked for, at 32. Memory there starts as 32 bytes of 0x11 and then zeros.
+        for size in [0u8, 5, 32, 40] {
+            let s = State.new(true)
+            cl_account(mut s, 0xbb, 0, [0x5f, 0x19, 0x5f, 0x52, 0x60, 32, 0x5f, last])
+            let code: Vec<u8> = [0x7f]
+            for _ in 0..32 { code.push(0x11) }
+            cl_then(mut code, [0x60, 32, 0x52])
+            cl_call(mut code, 0xf1, 0xbb, 0, 0, 32, size)
+            // Flag at 96, RETURNDATASIZE at 128.
+            cl_then(mut code, [0x60, 96, 0x52, 0x3d, 0x60, 128, 0x52, 0x60, 160, 0x5f, 0xf3])
+            let done = cl_run(code, 100000, mut s)
+            assert done.halt == Halt.Return
+            let copied = if size > 32 { 32 } else { size.to_u64() }
+            for i in 0..96 {
+                let expected: u8 = if i < 32 || i >= 64 { 0 } else if i - 32 < copied { 0xff } else { 0x11 }
+                assert done.output[i] == expected
+            }
+            assert done.output[127] == (if last == 0xf3 { 1 } else { 0 })
+            assert done.output[159] == 32
+        }
+    }
+}
+
+test "call data is exactly the input range" {
+    let s = State.new(true)
+    // CALLDATASIZE at 0, the word at call data offset 0 at 32. Return 64 bytes.
+    cl_account(mut s, 0xbb, 0, [0x36, 0x5f, 0x52, 0x5f, 0x35, 0x60, 32, 0x52, 0x60, 64, 0x5f, 0xf3])
+    // Memory is 32 bytes of 0xff. Send 3 of them.
+    let code: Vec<u8> = [0x5f, 0x19, 0x5f, 0x52]
+    cl_call(mut code, 0xf1, 0xbb, 0, 3, 0, 64)
+    cl_then(mut code, CL_REPORT)
+    let done = cl_run(code, 100000, mut s)
+    assert done.halt == Halt.Return && done.output[31] == 3
+    for i in 32..64 { assert done.output[i] == (if i < 35 { 0xff } else { 0 }) }
+}
+
+test "an empty range ignores its offset and a range out of reach is out of gas" {
+    for size in [0u8, 1] {
+        let s = State.new(true)
+        cl_account(mut s, 0xbb, 0, CL_CONTEXT)
+        // The output offset is 2^256 - 1.
+        let code: [u8; 12] = [0x60, size, 0x5f, 0x19, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x5a, 0xf1, 0x00]
+        let done = cl_run(code, 100000, mut s)
+        assert done.halt == (if size == 0 { Halt.Stop } else { Halt.OutOfGas })
+    }
+}
+
+test "a fault takes all the gas of the callee and clears return data" {
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 0, CL_CONTEXT)
+    cl_account(mut s, 0xdd, 0, [0xfe])
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    cl_call(mut code, 0xf1, 0xdd, 0, 0, 0, 0)
+    cl_then(mut code, [0x3d, 0x5f, 0x52, 0x60, 32, 0x5f, 0xf3])
+    let done = cl_run(code, 100000, mut s)
+    assert done.halt == Halt.Return && done.output[31] == 0
+    // Callee one: ADDRESS, CALLER, CALLVALUE and 2 PUSH0 are 10, 3 PUSH1 are 9, 3 MSTORE are 9, 3 words are 9. Sum 37.
+    // Two calls are 2 * (21 + 2600) = 5242 and callee two loses 65535. The tail is 2 + 2 + 3 + 3 + 3 + 2 = 15.
+    assert done.gas_left == 100000 - 5242 - 37 - 65535 - 15
+}
+
+test "a call that cannot pay its value gives all its gas back" {
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 1, CL_CHANGE)
+    cl_account(mut s, 0xdd, 0, CL_CONTEXT)
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xdd, 0, 0, 0, 0)
+    // The root account is absent, so its balance is 0.
+    cl_call(mut code, 0xf1, 0xbb, 1, 0, 0, 0)
+    // RETURNDATASIZE at 0, flag at 32.
+    cl_then(mut code, [0x3d, 0x5f, 0x52, 0x60, 32, 0x52, 0x60, 64, 0x5f, 0xf3])
+    let done = cl_run(code, 100000, mut s)
+    assert done.halt == Halt.Return && done.output[31] == 0 && done.output[63] == 0
+    // First call 21 + 2600 + 37. Second 21 + 2600 + 9000 - 2300. Tail 2 + 2 + 6 + 3 + 6 + 3 + 2 = 24, memory included.
+    assert done.gas_left == 100000 - 2658 - 9321 - 24
+    assert s.logs.is_empty() && s.warm_accounts.contains(Word.of(0xbb))
+}
+
+test "a balance compares as a full word" {
+    let s = State.new(true)
+    let rich = Word { a: 1, b: 0, c: 0, d: 0 }
+    s.load_account(Word.of(0xaa), .Some(Account { nonce: 3, balance: rich, code: [] }))
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 1, 0, 0, 0)
+    assert cl_run(code, 100000, mut s).halt == Halt.Stop
+    let max = std.u64.MAX
+    let found = s.account(Word.of(0xaa)) catch { Missing {} => .None }
+    let .Some(sender) = found else { assert false; return }
+    assert sender.nonce == 3 && sender.balance == Word { a: 0, b: max, c: max, d: max }
+    // The receiver was absent.
+    assert cl_balance(s, 0xbb) == 1
+}
+
+test "a call to itself moves nothing" {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xaa, 4, 0, 0, 0)
+    cl_then(mut code, CL_REPORT)
+    // The nonce is 0 and there is no code, but the balance makes the account exist.
+    let done = cl_run(code, 100000, mut s)
+    assert done.output[127] == 1 && cl_balance(s, 0xaa) == 10
+}
+
+test "frames run down to depth 1024 and no further" {
+    let s = State.new(true)
+    // Add 1 to transient slot 0, call itself with all gas, return the flag.
+    let code: [u8; 24] = [
+        0x5f, 0x5c, 0x60, 1, 0x01, 0x5f, 0x5d, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1, 0x60, 0, 0x52, 0x60,
+        32, 0x60, 0, 0xf3, 0x00
+    ]
+    cl_account(mut s, 0xaa, 1, code)
+    // (63/64)^1024 is about 1e-7, so the last frame still has about a million gas.
+    let done = cl_run(code, 10000000000000, mut s)
+    assert done.halt == Halt.Return && done.output[31] == 1
+    // Depths 0 to 1024.
+    assert cl_transient(s, 0xaa) == 1025
+}
+
+/// Run a root that changes state and calls 0xbb, which must stop everything as `Unsupported`.
+priv fn cl_unsupported(mut s: State, value: u8, expected: u8) {
+    let outer = s.checkpoint()
+    let before = s.journal.len()
+    let code: Vec<u8> = []
+    cl_then(mut code, CL_CHANGE)
+    cl_call(mut code, 0xf1, 0xbb, value, 0, 0, 0)
+    let done = cl_run(code, 200000, mut s)
+    assert done.halt == Halt.Unsupported { op: expected }
+    assert done.gas_left == 0 && done.output.is_empty()
+    assert s.journal.len() == before && s.logs.is_empty() && s.warm_accounts.len() == 0
+    assert cl_transient(s, 0xaa) == 0
+    assert (try s.release(outer)).is_ok()
+}
+
+test "unsupported in any frame stops the run and undoes everything" {
+    // CREATE two levels down, after a value transfer.
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    cl_account(mut s, 0xdd, 0, [0x5f, 0x5f, 0x5f, 0xf0])
+    let middle: Vec<u8> = []
+    cl_call(mut middle, 0xf4, 0xdd, 0, 0, 0, 0)
+    cl_account(mut s, 0xbb, 1, middle)
+    cl_unsupported(mut s, 2, 0xf0)
+    assert cl_balance(s, 0xaa) == 10 && cl_balance(s, 0xbb) == 1
+    // An unknown target.
+    let t = State.new(false)
+    cl_account(mut t, 0xaa, 10, [])
+    cl_unsupported(mut t, 0, 0xf1)
+    // The balance of the caller is unknown.
+    let u = State.new(false)
+    cl_account(mut u, 0xbb, 1, [])
+    cl_unsupported(mut u, 1, 0xf1)
+}
+
+test "a receiver balance past 2^256 is unsupported" {
+    let s = State.new(true)
+    let max = std.u64.MAX
+    cl_account(mut s, 0xaa, 10, [])
+    s.load_account(Word.of(0xbb), .Some(Account { nonce: 0, balance: Word { a: max, b: max, c: max, d: max }, code: [] }))
+    cl_unsupported(mut s, 1, 0xf1)
+    assert cl_balance(s, 0xaa) == 10
+}
+
+test "suspended frames hold at most the limit" {
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    // The call is 16 bytes of code, counted twice. No memory.
+    assert code.len() == 16
+    for over in [0u64, 1] {
+        let s = State.new(true)
+        let data: Vec<u8> = []
+        data.resize_u8((256 << 20) - 32 + over, 0)
+        let done = cl_run_frame(Frame.with_buffers(100000, move data, []), code, mut s)
+        if over == 0 {
+            assert done.halt == Halt.Stop
+        } else {
+            assert done.halt == Halt.Unsupported { op: 0xf1 }
+            assert done.gas_left == 0 && s.journal.is_empty()
+        }
+        // Every checkpoint is closed.
+        assert s.warm_accounts.len() == 1 - over
+    }
+}
+
+test "a finished call no longer counts towards the limit" {
+    let s = State.new(true)
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    let data: Vec<u8> = []
+    data.resize_u8(200 << 20, 0)
+    assert cl_run_frame(Frame.with_buffers(100000, move data, []), code, mut s).halt == Halt.Stop
+}
