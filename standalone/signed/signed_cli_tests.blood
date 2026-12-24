@@ -1,0 +1,17 @@
+namespace bevm.signed_cli
+
+test "the chain is 1 unless one decimal says otherwise" {
+    assert chain_of([]) == .Some(1)
+    assert chain_of(["--chain-id", "1337"]) == .Some(1337)
+    assert chain_of(["--chain-id", "18446744073709551615"]) == .Some(18446744073709551615)
+}
+
+test "any other arguments are refused" {
+    for text in ["", "0", "-1", "+1", " 1", "0x1", "1_0", "x", "18446744073709551616"] {
+        assert chain_of(["--chain-id", text.clone()]).is_none()
+    }
+    assert chain_of(["--chain-id"]).is_none()
+    assert chain_of(["1337"]).is_none()
+    assert chain_of(["--chain", "1337"]).is_none()
+    assert chain_of(["--chain-id", "1", "1"]).is_none()
+}
