@@ -1,0 +1,493 @@
+{
+ "proposals": {
+  "A": {
+   "eligible": true,
+   "transition_valid_STUB": true,
+   "parent_root": "816931805bd68facb320c378bbedda5f000414b2c2b79a8a6f5f796d82e1d090",
+   "index": 1,
+   "post_root": "be56ca11acadc6530877e6cccb7e4604bbf204be516baaf756267aaaa74482dc"
+  },
+  "B": {
+   "eligible": true,
+   "transition_valid_STUB": true,
+   "parent_root": "816931805bd68facb320c378bbedda5f000414b2c2b79a8a6f5f796d82e1d090",
+   "index": 1,
+   "post_root": "ead0a4209f0c34e0d20e69689dfd2a3b7003bce3b54f1b45218494d82ba2cc54"
+  }
+ },
+ "closed_without_violation": {
+  "Fenced writer": {
+   "states": 24,
+   "steps": 168,
+   "violation": null
+  },
+  "Existing Ethereum": {
+   "states": 2328,
+   "steps": 34920,
+   "violation": null
+  },
+  "Validity rollup and validium contract": {
+   "states": 2328,
+   "steps": 62856,
+   "violation": null
+  },
+  "Consortium BFT, 1 of 4 Byzantine": {
+   "states": 108,
+   "steps": 864,
+   "violation": null
+  },
+  "Canton, honest confirmers": {
+   "states": 202,
+   "steps": 2020,
+   "violation": null
+  },
+  "Canton, 1 of 2 confirmers Byzantine": {
+   "states": 234,
+   "steps": 2340,
+   "violation": null
+  },
+  "External cash, release after reconciliation": {
+   "states": 14,
+   "steps": 84,
+   "violation": null
+  }
+ },
+ "ablations": {
+  "Fence without parent check, successor not restored": {
+   "states": 29,
+   "steps": 119,
+   "violation": [
+    "both final",
+    [
+     [
+      "append",
+      1,
+      "A"
+     ],
+     [
+      "failover"
+     ],
+     [
+      "append",
+      2,
+      "B"
+     ]
+    ]
+   ]
+  },
+  "Valid proofs, contract without parent check": {
+   "states": 3967,
+   "steps": 66825,
+   "violation": [
+    "both final",
+    [
+     [
+      "include",
+      "A",
+      0,
+      true,
+      true
+     ],
+     [
+      "include",
+      "B",
+      0,
+      true,
+      true
+     ],
+     [
+      "vote",
+      0,
+      0
+     ],
+     [
+      "vote",
+      1,
+      0
+     ],
+     [
+      "vote",
+      2,
+      0
+     ],
+     [
+      "observe"
+     ]
+    ]
+   ]
+  },
+  "Release at block inclusion": {
+   "states": 525,
+   "steps": 2250,
+   "violation": [
+    "final reversed",
+    [
+     [
+      "include",
+      "A",
+      0,
+      true,
+      true
+     ],
+     [
+      "observe"
+     ],
+     [
+      "head",
+      1
+     ]
+    ]
+   ]
+  },
+  "Base chain, 2 of 4 stakes equivocate": {
+   "states": 3246,
+   "steps": 47145,
+   "violation": [
+    "both final",
+    [
+     [
+      "include",
+      "A",
+      0,
+      true,
+      true
+     ],
+     [
+      "include",
+      "B",
+      1,
+      true,
+      true
+     ],
+     [
+      "vote",
+      0,
+      0
+     ],
+     [
+      "vote",
+      1,
+      1
+     ],
+     [
+      "vote",
+      2,
+      0
+     ],
+     [
+      "vote",
+      2,
+      1
+     ],
+     [
+      "vote",
+      3,
+      0
+     ],
+     [
+      "vote",
+      3,
+      1
+     ],
+     [
+      "observe"
+     ]
+    ]
+   ]
+  },
+  "BFT, 2 of 4 validators equivocate": {
+   "states": 144,
+   "steps": 1128,
+   "violation": [
+    "both final",
+    [
+     [
+      "vote",
+      0,
+      "A"
+     ],
+     [
+      "vote",
+      1,
+      "B"
+     ],
+     [
+      "vote",
+      2,
+      "A"
+     ],
+     [
+      "vote",
+      2,
+      "B"
+     ],
+     [
+      "vote",
+      3,
+      "A"
+     ],
+     [
+      "vote",
+      3,
+      "B"
+     ]
+    ]
+   ]
+  },
+  "Canton, every confirmer Byzantine": {
+   "states": 208,
+   "steps": 1540,
+   "violation": [
+    "both final",
+    [
+     [
+      "sequence",
+      "A"
+     ],
+     [
+      "sequence",
+      "B"
+     ],
+     [
+      "respond",
+      "Sam",
+      "A"
+     ],
+     [
+      "respond",
+      "Sam",
+      "B"
+     ],
+     [
+      "respond",
+      "TEST registrar",
+      "A"
+     ],
+     [
+      "respond",
+      "TEST registrar",
+      "B"
+     ]
+    ]
+   ]
+  },
+  "External cash, timeout releases the lock": {
+   "states": 16,
+   "steps": 60,
+   "violation": [
+    "both final",
+    [
+     "lock expires",
+     "bank settles",
+     "release"
+    ]
+   ]
+  }
+ },
+ "walks": {
+  "Fenced writer": {
+   "W1 commits A, crashes, W2 restores then tries B": [
+    "A"
+   ],
+   "stale W1 tries A after W2 took the epoch": [],
+   "disk withheld, off-host log intact": true,
+   "disk and off-host log lost": false
+  },
+  "Existing Ethereum": {
+   "A included then reorged out before finality": [],
+   "B finalised on the winning branch": [
+    "B"
+   ],
+   "only 2 of 4 stakes vote": [],
+   "one node withholds, another serves": true
+  },
+  "Validity rollup": {
+   "sequencer lost before posting": [],
+   "valid proof posted without data": [],
+   "A accepted then valid B offered": [
+    "A"
+   ],
+   "blob pruned, own archive kept": true,
+   "blob pruned, no archive": false
+  },
+  "Validium": {
+   "committee refuses to attest": [],
+   "final, then every member withholds": [
+    [
+     "A"
+    ],
+    false
+   ],
+   "final, then one member serves": true
+  },
+  "Consortium BFT": {
+   "2 of 4 validators available": [],
+   "third validator returns": [
+    "A"
+   ],
+   "validator restores from an honest peer": true
+  },
+  "Canton/Daml": {
+   "sequencer lost": {},
+   "registrar withholds confirmation to the deadline": {
+    "A": "rejected"
+   },
+   "A then B sequenced, both confirmers honest": {
+    "A": "committed",
+    "B": "rejected"
+   },
+   "observer of both legs keeps history": true,
+   "participant beyond sequencer retention, no backup": false
+  },
+  "External cash on any route": {
+   "lock expires while bank pending, then release": [
+    "pending",
+    "pending",
+    true,
+    "held"
+   ],
+   "bank reconciled settled, then release refused and delivery made": [
+    "settles",
+    "settles",
+    true,
+    "delivered"
+   ],
+   "bank reconciled failed, then release": [
+    "fails",
+    "fails",
+    true,
+    "released"
+   ]
+  }
+ },
+ "costs_gbp_per_final_DESK": {
+  "low": {
+   "Fenced writer": {
+    "fixed": 0.000422,
+    "variable": 0.0,
+    "total": 0.000422,
+    "within_ceiling": true
+   },
+   "Existing Ethereum": {
+    "fixed": 0.000442,
+    "variable": 0.035973,
+    "total": 0.036415,
+    "within_ceiling": true
+   },
+   "Validity rollup": {
+    "fixed": 0.001207,
+    "variable": 0.001078,
+    "total": 0.002284,
+    "within_ceiling": true
+   },
+   "Validium": {
+    "fixed": 0.001549,
+    "variable": 0.001073,
+    "total": 0.002621,
+    "within_ceiling": true
+   },
+   "Consortium BFT": {
+    "fixed": 0.001207,
+    "variable": 0.0,
+    "total": 0.001207,
+    "within_ceiling": true
+   },
+   "Canton/Daml": {
+    "fixed": 0.001106,
+    "variable": 0.042986,
+    "total": 0.044093,
+    "within_ceiling": true
+   }
+  },
+  "base": {
+   "Fenced writer": {
+    "fixed": 0.000422,
+    "variable": 0.0,
+    "total": 0.000422,
+    "within_ceiling": true
+   },
+   "Existing Ethereum": {
+    "fixed": 0.000442,
+    "variable": 0.359729,
+    "total": 0.360171,
+    "within_ceiling": false
+   },
+   "Validity rollup": {
+    "fixed": 0.001207,
+    "variable": 0.006717,
+    "total": 0.007924,
+    "within_ceiling": true
+   },
+   "Validium": {
+    "fixed": 0.001549,
+    "variable": 0.006201,
+    "total": 0.00775,
+    "within_ceiling": true
+   },
+   "Consortium BFT": {
+    "fixed": 0.001207,
+    "variable": 0.0,
+    "total": 0.001207,
+    "within_ceiling": true
+   },
+   "Canton/Daml": {
+    "fixed": 0.001106,
+    "variable": 0.859729,
+    "total": 0.860835,
+    "within_ceiling": false
+   }
+  },
+  "high": {
+   "Fenced writer": {
+    "fixed": 0.000422,
+    "variable": 0.0,
+    "total": 0.000422,
+    "within_ceiling": true
+   },
+   "Existing Ethereum": {
+    "fixed": 0.000442,
+    "variable": 3.597285,
+    "total": 3.597728,
+    "within_ceiling": false
+   },
+   "Validity rollup": {
+    "fixed": 0.001207,
+    "variable": 0.044548,
+    "total": 0.045754,
+    "within_ceiling": true
+   },
+   "Validium": {
+    "fixed": 0.001549,
+    "variable": 0.039389,
+    "total": 0.040938,
+    "within_ceiling": true
+   },
+   "Consortium BFT": {
+    "fixed": 0.001207,
+    "variable": 0.0,
+    "total": 0.001207,
+    "within_ceiling": true
+   },
+   "Canton/Daml": {
+    "fixed": 0.001106,
+    "variable": 0.859729,
+    "total": 0.860835,
+    "within_ceiling": false
+   }
+  }
+ },
+ "cost_thresholds_DESK": {
+  "canton_max_usd_per_mb_at_typical_size": 3.41,
+  "canton_discount_needed": 0.943,
+  "canton_max_bytes_per_final_at_list_price": 948,
+  "ethereum_gas_per_12s_slot_at_100_per_s": 180000000,
+  "min_monthly_finals_for_fixed_cost": {
+   "Fenced writer": 84000,
+   "Existing Ethereum": 88000,
+   "Validity rollup": 240000,
+   "Validium": 308000,
+   "Consortium BFT": 240000,
+   "Canton/Daml": 220000
+  }
+ }
+}
