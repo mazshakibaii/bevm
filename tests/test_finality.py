@@ -57,7 +57,8 @@ class Successors(unittest.TestCase):
 
 class Routes(unittest.TestCase):
     def test_safe_configurations_close_without_violation(self):
-        for route in (r.anchored(), r.anchored(proofs=True), r.bft(), r.canton(), r.canton(byzantine={"Sam", "TEST registrar", "Bea"}), r.cash()):
+        for route in (r.anchored(), r.anchored(proofs=True), r.bft(), r.canton(), r.canton(byzantine={"Sam", "TEST registrar", "Bea"}),
+                      r.canton(byzantine={"Sam"}, contested=("TEST",)), r.cash()):
             self.assertIsNone(r.explore(route).violation)
 
     def test_removing_the_rule_or_trust_assumption_is_detected(self):
@@ -108,6 +109,15 @@ class Routes(unittest.TestCase):
         s = r.run(c, ("sequence", "A"), ("respond", "Sam", "A"), ("deadline", "A"), ("respond", "TEST registrar", "A"))
         self.assertEqual((c.final(s), r.verdicts(s)), (set(), {"A": "rejected"}))
         self.assertEqual(r.run(c, ("sequencer down",), ("sequence", "A")), r.run(c, ("sequencer down",)))
+
+    def test_external_cash_release_needs_both_issuers(self):
+        # S01 trade step 4: pending at lock expiry requires both issuers to reconcile before release
+        route, lock = r.cash(), lambda *t: r.run(r.cash(), "lock expires", "bank fails", *t, "release")[-1]
+        cash_issuer, registrar = "cash issuer reconciles", "TEST registrar reconciles"
+        self.assertEqual([lock(), lock(cash_issuer), lock(registrar), lock(cash_issuer, registrar)],
+                         ["held", "held", "held", "released"])
+        early = r.run(route, "lock expires", cash_issuer, registrar, "bank settles", "release")
+        self.assertEqual(early[-1], "held")     # the bank was still pending when its issuer looked
 
     def test_reconstruction_needs_an_authentic_copy(self):
         post = r.PROPOSALS["A"].post_root
@@ -178,10 +188,12 @@ class Evidence(unittest.TestCase):
                 "observer of both legs keeps history": True,
                 "participant beyond sequencer retention, no backup": False},
             "External cash on any route": {
-                "lock expires while bank pending, then release": ("pending", "pending", True, "held"),
-                "bank reconciled settled, then release refused and delivery made":
-                    ("settles", "settles", True, "delivered"),
-                "bank reconciled failed, then release": ("fails", "fails", True, "released")}})
+                "lock expires while bank pending, then release": ("pending", "pending", False, True, "held"),
+                "bank failed, only cash issuer reconciled, then release": ("fails", "fails", False, True, "held"),
+                "bank failed, only TEST registrar reconciled, then release": ("fails", "pending", True, True, "held"),
+                "bank failed, both issuers reconciled, then release": ("fails", "fails", True, True, "released"),
+                "bank settled, both issuers reconciled, release refused then delivery made":
+                    ("settles", "settles", True, True, "delivered")}})
 
     def test_every_s01_constraint_and_route_is_mapped(self):
         matrix = (ROOT / "evidence/S07/trust-matrix.md").read_text()
@@ -197,6 +209,7 @@ class Evidence(unittest.TestCase):
         edges = set(re.findall(r"^  (\w+) --> (\w+)", text, re.M))
         self.assertEqual({a for a, b in edges if b == "Finalised"}, {"Committed", "Disputed"})
         self.assertEqual({a for a, b in edges if b == "Reconciled"}, {"Finalised"})
+        self.assertLessEqual({("Received", "Pending"), ("Ordered", "Pending")}, edges)     # lost sequencer
         self.assertFalse({b for a, b in edges if a == "Pending"} & {"Rejected", "Expired", "Finalised"})
 
 

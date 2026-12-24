@@ -14,7 +14,8 @@ BATCH_INPUTS = 1000                         # invented: 10 s of steady flow
 BATCH_GAS = 650_000                         # invented: verify, commit, execute on the base chain
 BYTES_PER_INPUT = 200                       # invented: published data, 1 blob gas per byte (S: EIP-4844)
 FAILED_PROOFS = 0.05                        # invented: proof attempts wasted
-CANTON_USD_PER_MB = 60                      # S: figure quoted in CIP-0129, not a tariff for us
+CANTON_USD_PER_MB = 60                      # S: Global Synchronizer figure in CIP-0129. For a dedicated
+                                            # synchronizer this is a sensitivity input only: price unknown
 CANTON_MB_PER_TX = 1 / 60                   # S: CIP-0129 "about $1 for a typical transaction"
 
 # Invented monthly operations days, recovery days (one incident or drill) and infrastructure GBP

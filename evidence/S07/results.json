@@ -46,9 +46,14 @@
    "steps": 56028,
    "violation": null
   },
-  "External cash, release after reconciliation": {
-   "states": 14,
-   "steps": 84,
+  "Canton, only units contested, one TEST confirmer Byzantine": {
+   "states": 4002,
+   "steps": 56028,
+   "violation": null
+  },
+  "External cash, release after both issuers reconcile": {
+   "states": 24,
+   "steps": 168,
    "violation": null
   }
  },
@@ -349,8 +354,8 @@
    ]
   },
   "External cash, timeout releases the lock": {
-   "states": 16,
-   "steps": 60,
+   "states": 25,
+   "steps": 105,
    "violation": [
     "both final",
     [
@@ -434,20 +439,37 @@
    "lock expires while bank pending, then release": [
     "pending",
     "pending",
+    false,
     true,
     "held"
    ],
-   "bank reconciled settled, then release refused and delivery made": [
-    "settles",
-    "settles",
+   "bank failed, only cash issuer reconciled, then release": [
+    "fails",
+    "fails",
+    false,
     true,
-    "delivered"
+    "held"
    ],
-   "bank reconciled failed, then release": [
+   "bank failed, only TEST registrar reconciled, then release": [
+    "fails",
+    "pending",
+    true,
+    true,
+    "held"
+   ],
+   "bank failed, both issuers reconciled, then release": [
     "fails",
     "fails",
+    true,
     true,
     "released"
+   ],
+   "bank settled, both issuers reconciled, release refused then delivery made": [
+    "settles",
+    "settles",
+    true,
+    true,
+    "delivered"
    ]
   }
  },

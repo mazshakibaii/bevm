@@ -16,7 +16,7 @@ It is the only multi-party route here whose design can match the S01 disclosure 
 
 **Entry condition.** Privacy clears Lab Operations in S01 to see party relationships, recipients, timing and message sizes. Without that clearance this candidate drops out.
 
-**Cost is inconclusive.** The desk range is £0.04 to £0.86 per final trade against a £0.05 ceiling, so the drill starts with bytes.
+**Cost is inconclusive.** The current price on a dedicated synchronizer is unknown. CIP-0129 plans to extend the Global Synchronizer's charge to dedicated ones, with Q1 2027 only an estimate. Applying that figure as a desk sensitivity gives £0.04 to £0.86 per final trade against a £0.05 ceiling, so the drill starts with bytes.
 
 **Next drill, 1.5 days, local network only.**
 
@@ -27,7 +27,7 @@ It is the only multi-party route here whose design can match the S01 disclosure 
 
 **Reject if** any of these holds:
 
-- Measured bytes × a quoted price exceeds £0.05 per final trade. At the $60/MB reference figure and the desk fixed cost, the allowance is **1,059 bytes per final trade**, or **948 bytes per submission** at S01's 95 submissions per 85 finals.
+- Measured bytes × a quoted price exceeds £0.05 per final trade. At the $60/MB sensitivity figure and the desk fixed cost, the allowance is **1,059 bytes per final trade**, or **948 bytes per submission** at S01's 95 submissions per 85 finals.
 - An issuer or the synchronizer operator sees a field S01 withholds from it.
 - Both proposals commit, or restore loses an acknowledged trade.
 - The TEST registrar and cash issuer will not run or appoint confirming participants.

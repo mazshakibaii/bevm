@@ -11,7 +11,8 @@ SAFE = {"Fenced writer": r.fenced(), "Existing Ethereum": r.anchored(),
         "Consortium BFT, 1 of 4 Byzantine": r.bft(),
         "Canton, honest confirmers": r.canton(),
         "Canton, only the cash issuer honest": r.canton(byzantine={"Sam", "TEST registrar", "Bea"}),
-        "External cash, release after reconciliation": r.cash()}
+        "Canton, only units contested, one TEST confirmer Byzantine": r.canton(byzantine={"Sam"}, contested=("TEST",)),
+        "External cash, release after both issuers reconcile": r.cash()}
 BROKEN = {"Fence without parent check, successor not restored": r.fenced(parent_check=False),
           "Valid proofs, contract without parent check": r.anchored(guard=False, proofs=True),
           "Release at block inclusion": r.anchored(release="head"),
@@ -33,6 +34,7 @@ def walks():
     withheld = lambda who: r.verdicts(r.run(
         canton, ("sequence", "A"), *(("respond", c, "A") for c in r.CONFIRMERS if c != who), ("deadline", "A")))
     told = lambda route, *t: sorted(route.final(r.run(route, *t)))
+    issuers = ("cash issuer reconciles", "TEST registrar reconciles")
     # Rollup and validium share one contract model, so these walks appear under both.
     shared = {
         "sequencer lost before posting": told(zk, *votes(0), ("observe",)),
@@ -81,9 +83,14 @@ def walks():
             "participant beyond sequencer retention, no backup": recovered(None)},
         "External cash on any route": {
             "lock expires while bank pending, then release": r.run(cash, "lock expires", "release"),
-            "bank reconciled settled, then release refused and delivery made":
-                r.run(cash, "lock expires", "bank settles", "reconcile", "release", "deliver"),
-            "bank reconciled failed, then release": r.run(cash, "lock expires", "bank fails", "reconcile", "release")}}
+            "bank failed, only cash issuer reconciled, then release":
+                r.run(cash, "lock expires", "bank fails", issuers[0], "release"),
+            "bank failed, only TEST registrar reconciled, then release":
+                r.run(cash, "lock expires", "bank fails", issuers[1], "release"),
+            "bank failed, both issuers reconciled, then release":
+                r.run(cash, "lock expires", "bank fails", *issuers, "release"),
+            "bank settled, both issuers reconciled, release refused then delivery made":
+                r.run(cash, "lock expires", "bank settles", *issuers, "release", "deliver")}}
 
 
 def results():

@@ -51,7 +51,9 @@ def transition_valid(parent, p):
 
 
 def explore(route):
-    """Breadth first to closure. Returns the shortest violating trace, if any."""
+    """Breadth first to closure. Returns the shortest violating trace, if any.
+    "final reversed" can only fire for anchored(). Every other route uses one predicate for both
+    `final` and `canon`, so there the check is vacuous."""
     seen, queue, steps = {route.init}, deque([(route.init, ())]), 0
     while queue:
         state, trace = queue.popleft()
@@ -192,26 +194,30 @@ def canton(*, byzantine=frozenset(), contested=("TEST", "GBP")):
 
 
 # External cash. "A": Sam receives the pence. "B": Sam gets the units back. Both must never hold.
+# S01 trade step 4: both issuers reconcile before the lock is released. Delivery uses the same rule.
+# State: bank outcome, outcome confirmed by the cash issuer, lock confirmed by the TEST registrar, expired, lock.
 def cash(*, timeout_releases=False):
     def step(s, e):
-        bank, known, expired, lock = s
+        bank, known, registrar, expired, lock = s
         if e == "lock expires":
-            return bank, known, True, lock
+            return bank, known, registrar, True, lock
         if e in ("bank settles", "bank fails"):
-            return (e.split()[1], known, expired, lock) if bank == "pending" else s
-        if e == "reconcile":
-            return bank, bank, expired, lock
+            return (e.split()[1], known, registrar, expired, lock) if bank == "pending" else s
+        if e == "cash issuer reconciles":
+            return bank, bank, registrar, expired, lock
+        if e == "TEST registrar reconciles":
+            return bank, known, True, expired, lock
         if lock != "held":
             return s
         if e == "deliver":
-            return (bank, known, expired, "delivered") if known == "settles" else s
-        may = expired if timeout_releases else known == "fails"
-        return (bank, known, expired, "released") if may else s
+            return (bank, known, registrar, expired, "delivered") if registrar and known == "settles" else s
+        may = expired if timeout_releases else registrar and known == "fails"
+        return (bank, known, registrar, expired, "released") if may else s
 
     def final(s):
-        return ({"A"} if s[0] == "settles" else set()) | ({"B"} if s[3] == "released" else set())
-    events = ("lock expires", "bank settles", "bank fails", "reconcile", "deliver", "release")
-    return Route(("pending", "pending", False, "held"), events, step, final, final)
+        return ({"A"} if s[0] == "settles" else set()) | ({"B"} if s[4] == "released" else set())
+    events = ("lock expires", "bank settles", "bank fails", "cash issuer reconciles", "TEST registrar reconciles", "deliver", "release")
+    return Route(("pending", "pending", False, False, "held"), events, step, final, final)
 
 
 def reconstruct(accepted_root, copies):

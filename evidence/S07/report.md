@@ -10,7 +10,7 @@ Read next: [trust matrix](trust-matrix.md), [receipt states](receipt-states.md),
 
 | Kind | Content |
 |---|---|
-| Executed | Frozen toy model, seven small state machines explored to closure, eight ablations, fault traces, cost arithmetic |
+| Executed | Frozen toy model, eight model configurations explored to closure, eight ablations, fault traces, cost arithmetic |
 | Stub | `transition_valid` re-executes the toy trade where a real route would verify a proof. Data evidence and signatures are booleans |
 | Desk analysis | Trust matrix, privacy, cost inputs, S01 mapping, drill estimates |
 | Not done | Any network, ledger, prover, Canton node, durable store, timing or byte measurement |
@@ -19,7 +19,7 @@ Read next: [trust matrix](trust-matrix.md), [receipt states](receipt-states.md),
 
 Proposals A and B each move all 100 units for 100,000 pence from the same parent root at index 1. Both pass eligibility and the stub transition check, and their post-roots differ. [Results](results.json) hold the roots and every trace.
 
-Each safe configuration was explored until no new state appeared, with no state where both are final and no final trade reversed:
+Each safe configuration was explored until no new state appeared, with no state where both are final. Reversal of a final trade was tested directly only in the two base-chain models (Ethereum, and the rollup and validium contract). The other models use the same predicate for "final" and "in the authoritative history", so they cannot show a reversal and say nothing about one:
 
 | Route model | States | What stopped the second commit |
 |---|---:|---|
@@ -29,7 +29,8 @@ Each safe configuration was explored until no new state appeared, with no state 
 | BFT, 1 of 4 Byzantine | 108 | More than 2/3 quorum, honest validators vote once |
 | Canton, honest confirmers on both legs | 2,610 | Second request rejected in sequence order |
 | Canton, only the cash issuer honest | 4,002 | The one honest confirmer, because both legs are contested |
-| External cash | 14 | Release only after the bank outcome is reconciled |
+| Canton, only units contested, one TEST confirmer lies | 4,002 | The other TEST confirmer |
+| External cash | 24 | Release only after both issuers reconcile |
 
 Removing the rule or its assumption gave a counterexample each time:
 
@@ -58,13 +59,14 @@ Removing the rule or its assumption gave a counterexample each time:
 | Data withheld | Recovers from the off-host log. Without it, lost | Recovers from a second copy | Batch without data refused. After pruning, recovers only from an archive | Unattested batch refused. **Final but unrecoverable if all withhold**, recovers if one serves | Recovers from a peer's copy | Missing confirmation from the TEST registrar or the cash issuer ends in rejection. No backup, no recovery |
 | Reorg or quorum loss | None run | Included A disappears, B finalises. 2 of 4 stakes finalise nothing | Accepted batch A disappears, B finalises | Same contract model, same outcome | 2 of 4 decide nothing, the third completes it | None run |
 
-External cash has three traces of its own, independent of route. Lock expiry with the bank pending keeps the lock. A bank outcome of settled leads to delivery, and failed leads to release.
+External cash has five traces of its own, independent of route. S01 step 4 requires **both issuers** to reconcile before release. The lock stays held after expiry while the bank is pending, and also when only the cash issuer or only the TEST registrar has reconciled. With both reconciled, a failed payment releases the units and a settled one delivers them. The model enforces the registrar's step as an S01 rule. It has no register mismatch that would show the harm of skipping it.
 
 **Desk only, not executed:**
 
 - Ethereum and BFT continue with another proposer when one is lost.
 - A rollup user can queue work on L1, and a validium user can freeze and exit, if the deployed contracts allow it.
 - Real nodes, validators or committee members would serve the copies assumed above.
+- One honest cash-leg confirmer is enough if rivals share only the cash. This is inferred from the TEST-leg run.
 - Loss of the Canton orderer quorum stalls the route, and a restored participant catches up from the sequencer.
 
 **Canton roles.** Sam and the TEST registrar confirm the TEST leg. Bea and the cash issuer confirm the GBP-test leg. Reconciliation observes both. Lab Operations is the proposed operator of the sequencer, which orders and delivers encrypted messages, and the mediator, which collects confirmations and issues the verdict. The mediator sees party identifiers, though not contents, so S01 must clear that metadata first. The [role map](trust-matrix.md#proposed-canton-roles-both-legs) covers every party.
@@ -86,8 +88,8 @@ S01's workload gives 11.7M inputs and 9,945,000 final trades a month. Every figu
 
 - The scenarios vary fees only. Fixed costs are single invented guesses, so the flat fenced and BFT rows do not show certainty. At 1,000 finals a month every route exceeds the ceiling on these inputs.
 - [costs.py](../../experiments/finality/costs.py) marks each input as invented, sourced or an S01 target.
-- **Canton.** The base case uses the $60/MB and "about $1 for a typical transaction" quoted in [CIP-0129](https://github.com/canton-foundation/cips/blob/8e694e509c47ecb59e5731289882b350e3186372/cip-0129/cip-0129.md). The low case assumes 95% off. The price that would apply to this project is unknown.
-- **Canton byte allowance** at that reference price: 1,059 bytes per *final trade*, or 948 bytes per *submission*, since 95 submissions produce 85 finals.
+- **Canton.** The current price on a dedicated synchronizer is **unknown**. The base case is a desk sensitivity that applies the Global Synchronizer's $60/MB and "about $1 for a typical transaction" from [CIP-0129](https://github.com/canton-foundation/cips/blob/8e694e509c47ecb59e5731289882b350e3186372/cip-0129/cip-0129.md). That approved framework would extend the charge to dedicated synchronizers. The extension is prospective, and Q1 2027 is only its estimate. The low case assumes 95% off.
+- **Canton byte allowance** at that sensitivity figure: 1,059 bytes per *final trade*, or 948 bytes per *submission*, since 95 submissions produce 85 finals.
 - **Ethereum gas per 12 s slot**, using invented gas per trade: 159M for S01's mix at 100 *inputs*/s (85 succeed, 10 fail, 5 retries stay off chain), or 180M for 100 *successful* trades/s. The documented client default limit is 60M. Real gas per trade is unmeasured, so throughput is inconclusive too.
 
 ## Reproduce
@@ -103,10 +105,10 @@ bash tools/ci/verify.sh
 
 | Check | Observed |
 |---|---|
-| Red before each step | Missing `routes` module, then 6 of 9 tests erroring on missing routes, then missing cost and run modules, then 5 of 22 failing before the two-leg Canton, walk and unit fixes |
+| Red before each step | Missing `routes` module, then 6 of 9 tests erroring on missing routes, then missing cost and run modules, then 5 of 22 failing before the two-leg Canton, walk and unit fixes, then 3 of 23 before the two-issuer and receipt fixes |
 | Mutations | Removing the fence, proof, data, finality or root check each failed a hand-derived test |
-| S07 tests | 22 passed in under 1 s, including hand-written walk outcomes and exact replay of `results.json` |
-| `verify.sh` | 26 repository tests and 10 kit tests passed, kit hashes intact, 10,000 toy traces |
+| S07 tests | 23 passed in about 1 s, including hand-written walk outcomes and exact replay of `results.json` |
+| `verify.sh` | 27 repository tests and 10 kit tests passed, kit hashes intact, 10,000 toy traces |
 
 The frozen model checks conservation, unique receipts, retry and stale-parent handling over four-command sequences on one in-memory ledger. It has no holds, writers, crashes, networks or proofs.
 
