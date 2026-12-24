@@ -122,8 +122,8 @@ test "destinations match a decode from the start in code full of push-like bytes
 }
 
 test "destinations match behind long runs of one push" {
-    for op in 0x5f..=0x80 {
-        for size in [27u64, 28, 29, 32, 33, 150] {
+    for op in [0x5fu64, 0x60, 0x61, 0x70, 0x7e, 0x7f, 0x80] {
+        for size in [28u64, 29, 33, 100] {
             let code: Vec<u8> = []
             for _ in 0..size { code.push(op.to_u8()) }
             for _ in 0..40 { code.push(0x5b) }

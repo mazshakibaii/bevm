@@ -312,7 +312,7 @@ priv fn Run.hash(mut r: Run, mut below: Vec<Word>, memory: [u8], mut s: State) -
 /// The opcodes that push a word of the context, the transaction or the block.
 @inline(always)
 priv fn Run.push_field(mut r: Run, mut below: Vec<Word>, op: u8, ctx: CallContext, env: Env) -> bool {
-    let w = env_field(op, ctx, env) catch { _ => return false }
+    let .Some(w) = env_field(op, ctx, env) else { return false }
     r.push(mut below, 2, w)
 }
 

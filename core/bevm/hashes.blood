@@ -8,7 +8,6 @@ priv const HASH_ROWS: u64 = 1024
 /// KECCAK256 of 64 zero bytes.
 priv const HASH_OF_ZEROS: Word = Word { a: 0xad3228b676f7d3cd, b: 0x4284a5443f17f196, c: 0x2b36e491b30a40b2, d: 0x405849e597ba5fb5 }
 
-@derive(Copy)
 priv struct HashRow {
     first: Word
     second: Word
@@ -36,8 +35,8 @@ priv fn known_hash(mut h: Hashes, input: [u8]) -> Word {
     let place = hash_place(first, second)
     let size = h.rows.len()
     if size > 0 {
-        let row = h.rows[place & (size - 1)]
-        if row.first == first && row.second == second { return row.hash }
+        let at = place & (size - 1)
+        if h.rows[at].first == first && h.rows[at].second == second { return h.rows[at].hash }
     }
     if h.misses >= size && size < HASH_ROWS { grow_hashes(mut h) }
     h.misses += 1
@@ -55,7 +54,7 @@ priv fn grow_hashes(mut h: Hashes) {
     let old = std.mem.replace(mut h.rows, Vec.filled(size, zeros))
     for row in old {
         let at = hash_place(row.first, row.second) & (size - 1)
-        h.rows[at] = row
+        h.rows[at] = HashRow { first: row.first, second: row.second, hash: row.hash }
     }
     h.misses = 0
 }

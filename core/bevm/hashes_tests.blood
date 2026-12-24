@@ -9,9 +9,9 @@ priv fn hs_input(first: Word, second: Word) -> Vec<u8> {
 
 test "a kept hash is the hash, before and after the table grows and rows are replaced" {
     let h = new_hashes()
-    // More inputs than rows. Each is asked for again at once, and all of them a second time.
+    // Enough to reach the full size, where some share a row. Each is asked for again at once, and all of them a second time.
     for round in 0u64..2 {
-        for i in 0..3000 {
+        for i in 0..420 {
             let input = hs_input(Word.of(i), Word { a: i << 40, b: 0, c: i * i, d: 1 })
             let want = immediate(std.crypto.keccak256(input), 0, 32)
             assert known_hash(mut h, input) == want

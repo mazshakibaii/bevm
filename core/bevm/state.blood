@@ -59,8 +59,6 @@ priv struct Funds {
 /// How to undo one change.
 pub enum Change {
     Account { address: Word, previous: Option<Account> }
-    /// Only these two fields changed. The account was there and still is.
-    Funds { address: Word, nonce: u64, balance: Word }
     Storage { key: StorageKey, previous: Word }
     Transient { key: StorageKey, previous: Word }
     WarmAccount { address: Word }
@@ -165,30 +163,23 @@ priv fn funds(s: State, address: Word) -> Funds fails { Missing } {
     }
 }
 
-/// `set_account` for a change that keeps the code, which stays where it is. An absent account starts without code.
+/// `set_account` for a change that keeps the code, with one lookup. An absent account starts without code.
 priv fn set_funds(mut s: State, address: Word, next: Funds) fails { Missing } {
-    if put_funds(mut s, address, next) is .Some(previous) {
-        s.journal.push(.Funds { address, nonce: previous.nonce, balance: previous.balance })
+    let previous: Option<Account> = .None
+    let _ = s.accounts.modify(address) { mut entry => previous = swap_funds(mut entry, next) }
+    if previous.is_some() {
+        s.journal.push(.Account { address, previous: move previous })
     } else {
         s.set_account(address, .Some(Account { nonce: next.nonce, balance: next.balance, code: [] }))?
     }
 }
 
-/// The old values if the account is there. Otherwise nothing changes. Not journaled.
-priv fn put_funds(mut s: State, address: Word, next: Funds) -> Option<Funds> {
-    let previous: Option<Funds> = .None
-    let _ = s.accounts.modify(address) { mut entry => previous = swap_funds(mut entry, next) }
-    previous
-}
-
-priv fn swap_funds(mut entry: Option<Account>, next: Funds) -> Option<Funds> {
-    // A pattern cannot lend the account in place, so it moves out and back.
-    let .Some(account) = std.mem.replace(mut entry, .None) else { return .None }
-    let previous = Funds { nonce: account.nonce, balance: account.balance }
-    account.nonce = next.nonce
-    account.balance = next.balance
-    entry = .Some(move account)
-    .Some(previous)
+/// The old account if there is one. Otherwise nothing changes. The journal needs its code too, but most have none to copy.
+priv fn swap_funds(mut entry: Option<Account>, next: Funds) -> Option<Account> {
+    if entry is .Some(account) {
+        let changed = Account { nonce: next.nonce, balance: next.balance, code: account.code.clone() }
+        std.mem.replace(mut entry, .Some(move changed))
+    } else { .None }
 }
 
 /// An account known to be absent has only zero slots, even if the prestate is not complete.
@@ -300,9 +291,6 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
         match move change {
             .Account { address, previous } => {
                 s.accounts.insert(address, move previous)
-            }
-            .Funds { address, nonce, balance } => {
-                let _ = put_funds(mut s, address, Funds { nonce, balance })
             }
             .Storage { key, previous } => {
                 // The entry is there: set_slot listed it.
