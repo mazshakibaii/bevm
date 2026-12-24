@@ -76,6 +76,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy clang-18 libllvm20
+          bash tools/ci/pin-gcc.sh "$RUNNER_TEMP/bevm-gcc"
+          echo "$RUNNER_TEMP/bevm-gcc/bin" >> "$GITHUB_PATH"
           rustup toolchain install 1.97.1 --profile minimal
           echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
           python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
@@ -100,7 +102,7 @@ jobs:
           if-no-files-found: error
       - name: Remove the fixtures and builds
         if: always()
-        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified"
+        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified" "$RUNNER_TEMP/bevm-gcc"
 
   # Make this the required check. A native job that failed, was cancelled or was skipped without permission fails it.
   gate:
