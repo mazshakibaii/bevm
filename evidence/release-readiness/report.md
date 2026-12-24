@@ -67,7 +67,7 @@ The [performance results](../transactions/performance/report.md) are those of #5
 - CI runs that command unless a pull request is [out of its scope](../../docs/release.md#ci). A `release gate` job fails if the native job fails or is skipped without permission.
 - `compare.py` also compares both engines without `--trace`, so the 4,000 random frames now check the fast path against REVM.
 - New Blood tests cover quotient correction in the divider and the stack depths of the fast path. Before them, planted faults in DUP7, SWAP9 and the divider passed all 307 Blood tests of that time.
-- Python wheels are pinned by SHA-256. The [inventory](../../third_party/inventory.md) lists the crates and their declared licences.
+- Python wheels are pinned by SHA-256. The [inventory](../../docs/dependencies.md) lists the crates and their declared licences.
 - The packer accepts only a whole verification of the commit it packs, with the binaries recorded here.
 - ADRs [2](../../docs/adr/0002-reference-step-and-fast-path.md), [3](../../docs/adr/0003-precompiles-by-restart.md) and [4](../../docs/adr/0004-unsupported-is-not-a-result.md) explain the fast path, precompile restarts and `unsupported`.
 

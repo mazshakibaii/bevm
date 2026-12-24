@@ -37,11 +37,11 @@ class Scope(unittest.TestCase):
             return run("bash", ROOT / "tools/ci/scope.sh", base, head, cwd=temp).stdout
 
     def test_documents_alone_need_no_native_run(self):
-        self.assertEqual(self.scope("README.md", "docs/adr/0009-x.md", ".agents/skills/x/run.sh", "discovery/queue.json"), "native=false\n")
+        self.assertEqual(self.scope("README.md", "docs/adr/0009-x.md", ".agents/skills/x/run.sh"), "native=false\n")
 
     def test_anything_else_does(self):
         for path in ("core/b.blood", "core/a.blood", "adapters/x.py", "tests/x.py", "tools/ci/scope.sh", ".github/workflows/boat.yml",
-                     "evidence/sprint/replay.sh", "evidence/osaka-corpus/summary.json", "docs/evil.md/run.sh", "docs/x.md.py", "workspace.blood"):
+                     "evidence/sprint/replay.sh", "evidence/osaka-corpus/summary.json", "docs/evil.md/run.sh", "docs/x.md.py", "workspace.blood", "discovery/queue.json"):
             with self.subTest(path):
                 self.assertEqual(self.scope("README.md", path), "native=true\n")
 

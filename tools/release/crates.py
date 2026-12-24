@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List the crates behind native-precompile on x86-64 Linux: declared licence, use and the notice files each one ships.
 
-Usage: crates.py [--check]. --check compares the list with third_party/native-precompile.tsv. Works offline from Cargo's
+Usage: crates.py [--check]. --check compares the list with docs/native-precompile.tsv. Works offline from Cargo's
 cache. The list is an inventory for the owner's licence decision. It is not legal advice.
 """
 import json
@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-SAVED = ROOT / "third_party/native-precompile.tsv"
+SAVED = ROOT / "docs/native-precompile.tsv"
 PINNED = ["--locked", "--offline", "--manifest-path", ROOT / "adapters/precompile/Cargo.toml"]
 TARGET = "x86_64-unknown-linux-gnu"
 NOTICE = re.compile(r"(licen[cs]e|copying|notice|unlicense|copyright)", re.I)

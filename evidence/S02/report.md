@@ -1,6 +1,6 @@
 # S02 · Can the pinned tools be rebuilt and can the harness fail?
 
-24 December 2026 · [#2](../../discovery/S02.md) · base d0f84a9 · prerequisite S01 at ecaf31a, merged in d0f84a9 · Ubuntu 24.04.4 x86-64. Worker spend 0.04 person-days, from about 17 minutes elapsed including setup, downloads, failed checks and review fixes (8 h/day, cap 1). Allow another estimated 0.05 day for host repeats, setup and reviews, giving 0.09 day total.
+24 December 2026 · [#2](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S02.md) · base d0f84a9 · prerequisite S01 at ecaf31a, merged in d0f84a9 · Ubuntu 24.04.4 x86-64. Worker spend 0.04 person-days, from about 17 minutes elapsed including setup, downloads, failed checks and review fixes (8 h/day, cap 1). Allow another estimated 0.05 day for host repeats, setup and reviews, giving 0.09 day total.
 
 **Yes, on this machine and with two conditions.** Build REVM at one fixed path or remap its paths, and pin the libLLVM that Blood loads from the host. All four required faults are rejected. No Ethereum fixture was executed, so this is no evidence of parity.
 

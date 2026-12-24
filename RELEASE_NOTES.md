@@ -75,7 +75,7 @@ Passing this selection does not show general Ethereum equivalence.
 ## Before any release
 
 - **Gates:** all nine are open. Only the [owning roles](docs/release.md#who-decides) can close them.
-- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. The [inventory](third_party/inventory.md) lists what they declare.
+- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. The [inventory](docs/dependencies.md) lists what they declare.
 - **Review:** no independent security review or sign-off exists.
 - **Package:** the host must verify and pack the final merged commit. The package checksums belong in the issue, not here. The existing private preview is an older, separate package, and these notes do not describe it.
 
@@ -111,4 +111,4 @@ This prepares the dependencies, builds the engine, runs every required test and 
 - **REVM:** v120, commit `6b2e655b`, built with the committed Cargo lock files.
 - **Blood:** release 0.0.21, checked by SHA-256 in the [installer](tools/blood/install.sh).
 - **Tested revision:** engine commit `9b908ce`, verified as part of `b95f259`. The Blood binary hashes are in [engine.sha256](evidence/release-readiness/engine.sha256), and the [readiness report](evidence/release-readiness/report.md) says what ran. Rust binaries embed build paths, so their hashes can differ between directories.
-- **Bundled skills:** sources and their MIT licences are in [third_party](third_party/README.md). Those licences do not cover BEVM.
+- **Bundled skills:** sources and their MIT licences are in [the skill record](.agents/README.md). Those licences do not cover BEVM.

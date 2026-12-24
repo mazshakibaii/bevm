@@ -14,10 +14,7 @@ Coding agents need the same tools and no accounts. Read [AGENTS.md](../AGENTS.md
 
 ```bash
 bash tools/ci/verify.sh
-python3 tools/slices.py brief 1
 ```
-
-The GitHub-backed queue also needs a signed-in GitHub CLI on the host. `python3 tools/slices.py ready` is read-only. A worker can read its [snapshot](../discovery/) without signing in.
 
 ## Pinned Blood
 

@@ -1,6 +1,6 @@
 # S08 · A receipt before a new engine
 
-24 December 2026 · [#8](../../discovery/S08.md) · evidence through `64d87e172a14aa2d5c774778f478054c5850413d` · **recommendations for review, unsigned**
+24 December 2026 · [#8](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S08.md) · evidence through `64d87e172a14aa2d5c774778f478054c5850413d` · **recommendations for review, unsigned**
 
 **Keep REVM and ordinary contracts in the simulator.** The next useful outcome for the proposed reconciler is to recover a missing reply by fill ID and independently verify both balances. S06 proved the atomic exchange in memory. It did not provide that recovery. No tested gap requires a new execution library, native language or network.
 

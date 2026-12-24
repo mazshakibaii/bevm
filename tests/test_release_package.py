@@ -44,7 +44,7 @@ class Package(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.base)
         repo, prepared, run = cls.base / "repo", cls.base / "prepared", cls.base / "verified/replay"
         for name in ("tools/release/package.py", "evidence/sprint/replay.sh", "evidence/transactions/results.jsonl",
-                     "third_party/blood/LICENSE", "adapters/precompile/Cargo.lock"):
+                     "docs/dependencies.md", "adapters/precompile/Cargo.lock"):
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, repo / name)
         corpus = [{"key": sha(b"key%d" % n), "caseId": f"{n:016x}", "expect": "accepted" if n < 13849 else "invalid",
@@ -146,6 +146,8 @@ class Build(Package):
         manifest = json.loads((a / "MANIFEST.json").read_text())
         self.assertEqual(manifest["source"]["commit"], self.head)
         self.assertEqual(manifest["status"], "UNAPPROVED RESEARCH PREVIEW")
+        self.assertIn("docs/dependencies.md in source.tar", manifest["licences"])
+        self.assertIn("docs/dependencies.md", packed)
         self.assertEqual(sorted(manifest["binaries"]), sorted([*BLOOD, "native-precompile"]))
         # Independent check with coreutils, as the guide tells a recipient to do.
         subprocess.run(["sha256sum", "--check", "--strict", "--quiet", "SHA256SUMS"], cwd=a, check=True)
