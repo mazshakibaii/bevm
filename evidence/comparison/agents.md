@@ -25,7 +25,7 @@ All sessions used Claude Opus 5.6 in parallel on one shared machine, in clones t
 | Stage 2, public tests | 12+6 | 12+7 | 15+7 | 17+6 |
 | Red control: unchanged program on the change cases | 11/199 | 11/199 | 9/201 | 8/201 |
 
-Both evaluators passed a correct Python model and rejected every planted fault: 28 for the original rules and 8 for the changes.
+Both evaluators passed a correct Python model and rejected every planted fault: 30 for the original rules and 8 for the changes.
 
 ## Release builds
 
