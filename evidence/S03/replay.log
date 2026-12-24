@@ -1,0 +1,51 @@
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=8 executed=8 passed=8 failed=0 skipped=0 refused=0
+ok listed=0 picked=8 executed=8 passed=8 failed=0 skipped=0 refused=0
+ok: built bevm.cli.main -> /home/user/s03/r3/bevm-frame
+    Finished `release` profile [optimized + debuginfo] target(s) in 22.74s
+ed7fd3379ce3dda8496986fe3028d4f8e2ea47fe59e6e5b7b6019f0c51ef65a3  bevm-frame
+f462424b35b040904928b76eac629bb8b0c68f88d7dad8cd2c0e508e195fa037  revm-frame
+## S03 cases
+exact-42: agrees
+  bevm: 6 steps, {"status": "success", "gasLeft": 0, "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "halt": "Halt.Return"}
+  revm: 6 steps, {"gasLeft": 0, "halt": "Return", "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "status": "success"}
+short-42: agrees
+  bevm: 5 steps, {"status": "exception", "gasLeft": 0, "output": "0x", "halt": "Halt.OutOfGas"}
+  revm: 5 steps, {"gasLeft": 0, "halt": "OutOfGas", "output": "0x", "status": "exception"}
+revert-42: agrees
+  bevm: 6 steps, {"status": "revert", "gasLeft": 9984, "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "halt": "Halt.Revert"}
+  revm: 6 steps, {"gasLeft": 9984, "halt": "Revert", "output": "0x000000000000000000000000000000000000000000000000000000000000002a", "status": "revert"}
+clz-exact: agrees
+  bevm: 3 steps, {"status": "success", "gasLeft": 0, "output": "0x", "halt": "Halt.Stop"}
+  revm: 3 steps, {"gasLeft": 0, "halt": "Stop", "output": "0x", "status": "success"}
+clz-short: agrees
+  bevm: 2 steps, {"status": "exception", "gasLeft": 0, "output": "0x", "halt": "Halt.OutOfGas"}
+  revm: 2 steps, {"gasLeft": 0, "halt": "OutOfGas", "output": "0x", "status": "exception"}
+clz-zero: agrees
+  bevm: 7 steps, {"status": "success", "gasLeft": 0, "output": "0x0000000000000000000000000000000000000000000000000000000000000100", "halt": "Halt.Return"}
+  revm: 7 steps, {"gasLeft": 0, "halt": "Return", "output": "0x0000000000000000000000000000000000000000000000000000000000000100", "status": "success"}
+clz-high-bit: agrees
+  bevm: 7 steps, {"status": "success", "gasLeft": 0, "output": "0x0000000000000000000000000000000000000000000000000000000000000000", "halt": "Halt.Return"}
+  revm: 7 steps, {"gasLeft": 0, "halt": "Return", "output": "0x0000000000000000000000000000000000000000000000000000000000000000", "status": "success"}
+clz-prague: agrees
+  bevm: 2 steps, {"status": "exception", "gasLeft": 0, "output": "0x", "halt": "Halt.InvalidOpcode"}
+  revm: 2 steps, {"gasLeft": 0, "halt": "NotActivated", "output": "0x", "status": "exception"}
+8 frames. 8 agrees
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.036s
+
+OK
+## Full kit smoke, bevm
+Smoke: 156/235 passed. Missing 0.
+79 frames reached an unsupported opcode. These are engine limits, not EVM results.
+exit 1
+## Full kit smoke, revm
+Smoke: 235/235 passed. Missing 0.
+exit 0
+## Smoke inputs, step by step
+79 frames reached an unsupported opcode. These are engine limits, not EVM results.
+235 frames. 156 agrees, 79 unsupported by bevm
+exit 1
