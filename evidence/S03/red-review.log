@@ -2,19 +2,19 @@
 FAIL: test_unsupported_hides_nothing_before_it (tests.test_frames.Evidence.test_unsupported_hides_nothing_before_it)
 AssertionError: {'step': 2, 'bevm': {'status': 'unsupported', 'opcode': '0x80'}, 'revm': {'pc': 2, 'op': '0x00', 'gas': 4}} is not None
 FAIL: test_a_closed_gap_needs_the_list_updated (tests.test_frames.Gate.test_a_closed_gap_needs_the_list_updated)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_a_divergence_before_a_known_gap_is_rejected (tests.test_frames.Gate.test_a_divergence_before_a_known_gap_is_rejected)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_a_missing_row_is_rejected (tests.test_frames.Gate.test_a_missing_row_is_rejected)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_a_new_gap_is_rejected (tests.test_frames.Gate.test_a_new_gap_is_rejected)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_a_swapped_gap_is_rejected (tests.test_frames.Gate.test_a_swapped_gap_is_rejected)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_a_wrong_result_is_rejected (tests.test_frames.Gate.test_a_wrong_result_is_rejected)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_an_engine_crash_is_an_infrastructure_error (tests.test_frames.Gate.test_an_engine_crash_is_an_infrastructure_error)
-AssertionError: 0 == 0 : 
+AssertionError: 0 == 0 :
 FAIL: test_comparison_errors_are_not_divergences (tests.test_frames.Gate.test_comparison_errors_are_not_divergences)
 AssertionError: 1 != 2 : Traceback (most recent call last):
 FAIL: test_known_gaps_stay_visible (tests.test_frames.Gate.test_known_gaps_stay_visible)

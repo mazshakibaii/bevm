@@ -1,11 +1,11 @@
 blood 0.0.21 (#ecd70744, store vintage #84dcf744)
 ok: check
 ok: 0 lint findings
-ok listed=0 picked=8 executed=8 passed=8 failed=0 skipped=0 refused=0
-ok listed=0 picked=8 executed=8 passed=8 failed=0 skipped=0 refused=0
-ok: built bevm.cli.main -> /home/user/s03/r3/bevm-frame
-    Finished `release` profile [optimized + debuginfo] target(s) in 22.74s
-ed7fd3379ce3dda8496986fe3028d4f8e2ea47fe59e6e5b7b6019f0c51ef65a3  bevm-frame
+ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0
+ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0
+ok: built bevm.cli.main -> /home/user/s03/rv-new/bevm-frame
+    Finished `release` profile [optimized + debuginfo] target(s) in 45.30s
+76dd1614be21001bf5347a41f7db3ab8f5386fad86c5edbf3f9bc56f689dd1ec  bevm-frame
 f462424b35b040904928b76eac629bb8b0c68f88d7dad8cd2c0e508e195fa037  revm-frame
 ## S03 cases
 exact-42: agrees
@@ -33,14 +33,14 @@ clz-prague: agrees
   bevm: 2 steps, {"status": "exception", "gasLeft": 0, "output": "0x", "halt": "Halt.InvalidOpcode"}
   revm: 2 steps, {"gasLeft": 0, "halt": "NotActivated", "output": "0x", "status": "exception"}
 8 frames. 8 agrees
-.......
+.................
 ----------------------------------------------------------------------
-Ran 7 tests in 0.036s
+Ran 17 tests in 2.726s
 
 OK
 ## Full kit smoke, bevm
-Smoke: 156/235 passed. Missing 0.
 79 frames reached an unsupported opcode. These are engine limits, not EVM results.
+Smoke: 156/235 passed. Missing 0.
 exit 1
 ## Full kit smoke, revm
 Smoke: 235/235 passed. Missing 0.
@@ -48,4 +48,6 @@ exit 0
 ## Smoke inputs, step by step
 79 frames reached an unsupported opcode. These are engine limits, not EVM results.
 235 frames. 156 agrees, 79 unsupported by bevm
-exit 1
+exit 3
+As recorded. 79 known gaps still fail the full smoke, so BEVM does not claim parity.
+
