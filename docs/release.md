@@ -1,6 +1,6 @@
-# Private preview package
+# Verify and package BEVM
 
-[package.py](../tools/release/package.py) packs one clean commit and its own whole verification into a private directory. The result is an **unapproved research preview** for Linux x86-64-v3 and synthetic data. It passes no gate. The script works offline, runs none of the packed binaries and creates no tag, release or upload.
+BEVM is available as [MIT-licensed source](../LICENSE). To run the example, use the [quickstart](../README.md#get-started). To check a build or create a local Linux x86-64-v3 package, follow the steps below.
 
 ## Verify
 
@@ -29,6 +29,8 @@ CI runs the same command on every push to `main` or `integration/**`, every manu
 
 ## Pack
 
+[The packer](../tools/release/package.py) combines the verified binaries, source and results from one clean commit. It writes a local directory and publishes nothing. Keep the bundle private until the [dependency notices](dependencies.md) are complete.
+
 ```bash
 python3 -I -B tools/release/package.py build --verified ../verified --prepared "$S" --out ../candidate
 ```
@@ -54,7 +56,7 @@ From a trusted checkout, `python3 -I -B tools/release/package.py verify DIR --se
 | `replay/` | Result rows, controls, step log, toolchain and digests of the replay |
 | `MANIFEST.json` | Commit, versions, scope, prerequisites, provenance and limits |
 | `verification.json` | Summary of the verification, with the tests that ran and those that did not |
-| `README.txt`, `SHA256SUMS` | Warning and check, digest of every other file |
+| `README.txt`, `SHA256SUMS` | Usage instructions and a digest of every other file |
 
 Directories and binaries have mode 0700, other files 0600. A copy may lose these modes.
 
@@ -65,20 +67,6 @@ Directories and binaries have mode 0700, other files 0600. A copy may lose these
 - A summary that lacks a required test, skips one without permission or describes other binaries.
 - Blood binaries that differ from the recorded digests.
 - Rows that fail the committed `replay.sh --check`, other transaction results, a sample that is not 20 passes, or a control that did not fail as intended.
-
-## Who decides
-
-Packing a preview approves nothing. The [handover](../parity/BEVM-Handover.md) assigns each gate to a role and requires dated evidence, an accountable owner and an independent reviewer.
-
-| Decision | Owner in the handover |
-|---|---|
-| G0, trust the measurements | QA lead |
-| G1, fund a BEVM slice | VM lead |
-| G2, expand execution coverage | Execution lead |
-| G3, adopt BEVM as an embedded engine | Performance + assurance |
-| G8, promote a named deployment | Release board |
-
-The handover lists G4 to G7 too. No person is recorded here as holding these roles, and no gate has been approved.
 
 ## Limits
 

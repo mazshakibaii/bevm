@@ -11,8 +11,7 @@ import re
 import subprocess
 import sys
 
-LIMITS = ("Written by the commit under test, on the machine that ran it. It is not a signature, a security review or an approval. "
-          "No gate has passed.")
+LIMITS = "Results cover this commit and build host. Verification does not include an independent security review."
 
 
 def main():

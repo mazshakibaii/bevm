@@ -1,15 +1,15 @@
-# ADR 0001 · Keep execution, client and native investment separate
-
-Accepted for discovery on 24 December 2026.
+# ADR 0001 · Separate the execution library, client and native runtime
 
 ## Context
 
-The desired outcome is one traceable trade from order entry to a reconcilable settlement receipt. A new language, client, ledger and guest runtime would otherwise be evaluated as a single investment.
+A program that runs Ethereum transactions against supplied state can work without a network, consensus client or persistent database.
 
 ## Decision
 
-Fund eight timeboxed experiments with a combined ceiling of ten person-days. Keep the Ethereum-compatible execution library, networked client and optional native runtime separately gated. Use pinned REVM and ordinary EVM contracts as baselines. Keep the Ethereum profile free of proprietary state transitions. Start with synthetic assets and a single writer. Compare external authority and recovery options before choosing any production route.
+Keep BEVM focused on Ethereum execution. Beth is a proposal for a networked client around BEVM. BloodVM is a separate proposal for a native guest runtime. Neither changes Ethereum fork rules or adds proprietary state transitions to BEVM.
 
 ## Consequences
 
-A negative result can stop one track without blocking the others. Require an explicit G5 before designing a native interpreter, G6 before picking authoritative finality and G7 before native pilot writes. No gate is approved by this ADR. See [the full roadmap](../../parity/BEVM-Handover.md).
+Applications can embed BEVM directly. Compare its results against pinned Ethereum fixtures and use REVM for differential testing.
+
+[Original discovery record, 24 December 2026](https://github.com/mazshakibaii/bevm/blob/5efd4ede4630aa223a652bde003d4701838e40d5/docs/adr/0001-discovery.md)

@@ -5,13 +5,13 @@
   </picture>
 </h1>
 
-[Documentation](https://bevm.aorta.network/) · [Get started](#get-started) · [Benchmarks](#benchmarks) · [Inside the engine](#inside-the-engine) · [Build guide](docs/build.md) · [CI](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml)
+[Documentation](https://bevm.aorta.network/) · [Get started](#get-started) · [Benchmarks](#benchmarks) · [Inside the engine](#inside-the-engine) · [Release notes](RELEASE_NOTES.md) · [Build guide](docs/build.md) · [CI](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml)
 
 **BEVM is an Ethereum Virtual Machine written in [Blood](https://github.com/anomalyco/blood).** Run a transaction against a starting state, inspect the changes, or step through the bytecode one instruction at a time.
 
 BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/transactions/performance/report.md#checks)**, including 815 cases that required rejecting an invalid transaction. The replay uses [Python for signer recovery](adapters/tx/README.md) and [Rust for precompiles](docs/precompiles.md).
 
-> BEVM is experimental. Use synthetic data. [Test coverage](RELEASE_NOTES.md#test-coverage)
+BEVM is experimental. Use synthetic data for [simulation, tracing and testing](RELEASE_NOTES.md#where-it-fits).
 
 ## Get started
 
@@ -110,13 +110,11 @@ The [verified run](evidence/transactions/performance/report.md#checks) also pass
 | How signed bytes turn into state changes | [Transaction decoder](core/eth_tx) · [Execution](core/bevm_tx) · [State roots](core/eth_trie) |
 | Which parts use Python and Rust | [Python sender recovery](adapters/tx/README.md) · [Rust precompiles](docs/precompiles.md) |
 
-BEVM is the execution library. [Beth and BloodVM](GLOSSARY.md) are separate ideas for a networked client and a native runtime.
-
 ## Development
 
 - [Build and test locally](docs/build.md). [Reuse build caches across edits](evidence/performance/build.md#use). [Render the logo in Blood](docs/art/).
 - [Read the handover](parity/BEVM-Handover.md), [draft release notes](RELEASE_NOTES.md) or [design decisions](docs/adr/).
-- [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Agent guide](AGENTS.md) · [Boat runbook](docs/agents/boat.md)
+- [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Contributing](CONTRIBUTING.md)
 
 ## License
 

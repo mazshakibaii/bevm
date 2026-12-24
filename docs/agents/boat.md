@@ -116,14 +116,14 @@ git diff --stat "$base" "slice/$n"
 
 The fetch refuses to overwrite a branch that has diverged. Read the diff before running any returned code. At that exact SHA, review it once against AGENTS.md, the ADRs and the pinned `code-review` skill, and separately against each issue criterion and its evidence. Send corrections to the original conversation.
 
-Run `bash tools/ci/verify.sh` and the [relevant native checks](../../CONTRIBUTING.md#which-check-to-run) on the integration branch. The host opens the PR and checks CI for its exact SHA. After the merge, link the report, commit and open decisions, close the issue and recheck the issues it blocked. Stop the sandbox with `boat stop "$box"`. Release an abandoned claim. Nothing here deploys, trades or approves a gate.
+Run `bash tools/ci/verify.sh` and the [relevant native checks](../../CONTRIBUTING.md#which-check-to-run) on the integration branch. The host opens the PR and checks CI for its exact SHA. After the merge, link the report, commit and open decisions, close the issue and recheck the issues it blocked. Stop the sandbox with `boat stop "$box"`. Release an abandoned claim.
 
 ## 5. Route GitHub Actions to Boat
 
 [Verification](../../.github/workflows/boat.yml) runs on GitHub-hosted Linux by default. `verify` is quick. `native` runs [the whole verification](../release.md) and is left out only for a pull request [outside its scope](../release.md#ci). `release gate` passes only if both did what they had to. If the owner adds branch rules, require `release gate`, because GitHub counts a skipped `native` as passed.
 
-1. In Boat CI, give the linked GitHub App access to **mazshakibaii/bevm**. Confirm private repository coverage and billing with the owner.
+1. In Boat CI, give the linked GitHub App access to **mazshakibaii/bevm**.
 2. Try it with `gh workflow run boat.yml --ref main -f runner=boat`. Confirm the SHA, runner label and result. A job waiting for a runner is inconclusive.
 3. After a successful trial, `gh variable set BEVM_RUNNER --repo mazshakibaii/bevm --body boat` routes automatic runs to Boat. Delete the variable to return to GitHub-hosted Linux.
 
-Each verified push to `main` keeps a private source archive with its revision and checksums for 14 days.
+Each verified push to `main` keeps a source archive with its revision and checksums for 14 days.

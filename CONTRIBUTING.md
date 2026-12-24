@@ -1,6 +1,6 @@
 # Working on BEVM
 
-Start here for a code change. [AGENTS.md](AGENTS.md) has the rules for issues, evidence and gates. [The build guide](docs/build.md) has the details behind each command.
+Start with the [build guide](docs/build.md). For a bug report, include a minimal synthetic example, the expected result and the revision you tested. For a pull request, link the issue and list the checks you ran.
 
 ## Which check to run
 
@@ -15,7 +15,7 @@ Start here for a code change. [AGENTS.md](AGENTS.md) has the rules for issues, e
 
 **A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every pull request [in its scope](docs/release.md#ci).
 
-**An engine change also changes its recorded binaries.** Copy `engine.sha256` from a verified run to [evidence/release-readiness](evidence/release-readiness/engine.sha256) in the same pull request, or the native CI job fails.
+If the binary hashes change, check the [toolchain](docs/release.md#ci) first. For an intentional change to the binaries, follow the [verification steps](docs/release.md#verify) and include the updated hashes in the pull request.
 
 ## Where things are
 
@@ -30,7 +30,8 @@ Start here for a code change. [AGENTS.md](AGENTS.md) has the rules for issues, e
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |
 | `docs/adr/` | Why it is built this way. `unsupported` has [its own rule](docs/adr/0004-unsupported-is-not-a-result.md) |
 | `parity/` | The frozen kit. Never edit it |
-| `evidence/`, `experiments/` | Records of finished work, begun in the [discovery experiments](https://github.com/mazshakibaii/bevm/tree/698868ef42bdfddbf37134cc113958392a4d7bce/discovery). They describe the revision they name, not the current one. The settlement material (`experiments/dvp`, `experiments/finality`, `evidence/S06`, `evidence/S07`, `evidence/deployment`) belongs to another project |
+| `evidence/`, `experiments/` | Results and scripts for the revisions each report names |
+| `apps/docs/` | [Developer site](apps/docs/README.md) and its browser tests |
 
 ## Adding an opcode or a rule
 

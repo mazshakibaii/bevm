@@ -1,6 +1,6 @@
 # ADR 0004 · `unsupported` is never an Ethereum result
 
-In the engine and adapters since the first frame slice. Written down on 24 December 2026 for #55. It describes a decision the code already made and approves no gate.
+In the engine and adapters since the first frame slice. Written down on 24 December 2026 for #55.
 
 ## Context
 

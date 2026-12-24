@@ -1,6 +1,6 @@
 # ADR 0003 · Precompiles come from outside, by restarting the case
 
-In the engine since #35. Written down on 24 December 2026 for #55. It describes a decision the code already made and approves no gate.
+In the engine since #35. Written down on 24 December 2026 for #55.
 
 ## Context
 

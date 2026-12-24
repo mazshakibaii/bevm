@@ -145,7 +145,9 @@ class Build(Package):
         self.assertEqual(packed, set(git(self.base / "repo", "ls-files").splitlines()))
         manifest = json.loads((a / "MANIFEST.json").read_text())
         self.assertEqual(manifest["source"]["commit"], self.head)
-        self.assertEqual(manifest["status"], "UNAPPROVED RESEARCH PREVIEW")
+        self.assertEqual(manifest["status"], "EXPERIMENTAL")
+        self.assertNotIn("gates", manifest)
+        self.assertIn("synthetic data", (a / "README.txt").read_text())
         self.assertIn("docs/dependencies.md in source.tar", manifest["licences"])
         self.assertIn("docs/dependencies.md", packed)
         self.assertEqual(sorted(manifest["binaries"]), sorted([*BLOOD, "native-precompile"]))
@@ -280,6 +282,24 @@ class Replay(Package):
 
 
 class Verify(Package):
+    def test_only_known_status_labels_verify(self):
+        code, text = self.build()
+        self.assertEqual(code, 0, text)
+        candidate = self.tmp / "out"
+        record = candidate / "MANIFEST.json"
+        sums = candidate / "SHA256SUMS"
+        manifest = json.loads(record.read_text())
+        for status, expected in (("UNAPPROVED RESEARCH PREVIEW", 0), ("PRODUCTION", 1)):
+            with self.subTest(status=status):
+                old = sha(record.read_bytes())
+                manifest["status"] = status
+                record.write_text(json.dumps(manifest))
+                sums.write_text(sums.read_text().replace(old, sha(record.read_bytes())))
+                code, text = self.tool("verify", candidate, "--seal", sha(sums.read_bytes()))
+                self.assertEqual(code, expected, text)
+                if expected:
+                    self.assertIn("unknown package status", text)
+
     def test_tampered_candidates_are_refused(self):
         code, text = self.build("good")
         self.assertEqual(code, 0, text)

@@ -10,6 +10,6 @@ The host owns GitHub. Before writing, check that `gh repo view --json nameWithOw
 - **Create** a ticket with `gh issue create --title "..." --body-file brief.md` and apply one [triage role](triage-labels.md). Reference the spec or parent.
 - **Link dependencies** with native GitHub blockers. `gh api repos/mazshakibaii/bevm/issues/PARENT --jq .id` gives the numeric ID for `gh api -X POST repos/mazshakibaii/bevm/issues/CHILD/dependencies/blocked_by -F issue_id=ID`.
 - **Work** on one branch per issue, `slice/N`, from the integrated revision.
-- **Close** after review and integration. Link the exact commit, command results, evidence and any negative finding in an issue comment. Recheck the issues it blocked. Closing an experiment does not sign off an investment gate.
+- **Close** after review and integration. Link the exact commit, command results, evidence and any negative finding in an issue comment. Recheck the issues it blocked.
 
 Workers on Boat have no GitHub credentials. The host gives them the reviewed text and answers their questions. The [Boat runbook](boat.md) has the steps.
