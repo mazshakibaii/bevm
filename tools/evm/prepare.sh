@@ -70,25 +70,23 @@ fi
 echo "$(pin .sha256)  $S/fixtures.tar.gz" | sha256sum --check --quiet || die "$S/fixtures.tar.gz is not the pinned release"
 
 step python
-# venv NAME PIN...: exact versions, wheels only, no resolver.
+# venv NAME: exactly the wheels in tools/evm/NAME.txt, each checked by SHA-256. No resolver and no source builds.
 venv() {
-  local name=$1 want; shift
-  want=$(printf '%s\n' "$@" | LC_ALL=C sort)
+  local name=$1 lock=tools/evm/$1.txt digest
+  digest=$(sha256sum < "$lock")
   if [[ ! -e $S/$name ]]; then
     uv venv --quiet --relocatable --no-python-downloads -p 3.12 "$stage/$name"
-    uv pip install --quiet $offline --no-deps --only-binary :all: -p "$stage/$name/bin/python" "$@"
+    uv pip install --quiet $offline --no-deps --only-binary :all: --require-hashes -p "$stage/$name/bin/python" -r "$lock"
+    echo "$digest" > "$stage/$name/bevm-lock"
     mv -T "$stage/$name" "$S/$name"
   fi
-  [[ $(uv pip freeze -p "$S/$name/bin/python" | LC_ALL=C sort) == "$want" ]] || die "$S/$name differs from its pins"
+  [[ -f $S/$name/bevm-lock && $(cat "$S/$name/bevm-lock") == "$digest" ]] || die "$S/$name was not installed from $lock. Move it away and rerun"
+  [[ $(uv pip freeze --quiet -p "$S/$name/bin/python" | LC_ALL=C sort) == "$(grep -v '^#' "$lock" | cut -d' ' -f1 | LC_ALL=C sort)" ]] ||
+    die "$S/$name differs from its pins"
   uv pip check --quiet -p "$S/$name/bin/python"
 }
-common='rlp|eth-utils|eth-typing|pycryptodome|typing-extensions|toolz|cytoolz|pydantic|pydantic-core|annotated-types|typing-inspection'
-pins() { grep -E "^($1)==" experiments/dvp/requirements.txt; }
-mapfile -t state < <(pins "$common|trie|eth-hash|hexbytes|sortedcontainers|lru-dict")
-# adapters/tx pins its own eth-keys, eth-hash and rlp. The rest come from the same list as stateenv.
-mapfile -t tx < <({ sed 's/\[.*\]//' adapters/tx/requirements.txt; pins "$common"; } | sort -u)
-venv stateenv "${state[@]}"
-venv txenv "${tx[@]}"
+venv stateenv
+venv txenv
 
 # The crates share Cargo's cache lock, so they build in turn, beside the two single-threaded extractions.
 crate() { # crate MANIFEST_DIR TARGET BINARY

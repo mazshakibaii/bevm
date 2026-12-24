@@ -1,4 +1,4 @@
-"""tools/release/package.py must pack only a clean commit with its own whole, strict replay.
+"""tools/release/package.py must pack only a clean commit with its own whole, strict verification.
 
 Everything here is invented: a small repository, a 14,664-row corpus manifest, rows and ELF headers. The strict
 check is the real evidence/sprint/replay.sh. Nothing here is an engine result.
@@ -39,7 +39,7 @@ class Package(unittest.TestCase):
     def setUpClass(cls):
         cls.base = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.base)
-        repo, prepared, run = cls.base / "repo", cls.base / "prepared", cls.base / "run"
+        repo, prepared, run = cls.base / "repo", cls.base / "prepared", cls.base / "verified/replay"
         for name in ("tools/release/package.py", "evidence/sprint/replay.sh", "evidence/transactions/results.jsonl",
                      "third_party/blood/LICENSE", "adapters/precompile/Cargo.lock"):
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +52,10 @@ class Package(unittest.TestCase):
         (repo / "evidence/osaka-corpus").mkdir()
         (repo / "evidence/osaka-corpus/summary.json").write_text(json.dumps({"sha256": pins, "revm": {"nonPasses": [
             {"key": r["key"], "caseId": r["caseId"], "status": "fail"} for r in corpus[:3]]}}))
+        elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00\x3e\x00" + bytes(44)
+        (repo / "evidence/release-readiness").mkdir()
+        (repo / "evidence/release-readiness/engine.sha256").write_text(
+            "# Invented\n" + "".join(f"{sha(elf + n.encode())}  {n}\n" for n in BLOOD))
         git(repo, "init", "-q")
         git(repo, "add", ".")
         git(repo, "commit", "-qm", "Invented")
@@ -75,20 +79,23 @@ class Package(unittest.TestCase):
             f"{cls.head}\nblood 0.0.21 (#ecd70744, store vintage #84dcf744)\nUbuntu clang version 18.1.3 (1ubuntu1)\n"
             "rustc 1.97.1 (8bab26f4f 2026-07-14)\nPython 3.12.3\nLinux 7.0.0-44-generic x86_64\n")
         (run / "steps.log").write_text("[0 s] build\n[124 s] full corpus exit 0\n" + STEPS)
-        elf = b"\x7fELF\x02\x01\x01" + bytes(9) + b"\x03\x00\x3e\x00" + bytes(44)
         for name in [*BLOOD, "native-precompile"]:
             (run / "bin" / name).write_bytes(elf + name.encode())
-        cls.seal_run(run)
+        cls.seal_run(run, cls.head)
 
     @staticmethod
-    def seal_run(run):
-        """Write the two digest lists as replay.sh does, so that a later check has to catch the change."""
+    def seal_run(run, head):
+        """Write the digest lists and summary as replay.sh and verify.sh do, so that a later check has to catch the change."""
         (run / "binaries.sha256").write_text("".join(
             f"{sha((run / 'bin' / n).read_bytes())}  {n}\n" for n in [*BLOOD, "native-precompile"])
             + f"{'3' * 64}  revm-frame (prebuilt)\n")
         (run / "results.sha256").write_text("".join(
             f"{sha((run / n).read_bytes())}  {n}\n"
             for n in ("full.jsonl", "full.json", "bridge.jsonl", "transactions.jsonl", "sample.jsonl")))
+        listed = lambda name: {n: d for d, n in (x.split("  ", 1) for x in (run / name).read_text().splitlines())}
+        (run.parent / "summary.json").write_text(json.dumps({
+            "commit": head, "binaries": listed("binaries.sha256"), "results": listed("results.sha256"),
+            "bloodTests": {"vm": 1, "native": 1, "release": 1}, "pythonTests": {"required": {"test_vm_random.Random": 1}}}))
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -100,7 +107,7 @@ class Package(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def build(self, name="out", run=None, repo=None):
-        return self.tool("build", "--replay", run or self.base / "run", "--prepared", self.base / "prepared",
+        return self.tool("build", "--verified", (run or self.base / "verified/replay").parent, "--prepared", self.base / "prepared",
                          "--out", self.tmp / name, repo=repo)
 
     def refused(self, result, why, name="out"):
@@ -167,7 +174,7 @@ class Checkout(Package):
         self.assertEqual(self.build("taken")[0], 1)
         self.assertEqual(os.listdir(self.tmp / "taken"), [])
         repo = self.copy("repo")
-        self.refused(self.tool("build", "--replay", self.base / "run", "--prepared", self.base / "prepared",
+        self.refused(self.tool("build", "--verified", self.base / "verified", "--prepared", self.base / "prepared",
                                "--out", repo / "candidate", repo=repo), "outside")
 
 
@@ -202,11 +209,37 @@ class Replay(Package):
         ]
         for name, change, reseal, why in cases:
             with self.subTest(name):
-                run = self.copy("run")
+                run = self.copy("verified") / "replay"
                 change(run)
                 if reseal:
-                    self.seal_run(run)
+                    self.seal_run(run, self.head)
                 self.refused(self.build(run=run), why)
+
+    def test_a_replay_without_its_own_whole_verification_is_refused(self):
+        def edit(**change):
+            def apply(path): path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
+            return apply
+        for name, change, why in (
+                ("no summary", Path.unlink, "summary.json"),
+                ("other commit", edit(commit="0" * 40), "another commit"),
+                ("other binaries", edit(binaries={}), "another replay"),
+                ("other results", edit(results={}), "another replay"),
+                ("no Blood test ran", edit(bloodTests={"vm": 1, "native": 0, "release": 1}), "did not run"),
+                ("a required class did not run", edit(pythonTests={"required": {"test_vm_random.Random": 0}}), "did not run")):
+            with self.subTest(name):
+                verified = self.copy("verified")
+                change(verified / "summary.json")
+                self.refused(self.build(run=verified / "replay"), why)
+
+    def test_release_notes_of_another_engine_are_refused(self):
+        repo, run = self.copy("repo"), self.copy("verified") / "replay"
+        record = repo / "evidence/release-readiness/engine.sha256"
+        record.write_text(record.read_text().replace(sha((run / "bin/bevm-tx").read_bytes()), "0" * 64))
+        git(repo, "commit", "-qam", "Stale record")
+        head = git(repo, "rev-parse", "HEAD")
+        (run / "toolchain.txt").write_text((run / "toolchain.txt").read_text().replace(self.head, head))
+        self.seal_run(run, head)
+        self.refused(self.build(run=run, repo=repo), "describe other binaries")
 
 
 class Verify(Package):

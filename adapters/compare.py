@@ -1,9 +1,12 @@
-"""Run both frame executables with --trace and report the first divergent step of each case.
+"""Run both frame executables and report the first divergent step of each case, then any untraced result that differs.
 
 Usage: compare.py BEVM REVM FRAMES [--out PAIRED.jsonl] [--quiet]
 An `expected` field in FRAMES is dropped before either engine starts.
 Exit 0 when every frame agrees, 1 for any divergence, 2 when a run fails, 3 when the only differences are unsupported
 opcodes. A frame is compared up to the opcode that an engine does not support.
+
+Each engine also runs without --trace and must repeat the result of its own trace, unsupported frames included. BEVM uses
+its fast path only there, so equal traces alone say nothing about it.
 """
 import argparse
 from collections import Counter
@@ -37,12 +40,32 @@ def divergence(bevm, revm):
     return None
 
 
-def trace(command, text, ids):
-    done = subprocess.run([command, "--trace"], input=text, text=True, stdout=subprocess.PIPE, timeout=60)
+def run(command, text, *flags):
+    done = subprocess.run([command, *flags], input=text, text=True, stdout=subprocess.PIPE, timeout=60)
     if done.returncode:
-        error(f"{command} exited with {done.returncode}")
+        error(f"{' '.join([command, *flags])} exited with {done.returncode}")
+    return [json.loads(line) for line in done.stdout.splitlines()]
+
+
+def untraced(engine, traced, result):
+    """How the result without --trace differs from the last traced row of the same engine, or None.
+
+    The traces are compared with each other first, so this also compares the two engines' untraced results.
+    """
+    want = {k: v for k, v in traced[-1].items() if k != "halt"}
+    return None if result == want else {"step": "untraced", "engine": engine, "traced": want, "result": result}
+
+
+def results(command, text, ids):
+    rows = run(command, text)
+    if sorted(str(row.get("id")) for row in rows) != sorted(ids) or not all("status" in row for row in rows):
+        error(f"{command} without --trace did not give one result for each frame")
+    return {row.pop("id"): row for row in rows}
+
+
+def trace(command, text, ids):
     rows = {name: [] for name in ids}
-    for row in map(json.loads, done.stdout.splitlines()):
+    for row in run(command, text, "--trace"):
         rows[row.pop("id")].append(row)
     if not all(r and "status" in r[-1] for r in rows.values()):
         error(f"{command} left a frame without a result")
@@ -70,11 +93,12 @@ def main():
         error("empty input or duplicate id")
     text = "".join(json.dumps(frame) + "\n" for frame in frames)
     runs = {name: trace(getattr(args, name), text, ids) for name in ENGINES}
+    finals = {name: results(getattr(args, name), text, ids) for name in ENGINES}
     totals = Counter()
     paired = []
     for name in ids:
         bevm, revm = (runs[engine][name] for engine in ENGINES)
-        first = divergence(bevm, revm)
+        first = divergence(bevm, revm) or next(filter(None, (untraced(e, runs[e][name], finals[e][name]) for e in ENGINES)), None)
         missing = [e for e, rows in zip(ENGINES, (bevm, revm)) if unsupported(rows)]
         verdict = "diverges" if first else "unsupported by " + " and ".join(missing) if missing else "agrees"
         totals[verdict] += 1

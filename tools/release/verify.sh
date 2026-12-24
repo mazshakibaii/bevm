@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Build the release binaries from one clean commit, run every required check on exactly those files and write a summary.
+# Usage: bash tools/release/verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--offline] [prepare.sh options]
+# It prepares the pinned dependencies in S and sets every path itself. Exit 0 and NEW_DIR/summary.json only if all of it
+# ran and passed. --expect also requires the four Blood binaries to have the listed digests. See docs/release.md.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+root=$PWD
+die() { echo "NOT VERIFIED: $*" >&2; exit 1; }
+usage='Usage: verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--archive FILE] [--blood DIR] [--offline]'
+[[ $# -ge 1 && $1 != -* ]] || { echo "$usage" >&2; exit 2; }
+out=$(realpath -m "$1"); shift
+S=/tmp/bevm-env expect='' prepare=()
+while (($#)); do
+  case $1 in
+    --prepared) S=$(realpath -m "${2:?$usage}"); shift 2 ;;
+    --expect) expect=$(realpath -e "${2:?$usage}"); shift 2 ;;
+    --archive | --blood) prepare+=("$1" "${2:?$usage}"); shift 2 ;;
+    --offline) prepare+=("$1"); shift ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
+[[ ! -e $out ]] || die "$out exists. Use a new directory"
+[[ $out/ != "$root"/* ]] || die 'Use a directory outside the checkout'
+clean() { [[ -z $(git status --porcelain --untracked-files=all) ]]; }
+clean || die 'The checkout has local changes. Commit them first, so that the summary names what was tested'
+commit=$(git rev-parse HEAD)
+began=$SECONDS
+say() { echo "[$((SECONDS - began)) s] $*"; }
+
+# Values left in the caller's shell must not choose what is tested.
+unset BEVM_FRAME REVM_FRAME BEVM_TX TX_DECODE ETH_TRIE NATIVE_PRECOMPILE BEVM_HOSTED STATE_REFERENCE OSAKA_CASES BEVM_CORPUS \
+  ROOT_PYTHON TX_PYTHON BEVM_STATE_PYTHON BEVM_BENCH REVM_BENCH S05_PAIRS DVP_RUNNER DVP_RESULTS BASE RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+say "prepare $S"
+bash tools/evm/prepare.sh "$S" "${prepare[@]}" || die 'The pinned dependencies are not ready. See the message above'
+. "$S/env"
+export S
+mkdir -p "$out/logs"
+
+# Each part has its own Blood store and log.
+store() {
+  export BLOOD_DB=$out/build/$1/store BLOOD_OBJ_CACHE=$out/build/$1/objs XDG_CACHE_HOME=$out/build/$1/cache XDG_STATE_HOME=$out/build/$1/state
+  mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+}
+# Blood's own count of the tests that ran must equal the tests in the source.
+blood_tests() { # NAME OPTIONS...
+  local name=$1 want; shift
+  want=$(git grep -hE '^test "' -- core | wc -l)
+  blood test "$@" | tee "$out/logs/tests-$name"
+  [[ $want -gt 0 && $(tail -1 "$out/logs/tests-$name") == "ok listed=0 picked=$want executed=$want passed=$want failed=0 skipped=0 refused=0" ]] ||
+    { echo "expected $want passing tests on $name"; return 1; }
+}
+part_replay() { bash evidence/sprint/replay.sh "$out/replay"; }
+part_blood_vm() { store vm; blood check; blood lint; blood_tests vm --engine vm; }
+part_blood_native() {
+  store native; blood_tests native --engine native; blood_tests release --engine native --release
+  blood build hosted.cli.main --release -o "$out/hosted"
+}
+part_cargo() {
+  local at
+  for at in precompile:pc-target state/revm:state-target; do
+    CARGO_TARGET_DIR=$S/${at#*:} cargo test --release --locked --offline --manifest-path "adapters/${at%:*}/Cargo.toml" | tee "$out/logs/cargo-tests"
+    grep -qE '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' "$out/logs/cargo-tests"
+  done
+}
+part_kit() {
+  (cd parity && sha256sum --check --quiet SHA256SUMS)
+  python3 -B -m unittest discover -s parity/tests
+  python3 -B parity/tools/settlement_model.py
+}
+part_python() { # Needs the binaries of the replay and part_blood_native.
+  local b=$out/replay/bin name
+  export BEVM_FRAME=$b/bevm-frame BEVM_TX=$b/bevm-tx ETH_TRIE=$b/eth-trie TX_DECODE=$b/eth-tx NATIVE_PRECOMPILE=$b/native-precompile
+  export BEVM_HOSTED=$out/hosted REVM_FRAME=$S/target/release/revm-frame STATE_REFERENCE=$S/state-target/release/state-reference
+  export ROOT_PYTHON=$S/stateenv/bin/python TX_PYTHON=$S/txenv/bin/python BEVM_STATE_PYTHON=$S/stateenv/bin/python
+  export OSAKA_CASES=$S/osaka BEVM_CORPUS=$S/corpus29
+  for name in BEVM_FRAME BEVM_TX ETH_TRIE TX_DECODE NATIVE_PRECOMPILE BEVM_HOSTED REVM_FRAME STATE_REFERENCE ROOT_PYTHON TX_PYTHON BEVM_STATE_PYTHON; do
+    [[ -f ${!name} && -x ${!name} ]] || { echo "$name=${!name} is not a program"; return 1; }
+  done
+  for name in OSAKA_CASES BEVM_CORPUS; do [[ -d ${!name} ]] || { echo "$name=${!name} is not a directory"; return 1; }; done
+  # This environment has the pinned trie library, so the trie comparison runs too.
+  "$ROOT_PYTHON" -B tools/release/strict.py --jobs 3 --out "$out/tests.json"
+}
+
+declare -A pid
+start() { # Each part runs in a subshell with errexit, which a plain `if part` would turn off.
+  say "start $1"
+  (set -e; "part_$1") > "$out/logs/$1.log" 2>&1 &
+  pid[$1]=$!
+}
+stop() { ((!${#pid[@]})) || { pkill -P "$(IFS=,; echo "${pid[*]}")" || :; kill "${pid[@]}" || :; } 2>/dev/null; }
+trap stop EXIT
+finish() {
+  wait "${pid[$1]}" || { tail -40 "$out/logs/$1.log" >&2; die "$1 failed. The whole log is $out/logs/$1.log"; }
+  unset "pid[$1]"
+  say "$1 passed"
+}
+start kit; finish kit
+# The corpus has time limits, so on a small machine nothing else runs beside it.
+if (($(nproc) >= 8)); then
+  start replay; start blood_native; start blood_vm
+  finish blood_native; start cargo; finish cargo; finish blood_vm
+  # The replay has built every binary when it starts on the corpus.
+  until grep -qs 'full corpus' "$out/replay/steps.log"; do
+    kill -0 "${pid[replay]}" 2>/dev/null || finish replay
+    sleep 1
+  done
+  start python; finish python; finish replay
+else
+  for part in replay blood_native blood_vm cargo python; do start "$part"; finish "$part"; done
+fi
+
+digests() { grep -E '^[0-9a-f]{64}  (bevm-frame|bevm-tx|eth-trie|eth-tx)$' "$1" | LC_ALL=C sort -k2; }
+digests "$out/replay/binaries.sha256" > "$out/engine.sha256"
+[[ $(wc -l < "$out/engine.sha256") == 4 ]] || die 'The replay did not list four Blood binaries'
+if [[ -n $expect ]]; then
+  diff <(digests "$expect") "$out/engine.sha256" >&2 || die "The Blood binaries differ from $expect"
+fi
+(cd "$out/replay/bin" && sha256sum --check --quiet "$out/engine.sha256") || die 'A binary changed after it was tested'
+clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
+python3 -I -B tools/release/summary.py "$out" "$commit" "$expect" $((SECONDS - began)) > "$out/summary.part"
+mv "$out/summary.part" "$out/summary.json"
+sed 's/^NOT RUN/Not run, optional:/;t;d' "$out/logs/python.log"
+cat "$out/engine.sha256"
+echo "VERIFIED $commit in $((SECONDS - began)) s"
+(cd "$out" && sha256sum summary.json)

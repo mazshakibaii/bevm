@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Pack one clean commit and its own strict Osaka replay into a private candidate directory. See docs/release.md.
+"""Pack one clean commit and its own whole verification into a private candidate directory. See docs/release.md.
 
-python3 -I -B tools/release/package.py build --replay DIR --prepared DIR --out NEW_DIR
+python3 -I -B tools/release/package.py build --verified DIR --prepared DIR --out NEW_DIR
 python3 -I -B tools/release/package.py verify DIR --seal SHA256
 
 Works offline, runs none of the packed binaries and publishes nothing. Exit 0 only if every check holds.
@@ -29,6 +29,7 @@ TEXTS = ("toolchain.txt", "steps.log", "binaries.sha256", "results.sha256")
 DONE = "all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames"
 TOOLCHAIN = (r"blood 0\.0\.21 \(#ecd70744\b.*\)", r".*clang version 18\..*", r"rustc 1\.97\.1 .*", r"Python 3\..*",
              r"Linux \S+ x86_64")
+RECORD = "evidence/release-readiness/engine.sha256"  # The Blood binaries that the release notes describe.
 LIMIT = 64 << 20  # Bytes per input file. The largest real one is under 3 MB.
 README = f"""BEVM Osaka execution prototype: {STATUS}
 
@@ -96,8 +97,8 @@ def source(work):
 
 
 def digests(data):
-    """{name: digest} of a sha256sum list."""
-    rows = [re.fullmatch(r"([0-9a-f]{64})  (\S.*)", x) for x in data.decode().splitlines()]
+    """{name: digest} of a sha256sum list. Lines that start with # are notes."""
+    rows = [re.fullmatch(r"([0-9a-f]{64})  (\S.*)", x) for x in data.decode().splitlines() if not x.startswith("#")]
     need(all(rows) and len({r[2] for r in rows}) == len(rows), "malformed or repeated digest line")
     return {r[2]: r[1] for r in rows}
 
@@ -137,6 +138,19 @@ def replay(run, prepared, commit, work):
     return files, bins, lines
 
 
+def verification(path, commit, files, bins, work):
+    """The summary of tools/release/verify.sh. It exists only after every test ran, so a replay alone cannot be packed."""
+    data = read(path)
+    m = json.loads(data)
+    need(m["commit"] == commit, "the verification summary is of another commit")
+    need(m["binaries"] == digests(files["binaries.sha256"]) and m["results"] == digests(files["results.sha256"]),
+         "the verification summary is of another replay")
+    need(all(m["bloodTests"].values()) and all(m["pythonTests"]["required"].values()), "a required test did not run")
+    need(digests(read(work / "bevm" / RECORD)) == {n: sha(bins[n]) for n in BLOOD},
+         f"{RECORD} and so the release notes describe other binaries")
+    return data
+
+
 def manifest(commit, when, tar, files, bins, lines):
     lock = read(ROOT / "adapters/precompile/Cargo.lock")
     return {
@@ -151,16 +165,17 @@ def manifest(commit, when, tar, files, bins, lines):
         "prerequisites": ["an x86-64-v3 CPU", "glibc 2.34 or newer, run only with 2.39 on Ubuntu 24.04", "libgcc_s.so.1 for native-precompile",
                           "Python 3.11+ for the adapters", "docs/evm-replay.md in source.tar for a replay"],
         "binaries": {n: {"bytes": len(b), "sha256": sha(b), "language": "Blood" if n in BLOOD else "Rust"} for n, b in bins.items()},
-        "provenance": {"madeBy": "evidence/sprint/replay.sh in source.tar", "checkedAgain": "full corpus rows, transactions, sample, controls",
+        "provenance": {"madeBy": "tools/release/verify.sh in source.tar", "tests": "verification.json",
+                       "checkedAgain": "full corpus rows, transactions, sample, controls",
                        "notCheckedAgain": "The build itself. A replay directory is only as trustworthy as the machine that wrote it.",
                        "results": {n: sha(files[n]) for n in RESULTS}},
-        "licences": "Not cleared for external redistribution. See docs/release.md.",
+        "licences": "Not cleared for external redistribution. See third_party/inventory.md in source.tar.",
         "gates": "None passed. This package approves nothing.",
     }
 
 
 def build(args):
-    run, prepared, out = args.replay.resolve(), args.prepared.resolve(), Path(os.path.abspath(args.out))
+    verified, prepared, out = args.verified.resolve(), args.prepared.resolve(), Path(os.path.abspath(args.out))
     need(not os.path.lexists(out), f"{out} exists")
     need(out.parent.is_dir(), f"{out.parent} is not a directory")
     need(not out.parent.resolve().is_relative_to(ROOT), "the candidate must be outside the checkout")
@@ -168,9 +183,10 @@ def build(args):
     work = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
     try:
         commit, when, tar = source(work)
-        files, bins, lines = replay(run, prepared, commit, work)
+        files, bins, lines = replay(verified / "replay", prepared, commit, work)
+        summary = verification(verified / "summary.json", commit, files, bins, work)
         stage = work / "candidate"
-        packed = {"source.tar": tar, "README.txt": README.encode()}
+        packed = {"source.tar": tar, "README.txt": README.encode(), "verification.json": summary}
         packed |= {f"bin/{n}": b for n, b in bins.items()} | {f"replay/{n}": b for n, b in files.items()}
         packed["MANIFEST.json"] = (json.dumps(manifest(commit, when, tar, files, bins, lines), indent=1) + "\n").encode()
         for name, data in packed.items():
@@ -214,7 +230,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     b = commands.add_parser("build")
-    b.add_argument("--replay", type=Path, required=True, help="output directory of evidence/sprint/replay.sh")
+    b.add_argument("--verified", type=Path, required=True, help="output directory of tools/release/verify.sh")
     b.add_argument("--prepared", type=Path, required=True, help="S, which holds corpus29/manifest.jsonl")
     b.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     v = commands.add_parser("verify")

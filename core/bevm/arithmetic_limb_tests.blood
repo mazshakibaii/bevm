@@ -1,0 +1,123 @@
+/// Operands for the rare branches of the divider in arithmetic.blood. Random operands almost never reach them.
+///
+/// Every quotient and remainder comes from Python's integers and not from an engine.
+namespace bevm
+
+priv fn limb_divides(x: Word, y: Word, quotient: Word, remainder: Word) -> bool {
+    arith_test_is(0x04, [x, y], quotient) && arith_test_is(0x06, [x, y], remainder)
+}
+
+test "a quotient digit that is one too large adds the divisor back" {
+    assert limb_divides(
+        Word { a: 0x8000000000000000, b: 0x1, c: 0x7fffffffffffffff, d: 0x8000000000000000 },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0x8000000000000001, d: 0xfffffffffffffffe },
+        Word { a: 0x0, b: 0x0, c: 0x1, d: 0x0 },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0x8000000000000001, d: 0x8000000000000000 })
+    assert limb_divides(
+        Word { a: 0xfffffffffffffffe, b: 0xffffffffffffffff, c: 0x8000000000000001, d: 0x1 },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0x1, d: 0xfffffffffffffffd },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0x8000000000000002, d: 0xfffffffffffffffe })
+    assert limb_divides(
+        Word { a: 0xffffffffffffffff, b: 0x1, c: 0x1, d: 0x7fffffffffffffff },
+        Word { a: 0xffffffffffffffff, b: 0x1, c: 0x1, d: 0xfffffffffffffffe },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0x0 },
+        Word { a: 0xffffffffffffffff, b: 0x1, c: 0x1, d: 0x7fffffffffffffff })
+    assert limb_divides(
+        Word { a: 0x8000000000000001, b: 0xfffffffffffffffe, c: 0x0, d: 0x1 },
+        Word { a: 0x8000000000000001, b: 0xfffffffffffffffe, c: 0xffffffffffffffff, d: 0x8000000000000001 },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0x0 },
+        Word { a: 0x8000000000000001, b: 0xfffffffffffffffe, c: 0x0, d: 0x1 })
+}
+
+test "a quotient digit that is two too large is corrected twice" {
+    assert limb_divides(
+        Word { a: 0xffffffffffffffff, b: 0xffffffffffffffff, c: 0x7fffffffffffffff, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x8000000000000000, c: 0xfffffffffffffffe, d: 0x1 },
+        Word { a: 0x0, b: 0x0, c: 0x1, d: 0xfffffffffffffffc },
+        Word { a: 0x0, b: 0x7, c: 0x7ffffffffffffff6, d: 0x3 })
+    assert limb_divides(
+        Word { a: 0xfffffffffffffffe, b: 0x8000000000000000, c: 0xffffffffffffffff, d: 0x7fffffffffffffff },
+        Word { a: 0x0, b: 0x8000000000000001, c: 0xfffffffffffffffe, d: 0x1 },
+        Word { a: 0x0, b: 0x0, c: 0x1, d: 0xfffffffffffffff5 },
+        Word { a: 0x0, b: 0x1a, c: 0xffffffffffffffe7, d: 0x800000000000000a })
+}
+
+test "a quotient digit that does not fit is capped" {
+    assert limb_divides(
+        Word { a: 0xffffffffffffffff, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0xfffffffffffffffe },
+        Word { a: 0x0, b: 0x0, c: 0x1, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0x3, d: 0xfffffffffffffffd })
+    assert limb_divides(
+        Word { a: 0x8000000000000001, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0x8000000000000001 },
+        Word { a: 0x0, b: 0x8000000000000001, c: 0xffffffffffffffff, d: 0x8000000000000000 },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x2, c: 0x7fffffffffffffff, d: 0x1 })
+}
+
+test "the limb patterns of tests/test_vm_arithmetic.py divide without native binaries" {
+    assert limb_divides(
+        Word { a: 0x8000000000000000, b: 0x0, c: 0x0, d: 0x0 },
+        Word { a: 0x0, b: 0x8000000000000000, c: 0x0, d: 0x1 },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0x1 })
+    assert limb_divides(
+        Word { a: 0xffffffffffffffff, b: 0xffffffffffffffff, c: 0xfffffffffffffffe, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0xffffffffffffffff, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x1, c: 0x0, d: 0x0 },
+        Word { a: 0x0, b: 0x0, c: 0xfffffffffffffffe, d: 0xffffffffffffffff })
+    assert limb_divides(
+        Word { a: 0xffffffffffffffff, b: 0xffffffffffffffff, c: 0xffffffffffffffff, d: 0xfffffffffffffffe },
+        Word { a: 0x8000000000000000, b: 0x0, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0x1 },
+        Word { a: 0x7fffffffffffffff, b: 0xffffffffffffffff, c: 0xfffffffffffffffe, d: 0xffffffffffffffff })
+    assert limb_divides(
+        Word { a: 0x7fffffffffffffff, b: 0xffffffffffffffff, c: 0xffffffffffffffff, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x8000000000000000, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0x1, d: 0xfffffffffffffffe })
+    assert limb_divides(
+        Word { a: 0x0, b: 0x8000000000000000, c: 0x0, d: 0x3 },
+        Word { a: 0x0, b: 0x2000000000000000, c: 0x0, d: 0x1 },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0x3 },
+        Word { a: 0x0, b: 0x2000000000000000, c: 0x0, d: 0x0 })
+    assert limb_divides(
+        Word { a: 0x7fffffffffffffff, b: 0x8000000000000000, c: 0x0, d: 0x0 },
+        Word { a: 0x0, b: 0x8000000000000000, c: 0x0, d: 0x1 },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0xfffffffffffffffe },
+        Word { a: 0x0, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0x2 })
+    assert limb_divides(
+        Word { a: 0x0, b: 0x8000000000000000, c: 0xfffe, d: 0x0 },
+        Word { a: 0x0, b: 0x0, c: 0x8000000000000000, d: 0xffff },
+        Word { a: 0x0, b: 0x0, c: 0x0, d: 0xffffffffffffffff },
+        Word { a: 0x0, b: 0x0, c: 0x7fffffffffffffff, d: 0xffff })
+}
+
+test "addmod and mulmod correct a digit of a dividend wider than 256 bits" {
+    assert arith_test_is(0x09, [
+        Word { a: 0xffffffffffffffff, b: 0x8000000000000001, c: 0x1, d: 0x8000000000000001 }
+        Word { a: 0xffffffffffffffff, b: 0x7fffffffffffffff, c: 0x1, d: 0x7fffffffffffffff }
+        Word { a: 0x0, b: 0xffffffffffffffff, c: 0x0, d: 0x8000000000000000 }
+    ], Word { a: 0x0, b: 0xfffffffffffffffe, c: 0x1000000000000000, d: 0xffffffffffffffff })
+    assert arith_test_is(0x09, [
+        Word { a: 0xfffffffffffffffe, b: 0x0, c: 0x7fffffffffffffff, d: 0x1 }
+        Word { a: 0xfffffffffffffffe, b: 0x8000000000000000, c: 0x7fffffffffffffff, d: 0xfffffffffffffffe }
+        Word { a: 0x7fffffffffffffff, b: 0x8000000000000000, c: 0xfffffffffffffffe, d: 0xffffffffffffffff }
+    ], Word { a: 0x7ffffffffffffff6, b: 0x8000000000000002, c: 0xd, d: 0x8000000000000002 })
+    assert arith_test_is(0x09, [
+        Word { a: 0x1, b: 0x8000000000000001, c: 0xfffffffffffffffe, d: 0x7fffffffffffffff }
+        Word { a: 0xfffffffffffffffe, b: 0xffffffffffffffff, c: 0x0, d: 0x7fffffffffffffff }
+        Word { a: 0x8000000000000001, b: 0xffffffffffffffff, c: 0x8000000000000001, d: 0x7fffffffffffffff }
+    ], Word { a: 0x400000000000017b, b: 0xffffffffffffff66, c: 0xc000000000000124, d: 0xffffffffffffff57 })
+    assert arith_test_is(0x09, [
+        Word { a: 0x1, b: 0xfffffffffffffffe, c: 0x8000000000000001, d: 0xfffffffffffffffe }
+        Word { a: 0x1, b: 0x1, c: 0x8000000000000001, d: 0x1 }
+        Word { a: 0x0, b: 0x0, c: 0x8000000000000000, d: 0x8000000000000000 }
+    ], Word { a: 0x0, b: 0x0, c: 0x4000000000000001, d: 0xfffffffffffffffe })
+    assert arith_test_is(0x08, [
+        Word { a: 0xffffffffffffffff, b: 0xfffffffffffffffe, c: 0x8000000000000001, d: 0x0 }
+        Word { a: 0x8000000000000001, b: 0x7fffffffffffffff, c: 0xffffffffffffffff, d: 0x8000000000000000 }
+        Word { a: 0x8000000000000000, b: 0x7fffffffffffffff, c: 0xfffffffffffffffe, d: 0x7fffffffffffffff }
+    ], Word { a: 0x8000000000000000, b: 0x7ffffffffffffffe, c: 0x8000000000000003, d: 0x8000000000000002 })
+}
