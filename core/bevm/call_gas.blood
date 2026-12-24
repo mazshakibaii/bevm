@@ -1,0 +1,67 @@
+/// Operands and price of CALL, CALLCODE, DELEGATECALL and STATICCALL. The frame loop runs the callee.
+/// Costs that do not depend on the prestate are charged before it is read, so OutOfGas comes before missing data.
+namespace bevm
+
+priv const CALL_VALUE_GAS: u64 = 9000
+priv const NEW_ACCOUNT_GAS: u64 = 25000
+/// Free gas a callee gets with value. The caller does not pay it.
+priv const CALL_STIPEND: u64 = 2300
+
+/// Opcodes `call_op` handles.
+priv fn is_call_op(op: u8) -> bool { op == 0xf1 || op == 0xf2 || op == 0xf4 || op == 0xfa }
+
+/// Prague has 0x01 to 0x11. Osaka adds P256VERIFY at 0x100 (EIP-7951).
+priv fn is_precompile(fork: Fork, address: Word) -> bool {
+    address == Word.of(address.d) && (address.d >= 0x01 && address.d <= 0x11 || address.d == 0x100 && fork == .Osaka)
+}
+
+/// Pop, check and pay for a call. The caller has already moved the program counter past `op`.
+///
+/// Only warming changes `s`. Balance and depth are not checked here, and the return data stays as it was.
+/// Precompiles, delegated code and missing prestate halt as `Unsupported { op }`.
+priv fn call_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) -> CallRequest fails { Halt } {
+    let zero = Word.of(0)
+    let operand = pop(mut f)?
+    let target = pop_address(mut f)?
+    let value = if op == 0xf1 || op == 0xf2 { pop(mut f)? } else { zero }
+    let input = pop(mut f)?
+    let input_size = pop(mut f)?
+    let output = pop(mut f)?
+    let output_size = pop(mut f)?
+    let pays = value != zero
+    if op == 0xf1 && pays && ctx.is_static { fail Halt.StaticViolation }
+    let input_at = expand(mut f, op, input, input_size)?
+    let output_at = expand(mut f, op, output, output_size)?
+    charge_account(mut f, target, mut s)?
+    if pays { charge(mut f, CALL_VALUE_GAS)? }
+    if is_precompile(fork, target) { fail Halt.Unsupported { op } }
+    let found = s.account(target) catch { Missing {} => fail Halt.Unsupported { op } }
+    let empty = true
+    let delegated = false
+    if found is .Some(account) {
+        empty = account.nonce == 0 && account.balance == zero && account.code.is_empty()
+        delegated = is_delegation(account.code)
+    }
+    // CALLCODE leaves the value where it is, so it never creates an account.
+    if op == 0xf1 && pays && empty { charge(mut f, NEW_ACCOUNT_GAS)? }
+    if delegated { fail Halt.Unsupported { op } }
+    // EIP-150: one 64th stays with the caller.
+    let cap = f.gas - f.gas / 64
+    let child = if operand == Word.of(operand.d) { std.num.min(operand.d, cap) } else { cap }
+    charge(mut f, child)?
+    CallRequest {
+        op
+        gas: if pays { child + CALL_STIPEND } else { child }
+        target
+        value
+        input_at
+        input_size: input_size.d
+        output_at
+        output_size: output_size.d
+    }
+}
+
+/// An EIP-7702 delegation designator: 0xef0100 and an address.
+priv fn is_delegation(code: [u8]) -> bool {
+    code.len() == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0x00
+}
