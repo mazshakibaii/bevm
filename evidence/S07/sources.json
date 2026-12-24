@@ -1,0 +1,245 @@
+[
+ {
+  "id": "PG-ISO",
+  "route": "Fenced writer",
+  "url": "https://www.postgresql.org/docs/18/transaction-iso.html",
+  "dated": "v18 docs",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "739361018e2780a80d0e3f4e8b97222bf550c8438501555e448fd0b032c9a70f",
+  "supports": "A concurrent update of the same row aborts at Repeatable Read, one way to build the parent check"
+ },
+ {
+  "id": "PG-WAL",
+  "route": "Fenced writer",
+  "url": "https://www.postgresql.org/docs/18/wal-reliability.html",
+  "dated": "v18 docs",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "99aede0af8424cbb0e693bdfef20ed5500ad7b16d5634be0e240fa520b82a9af",
+  "supports": "Committed work survives a crash only if storage really persists the log"
+ },
+ {
+  "id": "ETH-POS",
+  "route": "Existing Ethereum",
+  "url": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/",
+  "dated": "2026-12-22",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "d60e64d2a32b7bfd3a1ef78149a41473f2a85d714437117713d23761b892afa4",
+  "supports": "2/3 of stake finalises checkpoints. Reverting costs at least 1/3 of stake"
+ },
+ {
+  "id": "ETH-GASPER",
+  "route": "Existing Ethereum",
+  "url": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/gasper/",
+  "dated": "2026-12-22",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "ec16a245940f238d5b6a93d645ce0ee31e0c77a92d2981aa716c79a80d74a4a0",
+  "supports": "Without 2/3 finality stalls, inactivity leak after 4 epochs"
+ },
+ {
+  "id": "ETH-FC",
+  "route": "Existing Ethereum",
+  "url": "https://github.com/ethereum/consensus-specs/blob/113f295a1e63dbb27d27f7665532fef1e1606ce0/specs/phase0/fork-choice.md",
+  "dated": "2026-12-21",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "82ca473bb9d26ef35b5e9dad054f63ffdce1b0c62ba97769ad8229086fa28e6a",
+  "supports": "Fork choice selects the head from the justified checkpoint"
+ },
+ {
+  "id": "EIP-7935",
+  "route": "Existing Ethereum",
+  "url": "https://eips.ethereum.org/EIPS/eip-7935",
+  "dated": "created 2025-04-22",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "7340b8e26f47532169bd856e3519dca2ab9ba9979b4ac9a6d0da643c63f92c4f",
+  "supports": "60M default block gas limit"
+ },
+ {
+  "id": "ETH-ZK",
+  "route": "Validity rollup",
+  "url": "https://ethereum.org/developers/docs/scaling/zk-rollups/",
+  "dated": "2026-12-22",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "81a9ee8c8501a1afa456be20e108c2599711c814e250a5cdd3f58d62563466cf",
+  "supports": "Published data, L1 submission against censorship"
+ },
+ {
+  "id": "EIP-4844",
+  "route": "Validity rollup",
+  "url": "https://eips.ethereum.org/EIPS/eip-4844",
+  "dated": "created 2022-02-25",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "d1c1eb7c505919bb326f493d163b9200b72ed0de2416deae37db6d75cc07baa5",
+  "supports": "131,072 blob gas per blob, 4,096 epoch serving window"
+ },
+ {
+  "id": "ETH-FULU",
+  "route": "Validity rollup",
+  "url": "https://github.com/ethereum/consensus-specs/blob/576a1410f5babe119f44a42ad10675df07212244/specs/fulu/p2p-interface.md",
+  "dated": "2026-12-01",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "0f17edf2ecaa4e78aaa66baa42987d509726dbd09073ea0bf00e1a4178263bb5",
+  "supports": "Data column sidecars served for at least 4,096 epochs"
+ },
+ {
+  "id": "ZK-FINAL",
+  "route": "Validity rollup",
+  "url": "https://docs.zksync.io/zksync-protocol/rollup/finality",
+  "dated": "undated",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "d6242ce628a74d9f1c37a042689e147550e9549c4915aac8c650af0a035195b1",
+  "supports": "Example system: at least 24 h on Era, around 3 h at the default delay"
+ },
+ {
+  "id": "ZK-PRIORITY",
+  "route": "Validity rollup",
+  "url": "https://docs.zksync.io/zksync-protocol/era-vm/contracts/handling-l1-l2-ops",
+  "dated": "undated, notice of 2026-09-04",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "c006e43a66dcfb7b3a569ee8e09664e92f614e8ae02eb833c6421f099bdecaad",
+  "supports": "Example system: users can queue operations on L1"
+ },
+ {
+  "id": "ETH-VALIDIUM",
+  "route": "Validium",
+  "url": "https://ethereum.org/developers/docs/scaling/validium/",
+  "dated": "2026-12-22",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "5534b13bc872ff582f899a3d5e7ee5d1b8c43bf15ac29ed6349d49de0b106176",
+  "supports": "Withheld data can freeze withdrawals"
+ },
+ {
+  "id": "STARKEX-DA",
+  "route": "Validium",
+  "url": "https://docs.starkware.co/starkex/con_data_availability.html",
+  "dated": "undated",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "f863e8b5bddc553261c2adc3a74c8ec7955cb36f41de76d05f7e8434887aa26d",
+  "supports": "Example system: update needs a committee quorum. Members hold balances"
+ },
+ {
+  "id": "STARKEX-FORCED",
+  "route": "Validium",
+  "url": "https://docs.starkware.co/starkex/spot/shared/forced-operations_overview.html",
+  "dated": "undated",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "f00f3c9f860196f63b7e6fdf3ed39d8db367494a64f0fa858edaa525ca82e1ed",
+  "supports": "Example system: unserved forced withdrawal lets the user freeze the contract, then exit"
+ },
+ {
+  "id": "COMET",
+  "route": "Consortium BFT",
+  "url": "https://github.com/cometbft/cometbft/blob/709fd12b4b18cf1442d43c5d34009392c7d674ed/spec/consensus/consensus.md",
+  "dated": "2025-09-03",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "d0c92013ec522c2cab1e6d874b65a394ab40f1b502bf38f714ebdaa1fb62bcad",
+  "supports": "More than 2/3 of precommits commits a block"
+ },
+ {
+  "id": "COMET-FORK",
+  "route": "Consortium BFT",
+  "url": "https://github.com/cometbft/cometbft/blob/d6c7bc40589358007e8f4b54357d1a36764b64f6/spec/light-client/accountability/README.md",
+  "dated": "2026-01-07",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "99412bdeaecc5a0f24ec79c82550635e34fb89f5dcc9e5c91e30a419b8ac400f",
+  "supports": "At 1/3 or more faulty power, agreement and termination can fail"
+ },
+ {
+  "id": "CANTON-FLOW",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/overview/learn/how-transactions-work",
+  "dated": "2026-05-12",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "7dc2da963825f43bcad630f88c8ebef91830c4c85f14449bceb2c37418ff2eec",
+  "supports": "Sequencer orders encrypted views, participants validate, mediator declares the verdict"
+ },
+ {
+  "id": "CANTON-CONSENSUS",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/overview/reference/smart-contract-consensus",
+  "dated": "2026-11-12",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "57111968420f158616f08853a3c7270bff746ffdd59e2a42e595f209e6156b4d",
+  "supports": "Signatory confirmation policy, two-level double-spend protection, mediator sees informee parties"
+ },
+ {
+  "id": "CANTON-TIMEOUT",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/overview/reference/decentralization",
+  "dated": "2026-05-16",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "24ef8365b04ddac904b36263d1caa7c9d7378d5f562f4b9585faa7b1568456b0",
+  "supports": "Mediator issues a timeout verdict if a needed threshold is not met"
+ },
+ {
+  "id": "CANTON-PRIVACY",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/overview/learn/privacy-model",
+  "dated": "2026-11-12",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "cd81219152343dbc72c23f116f26257c40e5d4d71fb5f8f7ddf8ed660fcd17c6",
+  "supports": "Visibility per signatory, observer and controller"
+ },
+ {
+  "id": "CANTON-BFT",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/extension-synchronizers/bft-orderer",
+  "dated": "2026-11-19",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "0502d4e2352bd41b1700cd89fb9849730854bded09fb26ce56aafb6e2d5db94d",
+  "supports": "Fewer than 1/3 of orderer nodes may be Byzantine"
+ },
+ {
+  "id": "CANTON-DEDICATED",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/extension-synchronizers/dedicated-synchronizers",
+  "dated": "2026-10-26",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "253b04e60dd193630c23444ed32294aaeb26754b0fcc99bac717cc9c9713c8ba",
+  "supports": "Own sequencer and mediator. Coin burning due in the near future"
+ },
+ {
+  "id": "CANTON-RESTORE",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/production-operations/validator-disaster-recovery",
+  "dated": "2026-12-16",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "22ddda44d479c393bf4f143deaed4d260272abc55bdcb57a0c1d95fcb07d372b",
+  "supports": "Database backup must be under 30 days old because sequencers prune"
+ },
+ {
+  "id": "CANTON-BACKUP",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/production-operations/validator-backups",
+  "dated": "2026-10-29",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "8a605dbeb86c6351f52b51cfff59e1fec58253519c7da95cb78cbe1601682265",
+  "supports": "Back up at least every 4 hours"
+ },
+ {
+  "id": "CANTON-NODE-RESTORE",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/production-operations/node-backup-restore",
+  "dated": "2026-11-19",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "35f923d2b6e6f323dbaecd85fb15f006f2513fd0dcca2c76648995fa59480c33",
+  "supports": "Backup restore can lose accepted commands, synchronous replication avoids it. A participant ahead of a restored synchronizer refuses to connect. Restored participants may accept duplicates until caught up and past the prior submissions’ maximum sequencing time"
+ },
+ {
+  "id": "CANTON-TRAFFIC",
+  "route": "Canton/Daml",
+  "url": "https://docs.canton.network/global-synchronizer/deployment/synchronizer-traffic",
+  "dated": "2026-12-16",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "fc406635f517b5e93f04b6d0bb429b12a92ea804edbfb155837846b08f175215",
+  "supports": "Submitter pays by bytes. The page shows 60 USD per MB as an example response. Not a quote"
+ },
+ {
+  "id": "CIP-0129",
+  "route": "Canton/Daml",
+  "url": "https://github.com/canton-foundation/cips/blob/8e694e509c47ecb59e5731289882b350e3186372/cip-0129/cip-0129.md",
+  "dated": "approved 2026-10-23",
+  "accessed": "2026-12-24",
+  "sha256_of_fetched_bytes": "8b791feb0416a894facbf722dcfc99f59336bc0d8083cc5d78f90f2681ce600d",
+  "supports": "Quotes 60 USD/MB and about 1 USD per typical transaction on the Global Synchronizer. Extension to dedicated synchronizers is prospective, Q1 2027 being an estimate. States no current dedicated price"
+ }
+]
