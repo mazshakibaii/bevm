@@ -1,6 +1,6 @@
 # S01 · What constitutes one final fill?
 
-24 December 2026 · [#1](../../discovery/S01.md) · base 3da34f8 · Linux x86-64, Python 3.14.7. Estimated initial effort 0.02 person-days including checkout, research, setup and failed checks (8 h/day, cap 0.5). Include review time in S08.
+24 December 2026 · [#1](../../discovery/S01.md) · base 3da34f8 · Linux x86-64, Python 3.14.7. Estimated 0.04 person-days including checkout, research, Boat setup, failed checks and both review rounds (8 h/day, cap 0.5).
 
 The [worked example](../../parity/BEVM-Handover.md#worked-trade-and-failure-cases) fixes the two conserved totals. [ADR 0001](../../docs/adr/0001-discovery.md) permits one synthetic writer. [Trade](trade.md) defines the balance oracle, proposed ownership and seven outcomes including uncertain finality. [Targets](targets.md) preregisters the workload, fault limits and decision rule. The actual user, workaround, registers, rights, disclosure rules and budgets all require confirmation.
 
@@ -21,4 +21,4 @@ print('14 answers and trade terms present')
 PY
 ```
 
-Continue with synthetic S02, S06 and S07. Product and the target owners should supply dated confirmation or revised constraints before scoring. QA needs S02 and independent review for G0. Allow 0.25–0.5 day for target reconciliation once the sponsor supplies the inputs.
+Continue with synthetic S02, S06 and S07. Product and the target owners should supply dated confirmation or revised constraints before scoring. QA needs S02 and independent review for G0. Estimate 0.1–0.25 day for reconciliation if inputs arrive within the remaining S01 budget. Otherwise revisit only on a fresh mandate.
