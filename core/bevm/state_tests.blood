@@ -271,3 +271,27 @@ test "the end of a transaction closes every checkpoint" {
     s.rollback(next)?
     assert s.transient_get(slot_key(1, 1)) == Word.of(0)
 }
+
+test "a touch lasts until its checkpoint is undone or the transaction ends" {
+    let s = State.new(true)
+    let one = Word.of(1)
+    let two = Word.of(2)
+    let outer = s.checkpoint()
+    s.touch(one)
+    let failed = s.checkpoint()
+    // The second touch of 1 is not new, so undoing the child must leave it.
+    s.touch(one)
+    s.touch(two)
+    s.rollback(failed)?
+    assert s.touched.contains(one) && !s.touched.contains(two)
+    assert !s.warm_accounts.contains(one)
+    let kept = s.checkpoint()
+    s.touch(two)
+    s.release(kept)?
+    assert s.touched.contains(two)
+    s.rollback(outer)?
+    assert s.touched.len() == 0 && s.journal.is_empty()
+    s.touch(one)
+    s.end_transaction()
+    assert s.touched.len() == 0
+}

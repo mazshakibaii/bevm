@@ -99,6 +99,15 @@ test "authorization shape and signature width are separate errors" {
     for c in cases { assert verdict(code(c.0)) == c.1 }
 }
 
+test "chain and signature faults come before an empty authorization list" {
+    // The order of check_transaction in the pinned EELS Osaka fork.
+    assert verdict("04${sized("${HEAD}80c0c0010607")}") == "TYPE_4_EMPTY_AUTHORIZATION_LIST"
+    assert verdict("04${sized("${HEAD}80c0c0020607")}") == "INVALID_SIGNATURE_VRS"
+    assert verdict("04${sized("${HEAD}80c0c0018007")}") == "INVALID_SIGNATURE_VRS"
+    assert verdict("04${sized("02${HEAD[2..]}80c0c0010607")}") == "INVALID_CHAINID"
+    assert verdict("04${sized("02${HEAD[2..]}80c0c0220607")}") == "INVALID_CHAINID"
+}
+
 test "typed envelopes and shared fields" {
     assert verdict("${CODE}00") == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
     assert verdict(CODE[0..CODE.len() - 2]) == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"

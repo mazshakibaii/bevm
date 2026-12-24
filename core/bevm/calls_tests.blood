@@ -115,7 +115,9 @@ test "static is inherited by nested calls" {
         let done = cl_run(code, 200000, mut s)
         // The middle frame returned, and its own call failed.
         assert done.halt == Halt.Return && done.output[127] == 0
-        assert s.logs.is_empty() && s.journal.len() == 2
+        // Two warm accounts and the touch of the middle one are all that is left.
+        assert s.logs.is_empty() && s.journal.len() == 3
+        assert s.touched.len() == 1 && s.touched.contains(Word.of(0xbb))
     }
 }
 

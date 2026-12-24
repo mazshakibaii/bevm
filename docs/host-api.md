@@ -10,11 +10,12 @@ let _ = s.warm_account(address)           // the caller warms sender, target, co
 let mark = s.checkpoint()
 let done = execute_in(Frame.new(gas), .Osaka, code, ctx, env, mut s)
 s.release(mark)?                          // commit. Or s.rollback(mark)? to undo a frame that succeeded
-s.end_transaction()                       // read s.logs and s.refund first
+s.end_transaction()                       // read s.logs, s.refund and s.touched first
 ```
 
 - **Addresses** are `Word`s with the top 96 bits zero: `Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }`. Opcode operands are masked. `State`, `CallContext` and `Env` do not mask or check, so the caller must.
-- **Rollback.** `execute_in` keeps changes on STOP and RETURN only. Every other halt, including `Unsupported`, undoes the frame's accounts, storage, transient storage, logs, refund and warm entries. `Frame.step_in` never rolls back: a caller that steps must take its own checkpoint.
+- **Rollback.** `execute_in` keeps changes on STOP and RETURN only. Every other halt, including `Unsupported`, undoes the frame's accounts, storage, transient storage, logs, refund, warm entries and touches. `Frame.step_in` never rolls back: a caller that steps must take its own checkpoint.
+- **Touched accounts (EIP-161).** A nested CALL or STATICCALL that starts adds its recipient to `State.touched`, inside the callee's checkpoint, so a revert takes it back. CALLCODE and DELEGATECALL do not. `end_transaction` only clears the set and deletes no account. `tx_transition` first deletes the sender, target, beneficiary and touched accounts that are empty, so the post-state used for the root omits them. A caller of `execute_in` must do this itself before `end_transaction` and before computing a root.
 - **Checkpoints close once, newest first.** `release` keeps the changes, and an enclosing checkpoint can still undo them. `rollback` undoes them. A closed checkpoint, or one with a newer checkpoint still open, fails with `StaleCheckpoint` and changes nothing. `end_transaction` closes all of them. Do not use a checkpoint on another `State`: that is not detected.
 - **Unsupported is not a revert.** It means missing data or a missing opcode. Stop the whole transaction and report it. Do not push 0 for a child call that ends this way.
 - **Refund** is signed and uncapped. The transaction engine applies the EIP-3529 cap.

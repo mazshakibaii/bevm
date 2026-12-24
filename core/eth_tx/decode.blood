@@ -77,6 +77,7 @@ priv const BAD_S: str = "RLP_INVALID_SIGNATURE_S"
 priv const VRS: str = "INVALID_SIGNATURE_VRS"
 priv const FORMAT: str = "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
 priv const AUTHORITY: str = "TYPE_4_INVALID_AUTHORITY_SIGNATURE"
+priv const EMPTY_LIST: str = "TYPE_4_EMPTY_AUTHORIZATION_LIST"
 priv const BLOB_HASH: str = "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
 
 /// What is left of one list.
@@ -253,12 +254,13 @@ priv fn exceeds(n: [u8], limit: [u8]) -> bool {
 
 /// Range checks after the whole shape is known. No curve arithmetic.
 priv fn check_signature(tx: Tx) fails { Invalid } {
+    // EELS compares a typed chain ID before it looks at the signature.
+    if tx.kind > 0 && (tx.chain_id.len() > 8 || small(tx.chain_id) != CHAIN_ID) { fail Invalid { name: CHAIN } }
     // r = ORDER is out of range too. s stops at half the order, which is itself allowed.
     let r_ok = !tx.r.is_empty() && !exceeds(tx.r, ORDER) && tx.r.view_of() != ORDER
     if !r_ok || tx.s.is_empty() || exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
     if tx.kind > 0 {
         if tx.v.len() > 1 || small(tx.v) > 1 { fail Invalid { name: VRS } }
-        if tx.chain_id.len() > 8 || small(tx.chain_id) != CHAIN_ID { fail Invalid { name: CHAIN } }
         return
     }
     if tx.v.len() > 8 { fail Invalid { name: CHAIN } }
@@ -331,11 +333,11 @@ pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } {
         if blob_hashes.is_empty() { fail Invalid { name: "TYPE_3_TX_ZERO_BLOBS" } }
         for h in blob_hashes { if h[0] != 1 { fail Invalid { name: BLOB_HASH } } }
     }
-    if kind == 4 && authorizations.is_empty() { fail Invalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
     let tx = Tx {
         kind, chain_id, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
         access_list, blob_fee, blob_hashes, authorizations, v, r, s
     }
     check_signature(tx)?
+    if kind == 4 && tx.authorizations.is_empty() { fail Invalid { name: EMPTY_LIST } }
     tx
 }

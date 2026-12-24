@@ -85,11 +85,27 @@ class SignedTransactions(unittest.TestCase):
                        VECTORS["access list"]["sender"]: (2, 789350, "0x", {}),
                        TARGET: (1, 5, code, {}), MINER: (0, 46810, "0x", {})})
 
+    def test_a_reverting_child_and_a_successful_one(self):
+        # LOG0, CALL bad with value 3, CALL good, then return both flags, good first. The children do SSTORE(0, 1) over 5
+        # and LOG0, then REVERT or STOP.
+        # Caller: 379 + (16 + 2600 + 9000 - 2300 stipend) + (15 + 2600) + 22. Children: 5005 + 379 + 4 and 5005 + 379.
+        # Total 23104 + 21036 = 44140 at price 9. 1000000 - 397260 - 7 = 602733, and the tip is 2 each.
+        bad, good = "0x" + "22" * 20, "0x" + "33" * 20
+        reverts, stops = "0x60015f555f5fa05f5ffd", "0x60015f555f5fa000"
+        code = f"0x5f5fa05f5f5f5f600373{bad[2:]}5af15f5f5f5f5f73{good[2:]}5af15f5260205260405ff3"
+        row = case("legacy EIP-155 call data", 0, account("0x01", "0x00", code))
+        row["pre"][bad] = account("0x01", "0x00", reverts, {"0x00": "0x05"})
+        row["pre"][good] = account("0x01", "0x00", stops, {"0x00": "0x05"})
+        self.check(row, status="accepted", success=True, gasUsed=44140, output="0x" + "00" * 31 + "01" + "00" * 32,
+                   logs=[{"address": a, "topics": [], "data": "0x"} for a in (TARGET, good)], post={
+                       VECTORS["legacy EIP-155 call data"]["sender"]: (1, 602733, "0x", {}), TARGET: (1, 7, code, {}),
+                       bad: (1, 0, reverts, {0: 5}), good: (1, 0, stops, {0: 1}), MINER: (0, 88280, "0x", {})})
+
     def test_refusals_carry_no_state(self):
         rows = [case("dynamic fee", 3), case("dynamic fee", 1), case("dynamic fee", 2, balance=189004),
                 case("legacy pre-155 create", 3), case("blob", 0), case("set code", 0),
-                # Seven PUSH0 and CALL, with 28964 gas for the frame.
-                case("legacy EIP-155 call data", 0, account("0x01", "0x00", "0x5f5f5f5f5f5f5ff1"))]
+                # CALL to precompile 1, with 28964 gas for the frame.
+                case("legacy EIP-155 call data", 0, account("0x01", "0x00", "0x5f5f5f5f5f60015af1"))]
         for n, row in enumerate(rows):
             row["id"] = str(n)
         self.assertEqual(blood(rows), [{"id": str(n), "status": s, "reason": r} for n, (s, r) in enumerate([
@@ -109,8 +125,8 @@ class SignedTransactions(unittest.TestCase):
             with self.subTest(b["id"]):
                 self.assertEqual(plain(b), plain(r))
         self.assertEqual([(b["status"], r["status"]) for b, r in pairs if b["status"] != "accepted"],
-                         [("unsupported", "accepted")] * 4 + [("invalid", "invalid")] * 8)
-        self.assertEqual(len(accepted), 8)
+                         [("unsupported", "accepted")] + [("invalid", "invalid")] * 8)
+        self.assertEqual(len(accepted), 11)
 
 
 if __name__ == "__main__":

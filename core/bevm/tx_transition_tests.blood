@@ -108,6 +108,24 @@ test "a failed call keeps the nonce and fee and undoes the value" {
     assert (s.slot(txt_key(TXT_TARGET, 1))?).current == Word.of(0)
 }
 
+test "a reverting child gives back its value, storage and log, and the caller goes on" {
+    // CALL 0xbb with value 3 and all gas, then return the flag.
+    let code: [u8; 16] = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 3, 0x60, 0xbb, 0x5a, 0xf1, 0x5f, 0x52, 0x60, 32, 0x5f, 0xf3]
+    // SSTORE(0, 1) over 5, LOG0, REVERT.
+    let child: [u8; 10] = [0x60, 1, 0x5f, 0x55, 0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0xfd]
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(2000000, code)
+    s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, child)))
+    s.load_slot(txt_key(0xbb, 0), Word.of(5))
+    let r = tx_transition(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s)?
+    // 21000 + 16 + 2600 + 9000 - 2300 stipend + child (5005 + 379 + 4) + 13.
+    assert r.success && r.gas_used == 35717 && r.logs.is_empty()
+    assert r.output.len() == 32 && immediate(r.output, 0, 32) == Word.of(0)
+    assert txt_has(s, TXT_SENDER, 5, Word.of(1642730))
+    assert txt_has(s, TXT_TARGET, 1, Word.of(100)) && txt_has(s, 0xbb, 1, Word.of(0))
+    assert (s.slot(txt_key(0xbb, 0))?).current == Word.of(5)
+}
+
 test "an exceptional halt uses all the gas" {
     let env = txt_env(TXT_BENEFICIARY)
     let s = txt_state(2000000, [0xfe])
@@ -201,6 +219,38 @@ test "touched empty accounts go and untouched ones stay" {
     assert txt_absent(t, TXT_TARGET) && txt_absent(t, TXT_BENEFICIARY)
 }
 
+test "a nested call removes an empty account only if its frame is kept" {
+    // The target calls 0x99 with no value. EIP-161 touches the recipient of CALL and STATICCALL.
+    for op in [0xf1u8, 0xf2, 0xf4, 0xfa] {
+        for revert in [false, true] {
+            let code: Vec<u8> = [0x5f, 0x5f, 0x5f, 0x5f]
+            if op == 0xf1 || op == 0xf2 { code.push(0x5f) }
+            for byte in [0x60u8, 0x99, 0x5a, op] { code.push(byte) }
+            if revert { for byte in [0x5fu8, 0x5f, 0xfd] { code.push(byte) } }
+            let env = txt_env(TXT_BENEFICIARY)
+            let s = txt_state(2000000, code)
+            for address in [0x98u64, 0x99] { s.load_account(Word.of(address), .Some(txt_account(0, 0, []))) }
+            let r = tx_transition(txt_tx(TXT_TARGET, 100000, 0), txt_plan(21000, 21000), mut env, mut s)?
+            assert r.success == !revert
+            assert txt_absent(s, 0x99) == (!revert && (op == 0xf1 || op == 0xfa))
+            assert txt_has(s, 0x98, 0, Word.of(0))
+        }
+    }
+}
+
+test "value and a call that never starts both leave the account" {
+    // CALL 0x99 with 1, which it keeps, or with 8, which the target does not have. A refused call touches nothing.
+    for value in [1u8, 8] {
+        let env = txt_env(TXT_BENEFICIARY)
+        let s = txt_state(2000000, [0x5f, 0x5f, 0x5f, 0x5f, 0x60, value, 0x60, 0x99, 0x5a, 0xf1])
+        s.load_account(Word.of(0x99), .Some(txt_account(0, 0, [])))
+        let r = tx_transition(txt_tx(TXT_TARGET, 100000, 7), txt_plan(21000, 21000), mut env, mut s)?
+        // 21000 + 16 + 2600 + 9000 + 25000, and the 2300 stipend comes back unused.
+        assert r.success && r.gas_used == 55316
+        assert txt_has(s, 0x99, 0, Word.of(if value == 1 { 1 } else { 0 }))
+    }
+}
+
 test "the frame sees the transaction and the balances after payment" {
     // Each word goes to memory: CALLER, CALLVALUE, ORIGIN, GASPRICE, SELFBALANCE, BALANCE(CALLER), CALLDATALOAD(0).
     let code: Vec<u8> = []
@@ -246,8 +296,9 @@ priv fn txt_untouched(env: Env, s: State) -> bool {
 
 test "an unsupported opcode gives no receipt and changes nothing" {
     let env = txt_env(TXT_BENEFICIARY)
-    // Clear slot 1, LOG0, then CALL.
-    let s = txt_state(2000000, [0x5f, 0x60, 1, 0x55, 0x5f, 0x5f, 0xa0, 0xf1])
+    // Clear slot 1, LOG0, then CALL precompile 1.
+    let code: [u8; 16] = [0x5f, 0x60, 1, 0x55, 0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 1, 0x5a, 0xf1]
+    let s = txt_state(2000000, code)
     s.load_slot(txt_key(TXT_TARGET, 1), Word.of(1))
     assert txt_refusal(txt_tx(TXT_TARGET, 100000, 100), txt_plan(21000, 21000), mut env, mut s) == "opcode 0xf1"
     assert txt_untouched(env, s) && s.refund == 0 && txt_absent(s, TXT_BENEFICIARY)

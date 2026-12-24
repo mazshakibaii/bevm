@@ -23,14 +23,14 @@ Input that is not UTF-8 exits 2 with no output lines.
 
 ## Rules
 
-Fields are read in order and the first fault wins. Signature and chain checks follow once the shape is complete. Every length is compared with the space left in its parent. Nesting depth is fixed, so nothing recurses on input.
+Fields are read in order and the first fault wins. Signature and chain checks follow once the shape is complete, for typed transactions the chain first. Every length is compared with the space left in its parent. Nesting depth is fixed, so nothing recurses on input.
 
 - **Envelope** `RLP_ERROR_EOF`, `RLP_ERROR_SIZE` (bytes after the list), `RLP_ERROR_SIZE_LEADING_ZEROS` (any header that is not canonical), `RLP_INVALID_HEADER`, `TYPE_NOT_SUPPORTED`, `RLP_TOO_FEW_ELEMENTS`, `RLP_TOO_MANY_ELEMENTS`.
 - **Fields** `RLP_INVALID_{NONCE,GASLIMIT,TO,VALUE,DATA,SIGNATURE_R,SIGNATURE_S}`, `RLP_LEADING_ZEROS_{NONCE,GASPRICE,GASLIMIT,VALUE,V,R,S}`, `RLP_LEADING_ZEROS_{NONCE,DATA}_SIZE`, `NONCE_OVERFLOW`, `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, `VALUE_OVERFLOW`, `ADDRESS_TOO_SHORT`, `ADDRESS_TOO_LONG`.
 - **Signature** `INVALID_SIGNATURE_VRS` for a bad v or parity, r outside 1 to n-1, or s outside 1 to n/2. `INVALID_CHAINID` for any chain other than 1, and for a malformed chain ID.
 - **Access list** `RLP_INVALID_ACCESS_LIST_{ADDRESS,STORAGE}_TOO_{SHORT,LONG}`.
 - **Type 3** `TYPE_3_TX_ZERO_BLOBS`, `TYPE_3_TX_CONTRACT_CREATION`, `TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH`.
-- **Type 4** `TYPE_4_EMPTY_AUTHORIZATION_LIST`, `TYPE_4_TX_CONTRACT_CREATION`. `TYPE_4_INVALID_AUTHORIZATION_FORMAT` covers every tuple shape fault. `TYPE_4_INVALID_AUTHORITY_SIGNATURE` means only that parity is over one byte or r or s is over 32. Smaller bad signature values decode, because execution skips that tuple.
+- **Type 4** `TYPE_4_EMPTY_AUTHORIZATION_LIST` (after the chain and signature checks, but without sender recovery), `TYPE_4_TX_CONTRACT_CREATION`. `TYPE_4_INVALID_AUTHORIZATION_FORMAT` covers every tuple shape fault. `TYPE_4_INVALID_AUTHORITY_SIGNATURE` means only that parity is over one byte or r or s is over 32. Smaller bad signature values decode, because execution skips that tuple.
 
 ## Deviations and limits
 
