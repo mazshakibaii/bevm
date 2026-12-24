@@ -1,6 +1,6 @@
 # Draft release notes: BEVM Osaka execution prototype
 
-**Draft for a private prototype.** Nothing has been published. No version has been assigned and no licence chosen for BEVM's own code. All nine investment gates remain open. Use synthetic data only. The [release process](docs/release.md) covers packaging and [who decides](docs/release.md#who-decides).
+**Draft release notes.** BEVM is licensed under the [MIT License](LICENSE). No version has been assigned. All nine investment gates remain open. Use synthetic data only. The [release process](docs/release.md) covers packaging and [who decides](docs/release.md#who-decides).
 
 ## What it does
 
@@ -75,7 +75,7 @@ Passing this selection does not show general Ethereum equivalence.
 ## Before any release
 
 - **Gates:** all nine are open. Only the [owning roles](docs/release.md#who-decides) can close them.
-- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. The [inventory](docs/dependencies.md) lists what they declare.
+- Collect the notices for linked dependencies before distributing binaries. The [inventory](docs/dependencies.md) lists their declared licences.
 - **Review:** no independent security review or sign-off exists.
 - **Package:** the host must verify and pack the final merged commit. The package checksums belong in the issue, not here. The existing private preview is an older, separate package, and these notes do not describe it.
 
