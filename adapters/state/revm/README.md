@@ -9,6 +9,8 @@ $CARGO_TARGET_DIR/release/state-reference < cases.jsonl > results.jsonl
 python3 -I corpus.py $CARGO_TARGET_DIR/release/state-reference <fixtures/state_tests/for_osaka> [workers]
 ```
 
+[EVM replay](../../../docs/evm-replay.md) builds it as `$S/state-target/release/state-reference`.
+
 ## Input
 
 Every field is required. Unknown and repeated fields are errors.
@@ -40,7 +42,7 @@ EELS `tests@v21.0.3` (the archive in `parity/data/release.json`, SHA-256 `46bd48
 | Invalid, where the fixture expects an exception | 814 |
 | Unsupported | 1 |
 
-The unsupported case is `test_high_gas_price_paris`: its gas price exceeds alloy's 128 bits. The fixture expects a rejection. `corpus.py` counts it and therefore exits 1. It compares allocations, not trie roots or log hashes, and checks that a rejection happened, not that its reason agrees.
+The unsupported case is `test_high_gas_price_paris`: its gas price exceeds alloy's 128 bits. The fixture expects a rejection. `corpus.py` counts it and therefore exits 1. It compares allocations, not trie roots or log hashes, and checks that a rejection happened, not that its reason agrees. The stricter [corpus score](../../../evidence/osaka-corpus/report.md) also compares roots, log hashes and reasons: 14,661 pass, 2 fail, 1 unsupported.
 
 ## Limits
 
