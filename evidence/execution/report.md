@@ -13,8 +13,7 @@ All 20 rows are in [results.jsonl](results.jsonl). The [manifest](../state-basel
 | Accepted: gas, status, logs, both hashes, full post-state | 12 | 8 | 4 | 0 |
 | Refused with the named EELS exception | 8 | 8 | 0 | 0 |
 
-- **Unsupported, `CALL` (`0xf1`):** `e6217898c50a7009` (refund_call_a), `cc84604a0b2d0b99` (revert_prefound_call), `1248759ffe16b9e6` (internal_call_hitting_gas_limit).
-- **Unsupported, creation:** `032a04587b0b16cf` (create_contract_sstore_during_init).
+- **Unsupported, `CALL` (`0xf1`):** `e6217898c50a7009` (refund_call_a), `cc84604a0b2d0b99` (revert_prefound_call), `1248759ffe16b9e6` (internal_call_hitting_gas_limit). **Creation:** `032a04587b0b16cf` (create_contract_sstore_during_init).
 - **Refusals:** nonce too low and too high, nonce at maximum, insufficient funds (2), fee below base fee, and too little gas for type 0 (below the floor) and type 2. For type 2 the fixture allows either gas exception. Blood returns `INTRINSIC_GAS_TOO_LOW`.
 - **By type:** type 0 has 10 passes and 4 unsupported, type 2 has 6 passes. The sample has no type 1.
 - For the 8 accepted cases the full Blood replies also equal REVM's, including `output`, which fixtures do not publish.
@@ -23,8 +22,7 @@ All 20 rows are in [results.jsonl](results.jsonl). The [manifest](../state-basel
 
 [test_state_exec.py](../../tests/test_state_exec.py) runs signed bytes through the real programs. The accepted replies also equal REVM's.
 
-- A type 2 transfer (21,000 gas).
-- A legacy call that logs, stores and returns (43,534 gas).
+- A type 2 transfer (21,000 gas), and a legacy call that logs, stores and returns (43,534 gas).
 - A type 1 call that clears a warm slot for a refund (23,405 gas).
 - Refusals for wrong nonces, funds, creation, types 3 and 4, and `CALL`.
 
@@ -79,8 +77,7 @@ bash tools/ci/verify.sh
 
 - **Not run:** nested calls (#26), creation, precompile targets, types 3 and 4, delegated accounts, `BLOCKHASH` in range, non-zero excess blob gas. All are reported as unsupported. The other 14,644 Osaka state cases were not tried.
 - Code starting `0xef0100` is unsupported at any length. EELS treats only 23-byte code as a delegation.
-- Support is checked before validity, so an invalid creation reports unsupported. Signature and chain faults come before gas faults, unlike EELS.
-- The decoder's replies have no id, so two swapped refusals would go unnoticed.
+- Support is checked before validity, so an invalid creation reports unsupported. Signature and chain faults come before gas faults, unlike EELS. The decoder's replies have no id, so two swapped refusals would go unnoticed.
 
 **Spend.** Issue wall time about 13 minutes from 02:24:20 UTC. Worker effort about 12 minutes in total from lane notes, plus about 7 for integration. Tokens and cost are unavailable. **Pending with their owners:** CI, host review, and scope, security and release approvals.
 
