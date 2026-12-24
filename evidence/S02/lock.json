@@ -116,8 +116,29 @@
   "denominator": 94,
   "executed": 0
  },
+ "workerLinkPackages": {
+  "gcc-13": "13.3.0-6ubuntu2~24.04.1",
+  "binutils": "2.42-4ubuntu2.10"
+ },
+ "hostRepeat": {
+  "scope": "tiny Blood probe only, same release and compiler archive as worker",
+  "baseImage": "ubuntu@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852",
+  "localImageId": "sha256:41c690849cf2ba7c2f6a495f39c4564ea14236bc1168e7533dc335685e5e04f0",
+  "os": "Ubuntu 24.04.5 LTS container, Linux 5.15.0-202-generic",
+  "cpu": "AMD EPYC 9645, family 26 model 17, x86_64",
+  "gcc-13": "13.3.0-6ubuntu2~24.04.2",
+  "binutils": "2.42-4ubuntu2.12",
+  "linker": "GNU ld 2.42",
+  "libc6": "2.39-0ubuntu8.14",
+  "libllvm20": "1:20.1.2-0ubuntu1~24.04.3",
+  "clang-18": "1:18.1.3-1ubuntu1",
+  "flags": "--release, default linux x86-64-v3, BLOOD_CPU unset",
+  "command": "BLOOD_CC=clang-18 bash tools/blood/rebuild.sh /home/user/s02/tiny",
+  "artifacts": ["runs/S02/host/one.bin", "runs/S02/host/two.bin"],
+  "bothSha256": "0f827957d862b2c5acabadfbca7a9d7cc1a2cb50b46e51a59dfb71ca92818ccd"
+ },
  "retained": {
-  "by": "host, Boat snapshot pull, private and ignored by Git",
+  "by": "host, Boat snapshot pull and exec for rlibs, private and ignored by Git",
   "root": "runs/S02/home/user/s02",
   "sha256": {
    "dl/fixtures.tar.gz": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24",

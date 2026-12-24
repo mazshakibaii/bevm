@@ -1,6 +1,6 @@
 # S02 · Can the pinned tools be rebuilt and can the harness fail?
 
-24 December 2026 · [#2](../../discovery/S02.md) · base d0f84a9 · prerequisite S01 at ecaf31a, merged in d0f84a9 · Ubuntu 24.04.4 x86-64. Worker spend 0.04 person-days, from about 17 minutes elapsed including setup, downloads, failed checks and review fixes (8 h/day, cap 1). Host review is excluded.
+24 December 2026 · [#2](../../discovery/S02.md) · base d0f84a9 · prerequisite S01 at ecaf31a, merged in d0f84a9 · Ubuntu 24.04.4 x86-64. Worker spend 0.04 person-days, from about 17 minutes elapsed including setup, downloads, failed checks and review fixes (8 h/day, cap 1). Allow another estimated 0.05 day for host repeats, setup and reviews, giving 0.09 day total.
 
 **Yes, on this machine and with two conditions.** Build REVM at one fixed path or remap its paths, and pin the libLLVM that Blood loads from the host. All four required faults are rejected. No Ethereum fixture was executed, so this is no evidence of parity.
 
@@ -90,7 +90,7 @@ The host verified all five files below with `sha256sum` after transfer from Boat
 
 ## Limits
 
-- One x86-64 virtual machine. Nothing here covers arm64, another host or a different libLLVM patch release.
+- Two x86-64 environments for the tiny probe, one for the REVM byte comparison. See [hostRepeat](lock.json) for the second build's flags, target, linker and package pins. Cross-host Blood hashes differ. Arm64 and other libLLVM patch levels remain untested.
 - The Blood compiler is the tagged release binary. It was not rebuilt from source.
 - The REVM build covers `revm-interpreter` with `std`. It has no precompiles, database or transaction handler.
 - The fixture checker trusts reported statuses and `lock.json`. A change to either file needs review. CI runs the harness checks but neither native rebuild.
@@ -98,4 +98,4 @@ The host verified all five files below with `sha256sum` after transfer from Boat
 
 ## Recommendation
 
-Proceed to S03 and S04 with these pins. For G0, QA still needs to review the fixture checker and the S01 targets still need their owners. Suggested follow-up outside this issue's paths: add the libLLVM requirement to `docs/build.md`.
+Proceed to S03 and S04 only within the recorded build profiles. Hold cross-host scoring until the differing Blood builds are explained. For G0, QA still needs to review the fixture checker and the S01 targets still need their owners. Suggested follow-up outside this issue's paths: add the libLLVM requirement to `docs/build.md`.
