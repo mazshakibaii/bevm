@@ -1,0 +1,22 @@
+namespace workloads
+
+priv fn receipt() -> bevm.Receipt {
+    let log = bevm.Log { address: bevm.Word.of(1), topics: [bevm.Word.of(2)], data: [3] }
+    bevm.Receipt { success: true, gas_used: 21000, output: [4], logs: [move log] }
+}
+
+test "notices a change in each receipt field" {
+    assert same(receipt(), receipt())
+    for field in 0..7 {
+        let r = receipt()
+        if field == 0 { r.success = false }
+        if field == 1 { r.gas_used = 21001 }
+        if field == 2 { r.output[0] = 5 }
+        if field == 3 { r.logs[0].address = bevm.Word.of(9) }
+        if field == 4 { r.logs[0].topics[0] = bevm.Word.of(9) }
+        if field == 5 { r.logs[0].data[0] = 9 }
+        if field == 6 { r.logs.clear() }
+        assert !same(r, receipt())
+        assert !same(receipt(), r)
+    }
+}

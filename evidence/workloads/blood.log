@@ -1,0 +1,7 @@
+blood 0.0.21 (#ecd70744, store vintage #84dcf744)
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0
+ok: built workloads.cli.main -> /home/user/native51/blood/bevm-bench
+smoke: ok
+da1aa6067b20b5ac918a40fd416f2725a08e7ae56d8dc7def8a4a7fcebe92619  /home/user/native51/blood/bevm-bench

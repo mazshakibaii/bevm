@@ -4,7 +4,7 @@
 
 **BEVM is an Ethereum Virtual Machine written in [Blood](https://github.com/anomalyco/blood).** Run a transaction against a starting state, inspect the changes, or step through the bytecode one instruction at a time.
 
-BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/performance/revm.md#replay-with-precompiles)**, including 815 cases that required rejecting an invalid transaction.
+BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/performance/revm.md#replay-with-precompiles)**, including 815 cases that required rejecting an invalid transaction. The replay uses [Python for signer recovery](adapters/tx/README.md) and [Rust for precompiles](docs/precompiles.md).
 
 > BEVM is experimental. Use synthetic data. [Test coverage](RELEASE_NOTES.md#test-coverage)
 
@@ -46,7 +46,25 @@ The first instruction, `CODESIZE` (`0x38`), pushes 7 onto the stack. The next tr
 
 ## Benchmarks
 
-BEVM was faster on all four synthetic programs. Each time is the median for one frame, including setup. Lower is better.
+**REVM led on all four transaction workloads.** BEVM executed all 256 transactions in the mixed block in **2.63 ms**. REVM took **1.55 ms**. Both matched Geth on gas and logs. We also verified the state and receipt roots from their outputs.
+
+| Workload | REVM (Rust) | BEVM (Blood) | REVM speedup |
+|---|---:|---:|---:|
+| ETH transfer | 0.97 µs | 1.07 µs | **1.11×** |
+| ERC-20 transfer | 3.15 µs | 5.45 µs | **1.74×** |
+| Token swap | 15.87 µs | 29.10 µs | **1.85×** |
+| Mixed block, 256 transactions | 1.55 ms | 2.63 ms | **1.72×** |
+
+The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 swaps through a constant-product pool. Each transaction sees the changes made by earlier ones. The timer includes transaction checks, execution and in-memory commits. Signature recovery, block validation, system calls, withdrawals and trie roots are outside it.
+
+Times are medians on one machine. Speedups use 36 paired runs, so they can differ from the ratio of the two medians. REVM reuses analyzed bytecode. BEVM scans jump destinations as it runs.
+
+[Results and reproduction](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
+
+<details>
+<summary>Standalone frames where Blood led</summary>
+
+BEVM was faster in a separate test of individual frames without contract calls or storage. These times include frame setup and REVM bytecode analysis. The first noise check failed and the planned retry passed.
 
 | Program | REVM (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
@@ -55,9 +73,9 @@ BEVM was faster on all four synthetic programs. Each time is the median for one 
 | Same program, one gas short | 153.2 ns | 54.0 ns | **2.81×** |
 | Revert with 32 bytes of data | 165.8 ns | 89.3 ns | **1.81×** |
 
-We compared the engines in 50 paired runs per program on one machine. Speedups use those pairs, so they can differ from the ratio of the two medians. These timings don’t cover full blocks.
+These speedups use 50 paired runs per program. [Frame results and build settings](evidence/performance/revm.md) · [Interpreter optimizations](evidence/performance/report.md)
 
-[Benchmark details and raw results](evidence/performance/revm.md) · [Interpreter optimizations](evidence/performance/report.md)
+</details>
 
 ## Run the full Osaka suite
 
