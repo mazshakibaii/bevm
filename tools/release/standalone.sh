@@ -18,15 +18,19 @@ commit=$(git rev-parse HEAD)
 . "$S/env"
 export S
 mkdir -p "$out/logs"
-# An empty Blood store, so that nothing from an earlier build is reused.
-export BLOOD_DB=$out/build/store BLOOD_OBJ_CACHE=$out/build/objs XDG_CACHE_HOME=$out/build/cache XDG_STATE_HOME=$out/build/state
-mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
 began=$SECONDS
-part() { # NAME COMMAND...
+part() { # NAME COMMAND... in a subshell with an empty Blood store of its own, so that parts can run side by side.
   local name=$1; shift
   echo "[$((SECONDS - began)) s] $name"
-  "$@" > "$out/logs/$name.log" 2> "$out/logs/$name.err" ||
-    { tail -40 "$out/logs/$name.log" "$out/logs/$name.err" >&2; die "$name failed. The logs are in $out/logs"; }
+  (
+    export BLOOD_DB=$out/build/$name/store BLOOD_OBJ_CACHE=$out/build/$name/objs
+    export XDG_CACHE_HOME=$out/build/$name/cache XDG_STATE_HOME=$out/build/$name/state
+    mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+    exec "$@"
+  ) > "$out/logs/$name.log" 2> "$out/logs/$name.err" || {
+    tail -n 40 "$out/logs/$name.log" "$out/logs/$name.err" >&2
+    die "$name failed. The logs are in $out/logs"
+  }
 }
 
 bin=$out/bevm-signed
@@ -34,10 +38,15 @@ part build bash standalone/build.sh "$bin"
 [[ -f $bin && -x $bin ]] || die 'The build made no program'
 built=$(sha256sum < "$bin")
 for name in crypto curves pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
+pids=()
 for script in standalone/*/test.sh; do
   name=$(basename "$(dirname "$script")")
-  part "test-$name" bash "$script" "$out/$name"
+  part "test-$name" bash "$script" "$out/$name" & pids+=($!)
 done
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+((!failed)) || die 'A library test failed'
+# The corpus has time limits, so nothing else runs beside it.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
 [[ $(sha256sum < "$bin") == "$built" ]] || die 'The program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'

@@ -80,6 +80,45 @@ class Refusals(unittest.TestCase):
                     self.assertFalse(Path(new).exists())
 
 
+class Run(unittest.TestCase):
+    """The whole script on a small invented checkout, up to the corpus check, which must refuse to pass without rows."""
+
+    def run_with(self, **scripts):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root, prepared = Path(temp.name) / "checkout", Path(temp.name) / "prepared"
+        files = {"build.sh": 'printf "#!/bin/sh\\n" > "$1"; chmod +x "$1"', "tests/run.sh": "echo ok 1 passed",
+                 **{f"{n}/test.sh": "echo ok 1 passed" for n in ("crypto", "curves", "pairing")}, **scripts}
+        for name, text in files.items():
+            if text is not None:
+                (root / "standalone" / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / "standalone" / name).write_text(text + "\n")
+        (root / "tools/release").mkdir(parents=True)
+        for name in ("standalone.sh", "standalone_check.py", "clean-env.sh"):
+            (root / "tools/release" / name).write_bytes((ROOT / "tools/release" / name).read_bytes())
+        (root / "evidence/osaka-corpus").mkdir(parents=True)
+        (root / "evidence/osaka-corpus/summary.json").write_bytes(check.PINS.read_bytes())
+        prepared.mkdir()
+        (prepared / "env").write_text("")
+        git = ["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "one"]):
+            subprocess.run([*git, *args], check=True, capture_output=True)
+        out = Path(temp.name) / "out"
+        done = subprocess.run(["bash", root / "tools/release/standalone.sh", out, "--prepared", prepared], capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("VERIFIED standalone", done.stdout)
+        self.assertFalse((out / "summary.json").exists())
+        return done.stderr
+
+    def test_each_failure_stops_it_and_is_named(self):
+        for name, script, why in (("build.sh", "exit 3", "build failed"), ("build.sh", ":", "made no program"),
+                                  ("curves/test.sh", "echo ok 1 passed; exit 1", "test-curves failed"), ("pairing/test.sh", None, "pairing/test.sh is missing"),
+                                  ("tests/run.sh", "exit 1", "test-signed-transactions failed"), ("tests/run.sh", "echo x >> \"$1\"", "program changed"),
+                                  ("crypto/test.sh", "touch left-over", "checkout changed"), ("tests/run.sh", "echo ok 1 passed", "REFUSED")):
+            with self.subTest(name=name, script=script):
+                self.assertIn(why, self.run_with(**{name: script}))
+
+
 class Workflow(unittest.TestCase):
     """The standalone steps belong to the native job, which the release gate requires."""
 
