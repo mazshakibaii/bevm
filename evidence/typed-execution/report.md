@@ -35,7 +35,6 @@
 **Reason precedence.** The engine follows EELS: gas and floor, 2^24 cap, nonce maximum, priority fee, block gas, block blob gas, base fee, blob count, blob version, blob fee cap, creation, empty list, nonce, funds, sender code. Mixed-fault Blood tests pin this. The decoder refuses zero blobs, bad blob versions and type 3 or 4 creation before the engine sees them, so a transaction with several faults may get another name than in EELS. No corpus case shows this.
 
 ## Red and green
-
 | Control | Red | Green |
 |---|---|---|
 | `test_typed_execution` on the #30 engine | 18 failures in 9 tests | 9/9 |
@@ -67,7 +66,6 @@ The 9 skips: 4 need bench binaries, 2 private S05 pairs, 1 `DVP_RUNNER`, 1 the t
 - **Host:** Ubuntu 24.04.4, Linux 7.0.0-44-generic, x86-64 AMD EPYC, 8 CPUs, Python 3.12.3. **Logs:** `runs/evm-sprint/evidence36.tgz` on the host. Its hash is in the hand-off.
 
 ## Replay
-
 `~/sprint/commands36` does the builds, typed tests, corpus and comparison in about 50 s. A fresh clone gave an identical `full.jsonl`.
 ```sh
 . ~/sprint/env; bash ~/sprint/commands36 NEW_DIR; framebuild; S=~/sprint
@@ -77,10 +75,9 @@ $TX_PYTHON -B adapters/tx/oracle.py score --results NEW.jsonl -- $TX_DECODE; pyt
 ```
 
 ## Limitations and gaps
-
-- Types 3 and 4 with creation, precompile calls or `SELFDESTRUCT` inside stay unsupported. So do the type 3 network wrapper, blob data and KZG proofs, and a delegate missing from the prestate.
+- Types 3 and 4 with creation, calls to precompiles or `SELFDESTRUCT` inside stay unsupported. So do the type 3 network wrapper, blob data and KZG proofs, and a delegate missing from the prestate.
 - Blob totals over several transactions and excess blob gas from a parent header are out of scope. The blob schedule is Osaka's without a blob-parameter fork.
 - Sender and authority recovery are Python, not Blood. Type 3 and 4 creation is refused without its creation gas and initcode checks (#34).
 - `eth-tx` and `eth-trie` are byte-identical within one checkout but not between checkouts. `bevm-tx` matched. One x86-64 machine. CI has no corpus, REVM or native binaries.
 
-**Spend.** Issue wall from 02:59:30 UTC: about 18 minutes. Aggregate worker effort: about 21 minutes, estimated. Cost and tokens are unavailable. **Approvals pending:** separate Boat review, host PR and CI, and gate approval with its named owner.
+**Spend.** Issue wall from 02:59:30 UTC: about 17 minutes. Aggregate worker effort: about 21 minutes, estimated. Cost and tokens are unavailable. **Approvals pending:** separate Boat review, host PR and CI, and gate approval with its named owner.
