@@ -1,6 +1,6 @@
 # S05 · Can this machine support a paired frame cost screen?
 
-24 December 2026 · [#5](../../discovery/S05.md) · base 5aa680d · adapters 5419584677eab7ade129bb9377e413a708908376 · repeat rule 0e38977 · evidence and tests 0da8f97 · prerequisite S03, engine at 99c97c5 · Worker spend 0.04 person-days at 8 h/day, cap 1: about 20 minutes elapsed, including setup, failed builds, both runs and this report. Host review is not included. Operator and reviewer sign-off: **pending**.
+24 December 2026 · [#5](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S05.md) · base 5aa680d · adapters 5419584677eab7ade129bb9377e413a708908376 · repeat rule 0e38977 · evidence and tests 0da8f97 · prerequisite S03, engine at 99c97c5 · Worker spend 0.04 person-days at 8 h/day, cap 1: about 20 minutes elapsed, including setup, failed builds, both runs and this report. Host review is not included. Operator and reviewer sign-off: **pending**.
 
 **No. Timing is inconclusive for all three cases.** The batch contract works and wrong results abort. But REVM against itself failed the 0.95–1.05 gate in both runs, so the BEVM/REVM ratios below support no overhead figure.
 

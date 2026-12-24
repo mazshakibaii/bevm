@@ -184,7 +184,7 @@ def manifest(commit, when, tar, files, bins, lines):
                        "checkedAgain": "full corpus rows, transactions, sample, controls",
                        "notCheckedAgain": "The build itself. A replay directory is only as trustworthy as the machine that wrote it.",
                        "results": {n: sha(files[n]) for n in RESULTS}},
-        "licences": "Not cleared for external redistribution. See third_party/inventory.md in source.tar.",
+        "licences": "Not cleared for external redistribution. See docs/dependencies.md in source.tar.",
         "gates": "None passed. This package approves nothing.",
     }
 

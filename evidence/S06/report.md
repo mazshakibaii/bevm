@@ -1,6 +1,6 @@
 # S06 · Do ordinary contracts settle the S01 trade?
 
-24 December 2026 · [#6](../../discovery/S06.md) · base d0f84a9, which contains the S01 evidence (09e3029, 6c49281, ecaf31a) · about 0.03 person-days of worker time at 8 h/day including setup, failed checks and review fixes (cap 2). Host review time is not included.
+24 December 2026 · [#6](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S06.md) · base d0f84a9, which contains the S01 evidence (09e3029, 6c49281, ecaf31a) · about 0.03 person-days of worker time at 8 h/day including setup, failed checks and review fixes (cap 2). Host review time is not included.
 
 **Yes, for the atomic exchange on one ledger.** One call moved 100 TEST to Bea and 100,000 pence to Sam. A payment that failed after delivery had run undid both. Replays, changed terms, expiry, competing successors and a lost reply never moved an asset twice. No tested requirement needs a new VM. Reservation, finality, recovery and field-level disclosure remain open, so this does not close G5.
 

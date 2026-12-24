@@ -1,4 +1,4 @@
-# Third-party inventory
+# Dependencies and licences
 
 This list supports the owner's licence decision. It is not legal advice and grants nothing. BEVM's own code has no licence, and no notice bundle has been assembled for the binaries. Settle both before any external redistribution.
 
@@ -8,7 +8,7 @@ Licences below are the ones each project declares in its package metadata. Nobod
 
 | Component | Where | Declared licence | Notice status |
 |---|---|---|---|
-| Blood 0.0.21 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [vendored copy](blood/LICENSE) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
+| Blood 0.0.21 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [bundled copy](../.agents/licenses/blood.txt) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
 | Rust 1.97.1 standard library | `native-precompile` | Not inspected here | Not collected |
 | 107 crates, including `revm-precompile` from REVM v120 | `native-precompile` | Per crate in [native-precompile.tsv](native-precompile.tsv) | Not collected. Nine crates ship no notice file |
 
@@ -46,4 +46,4 @@ With the prepared environment sourced, `python3 -I -B tools/release/crates.py --
 
 ## Copied into the source
 
-The [vendored skills](README.md) from Matt Pocock and Blood carry MIT licences, kept beside this file. Those licences do not cover BEVM. This list does not cover other material in `parity/`, `experiments/` and `evidence/`.
+The [bundled agent skills](../.agents/README.md) from Matt Pocock and Blood carry MIT licences, which do not cover BEVM. This list does not cover other material in `parity/`, `experiments/` and `evidence/`.

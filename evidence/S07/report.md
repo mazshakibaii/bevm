@@ -1,6 +1,6 @@
 # S07 · Who orders, who recovers?
 
-24 December 2026 · [#7](../../discovery/S07.md) · base `d0f84a98fce957a986728a33d03ce01e653b1256`, which includes prerequisite S01 (`ecaf31a`)
+24 December 2026 · [#7](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S07.md) · base `d0f84a98fce957a986728a33d03ce01e653b1256`, which includes prerequisite S01 (`ecaf31a`)
 
 **Recommendation.** Keep the fenced writer for the lab. Take Canton/Daml on a dedicated synchronizer to one local drill, on two conditions: S01 clears the proposed operator, Lab Operations, to see transaction metadata, and measured bytes can meet the cost ceiling. Reject validium on recovery. Do not shortlist Ethereum, a rollup or BFT under the current S01 disclosure rules. G6 stays open.
 

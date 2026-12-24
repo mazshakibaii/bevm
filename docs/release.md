@@ -17,7 +17,7 @@ bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/relea
 
 ## CI
 
-CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/` or `discovery/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
+CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
 
 ## Pack
 
@@ -76,6 +76,6 @@ The handover lists G4 to G7 too. No person is recorded here as holding these rol
 
 - **Trust.** The checks catch partial, stale and accidentally changed runs. Someone who can rewrite the whole verification directory can make a consistent false one. Run the verification yourself on a machine you trust. The seal shows that a copy is unchanged. It is not a signature.
 - **Rust paths.** `native-precompile` embeds build paths, which can show a user name. Its hash can differ between build directories.
-- **Licences.** The [inventory](../third_party/inventory.md) lists third-party code and declared licences. It is not legal advice. The repository has no licence file of its own. The vendored skills carry [MIT notices](../third_party/README.md). The package does not collect the notices of the crates in `native-precompile`, or of code that Blood and Rust link in. Settle the repository licence and these notices before any external redistribution.
+- **Licences.** The [inventory](dependencies.md) lists third-party code and declared licences. It is not legal advice. The repository has no licence file of its own. The vendored skills carry [MIT notices](../.agents/README.md). The package does not collect the notices of the crates in `native-precompile`, or of code that Blood and Rust link in. Settle the repository licence and these notices before any external redistribution.
 
 `python3 -B -m unittest tests.test_release_package` runs the packer and the real strict check on invented data. It needs no corpus or binaries.

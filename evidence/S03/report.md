@@ -1,6 +1,6 @@
 # S03 · Do a Blood frame and a REVM frame agree step by step?
 
-24 December 2026 · [#3](../../discovery/S03.md) · base bbea60e · first version f0f2ee0 · revised code 99c97c57ee4dc5f96ee805ce81144d6c4c65bb32 · prerequisites S01 at ecaf31a and S02 merged in 2316062 · Worker spend 0.03 person-days at 8 h/day, cap 2: 0.02 for the first version (about 10 minutes elapsed, with setup and failed builds) and 0.01 more for the review fixes (about 5 minutes). Host review and repeats are not included.
+24 December 2026 · [#3](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S03.md) · base bbea60e · first version f0f2ee0 · revised code 99c97c57ee4dc5f96ee805ce81144d6c4c65bb32 · prerequisites S01 at ecaf31a and S02 merged in 2316062 · Worker spend 0.03 person-days at 8 h/day, cap 2: 0.02 for the first version (about 10 minutes elapsed, with setup and failed builds) and 0.01 more for the review fixes (about 5 minutes). Host review and repeats are not included.
 
 **Yes, for the three required frames and five CLZ frames.** Both engines execute the bytecode and match at every step. BEVM is a partial engine: it passes **156/235** kit smoke frames and reports the other 79 as unsupported. That is not parity. REVM passes 235/235.
 

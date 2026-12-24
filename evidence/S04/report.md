@@ -1,6 +1,6 @@
 # S04 · Do Blood's safeguards beat idiomatic Rust?
 
-24 December 2026 · [#4](../../discovery/S04.md) · base `bbea60ef3707c7cbbe043ca1f0497e1fbd028150`, which includes prerequisite S02 (`b58e840`, merged in `2316062`) · one Boat worker, Ubuntu 24.04.4 x86-64
+24 December 2026 · [#4](https://github.com/mazshakibaii/bevm/blob/698868ef42bdfddbf37134cc113958392a4d7bce/discovery/S04.md) · base `bbea60ef3707c7cbbe043ca1f0497e1fbd028150`, which includes prerequisite S02 (`b58e840`, merged in `2316062`) · one Boat worker, Ubuntu 24.04.4 x86-64
 
 **No advantage for G1.** On the nine preregistered cases, Blood never rejected a mutant at an earlier stage than the strongest Rust design tried here. Its narrower benefit is that ordinary `blood check` caught cases for which Rust needed a typestate API or a second build target.
 

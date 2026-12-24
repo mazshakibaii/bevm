@@ -1,0 +1,63 @@
+/// The README example. Alice sends Bob 1 ETH in a synthetic block. Amounts are in wei.
+namespace transfer
+
+priv const GWEI: u64 = 1000000000
+priv const ETH: u64 = 1000000000 * GWEI
+
+pub fn main() needs { std.sys.Stdio } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.Missing, std.sys.IoError } {
+    let alice = bevm.Word.of(1001)
+    let bob = bevm.Word.of(1002)
+    let state = bevm.State.new(true)
+    state.load_account(alice, .Some(bevm.Account { nonce: 0, balance: bevm.Word.of(10 * ETH), code: [] }))
+    let env = block()
+
+    let tx = transfer(alice, bob, 1 * ETH)
+    let receipt = bevm.tx_apply(tx, mut env, mut state)?
+
+    std.sys.Stdio.write_out("Bob received ${balance(state, bob)? / ETH} ETH\n")?
+    std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
+}
+
+/// Every balance here fits in the low 64 bits.
+priv fn balance(state: bevm.State, address: bevm.Word) -> u64 fails { bevm.Missing } {
+    if state.account(address)? is .Some(account) { account.balance.d } else { 0 }
+}
+
+/// The sender's first transaction, with a fee of at most 1 gwei per unit of gas.
+priv fn transfer(sender: bevm.Word, to: bevm.Word, value: u64) -> bevm.Tx {
+    let zero = bevm.Word.of(0)
+    bevm.Tx {
+        kind: 2
+        sender
+        nonce: 0
+        gas_limit: 21000
+        to: .Some(to)
+        value: bevm.Word.of(value)
+        data: []
+        max_fee: bevm.Word.of(1 * GWEI)
+        priority_fee: zero
+        access_list: []
+        max_blob_fee: zero
+        blob_hashes: []
+        authorizations: []
+    }
+}
+
+/// Block 1 on chain 1, with a base fee of 1 gwei.
+priv fn block() -> bevm.Env {
+    let zero = bevm.Word.of(0)
+    bevm.Env {
+        chain_id: bevm.Word.of(1)
+        number: 1
+        timestamp: 0
+        beneficiary: zero
+        gas_limit: 30000000
+        base_fee: bevm.Word.of(1 * GWEI)
+        prevrandao: zero
+        blob_base_fee: bevm.Word.of(1)
+        hashes: []
+        origin: zero
+        gas_price: zero
+        blob_hashes: []
+    }
+}

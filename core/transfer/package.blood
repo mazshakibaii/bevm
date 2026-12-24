@@ -1,0 +1,7 @@
+Package {
+    name: "transfer"
+    version: "0.0.1"
+    entry: "transfer.main"
+    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
+    caps: [.Env, .Stdio]
+}

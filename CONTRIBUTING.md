@@ -23,13 +23,14 @@ Start here for a code change. [AGENTS.md](AGENTS.md) has the rules for issues, e
 |---|---|
 | `core/bevm`, `core/bevm_tx` | The engine and its transaction command. `frame.blood` defines each instruction, `run.blood` is the [fast path](docs/adr/0002-reference-step-and-fast-path.md) |
 | `core/eth_tx`, `core/eth_trie` | Transaction decoder, state roots |
+| `core/transfer` | The runnable example in the README |
 | `core/hosted`, `core/probe` | A test harness for the host API, a compiler check |
 | `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |
 | `docs/adr/` | Why it is built this way. `unsupported` has [its own rule](docs/adr/0004-unsupported-is-not-a-result.md) |
 | `parity/` | The frozen kit. Never edit it |
-| `evidence/`, `experiments/`, `discovery/` | Records of finished work. They describe the revision they name, not the current one. The settlement material (`experiments/dvp`, `experiments/finality`, `evidence/S06`, `evidence/S07`, `evidence/deployment`) belongs to another project |
+| `evidence/`, `experiments/` | Records of finished work, begun in the [discovery experiments](https://github.com/mazshakibaii/bevm/tree/698868ef42bdfddbf37134cc113958392a4d7bce/discovery). They describe the revision they name, not the current one. The settlement material (`experiments/dvp`, `experiments/finality`, `evidence/S06`, `evidence/S07`, `evidence/deployment`) belongs to another project |
 
 ## Adding an opcode or a rule
 

@@ -10,37 +10,43 @@ BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/transactions/perform
 
 ## Get started
 
-This seven-byte program returns its own size. Run it in a single EVM frame with 100 gas.
+With Blood 0.0.21 installed, run the example from the repository root.
 
-```blood
-let code: [u8; 7] = [0x38, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
-let result = bevm.execute(.Osaka, code, 100)
+```bash
+blood run transfer.main
 ```
 
-`result.output` holds the number 7 as a 32-byte word. `result.gas_left` is 85.
+```text
+Bob received 1 ETH
+Gas used: 21000
+```
 
-If you’re coming from [REVM’s transaction example](https://github.com/bluealloy/revm#how-to-use), start with [`bevm.tx_apply`](core/bevm/tx_apply.blood). It validates a transaction, updates state in place and returns a receipt. Use `tx_apply_with` for precompiles.
+This is the part that runs the transaction.
+
+```blood
+let tx = transfer(alice, bob, 1 * ETH)
+let receipt = bevm.tx_apply(tx, mut env, mut state)?
+
+std.sys.Stdio.write_out("Bob received ${balance(state, bob)? / ETH} ETH\n")?
+std.sys.Stdio.write_out("Gas used: ${receipt.gas_used}\n")?
+```
+
+[`tx_apply`](core/bevm/tx_apply.blood) checks the transaction, updates `state` in place and returns a receipt. The [full example](core/transfer/transfer.blood) sets up the accounts, block and transaction.
 
 <details>
-<summary>Run the example and trace each instruction from the command line</summary>
+<summary>Install what you need and run it from a fresh clone</summary>
 
 On Linux x86-64-v3, install Bash, Git, curl, jq, Clang 18 and libLLVM 20.1. The setup script downloads and verifies Blood 0.0.21.
 
 ```bash
 git clone https://github.com/mazshakibaii/bevm.git
 cd bevm
-
-work=$(mktemp -d)
-source adapters/blood-env.sh
-blood_env "$work"
-"$blood" build bevm.cli.main --release -o "$work/bevm-frame"
-
-frame='{"id":"size","fork":"Osaka","code":"0x385f5260205ff3","gas":100}'
-echo "$frame" | "$work/bevm-frame"
-echo "$frame" | "$work/bevm-frame" --trace
+(
+  source adapters/blood-env.sh
+  blood_env "$(mktemp -d)"
+  "$blood" run transfer.main
+)
 ```
-
-The first instruction, `CODESIZE` (`0x38`), pushes 7 onto the stack. The next trace line shows it in `top`.
 
 </details>
 
