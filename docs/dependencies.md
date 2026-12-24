@@ -1,6 +1,6 @@
 # Dependencies and licences
 
-This list supports the owner's licence decision. It is not legal advice and grants nothing. BEVM's own code has no licence, and no notice bundle has been assembled for the binaries. Settle both before any external redistribution.
+BEVM's own code is licensed under the [MIT License](../LICENSE). Third-party components retain their own licences. The notice bundle for the binaries has yet to be assembled.
 
 Licences below are the ones each project declares in its package metadata. Nobody has reviewed the licence texts against them.
 

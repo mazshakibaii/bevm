@@ -76,6 +76,6 @@ The handover lists G4 to G7 too. No person is recorded here as holding these rol
 
 - **Trust.** The checks catch partial, stale and accidentally changed runs. Someone who can rewrite the whole verification directory can make a consistent false one. Run the verification yourself on a machine you trust. The seal shows that a copy is unchanged. It is not a signature.
 - **Rust paths.** `native-precompile` embeds build paths, which can show a user name. Its hash can differ between build directories.
-- **Licences.** The [inventory](dependencies.md) lists third-party code and declared licences. It is not legal advice. The repository has no licence file of its own. The vendored skills carry [MIT notices](../.agents/README.md). The package does not collect the notices of the crates in `native-precompile`, or of code that Blood and Rust link in. Settle the repository licence and these notices before any external redistribution.
+- **Licences.** BEVM uses the [MIT License](../LICENSE). The vendored skills carry separate [MIT notices](../.agents/README.md). Before distributing binaries, use the [inventory](dependencies.md) to collect the notices for the crates in `native-precompile` and the code that Blood and Rust link in.
 
 `python3 -B -m unittest tests.test_release_package` runs the packer and the real strict check on invented data. It needs no corpus or binaries.

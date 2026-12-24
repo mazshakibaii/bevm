@@ -117,3 +117,7 @@ BEVM is the execution library. [Beth and BloodVM](GLOSSARY.md) are separate idea
 - [Build and test locally](docs/build.md). [Reuse build caches across edits](evidence/performance/build.md#use). [Render the logo in Blood](docs/art/).
 - [Read the handover](parity/BEVM-Handover.md), [draft release notes](RELEASE_NOTES.md) or [design decisions](docs/adr/).
 - [Pick an issue](https://github.com/mazshakibaii/bevm/issues) · [Agent guide](AGENTS.md) · [Boat runbook](docs/agents/boat.md)
+
+## License
+
+BEVM is licensed under the [MIT License](LICENSE). [Third-party components](docs/dependencies.md) retain their own licences.
