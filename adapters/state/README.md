@@ -1,0 +1,44 @@
+# State sample and harness
+
+Scores a state engine on 20 Osaka `state_test` cases from EELS `tests@v21.0.3`: 12 accepted, 8 refused. The [manifest](../../evidence/state-baseline/manifest.jsonl) was committed before any engine ran. It is a hand-picked sample and says nothing about the other 14,644 Osaka state cases.
+
+## Replay
+
+Run from the repository root. `extract` takes under a minute, checks the archive, each upstream `fixture_hash` and both manifest digests, and needs a new directory.
+
+```sh
+uv venv -p 3.12 ~/sprint/stateenv
+grep -E '^(trie|rlp|eth-hash|eth-utils|eth-typing|pycryptodome|hexbytes|sortedcontainers|typing-extensions|toolz|cytoolz|lru-dict|pydantic|pydantic-core|annotated-types|typing-inspection)==' \
+  experiments/dvp/requirements.txt > /tmp/state-requirements.txt
+uv pip install --no-deps -p ~/sprint/stateenv/bin/python -r /tmp/state-requirements.txt
+python3 -B adapters/state/extract.py extract ~/sprint/fixtures.tar.gz ~/sprint/osaka
+python3 -B adapters/state/harness.py ~/sprint/osaka --engine './engine' \
+  --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" --out results.jsonl
+```
+
+Add `--check-roots ./blood-roots` to compare a second root program case by case. It reads `{id,post,logs}` lines and writes `{id,stateRoot,logsHash}` lines, like [roots.py](roots.py). Give engines `inputs.jsonl` only. `oracle.jsonl` holds the answers.
+
+`python3 -B -m unittest tests.test_state_baseline` runs offline. The root test is skipped without `~/sprint/stateenv` or `BEVM_STATE_PYTHON`.
+
+## Scoring
+
+| Reply | Result |
+|---|---|
+| `accepted`, with status, gas, logs, both hashes and the complete allocation equal to EELS | `pass` |
+| `invalid`, with the expected EELS exception | `pass` |
+| `invalid` for another reason, or for a valid transaction | `fail` |
+| `invalid` with a reason no table entry explains | `fail`, `unclassified-rejection` |
+| `unsupported` or `error` | kept as such, never a rejection |
+| No reply, or a malformed one | `error` |
+| Non-zero exit or timeout | `crash` or `timeout` for every case |
+
+`reason` must begin with the EELS name, such as `NONCE_MISMATCH_TOO_LOW`, or with a name that `--reasons table.json` maps to one. Review that table like an expected value.
+
+Exit 0 means all cases passed and 1 means some did not. Exit 2 means the run cannot be scored: changed inputs, unknown or repeated ids, or a reference root that disagrees with EELS. Results carry the kit's `key`.
+
+## Limits
+
+- `output` is checked for form only. State fixtures publish no return data.
+- Inputs carry no chain id, so extraction accepts chain 1 only.
+- The upstream fixture hash covers its test private key. The key is dropped after that check, so inputs and oracle are pinned by their own digests.
+- Blob, access-list and set-code transactions are not in the sample.
