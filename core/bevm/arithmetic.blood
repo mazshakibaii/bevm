@@ -1,0 +1,304 @@
+/// ADD through SIGNEXTEND, 0x01 to 0x0b.
+///
+/// `uint.U256` would be the usual choice, but it needs a package fetch that the offline workspace check refuses. This
+/// file works on `Word` with `std.u64` carries and wide products instead. Division is Knuth's algorithm D (TAOCP 4.3.1)
+/// on 64-bit limbs. One divider serves DIV, MOD, their signed forms, ADDMOD and MULMOD.
+/// Limb arrays are least significant first, unlike `Word`. Nothing here allocates.
+namespace bevm
+
+priv const ARITH_EXP_BYTE_GAS: u64 = 50
+
+/// Quotients wider than 256 bits only arise for ADDMOD and MULMOD, which discard them.
+@derive(Copy)
+priv struct ArithDivided {
+    quotient: Word
+    remainder: Word
+}
+
+/// Execute one opcode from 0x01 to 0x0b. The caller has already matched the range.
+pub fn Frame.arith(mut f: Frame, op: u8) fails { Halt } {
+    arith_charge(mut f, arith_static_gas(op))?
+    let x = arith_pop(mut f)?
+    let y = arith_pop(mut f)?
+    if op == 0x01 {
+        arith_push(mut f, arith_add(x, y))
+    } else if op == 0x02 {
+        arith_push(mut f, arith_low(arith_product(x, y)))
+    } else if op == 0x03 {
+        arith_push(mut f, arith_sub(x, y))
+    } else if op == 0x04 {
+        arith_push(mut f, arith_div_rem(x, y).quotient)
+    } else if op == 0x05 {
+        let q = arith_div_rem(arith_abs(x), arith_abs(y)).quotient
+        arith_push(mut f, if arith_is_negative(x) != arith_is_negative(y) { arith_negate(q) } else { q })
+    } else if op == 0x06 {
+        arith_push(mut f, arith_div_rem(x, y).remainder)
+    } else if op == 0x07 {
+        let r = arith_div_rem(arith_abs(x), arith_abs(y)).remainder
+        arith_push(mut f, if arith_is_negative(x) { arith_negate(r) } else { r })
+    } else if op == 0x08 {
+        let n = arith_pop(mut f)?
+        arith_push(mut f, arith_divide(arith_sum(x, y), n).remainder)
+    } else if op == 0x09 {
+        let n = arith_pop(mut f)?
+        arith_push(mut f, arith_divide(arith_product(x, y), n).remainder)
+    } else if op == 0x0a {
+        arith_charge(mut f, ARITH_EXP_BYTE_GAS * ((256 - arith_leading_zeros(y) + 7) / 8))?
+        arith_push(mut f, arith_exp(x, y))
+    } else {
+        arith_push(mut f, arith_sign_extend(x, y))
+    }
+}
+
+// `Frame.charge`, `Frame.pop`, `Frame.push` and `Word.leading_zeros` are private to frame.blood. The next four functions
+// repeat them so that this file needs only one new branch there.
+
+priv fn arith_charge(mut f: Frame, cost: u64) fails { Halt } {
+    if f.gas < cost { fail Halt.OutOfGas }
+    f.gas -= cost
+}
+
+priv fn arith_pop(mut f: Frame) -> Word fails { Halt } {
+    f.stack.pop() catch { NotFound {} => fail Halt.StackUnderflow }
+}
+
+/// Every opcode here pops at least two words first, so the stack limit cannot be reached.
+priv fn arith_push(mut f: Frame, w: Word) {
+    f.stack.push(w)
+}
+
+priv fn arith_leading_zeros(w: Word) -> u64 {
+    if w.a != 0 {
+        w.a.leading_zeros()
+    } else if w.b != 0 {
+        64 + w.b.leading_zeros()
+    } else if w.c != 0 {
+        128 + w.c.leading_zeros()
+    } else {
+        192 + w.d.leading_zeros()
+    }
+}
+
+priv fn arith_static_gas(op: u8) -> u64 {
+    if op == 0x01 || op == 0x03 {
+        3
+    } else if op == 0x08 || op == 0x09 {
+        8
+    } else if op == 0x0a {
+        10
+    } else {
+        5
+    }
+}
+
+priv fn arith_add(x: Word, y: Word) -> Word {
+    let (d, c0) = std.u64.carrying_add(x.d, y.d, false)
+    let (c, c1) = std.u64.carrying_add(x.c, y.c, c0)
+    let (b, c2) = std.u64.carrying_add(x.b, y.b, c1)
+    let (a, _) = std.u64.carrying_add(x.a, y.a, c2)
+    Word { a, b, c, d }
+}
+
+priv fn arith_sub(x: Word, y: Word) -> Word {
+    let (d, b0) = std.u64.borrowing_sub(x.d, y.d, false)
+    let (c, b1) = std.u64.borrowing_sub(x.c, y.c, b0)
+    let (b, b2) = std.u64.borrowing_sub(x.b, y.b, b1)
+    let (a, _) = std.u64.borrowing_sub(x.a, y.a, b2)
+    Word { a, b, c, d }
+}
+
+priv fn arith_is_negative(x: Word) -> bool {
+    x.a >> 63 == 1
+}
+
+priv fn arith_negate(x: Word) -> Word {
+    arith_sub(Word.of(0), x)
+}
+
+/// The magnitude as an unsigned word. -2^255 maps to 2^255.
+priv fn arith_abs(x: Word) -> Word {
+    if arith_is_negative(x) { arith_negate(x) } else { x }
+}
+
+/// The exact 257-bit sum.
+priv fn arith_sum(x: Word, y: Word) -> [u64; 9] {
+    let (d, c0) = std.u64.carrying_add(x.d, y.d, false)
+    let (c, c1) = std.u64.carrying_add(x.c, y.c, c0)
+    let (b, c2) = std.u64.carrying_add(x.b, y.b, c1)
+    let (a, c3) = std.u64.carrying_add(x.a, y.a, c2)
+    let top: u64 = if c3 { 1 } else { 0 }
+    [d, c, b, a, top, 0, 0, 0, 0]
+}
+
+/// The exact 512-bit product. The ninth limb stays zero for the divider to shift into.
+priv fn arith_product(x: Word, y: Word) -> [u64; 9] {
+    let p: [u64; 4] = [x.d, x.c, x.b, x.a]
+    let q: [u64; 4] = [y.d, y.c, y.b, y.a]
+    let out: [u64; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for i in 0..4 {
+        if p[i] != 0 {
+            let carry: u64 = 0
+            for j in 0..4 {
+                // At most (2^64 - 1)^2 + 2 * (2^64 - 1) = 2^128 - 1, so the high half cannot overflow.
+                let wide = std.u64.mul_wide(p[i], q[j])
+                let (s, c0) = std.u64.carrying_add(wide.lo, out[i + j], false)
+                let (t, c1) = std.u64.carrying_add(s, carry, false)
+                out[i + j] = t
+                carry = wide.hi + (if c0 { 1 } else { 0 }) + (if c1 { 1 } else { 0 })
+            }
+            out[i + 4] = carry
+        }
+    }
+    out
+}
+
+priv fn arith_low(v: [u64; 9]) -> Word {
+    Word { a: v[3], b: v[2], c: v[1], d: v[0] }
+}
+
+priv fn arith_div_rem(x: Word, y: Word) -> ArithDivided {
+    if x.a | x.b | x.c | y.a | y.b | y.c == 0 && y.d != 0 {
+        return ArithDivided { quotient: Word.of(x.d / y.d), remainder: Word.of(x.d % y.d) }
+    }
+    arith_divide([x.d, x.c, x.b, x.a, 0, 0, 0, 0, 0], y)
+}
+
+/// `(hi * 2^64 + lo) / d`. Every caller keeps `hi < d`, so neither failure can happen.
+priv fn arith_div_wide(hi: u64, lo: u64, d: u64) -> (u64, u64) {
+    std.u64.div_rem_wide(std.u64.Wide { hi, lo }, d) catch {
+        std.DivByZero {} => (0, 0)
+        std.Overflow {} => (0, 0)
+    }
+}
+
+/// Divide up to 512 bits by a word. Both results are zero when the divisor is zero, as the EVM defines.
+priv fn arith_divide(num: [u64; 9], den: Word) -> ArithDivided {
+    let u = num
+    let v: [u64; 4] = [den.d, den.c, den.b, den.a]
+    let q: [u64; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let n: u64 = 4
+    while n > 0 && v[n - 1] == 0 { n -= 1 }
+    if n == 0 { return ArithDivided { quotient: Word.of(0), remainder: Word.of(0) } }
+    let m: u64 = 8
+    while m > 0 && u[m - 1] == 0 { m -= 1 }
+    if m < n { return ArithDivided { quotient: Word.of(0), remainder: arith_low(u) } }
+
+    if n == 1 {
+        let rest: u64 = 0
+        let i = m
+        while i > 0 {
+            i -= 1
+            let (digit, left) = arith_div_wide(rest, u[i], v[0])
+            q[i] = digit
+            rest = left
+        }
+        return ArithDivided { quotient: arith_low(q), remainder: Word.of(rest) }
+    }
+
+    // Shift both so that the divisor's top bit is set. Quotient estimates are then at most two too large.
+    let shift = v[n - 1].leading_zeros()
+    if shift > 0 {
+        let i = n - 1
+        while i > 0 {
+            v[i] = v[i] << shift | v[i - 1] >> (64 - shift)
+            i -= 1
+        }
+        v[0] = v[0] << shift
+        i = m
+        while i > 0 {
+            u[i] = u[i] << shift | u[i - 1] >> (64 - shift)
+            i -= 1
+        }
+        u[0] = u[0] << shift
+    }
+
+    let top = v[n - 1]
+    let next = v[n - 2]
+    let j = m - n + 1
+    while j > 0 {
+        j -= 1
+        // Estimate one digit from the top two limbs, then correct it with the third.
+        let digit = std.u64.MAX
+        let rest: u64 = 0
+        let checking = true
+        if u[j + n] >= top {
+            // The limbs are equal here, so the remainder of the capped estimate is u[j + n - 1] + top.
+            let (sum, over) = std.u64.carrying_add(u[j + n - 1], top, false)
+            rest = sum
+            checking = !over
+        } else {
+            let (d, r) = arith_div_wide(u[j + n], u[j + n - 1], top)
+            digit = d
+            rest = r
+        }
+        while checking {
+            let guess = std.u64.mul_wide(digit, next)
+            if guess.hi > rest || guess.hi == rest && guess.lo > u[j + n - 2] {
+                digit -= 1
+                let (sum, over) = std.u64.carrying_add(rest, top, false)
+                rest = sum
+                checking = !over
+            } else {
+                checking = false
+            }
+        }
+
+        let carry: u64 = 0
+        let borrow = false
+        for i in 0..n {
+            let wide = std.u64.mul_wide(digit, v[i])
+            let (lo, c) = std.u64.carrying_add(wide.lo, carry, false)
+            carry = wide.hi + (if c { 1 } else { 0 })
+            let (left, b) = std.u64.borrowing_sub(u[j + i], lo, borrow)
+            u[j + i] = left
+            borrow = b
+        }
+        let (left, short) = std.u64.borrowing_sub(u[j + n], carry, borrow)
+        u[j + n] = left
+        if short {
+            // The estimate was still one too large. Add the divisor back.
+            digit -= 1
+            let c = false
+            for i in 0..n {
+                let (sum, over) = std.u64.carrying_add(u[j + i], v[i], c)
+                u[j + i] = sum
+                c = over
+            }
+            u[j + n] = u[j + n].wrapping_add(if c { 1 } else { 0 })
+        }
+        q[j] = digit
+    }
+
+    if shift > 0 {
+        for i in 0..n { u[i] = u[i] >> shift | u[i + 1] << (64 - shift) }
+    }
+    for i in n..9 { u[i] = 0 }
+    ArithDivided { quotient: arith_low(q), remainder: arith_low(u) }
+}
+
+/// Square and multiply from the exponent's top bit, modulo 2^256.
+priv fn arith_exp(base: Word, exponent: Word) -> Word {
+    let limbs: [u64; 4] = [exponent.d, exponent.c, exponent.b, exponent.a]
+    let result = Word.of(1)
+    let bit = 256 - arith_leading_zeros(exponent)
+    while bit > 0 {
+        bit -= 1
+        result = arith_low(arith_product(result, result))
+        if limbs[bit / 64] >> (bit % 64) & 1 == 1 { result = arith_low(arith_product(result, base)) }
+    }
+    result
+}
+
+/// Extend the two's complement value held in the low `at + 1` bytes of `x`.
+priv fn arith_sign_extend(at: Word, x: Word) -> Word {
+    if at != Word.of(at.d) || at.d >= 31 { return x }
+    let limbs: [u64; 4] = [x.d, x.c, x.b, x.a]
+    let limb = at.d / 8
+    // Arithmetic on the sign bit alone avoids a shift by 64 when it is the limb's top bit.
+    let sign: u64 = 1 << (at.d % 8 * 8 + 7)
+    let low = sign | sign - 1
+    let negative = limbs[limb] & sign != 0
+    limbs[limb] = if negative { limbs[limb] | ~low } else { limbs[limb] & low }
+    for i in limb + 1..4 { limbs[i] = if negative { std.u64.MAX } else { 0 } }
+    Word { a: limbs[3], b: limbs[2], c: limbs[1], d: limbs[0] }
+}

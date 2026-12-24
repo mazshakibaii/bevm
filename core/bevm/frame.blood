@@ -119,6 +119,8 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
     f.pc += 1
     if op == 0x00 {
         fail Halt.Stop
+    } else if op >= 0x01 && op <= 0x0b {
+        f.arith(op)?
     } else if op == 0x19 {
         f.charge(3)?
         let x = f.pop()?

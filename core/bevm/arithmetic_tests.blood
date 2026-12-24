@@ -1,0 +1,88 @@
+namespace bevm
+
+priv const TOP: u64 = 0x8000000000000000
+
+priv fn arith_test_run(op: u8, args: [Word], gas: u64) -> Outcome {
+    let code: Vec<u8> = []
+    for i in 0..args.len() {
+        code.push(0x7f)
+        args[args.len() - 1 - i].push_to(mut code)
+    }
+    let tail: [u8; 7] = [op, 0x5f, 0x52, 0x60, 0x20, 0x5f, 0xf3]
+    for b in tail { code.push(b) }
+    execute(.Osaka, code, gas)
+}
+
+/// `args[0]` is the top of the stack.
+priv fn arith_test_is(op: u8, args: [Word], want: Word) -> bool {
+    let bytes: Vec<u8> = []
+    want.push_to(mut bytes)
+    let done = arith_test_run(op, args, 100000)
+    done.halt == Halt.Return && done.output == bytes
+}
+
+priv fn arith_test_max() -> Word {
+    Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+}
+
+priv fn arith_test_minus(n: u64) -> Word {
+    Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX - n + 1 }
+}
+
+test "add and sub carry across every limb" {
+    let max = arith_test_max()
+    assert arith_test_is(0x01, [max, Word.of(1)], Word.of(0))
+    assert arith_test_is(0x03, [Word.of(0), Word.of(1)], max)
+    assert arith_test_is(0x03, [Word.of(7), Word.of(5)], Word.of(2))
+}
+
+test "div and mod by zero are zero" {
+    assert arith_test_is(0x04, [Word.of(7), Word.of(0)], Word.of(0))
+    assert arith_test_is(0x05, [Word.of(7), Word.of(0)], Word.of(0))
+    assert arith_test_is(0x06, [Word.of(7), Word.of(0)], Word.of(0))
+    assert arith_test_is(0x07, [Word.of(7), Word.of(0)], Word.of(0))
+}
+
+test "div spans limbs" {
+    // (2^256 - 1) / (2^128 - 1) = 2^128 + 1 exactly.
+    let half = Word { a: 0, b: 0, c: std.u64.MAX, d: std.u64.MAX }
+    assert arith_test_is(0x04, [arith_test_max(), half], Word { a: 0, b: 1, c: 0, d: 1 })
+    assert arith_test_is(0x06, [arith_test_max(), half], Word.of(0))
+}
+
+test "signed division truncates toward zero" {
+    let lowest = Word { a: TOP, b: 0, c: 0, d: 0 }
+    assert arith_test_is(0x05, [lowest, arith_test_max()], lowest)
+    assert arith_test_is(0x05, [arith_test_minus(7), Word.of(2)], arith_test_minus(3))
+    assert arith_test_is(0x07, [arith_test_minus(8), Word.of(3)], arith_test_minus(2))
+    assert arith_test_is(0x07, [Word.of(8), arith_test_minus(3)], Word.of(2))
+}
+
+test "addmod and mulmod keep the whole intermediate" {
+    let max = arith_test_max()
+    assert arith_test_is(0x08, [max, Word.of(2), Word.of(2)], Word.of(1))
+    assert arith_test_is(0x09, [max, max, Word.of(12)], Word.of(9))
+    assert arith_test_is(0x09, [max, max, max], Word.of(0))
+    assert arith_test_is(0x09, [max, max, Word.of(0)], Word.of(0))
+}
+
+test "mul and exp wrap at 256 bits" {
+    assert arith_test_is(0x02, [arith_test_max(), arith_test_max()], Word.of(1))
+    assert arith_test_is(0x0a, [Word.of(0), Word.of(0)], Word.of(1))
+    assert arith_test_is(0x0a, [Word.of(2), Word.of(255)], Word { a: TOP, b: 0, c: 0, d: 0 })
+    assert arith_test_is(0x0a, [Word.of(2), Word.of(256)], Word.of(0))
+}
+
+test "exp charges 50 for each exponent byte" {
+    // Two PUSH32 6, EXP 10 + 50 * 2, return tail 13.
+    assert arith_test_run(0x0a, [Word.of(2), Word.of(256)], 129).halt == Halt.Return
+    assert arith_test_run(0x0a, [Word.of(2), Word.of(256)], 128).halt == Halt.OutOfGas
+}
+
+test "signextend copies the sign bit upward" {
+    assert arith_test_is(0x0b, [Word.of(0), Word.of(0xff)], arith_test_max())
+    assert arith_test_is(0x0b, [Word.of(0), Word.of(0x17f)], Word.of(0x7f))
+    assert arith_test_is(0x0b, [Word.of(8), Word { a: 9, b: 9, c: 0x80, d: 5 }],
+        Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX - 0x7f, d: 5 })
+    assert arith_test_is(0x0b, [Word.of(31), Word.of(0xff)], Word.of(0xff))
+}
