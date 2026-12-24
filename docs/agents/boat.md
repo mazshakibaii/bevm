@@ -29,31 +29,30 @@ test "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" = mazshakibaii/b
 test -z "$(git status --porcelain)"
 test "$(git rev-parse --is-shallow-repository)" = false
 gh issue list --repo mazshakibaii/bevm --state open --json number,title,assignees,labels
-n=45   # the selected issue
+read -r -p 'Selected issue number: ' n
 base=$(git rev-parse HEAD)
 run=$(mktemp -d)
 printf '%s\n' "$base" > "$run/base"
 gh issue view "$n" --repo mazshakibaii/bevm --comments
-gh api "repos/mazshakibaii/bevm/issues/$n" --jq .issue_dependencies_summary.blocked_by
 "${EDITOR:-vi}" "$run/brief"   # for #1 to #8: python3 tools/slices.py brief "$n" > "$run/brief"
 cat "$run/brief"
 ```
 
-Continue only if the issue is open, unassigned, `ready-for-agent` and has no open blocker. State the scope, owned paths, checks and effort cap in the brief, and tell the worker to read `/home/user/bevm/AGENTS.md` first. Reconcile differences between the brief and live ticket. Keep instructions reviewed by the host separate from comments. The path `/home/user/bevm` is specific to Boat.
+State the scope, owned paths, checks and effort cap in the brief, and tell the worker to read `/home/user/bevm/AGENTS.md` first. Reconcile differences between the brief and live ticket. Keep instructions reviewed by the host separate from comments. The path `/home/user/bevm` is specific to Boat.
 
 ## 3. Dispatch on the host
 
+These transfer commands support only discovery issues #1 to #8. For any other issue follow [Later issues](#later-issues) for the claim and both transfers.
+
 ```bash
+python3 tools/slices.py ready | grep -E "^#$n "
 gh issue edit "$n" --repo mazshakibaii/bevm --add-assignee @me
 gh issue view "$n" --repo mazshakibaii/bevm --json assignees,state
 # Check the claim and the active Boat account before starting the sandbox.
 boat --json new --environment bevm --name "bevm-$n" --ttl 2700 \
   --label project=bevm --label "issue=$n" > "$run/box.jsonl"
 box=$(tail -1 "$run/box.jsonl" | jq -er .id)
-# The helper refuses issues outside discovery/queue.json. For later issues drop only that check, in a copy.
-grep -v 'discovery/queue.json' tools/boat-worktree.sh > "$run/worktree.sh"
-diff tools/boat-worktree.sh "$run/worktree.sh" || true   # expect one removed line at most
-bash "$run/worktree.sh" prepare "$box" "$n" "$base"
+bash tools/boat-worktree.sh prepare "$box" "$n" "$base"
 boat --json prompt "$box" --new --provider codex "$(cat "$run/brief")" \
   | tee "$run/implementation.jsonl"
 ```
@@ -61,6 +60,27 @@ boat --json prompt "$box" --new --provider codex "$(cat "$run/brief")" \
 For an organisation sandbox set `--visibility private` on `boat new`. The 2,700 seconds are an initial wall-clock limit. Record cumulative effort across resumptions against the spike's person-day budget. A worker may finish early with useful negative evidence. Keep long logs private. For a persistent host use a supervised service or a terminal multiplexer. If disconnected, use `boat conversations "$box"` and `boat events "$box" --convo "$conversation"` to inspect the original session before resuming. Answer a pending question with `boat prompt "$box" --resume "$conversation" --provider codex "$answer"`.
 
 [Preparation](../../tools/boat-worktree.sh) transfers the committed history reachable from HEAD in small chunks, removes the temporary origin, verifies the kit and links the pinned checkout skills under the fresh worker's `~/.codex/skills`. Existing conflicting installations stop preparation. Use a clean sandbox. The helper makes no Claude skill links, so name the needed `.agents/skills/*/SKILL.md` files in a Claude brief. Read the checkout's `AGENTS.md` even when the provider starts in the home directory.
+
+### Later issues
+
+The transfer helper refuses issues outside the discovery queue. Keep that check. The host transfers by hand, with one reviewed ticket and one commit pinned throughout.
+
+1. **Check and pin.** After section 2, in the same shell, this requires an open, unassigned, unblocked issue in the `ready-for-agent` role, then saves the reviewed text:
+
+   ```bash
+   ticket() { gh api "repos/mazshakibaii/bevm/issues/$n"; }
+   pin() { jq -S '{number,title,body,comments}'; }
+   ticket > "$run/live.json"
+   jq -e '(has("pull_request") | not) and .state == "open" and .assignees == []
+     and .issue_dependencies_summary.blocked_by == 0
+     and ([.labels[].name] | index("ready-for-agent") != null
+       and all(.[]; IN("needs-info", "needs-triage", "ready-for-human", "wontfix") | not))' "$run/live.json" &&
+     pin < "$run/live.json" > "$run/ticket.json"
+   ```
+
+2. **Claim.** Assign the issue as above. Before each transfer, and again before integration, confirm that it is open, unblocked and assigned only to you, that `ticket | pin | cmp - "$run/ticket.json"` succeeds, and that `base` still equals `$run/base`. If anything changed, stop and review it before pinning again.
+3. **Send.** With HEAD at `base` and a clean checkout, bundle HEAD and copy the bundle to a new private sandbox with `boat files`, which works with inbound access closed. There, clone it to `/home/user/bevm`, create `slice/<number>` at `base`, remove the origin, set the worker Git identity and run `bash tools/ci/verify.sh`. Confirm that the worker's HEAD equals `base` before prompting.
+4. **Collect.** Require a clean worker checkout on that branch, descended from `base`. Record its HEAD, bundle `base..slice/<number>` and copy it back. Run `git bundle verify`, fetch the branch without force, and confirm that it has the recorded HEAD and descends from `base`. Review that exact SHA as in section 4.
 
 ### Use Claude
 
@@ -93,7 +113,7 @@ For parallel work in one sandbox:
 ## 4. Collect, review and integrate
 
 ```bash
-bash "$run/worktree.sh" collect "$box" "$n" "$base"
+bash tools/boat-worktree.sh collect "$box" "$n" "$base"
 git diff --stat "$base" "slice/$n"
 git diff "$base" "slice/$n"
 git rev-parse "slice/$n"
