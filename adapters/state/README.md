@@ -4,6 +4,8 @@ Scores a state engine on 20 Osaka `state_test` cases from EELS `tests@v21.0.3`: 
 
 ## Replay
 
+[EVM replay](../../docs/evm-replay.md) prepares the Python environment, sample, corpus and REVM reference under `$S` and runs the whole corpus. With it, skip the setup below and read `~/sprint` as `$S`. The manual steps are for the 20-case sample.
+
 Run from the repository root. `extract` takes under a minute, checks the archive, each upstream `fixture_hash` and both manifest digests, and needs a new directory.
 
 ```sh

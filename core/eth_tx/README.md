@@ -36,7 +36,7 @@ Fields are read in order and the first fault wins. Signature and chain checks fo
 
 - A type 4 envelope that is cut short or has trailing bytes reports `TYPE_4_INVALID_AUTHORIZATION_FORMAT`, though its tuples are intact. The pinned fixtures assign that name. Other types report `RLP_ERROR_EOF` or `RLP_ERROR_SIZE`.
 - Chain 1 is a constant, because the input carries no chain configuration.
-- The selected fixtures hold no type 1 to 3 transactions and no accepted type 4 transaction. Those paths rest on synthetic tests.
-- Error names absent from the selected fixtures were written from memory of the upstream list. Check them before scoring a wider selection: `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, the access list names, the type 3 names and `TYPE_4_TX_CONTRACT_CREATION`.
+- The 94 `transaction_test` fixtures hold no type 1 to 3 transactions and no accepted type 4 transaction. The [state corpus](../../evidence/sprint/report.md) also sends signed transactions through this decoder, including [types 3 and 4](../../evidence/typed-execution/report.md).
+- Error names absent from those 94 fixtures were written from memory of the upstream list. Check them before scoring a wider selection: `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, the access list names, the type 3 names and `TYPE_4_TX_CONTRACT_CREATION`.
 - A list where a gas price, fee or v belongs reports `RLP_INVALID_HEADER`, for want of a known specific name.
 - Intrinsic gas, the Osaka gas cap, fee ordering, init code size and blob count are not checked here.
