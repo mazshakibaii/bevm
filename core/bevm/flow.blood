@@ -56,15 +56,51 @@ priv fn flow_step(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
 }
 
 priv fn Frame.flow_jump(mut f: Frame, target: Word, code: [u8]) fails { Halt } {
-    if target != Word.of(target.d) || !f.flow_is_destination(code, target.d) { fail Halt.InvalidJump }
+    if target != Word.of(target.d) || !flow_lands(mut f, code, target.d) { fail Halt.InvalidJump }
     f.pc = target.d
 }
 
-/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data. That depends only on the code before it, so each
-/// jump past the known part decodes up to its target, and no part of the code is decoded twice.
-priv fn Frame.flow_is_destination(mut f: Frame, code: [u8], at: u64) -> bool {
+/// What a byte must exceed to be a PUSH that reaches the position 32 bytes after the first of them.
+priv const FLOW_REACH: [i8; 32] = [
+    0x7e, 0x7d, 0x7c, 0x7b, 0x7a, 0x79, 0x78, 0x77, 0x76, 0x75, 0x74, 0x73, 0x72, 0x71, 0x70, 0x6f
+    0x6e, 0x6d, 0x6c, 0x6b, 0x6a, 0x69, 0x68, 0x67, 0x66, 0x65, 0x64, 0x63, 0x62, 0x61, 0x60, 0x5f
+]
+
+/// Steps back that `flow_anchor` takes at most. Each one is at most 32 bytes.
+priv const FLOW_STEPS: u64 = 4
+
+/// The bytes before `at` that would have it in their data if they were instructions. Bit 0 is 32 bytes before `at`, which
+/// is at least 32. No set bit proves that `at` is an instruction, because PUSH32 reaches furthest.
+@inline(always)
+priv fn flow_reaching(code: [u8], at: u64) -> u32 {
+    // Signed, so every byte from 0x80 up is below them all.
+    (std.simd.i8x32.load(code, at - 32) > std.simd.i8x32.from_array(FLOW_REACH)).bitmask()
+}
+
+/// Whether `at` holds a JUMPDEST that is an instruction and not PUSH data. Most need only the bytes just before them.
+@inline(always)
+priv fn flow_lands(mut f: Frame, code: [u8], at: u64) -> bool {
     if at >= code.len() || code[at] != 0x5b { return false }
+    at >= 32 && flow_reaching(code, at) == 0 || flow_decode(mut f, code, at)
+}
+
+/// `flow_lands` for a JUMPDEST byte that data could hold. `starts` keeps each answer, so a loop asks once.
+///
+/// Decoding from a nearby instruction is short, but there can be many targets. When that has cost as much as the whole code,
+/// decode from the start instead. That reads no byte twice, so a frame's work stays linear in its code.
+@inline(never)
+priv fn flow_decode(mut f: Frame, code: [u8], at: u64) -> bool {
     if f.starts.is_empty() { f.starts.resize_u8(code.len(), 0) }
+    if f.starts[at] == 1 { return true }
+    if at >= f.scanned && f.nearby < code.len() {
+        if flow_anchor(code, at) is .Some(from) {
+            f.nearby += at - from + 32
+            let i = from
+            while i < at { i += 1 + flow_push_size(code[i]) }
+            if i == at { f.starts[at] = 1 }
+            return i == at
+        }
+    }
     let i = f.scanned
     while i <= at {
         let op = code[i]
@@ -73,6 +109,18 @@ priv fn Frame.flow_is_destination(mut f: Frame, code: [u8], at: u64) -> bool {
     }
     f.scanned = i
     f.starts[at] == 1
+}
+
+/// An instruction at or before `at`, or `.None` if there is none within a few steps.
+priv fn flow_anchor(code: [u8], at: u64) -> Option<u64> {
+    let from = at
+    for _ in 0..FLOW_STEPS {
+        if from < 32 { return .Some(0) }
+        let reaching = flow_reaching(code, from)
+        if reaching == 0 { return .Some(from) }
+        from = from - 32 + reaching.trailing_zeros().to_u64()
+    }
+    .None
 }
 
 priv fn flow_push_size(op: u8) -> u64 {

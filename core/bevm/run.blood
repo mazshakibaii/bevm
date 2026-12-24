@@ -57,8 +57,8 @@ priv fn run_ahead(mut f: Frame, code: [u8]) {
                 0x51 => r.load(mut f.memory)
                 0x52 => r.store(mut below, mut f.memory)
                 0x53 => r.store_byte(mut below, mut f.memory)
-                0x56 => r.jump(mut below, f.starts)
-                0x57 => r.branch(mut below, f.starts)
+                0x56 => r.jump(mut below, mut f, code)
+                0x57 => r.branch(mut below, mut f, code)
                 0x58 => r.push_pc(mut below)
                 0x59 => r.push(mut below, 2, Word.of(f.memory.len()))
                 0x5a => r.push_gas(mut below)
@@ -310,29 +310,32 @@ priv fn Run.store_byte(mut r: Run, mut below: Vec<Word>, mut memory: Vec<u8>) ->
     r.settle(mut below, 0)
 }
 
-/// Only a JUMPDEST that `Frame.step` has already found. It also looks at every other target.
+/// Go to `target` if it is a destination, and past its JUMPDEST if there is gas left for that. `cost` is the jump's.
 @inline(always)
-priv fn run_target(w: Word, starts: Vec<u8>) -> bool {
-    w.a | w.b | w.c == 0 && w.d < starts.len() && starts[w.d] == 1
+priv fn Run.land(mut r: Run, mut f: Frame, code: [u8], target: Word, cost: u64) -> bool {
+    if target.a | target.b | target.c != 0 || !flow_lands(mut f, code, target.d) { return false }
+    let left = r.gas - cost
+    let next: u64 = if left > 0 { 1 } else { 0 }
+    r.gas = left - next
+    r.pc = target.d + next
+    true
 }
 
 @inline(always)
-priv fn Run.jump(mut r: Run, mut below: Vec<Word>, starts: Vec<u8>) -> bool {
-    if r.gas < 8 || !run_target(r.top, starts) { return false }
-    r.gas -= 8
-    r.pc = r.top.d
+priv fn Run.jump(mut r: Run, mut below: Vec<Word>, mut f: Frame, code: [u8]) -> bool {
+    if r.gas < 8 || !r.land(mut f, code, r.top, 8) { return false }
     r.settle(mut below, 0)
 }
 
 @inline(always)
-priv fn Run.branch(mut r: Run, mut below: Vec<Word>, starts: Vec<u8>) -> bool {
+priv fn Run.branch(mut r: Run, mut below: Vec<Word>, mut f: Frame, code: [u8]) -> bool {
     let n = below.len()
     if r.gas < 10 || n == 0 { return false }
-    if !run_is_zero(below[n - 1]) {
-        if !run_target(r.top, starts) { return false }
-        r.pc = r.top.d
+    if run_is_set(below[n - 1]) {
+        if !r.land(mut f, code, r.top, 10) { return false }
+    } else {
+        r.gas -= 10
     }
-    r.gas -= 10
     r.settle(mut below, 1)
 }
 
@@ -349,6 +352,12 @@ priv fn run_bool(yes: bool) -> Word {
 @inline(always)
 priv fn run_is_zero(x: Word) -> bool {
     x.a | x.b | x.c | x.d == 0
+}
+
+/// `!run_is_zero(x)` for a word on the stack. Most are small, and four fresh limbs read back as one vector would stall.
+@inline(always)
+priv fn run_is_set(x: Word) -> bool {
+    x.d != 0 || x.a | x.b | x.c != 0
 }
 
 @inline(always)

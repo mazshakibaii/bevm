@@ -77,10 +77,13 @@ pub struct Frame {
     pub calldata: Vec<u8>
     /// Output of the last call this frame made.
     pub returndata: Vec<u8>
-    /// 1 at each JUMPDEST that is an instruction, as far as `scanned`. Empty until a jump needs it.
+    /// 1 at each JUMPDEST known to be an instruction: all before `scanned`, and any other that a jump had to look up.
+    /// Empty until a jump cannot tell from the bytes just before its target.
     pub starts: Vec<u8>
-    /// Where the first instruction that is not in `starts` yet begins.
+    /// Where the first instruction that decoding from the start has not reached begins.
     pub scanned: u64
+    /// Bytes of code read so far to look up single targets.
+    priv nearby: u64
 }
 
 pub struct Outcome {
