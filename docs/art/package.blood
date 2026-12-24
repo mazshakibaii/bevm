@@ -1,0 +1,5 @@
+Package {
+    name: "ruby"
+    version: "0.1.0"
+    entry: "ruby.main"
+}
