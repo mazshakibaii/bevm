@@ -1,0 +1,239 @@
+{
+  "commit": "c58c5676ec502b6215c0d44ab05d2350fdbcb330",
+  "host": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+  "cpus": "0-5",
+  "load_at_start": [
+    1.1142578125,
+    0.33984375,
+    0.16259765625
+  ],
+  "versions": {
+    "blood": "blood 0.0.21 (#ecd70744, store vintage #84dcf744)",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "clang-18": "Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin",
+    "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis program is free software; you may redistribute it under the terms of\nthe GNU General Public License version 3 or (at your option) a later version.\nThis program has absolutely no warranty."
+  },
+  "tool_sha256": {
+    "blood": "a5a0475d74991e6fc4cfb894c31dd27d889379f473bc45d64a0d91bfc8a7a493",
+    "rustc": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+    "clang-18": "8ef402d453d1ba4902e4ee0f0f847f6cfa01400c95aa43c24e97818b9c0e3f45"
+  },
+  "samples": [
+    {
+      "round": 1,
+      "entry": "ab",
+      "clean_s": 1.995,
+      "unchanged_s": 0.942,
+      "unchanged_same_binary": true,
+      "bytes": 223496,
+      "stripped_bytes": 223496,
+      "sha256": "41164b4522e9658af4f92c392e868d61bfd4e3e7f0601c1947769e25dcb22fcc",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 1,
+      "entry": "ar",
+      "clean_s": 1.328,
+      "unchanged_s": 0.307,
+      "unchanged_same_binary": true,
+      "bytes": 344928,
+      "stripped_bytes": 344920,
+      "sha256": "0da59725faf5a6acc145f44542cb05f1ec8bcb089a25135a84c50e5b1b4a4cb5",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "round": 1,
+      "entry": "bb",
+      "clean_s": 1.894,
+      "unchanged_s": 0.021,
+      "unchanged_same_binary": true,
+      "bytes": 219400,
+      "stripped_bytes": 219400,
+      "sha256": "b74129bad74a13b3310826b2c5a23b2b8cc62a7a7c4344bf87751b299b629241",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 1,
+      "entry": "br",
+      "clean_s": 0.397,
+      "unchanged_s": 0.297,
+      "unchanged_same_binary": true,
+      "bytes": 343960,
+      "stripped_bytes": 343952,
+      "sha256": "3019ba4c6b4ccb512824e2f95ca7d67e175ad7f7373338293ae3d1b3a3059c34",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "round": 2,
+      "entry": "ar",
+      "clean_s": 0.336,
+      "unchanged_s": 0.359,
+      "unchanged_same_binary": true,
+      "bytes": 344928,
+      "stripped_bytes": 344920,
+      "sha256": "0da59725faf5a6acc145f44542cb05f1ec8bcb089a25135a84c50e5b1b4a4cb5",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "round": 2,
+      "entry": "bb",
+      "clean_s": 1.47,
+      "unchanged_s": 0.022,
+      "unchanged_same_binary": true,
+      "bytes": 219400,
+      "stripped_bytes": 219400,
+      "sha256": "b74129bad74a13b3310826b2c5a23b2b8cc62a7a7c4344bf87751b299b629241",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 2,
+      "entry": "br",
+      "clean_s": 0.264,
+      "unchanged_s": 0.245,
+      "unchanged_same_binary": true,
+      "bytes": 343960,
+      "stripped_bytes": 343952,
+      "sha256": "3019ba4c6b4ccb512824e2f95ca7d67e175ad7f7373338293ae3d1b3a3059c34",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "round": 2,
+      "entry": "ab",
+      "clean_s": 1.972,
+      "unchanged_s": 1.085,
+      "unchanged_same_binary": true,
+      "bytes": 223496,
+      "stripped_bytes": 223496,
+      "sha256": "41164b4522e9658af4f92c392e868d61bfd4e3e7f0601c1947769e25dcb22fcc",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 3,
+      "entry": "bb",
+      "clean_s": 1.659,
+      "unchanged_s": 0.012,
+      "unchanged_same_binary": true,
+      "bytes": 219400,
+      "stripped_bytes": 219400,
+      "sha256": "b74129bad74a13b3310826b2c5a23b2b8cc62a7a7c4344bf87751b299b629241",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 3,
+      "entry": "br",
+      "clean_s": 0.236,
+      "unchanged_s": 0.208,
+      "unchanged_same_binary": true,
+      "bytes": 343960,
+      "stripped_bytes": 343952,
+      "sha256": "3019ba4c6b4ccb512824e2f95ca7d67e175ad7f7373338293ae3d1b3a3059c34",
+      "judge_exit": 0,
+      "judge": "PASS b: 219 cases (19 fixed, 200 generated), seed 45, corpus 71a6eb24ce51b208",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "round": 3,
+      "entry": "ab",
+      "clean_s": 1.462,
+      "unchanged_s": 0.79,
+      "unchanged_same_binary": true,
+      "bytes": 223496,
+      "stripped_bytes": 223496,
+      "sha256": "41164b4522e9658af4f92c392e868d61bfd4e3e7f0601c1947769e25dcb22fcc",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libc.so.6"
+      ]
+    },
+    {
+      "round": 3,
+      "entry": "ar",
+      "clean_s": 0.227,
+      "unchanged_s": 0.2,
+      "unchanged_same_binary": true,
+      "bytes": 344928,
+      "stripped_bytes": 344920,
+      "sha256": "0da59725faf5a6acc145f44542cb05f1ec8bcb089a25135a84c50e5b1b4a4cb5",
+      "judge_exit": 0,
+      "judge": "PASS a: 221 cases (21 fixed, 200 generated), seed 45, corpus f53fa1a01acec173",
+      "stripped_judge_exit": 0,
+      "stripped_same_verdict": true,
+      "needs": [
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    }
+  ]
+}
