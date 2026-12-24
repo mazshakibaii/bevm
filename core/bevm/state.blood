@@ -57,3 +57,158 @@ pub struct State {
     pub refund: i64
     pub journal: Vec<Change>
 }
+
+/// Reads of an unlisted account or slot are empty if `complete`, and `Missing` otherwise.
+pub fn State.new(complete: bool) -> State {
+    State {
+        complete
+        accounts: Map.new()
+        storage: Map.new()
+        transient: Map.new()
+        warm_accounts: Set.new()
+        warm_slots: Set.new()
+        logs: []
+        refund: 0
+        journal: []
+    }
+}
+
+/// Prestate. Not journaled, so no rollback removes it.
+pub fn State.load_account(mut s: State, address: Word, move account: Option<Account>) {
+    s.accounts.insert(address, move account)
+}
+
+/// Prestate. Not journaled, so no rollback removes it.
+pub fn State.load_slot(mut s: State, key: StorageKey, value: Word) {
+    s.storage.insert(key, Slot { original: value, current: value })
+}
+
+pub fn State.account(s: State, address: Word) -> Option<view Account> fails { Missing } {
+    match s.accounts.get_view(address) {
+        .Some(known) => match known {
+            .Some(account) => .Some(account)
+            .None => .None
+        }
+        .None => {
+            if !s.complete {
+                fail Missing {}
+            }
+            .None
+        }
+    }
+}
+
+pub fn State.set_account(mut s: State, address: Word, move account: Option<Account>) fails { Missing } {
+    if !s.complete && !s.accounts.contains(address) {
+        fail Missing {}
+    }
+    let previous = s.accounts.replace(address, move account) ?? .None
+    s.journal.push(.Account { address, previous: move previous })
+}
+
+/// An account known to be absent has only zero slots, even if the prestate is not complete.
+pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
+    if s.storage.lookup(key) is .Some(slot) {
+        return slot
+    }
+    if (s.account(key.address)?).is_some() && !s.complete {
+        fail Missing {}
+    }
+    Slot { original: Word.of(0), current: Word.of(0) }
+}
+
+/// Changes the current value and leaves the original.
+pub fn State.set_slot(mut s: State, key: StorageKey, value: Word) fails { Missing } {
+    let slot = s.slot(key)?
+    s.storage.insert(key, Slot { original: slot.original, current: value })
+    s.journal.push(.Storage { key, previous: slot.current })
+}
+
+pub fn State.transient_get(s: State, key: StorageKey) -> Word {
+    s.transient.lookup(key) ?? Word.of(0)
+}
+
+pub fn State.transient_set(mut s: State, key: StorageKey, value: Word) {
+    let previous = s.transient.replace(key, value) ?? Word.of(0)
+    s.journal.push(.Transient { key, previous })
+}
+
+/// Whether the account was cold. It is warm afterwards.
+pub fn State.warm_account(mut s: State, address: Word) -> bool {
+    let cold = s.warm_accounts.insert(address)
+    if cold {
+        s.journal.push(.WarmAccount { address })
+    }
+    cold
+}
+
+/// Whether the slot was cold. It is warm afterwards. This does not warm its account.
+pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
+    let cold = s.warm_slots.insert(key)
+    if cold {
+        s.journal.push(.WarmSlot { key })
+    }
+    cold
+}
+
+pub fn State.add_log(mut s: State, move log: Log) {
+    s.logs.push(move log)
+    s.journal.push(.Log)
+}
+
+pub fn State.add_refund(mut s: State, delta: i64) {
+    let previous = s.refund
+    s.refund = previous + delta
+    s.journal.push(.Refund { previous })
+}
+
+/// A mark for `rollback`. To commit, drop it.
+pub fn State.checkpoint(s: State) -> u64 {
+    s.journal.len()
+}
+
+/// Undoes every change since `mark`, newest first. Traps if `mark` is ahead of the journal,
+/// which means that an outer rollback or `end_transaction` already used it up.
+pub fn State.rollback(mut s: State, mark: u64) {
+    assert mark <= s.journal.len()
+    while s.journal.len() > mark {
+        let .Some(change) = s.journal.try_pop() else { return }
+        match move change {
+            .Account { address, previous } => {
+                s.accounts.insert(address, move previous)
+            }
+            .Storage { key, previous } => {
+                // The entry is there: set_slot listed it.
+                if s.storage.lookup(key) is .Some(slot) {
+                    s.storage.insert(key, Slot { original: slot.original, current: previous })
+                }
+            }
+            .Transient { key, previous } => {
+                s.transient.insert(key, previous)
+            }
+            .WarmAccount { address } => {
+                let _ = s.warm_accounts.remove(address)
+            }
+            .WarmSlot { key } => {
+                let _ = s.warm_slots.remove(key)
+            }
+            .Refund { previous } => {
+                s.refund = previous
+            }
+            .Log => s.logs.truncate(s.logs.len() - 1)
+        }
+    }
+}
+
+/// Keeps accounts and storage for the next transaction and clears the rest. Read logs and the refund first.
+pub fn State.end_transaction(mut s: State) {
+    for i in 0..s.storage.len() {
+        s.storage.with_value_mut(i) { slot => slot.original = slot.current }
+    }
+    s.transient.clear()
+    s.warm_accounts.clear()
+    s.warm_slots.clear()
+    s.logs.clear()
+    s.refund = 0
+    s.journal.clear()
+}

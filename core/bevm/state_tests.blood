@@ -10,3 +10,207 @@ test "a storage key is its address and slot" {
     assert seen.contains(StorageKey { address: Word.of(1), slot: Word.of(2) })
     assert !seen.contains(StorageKey { address: Word.of(2), slot: Word.of(1) })
 }
+
+test "an unlisted entry is empty only when the prestate is complete" {
+    let known = State.new(true)
+    assert (known.account(Word.of(1))?).is_none()
+    assert known.slot(slot_key(1, 2))? == Slot { original: Word.of(0), current: Word.of(0) }
+    let partial = State.new(false)
+    assert account_missing(partial, 1)
+    assert slot_missing(partial, slot_key(1, 2))
+}
+
+priv fn slot_key(address: u64, slot: u64) -> StorageKey {
+    StorageKey { address: Word.of(address), slot: Word.of(slot) }
+}
+
+priv fn account_missing(s: State, address: u64) -> bool {
+    try {
+        let _ = s.account(Word.of(address))?
+        false
+    } catch {
+        Missing { .. } => true
+    }
+}
+
+priv fn slot_missing(s: State, key: StorageKey) -> bool {
+    try {
+        let _ = s.slot(key)?
+        false
+    } catch {
+        Missing { .. } => true
+    }
+}
+
+priv fn funded(balance: u64) -> Account {
+    Account { nonce: 1, balance: Word.of(balance), code: [0x60, 0x01] }
+}
+
+priv fn note(topic: u64) -> Log {
+    Log { address: Word.of(1), topics: [Word.of(topic)], data: [0xaa] }
+}
+
+priv fn balance_of(s: State, address: u64) -> Word fails { Missing } {
+    match s.account(Word.of(address))? {
+        .Some(account) => account.balance
+        .None => Word.of(0)
+    }
+}
+
+test "a partial prestate knows what was loaded and that an absent account has no storage" {
+    let s = State.new(false)
+    s.load_account(Word.of(1), .Some(funded(50)))
+    s.load_account(Word.of(2), .None)
+    s.load_slot(slot_key(1, 7), Word.of(9))
+    assert balance_of(s, 1)? == Word.of(50)
+    assert (s.account(Word.of(2))?).is_none()
+    assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(9) }
+    assert slot_missing(s, slot_key(1, 8))
+    assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(0) }
+    assert s.checkpoint() == 0
+}
+
+test "setting an unknown entry fails and changes nothing" {
+    let s = State.new(false)
+    let account_failed = try {
+        s.set_account(Word.of(1), .Some(funded(5)))?
+        false
+    } catch {
+        Missing { .. } => true
+    }
+    let slot_failed = try {
+        s.set_slot(slot_key(1, 2), Word.of(3))?
+        false
+    } catch {
+        Missing { .. } => true
+    }
+    assert account_failed
+    assert slot_failed
+    assert account_missing(s, 1)
+    assert slot_missing(s, slot_key(1, 2))
+    assert s.checkpoint() == 0
+}
+
+test "nested marks undo accounts" {
+    let s = State.new(true)
+    s.load_account(Word.of(1), .Some(funded(10)))
+    let outer = s.checkpoint()
+    s.set_account(Word.of(1), .Some(funded(20)))?
+    s.set_account(Word.of(2), .Some(funded(5)))?
+    let inner = s.checkpoint()
+    s.set_account(Word.of(1), .None)?
+    s.set_account(Word.of(2), .Some(funded(6)))?
+    s.rollback(inner)
+    assert balance_of(s, 1)? == Word.of(20)
+    assert balance_of(s, 2)? == Word.of(5)
+    s.rollback(outer)
+    let first = s.account(Word.of(1))?
+    assert first is .Some(account) && account == funded(10)
+    assert (s.account(Word.of(2))?).is_none()
+}
+
+test "nested marks undo storage and the original survives" {
+    let s = State.new(false)
+    s.load_account(Word.of(2), .None)
+    s.load_slot(slot_key(1, 7), Word.of(9))
+    let outer = s.checkpoint()
+    s.set_slot(slot_key(1, 7), Word.of(4))?
+    s.set_slot(slot_key(2, 7), Word.of(1))?
+    let inner = s.checkpoint()
+    s.set_slot(slot_key(1, 7), Word.of(5))?
+    s.set_slot(slot_key(1, 7), Word.of(6))?
+    assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(6) }
+    s.rollback(inner)
+    assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(4) }
+    assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(1) }
+    s.rollback(outer)
+    assert s.slot(slot_key(1, 7))? == Slot { original: Word.of(9), current: Word.of(9) }
+    assert s.slot(slot_key(2, 7))? == Slot { original: Word.of(0), current: Word.of(0) }
+}
+
+test "nested marks undo transient storage" {
+    let s = State.new(false)
+    let key = slot_key(1, 7)
+    assert s.transient_get(key) == Word.of(0)
+    let outer = s.checkpoint()
+    s.transient_set(key, Word.of(3))
+    let inner = s.checkpoint()
+    s.transient_set(key, Word.of(4))
+    assert s.transient_get(key) == Word.of(4)
+    assert s.transient_get(slot_key(2, 7)) == Word.of(0)
+    s.rollback(inner)
+    assert s.transient_get(key) == Word.of(3)
+    s.rollback(outer)
+    assert s.transient_get(key) == Word.of(0)
+}
+
+test "nested marks make entries cold again" {
+    let s = State.new(false)
+    assert s.warm_account(Word.of(1))
+    assert s.warm_slot(slot_key(1, 1))
+    let mark = s.checkpoint()
+    assert mark == 2
+    assert !s.warm_account(Word.of(1))
+    assert !s.warm_slot(slot_key(1, 1))
+    assert s.checkpoint() == 2
+    assert s.warm_account(Word.of(2))
+    assert s.warm_slot(slot_key(1, 2))
+    let inner = s.checkpoint()
+    assert s.warm_account(Word.of(3))
+    s.rollback(inner)
+    assert !s.warm_account(Word.of(2))
+    s.rollback(mark)
+    assert !s.warm_account(Word.of(1))
+    assert !s.warm_slot(slot_key(1, 1))
+    assert s.warm_account(Word.of(2))
+    assert s.warm_slot(slot_key(1, 2))
+    assert s.warm_account(Word.of(3))
+}
+
+test "nested marks undo logs and refunds" {
+    let s = State.new(true)
+    s.add_log(note(1))
+    s.add_refund(4800)
+    let outer = s.checkpoint()
+    s.add_refund(-9600)
+    s.add_log(note(2))
+    let inner = s.checkpoint()
+    s.add_log(note(3))
+    s.add_refund(19900)
+    assert s.refund == 15100
+    s.rollback(inner)
+    assert s.refund == -4800
+    assert s.logs.len() == 2
+    assert s.logs[1] == note(2)
+    s.rollback(outer)
+    assert s.refund == 4800
+    assert s.logs.len() == 1
+    assert s.logs[0] == note(1)
+    s.rollback(outer)
+    assert s.checkpoint() == 2
+    assert s.logs.len() == 1
+}
+
+test "the next transaction keeps storage and accounts and starts cold" {
+    let s = State.new(true)
+    let key = slot_key(1, 7)
+    s.load_slot(key, Word.of(9))
+    s.set_slot(key, Word.of(4))?
+    s.set_slot(slot_key(1, 8), Word.of(2))?
+    s.set_account(Word.of(1), .Some(funded(20)))?
+    s.transient_set(key, Word.of(3))
+    let _ = s.warm_account(Word.of(1))
+    let _ = s.warm_slot(key)
+    s.add_log(note(1))
+    s.add_refund(4800)
+    s.end_transaction()
+    assert s.slot(key)? == Slot { original: Word.of(4), current: Word.of(4) }
+    assert s.slot(slot_key(1, 8))? == Slot { original: Word.of(2), current: Word.of(2) }
+    assert balance_of(s, 1)? == Word.of(20)
+    assert s.transient_get(key) == Word.of(0)
+    assert s.logs.is_empty()
+    assert s.refund == 0
+    assert s.checkpoint() == 0
+    assert s.warm_account(Word.of(1))
+    assert s.warm_slot(key)
+}
