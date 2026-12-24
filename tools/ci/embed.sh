@@ -13,7 +13,7 @@ mkdir "$temp/cache" "$temp/state"
 export BLOOD_DB="$temp/store" XDG_CACHE_HOME="$temp/cache" XDG_STATE_HOME="$temp/state"
 export BLOOD_OBJ_CACHE="$temp/cache/objs" BLOOD_PKG_CACHE="$temp/pkgs" BLOOD_CC=${BLOOD_CC:-clang-18}
 export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1
-# Without it, a package that `bevm` takes from this repository is refused, because the clone has a file:// address.
+# `bevm_pure` takes `bevm` from the same repository, and Blood refuses that for the clone's file:// address without this.
 export BLOOD_PKG_ALLOW_LOCAL=1
 
 tag=v$(sed -n 's/^ *version: "\(.*\)"$/\1/p' core/bevm/package.blood)
@@ -25,4 +25,16 @@ cd "$temp/app"
 "$bin/blood" lint
 got=$("$bin/blood" run)
 [[ $got == $'Bob received 1 ETH\nGas used: 21000' ]] || { echo "Unexpected output: $got" >&2; exit 1; }
-echo "ok: bevm $tag installs and runs outside the workspace"
+
+# The same for the optional backend, as core/bevm_pure/README.md says.
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure --caps Env,Stdio
+cat > pure_tests.blood <<'X'
+namespace embed
+
+test "the pure backend answers" {
+    let answer = provide { bevm_pure.Pure } { bevm.NativeBackend.answer(4, 18, "abc") }
+    assert answer == .Some(.Done { gas_used: 18, output: ['a', 'b', 'c'] })
+}
+X
+"$bin/blood" test
+echo "ok: bevm $tag and bevm_pure install and run outside the workspace"
