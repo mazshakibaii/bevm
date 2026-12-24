@@ -1,6 +1,6 @@
 # BEVM
 
-[![Verification](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml/badge.svg)](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml) · [Get started](#get-started) · [Inside the engine](#inside-the-engine) · [Benchmarks](#benchmarks) · [Build guide](docs/build.md)
+[Get started](#get-started) · [Benchmarks](#benchmarks) · [Inside the engine](#inside-the-engine) · [Build guide](docs/build.md) · [CI](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml)
 
 **BEVM is an Ethereum Virtual Machine written in [Blood](https://github.com/anomalyco/blood).** Run a transaction against a starting state, inspect the changes, or step through the bytecode one instruction at a time.
 
@@ -46,7 +46,7 @@ The first instruction, `CODESIZE` (`0x38`), pushes 7 onto the stack. The next tr
 
 ## Benchmarks
 
-BEVM was faster on all four synthetic programs. We measured median execution time per frame on one machine, including frame setup. Lower is better.
+BEVM was faster on all four synthetic programs. Each time is the median for one frame, including setup. Lower is better.
 
 | Program | REVM (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
@@ -55,7 +55,7 @@ BEVM was faster on all four synthetic programs. We measured median execution tim
 | Same program, one gas short | 153.2 ns | 54.0 ns | **2.81×** |
 | Revert with 32 bytes of data | 165.8 ns | 89.3 ns | **1.81×** |
 
-Speedups use 50 paired runs per program, so they can differ from dividing the two median times. We haven’t benchmarked full blocks.
+We compared the engines in 50 paired runs per program on one machine. Speedups use those pairs, so they can differ from the ratio of the two medians. These timings don’t cover full blocks.
 
 [Benchmark details and raw results](evidence/performance/revm.md) · [Interpreter optimizations](evidence/performance/report.md)
 
