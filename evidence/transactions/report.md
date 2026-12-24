@@ -20,7 +20,7 @@ Blood ran offline with isolated stores (`BLOOD_TOOLCHAIN=local`, `BLOOD_OFFLINE=
 
 ## Trust boundary
 
-The decoder gets `{"txbytes": "0x..."}` and nothing else. It has no fixture ID, expected value or hash. It parses RLP and checks ranges, including r and s against constants. After a successful decode, the Python adapter hashes, recovers the sender and computes intrinsic gas with the pinned libraries. There is no custom cryptography and no use of REVM. The adapter also splits the bytes with `rlp` and reports any missing or different field as `disagree`, lists included.
+The decoder gets `{"txbytes": "0x..."}` and nothing else. It has no fixture ID, expected value or hash. It parses RLP and checks ranges, including r and s against constants. After a successful decode, the Python adapter hashes, recovers the sender and computes intrinsic gas with the pinned libraries. There is no custom cryptography and no use of REVM. The adapter also splits the bytes with `rlp` and reports any field that differs as `disagree`, lists included. A missing common field, or `gasPrice` on types 0 and 1, fails the earlier interface check as `error`. Any other missing field is `disagree`.
 
 ## Results
 
