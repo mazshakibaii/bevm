@@ -52,7 +52,7 @@ export function LayerMap() {
   return (
     <Figure
       title="Layers of the library and what crosses each boundary"
-      caption="Solid boxes are Blood code in core/bevm. The dashed box is outside Blood. Without it every precompile call is unsupported."
+      caption="The host is your code. The four solid boxes below it are Blood code in core/bevm. The dashed box is outside Blood, and without it every precompile call is unsupported."
     >
       <div className="ao-flow">
         <Node note="Supplies the prestate, the block environment and a decoded transaction with its recovered sender. Owns storage, ordering and networking.">
