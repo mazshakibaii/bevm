@@ -8,6 +8,12 @@ work=$(cd "$1" && pwd)
 . "$root/standalone/direct/env.sh"
 bash "$root/standalone/direct/workspace.sh" "$work/ws"
 cd "$work/ws"
+blood check
+# By name, because the joined package leaves most of the engine's library API unused.
+lanes=$root/standalone
+files=("$lanes"/{direct,signed}/*.blood "$lanes/crypto/crypto.blood" "$lanes/curves/curves.blood" "$lanes/pairing/pairing.blood")
+files=("${files[@]##*/}")
+blood lint "${files[@]/#/core/bevm/}"
 blood test --engine native --all-reaching > "$work/test.log" 2>&1 || { tail -40 "$work/test.log"; exit 1; }
 summary=$(grep -E '^ok listed=0 ' "$work/test.log" | tail -1)
 [[ $summary =~ picked=([1-9][0-9]*)\ executed=([0-9]+)\ passed=([0-9]+)\ failed=0\ skipped=0\ refused=0 ]] &&

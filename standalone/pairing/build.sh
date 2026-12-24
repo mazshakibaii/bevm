@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the BLS12-381 and KZG library for the standalone executable: build.sh DEST
-# Needs clang or gcc, binutils, sha256sum and tar. Downloads two pinned crates, or reads them from BEVM_CRATES.
+# Needs clang-18, binutils, sha256sum and tar. Downloads two pinned crates, or reads them from BEVM_CRATES.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [[ $# == 1 ]] || { echo "usage: build.sh DEST" >&2; exit 2; }
@@ -25,7 +25,7 @@ fetch c-kzg 2.1.8 38d04308254695569fdb9bfe3bacc1c91837a670d0806605eb82d63748fbd3
 blst=$work/blst-0.3.17/blst
 kzg=$work/c-kzg-2.1.8/src
 
-cc=${CC:-cc}
+cc=${CC:-clang-18}
 flags=(-O2 -fPIC -fno-builtin -DNDEBUG -D__BLST_PORTABLE__ -ffile-prefix-map="$work"=. -I"$blst/bindings" -I"$kzg")
 "$cc" "${flags[@]}" -c "$blst/src/server.c" -o "$work/server.o"
 "$cc" "${flags[@]}" -c "$blst/build/assembly.S" -o "$work/assembly.o"

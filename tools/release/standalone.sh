@@ -37,7 +37,7 @@ bin=$out/bevm-signed
 part build bash standalone/build.sh "$bin"
 [[ -f $bin && -x $bin ]] || die 'The build made no program'
 built=$(sha256sum < "$bin")
-for name in crypto curves pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
+for name in crypto curves direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
 pids=()
 for script in standalone/*/test.sh; do
   name=$(basename "$(dirname "$script")")
