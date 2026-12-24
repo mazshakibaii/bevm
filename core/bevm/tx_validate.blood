@@ -59,11 +59,6 @@ priv fn txv_known(s: State, address: Word, role: str) fails { TxUnsupported } {
     }
 }
 
-/// Exactly `ef0100` and an address. EIP-7702 lets such an account keep sending transactions.
-priv fn txv_delegation(code: [u8]) -> bool {
-    code.len() == 23 && code[0] == 0xef && code[1] == 0x01 && code[2] == 0
-}
-
 /// The beneficiary's price per gas. Adding the base fee gives the sender's price.
 priv fn txv_tip(tx: Tx, base_fee: Word) -> Word fails { TxInvalid } {
     if txv_above(base_fee, tx.max_fee) { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
@@ -80,7 +75,8 @@ priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
         if s.account(tx.sender)? is .Some(account) {
             nonce = account.nonce
             balance = account.balance
-            has_code = !account.code.is_empty() && !txv_delegation(account.code)
+            // EIP-7702 lets a delegated account keep sending transactions.
+            has_code = !account.code.is_empty() && delegation_target(account.code).is_none()
         }
     } catch {
         Missing { .. } => fail TxUnsupported { reason: "missing sender account" }

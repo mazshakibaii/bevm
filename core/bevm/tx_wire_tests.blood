@@ -124,7 +124,10 @@ test "values this engine cannot hold are unsupported, not malformed" {
     assert txw_with_tx("\"value\":\"0x\"", "\"value\":\"$over\"") == "value is over 256 bits"
     assert txw_with_pre("\"nonce\":\"0x5\"", "\"nonce\":\"0x10000000000000000\"") == "account nonce is over 64 bits"
     assert txw_with_env("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x1\"") == "currentDifficulty is not zero"
-    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x20000\"") == "currentExcessBlobGas is not zero"
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x20000\"") == "parsed"
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x010000000000000000\"") == "currentExcessBlobGas is over 64 bits"
+    // 811346079 is the first excess whose price needs more than 256 bits on the way.
+    assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x305c289f\"") == "blob price is too large"
     assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "Prague")) == "fork is not Osaka"
 }
 
