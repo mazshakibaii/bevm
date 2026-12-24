@@ -1,0 +1,92 @@
+/// Merkle Patricia trie roots, rebuilt from every entry.
+namespace eth_trie
+
+/// `key` holds nibbles, one per byte. An empty `value` means the key is absent.
+pub struct Entry {
+    pub key: Vec<u8>
+    pub value: Vec<u8>
+}
+
+@derive(Copy, Eq)
+pub struct DuplicateKey {}
+
+pub fn Entry.new(key: [u8], move value: Vec<u8>) -> Entry {
+    let nibbles = Vec.with_capacity<u8>(key.len() * 2)
+    for b in key {
+        nibbles.push(b >> 4)
+        nibbles.push(b & 15)
+    }
+    Entry { key: nibbles, value }
+}
+
+/// The root of a trie holding exactly `entries`, in any order.
+pub fn root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey } {
+    entries.sort_by { a, b => std.bytes.cmp(a.key, b.key) }
+    for i in 1..entries.len() {
+        if entries[i].key.view_of().eq(entries[i - 1].key) { fail DuplicateKey {} }
+    }
+    entries.retain { e => !e.value.is_empty() }
+    if entries.is_empty() { return std.crypto.keccak256([0x80]) }
+    std.crypto.keccak256(node(entries, 0))
+}
+
+/// Encode the node over `entries`: sorted, distinct, not empty, and equal in their first `depth` nibbles.
+priv fn node(entries: [Entry], depth: u64) -> Vec<u8> {
+    let first = entries[0].key.view_of()
+    let payload: Vec<u8> = []
+    if entries.len() == 1 {
+        push_path(mut payload, first[depth..], true)
+        rlp.push_bytes(mut payload, entries[0].value)
+        return rlp.list(payload)
+    }
+    // Sorted, so the ends share only what every key shares.
+    let last = entries[entries.len() - 1].key.view_of()
+    let fork = depth
+    while fork < first.len() && first[fork] == last[fork] { fork += 1 }
+    if fork > depth {
+        push_path(mut payload, first[depth..fork], false)
+        push_ref(mut payload, node(entries, fork))
+        return rlp.list(payload)
+    }
+    // Only the first key can end here: a prefix sorts before its extensions.
+    let ends_here = first.len() == depth
+    let from: u64 = if ends_here { 1 } else { 0 }
+    for nibble in 0..16 {
+        let to = from
+        while to < entries.len() && entries[to].key[depth].to_u64() == nibble { to += 1 }
+        if to == from {
+            payload.push(0x80)
+        } else {
+            push_ref(mut payload, node(entries[from..to], depth + 1))
+        }
+        from = to
+    }
+    if ends_here {
+        rlp.push_bytes(mut payload, entries[0].value)
+    } else {
+        payload.push(0x80)
+    }
+    rlp.list(payload)
+}
+
+/// A node under 32 bytes sits inside its parent. Any other is named by its hash.
+priv fn push_ref(mut out: Vec<u8>, node: [u8]) {
+    if node.len() < 32 {
+        out.push_bytes(node)
+    } else {
+        rlp.push_bytes(mut out, std.crypto.keccak256(node))
+    }
+}
+
+/// Hex-prefix encoding: a flag nibble for leaf and odd length, then the path packed in pairs.
+priv fn push_path(mut out: Vec<u8>, path: [u8], leaf: bool) {
+    let flag: u8 = if leaf { 0x20 } else { 0 }
+    let packed = Vec.with_capacity<u8>(path.len() / 2 + 1)
+    let at = path.len() % 2
+    packed.push(if at == 1 { flag + 0x10 + path[0] } else { flag })
+    while at < path.len() {
+        packed.push(path[at] * 16 + path[at + 1])
+        at += 2
+    }
+    rlp.push_bytes(mut out, packed)
+}

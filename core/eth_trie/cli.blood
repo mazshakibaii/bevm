@@ -1,0 +1,51 @@
+/// JSONL commitments: `{id, post, logs}` in, `{id, stateRoot, logsHash}` out, one row per line.
+/// A refused line gives `{id, status: "error", reason}` and exit status 1 after the last row.
+namespace eth_trie.cli
+
+priv fn commit(line: str) -> str fails { eth_trie.Refused, std.json.Bad } {
+    let docs = std.json.Cursor.new(line)
+    let count: u64 = 0
+    while docs.next_doc()?.is_some() { count += 1 }
+    if count != 1 { fail eth_trie.Refused { reason: "line is not one JSON value" } }
+    let doc = std.json.Cursor.new(line)
+    eth_trie.exact(doc, ["id", "post", "logs"])?
+    let id = std.json.encode(doc.field("id")?.as_str()?)
+    let state = eth_trie.state_root(doc.field("post")?)?
+    let logs = eth_trie.logs_hash(doc.field("logs")?)?
+    "{\"id\":$id,\"stateRoot\":\"0x${std.enc.hex_32(state)}\",\"logsHash\":\"0x${std.enc.hex_32(logs)}\"}\n"
+}
+
+/// The line's id as JSON, or null when it has none to read.
+priv fn known_id(line: str) -> str {
+    try { std.json.encode(std.json.Cursor.new(line).field("id")?.as_str()?) } catch { std.json.Bad { .. } => "null" }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    if std.os.args().len() > 0 {
+        std.sys.Stdio.eprintln("usage: eth-trie < allocations.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch {
+        _ => {
+            std.sys.Stdio.eprintln("input is not UTF-8")
+            return 2
+        }
+    }
+    let out = ""
+    let status: u8 = 0
+    for line in text.lines() {
+        let reason = try {
+            out.push(commit(line)?)
+            continue
+        } catch {
+            eth_trie.Refused { reason } => reason
+            std.json.Bad { at, expected, .. } => "bad JSON at byte $at, expected $expected"
+        }
+        status = 1
+        out.push("{\"id\":${known_id(line)},\"status\":\"error\",\"reason\":${std.json.encode(reason)}}\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    status
+}

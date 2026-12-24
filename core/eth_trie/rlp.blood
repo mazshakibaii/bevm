@@ -1,0 +1,34 @@
+/// Canonical RLP encoding. Nothing here decodes.
+namespace eth_trie.rlp
+
+priv fn push_head(mut out: Vec<u8>, base: u8, len: u64) {
+    if len < 56 {
+        out.push(base + len.to_u8())
+        return
+    }
+    let width: u64 = 8 - len.leading_zeros() / 8
+    out.push(base + 55 + width.to_u8())
+    let left = width
+    while left > 0 {
+        left -= 1
+        out.push(((len >> (left * 8)) & 0xff).to_u8())
+    }
+}
+
+/// Append a byte string. Integers must already be big-endian without leading zeros.
+pub fn push_bytes(mut out: Vec<u8>, data: [u8]) {
+    if data.len() != 1 || data[0] >= 0x80 { push_head(mut out, 0x80, data.len()) }
+    out.push_bytes(data)
+}
+
+/// Append a list whose items are already encoded in `payload`.
+pub fn push_list(mut out: Vec<u8>, payload: [u8]) {
+    push_head(mut out, 0xc0, payload.len())
+    out.push_bytes(payload)
+}
+
+pub fn list(payload: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(payload.len() + 9)
+    push_list(mut out, payload)
+    out
+}
