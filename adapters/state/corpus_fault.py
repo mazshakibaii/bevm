@@ -3,7 +3,8 @@
 
   --engine "python3 -B adapters/state/corpus_fault.py KIND CASE_ID ENGINE [ARG...]"
 
-KIND is gas, post, logs, status, unsupported, missing or crash. gas, post and logs need an accepted case. A
+KIND is gas, post, logs, status, unsupported, missing or crash. gas, post and logs need an accepted case. root
+spoils a state root instead, so wrap the --check-roots command, for example the Blood one. A
 scorer that still passes the case is broken. Other batches pass through unchanged.
 """
 import json
@@ -12,6 +13,8 @@ import sys
 
 
 def spoil(kind, row):
+    if kind == "root":
+        return {**row, "stateRoot": f"0x{int(row['stateRoot'], 16) ^ 1:064x}"}
     if kind == "gas":
         return {**row, "gasUsed": row["gasUsed"] + 1}
     if kind == "logs":

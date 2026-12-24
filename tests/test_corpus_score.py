@@ -1,5 +1,6 @@
 """Issue #29 seam: corpus_score.py as a process. Offline, with fake engines.
 Expected states, roots, logs and gas are the EELS literals already pinned in test_state_baseline."""
+import hashlib
 import json
 import subprocess
 import sys
@@ -43,14 +44,31 @@ class Corpus(unittest.TestCase):
     def save(self):
         for name in ("inputs", "oracle", "manifest"):
             (self.dir / f"{name}.jsonl").write_text(lines(getattr(self, name)))
+        self.freeze()
+
+    def freeze(self, unsupported=()):
+        """Write summary.json by hand, and a copy as the reviewed pins."""
+        extra = sum(r["variants"] for r in unsupported)
+        invalid = sum(r["expect"] == "invalid" for r in self.manifest)
+        names = ("inputs.jsonl", "oracle.jsonl", "manifest.jsonl")
+        text = json.dumps({
+            "archive": {"bytes": 1, "sha256": "00" * 32},
+            "totals": {"fixtures": len({r["key"] for r in self.manifest}) + len(unsupported),
+                       "files": len({r["json_path"] for r in [*self.manifest, *unsupported]}),
+                       "variants": len(self.manifest) + extra, "accepted": len(self.manifest) - invalid, "invalid": invalid,
+                       "unsupportedFixtures": len(unsupported), "unsupportedVariants": extra},
+            "sha256": {n: hashlib.sha256((self.dir / n).read_bytes()).hexdigest() for n in names},
+            "unsupported": list(unsupported)})
+        for name in ("summary.json", "pins.json"):
+            (self.dir / name).write_text(text)
 
     def score(self, body="", *extra):
         engine, calls = self.dir / "engine.py", self.dir / "calls"
         engine.write_text(ENGINE.format(good=json.dumps(GOOD), bad=json.dumps(BAD_NONCE), calls=str(calls), body=body))
-        out, summary = self.dir / "results.jsonl", self.dir / "summary.json"
+        out, summary = self.dir / "results.jsonl", self.dir / "report.json"
         for path in (out, summary, calls):
             path.unlink(missing_ok=True)
-        done = subprocess.run([sys.executable, "-B", STATE / "corpus_score.py", self.dir, "--manifest", self.dir / "manifest.jsonl",
+        done = subprocess.run([sys.executable, "-B", STATE / "corpus_score.py", self.dir, "--pins", self.dir / "pins.json",
                                "--engine", f"{sys.executable} {engine}", "--roots", f"{sys.executable} {self.dir}/roots.py",
                                "--out", out, "--summary", summary, "--batch", "4", "--jobs", "2", *extra],
                               capture_output=True, text=True, timeout=60)
@@ -114,6 +132,50 @@ class Corpus(unittest.TestCase):
             with self.subTest(kind):
                 rows = self.only("", "02", status, failure, "--engine", f"{fault} {kind} 02 {sys.executable} {self.dir}/engine.py")
                 self.assertEqual(rows["02"]["key"], "key-02")
+
+    def test_a_wrong_second_root_program_is_caught(self):
+        roots = f"{sys.executable} {self.dir}/roots.py"
+        rows = self.only("", "02", "fail", "check-roots", "--check-roots",
+                         f"{sys.executable} -B {STATE / 'corpus_fault.py'} root 02 {roots}")
+        self.assertNotEqual(rows["02"]["actual"], rows["02"]["expected"])
+
+    def test_a_shortened_or_unbound_freeze_is_refused(self):
+        folder = self.dir / "summary.json"
+        whole = folder.read_text()
+        for name in ("inputs", "oracle", "manifest"):
+            (self.dir / f"{name}.jsonl").write_text(lines(getattr(self, name)[:6]))
+        self.assertEqual(self.score(), (2, {}))
+        # Even with its summary rewritten to match, it differs from the reviewed pins.
+        self.manifest = self.manifest[:6]
+        pins = (self.dir / "pins.json").read_text()
+        self.freeze()
+        (self.dir / "pins.json").write_text(pins)
+        self.assertEqual(self.score(), (2, {}))
+        self.assertEqual(self.score("", "--manifest", self.dir / "manifest.jsonl"), (2, {}))
+        folder.unlink()
+        self.assertEqual(self.score("", "--manifest", self.dir / "manifest.jsonl"), (2, {}))
+        self.assertIn("summary.json", self.err)
+        folder.write_text(whole)
+
+    def test_wrong_summary_totals_are_refused(self):
+        good = json.loads((self.dir / "summary.json").read_text())
+        for name in good["totals"]:
+            with self.subTest(name):
+                bad = json.dumps({**good, "totals": {**good["totals"], name: good["totals"][name] + 1}})
+                for file in ("summary.json", "pins.json"):
+                    (self.dir / file).write_text(bad)
+                self.assertEqual(self.score(), (2, {}))
+
+    def test_fixtures_the_freeze_could_not_convert_stay_in_the_denominator(self):
+        other = {"id": "chain five", "key": "key-5", "json_path": "state_tests/for_osaka/prague/eip5/x.json",
+                 "variants": 2, "reason": "chain id 5"}
+        self.freeze([other])
+        code, rows = self.score()
+        self.assertEqual((code, len(rows)), (1, 10), self.err)
+        self.assertEqual(self.summary["status"], {"pass": 8, "unsupported": 2})
+        self.assertEqual([r["actual"] for r in rows.values() if r["key"] == "key-5"], ["chain id 5"] * 2)
+        code, rows = self.score("", "--group", "prague/eip5")
+        self.assertEqual((code, len(rows), self.calls), (1, 2, []), self.err)
 
     def test_a_dead_engine_does_not_isolate_forever(self):
         code, rows = self.score("sys.exit(3)", "--isolate", "2", "--jobs", "1")

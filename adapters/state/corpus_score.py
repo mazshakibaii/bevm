@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Score a state engine over a frozen corpus in batches, with the rules of harness.py.
 
-Takes harness.py's switches. A batch that crashes, hangs or prints unattributable output is split until
+Takes harness.py's switches. A folder from corpus_freeze.py must match its own summary.json and the reviewed
+record in --pins, by digest and by count. Fixtures the freeze could not convert are scored as unsupported.
+Only the committed #21 sample manifest, named with --manifest, runs without a summary. A batch that crashes, hangs or prints unattributable output is split until
 the guilty cases stand alone. Exit 0 when every selected case passes, 1 when any does not or a batch
 fault did not recur, 2 when inputs, filters or reference roots are unsound.
 """
@@ -20,6 +22,8 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import (ROOT, Malformed, Stop, allocation, check_reply, hashes, judge, load, log_list, pairs, parse, require)
+
+SAMPLE = ROOT / "evidence/state-baseline/manifest.jsonl"
 
 
 def execute(command, rows, timeout):
@@ -82,6 +86,31 @@ def check_manifest(rows, oracle):
             variants.setdefault((row["key"], row["variants"]), []).append(row["variant"])
     for (key, count), found in variants.items():
         require(sorted(found) == list(range(count)), f"Manifest lacks or repeats a variant of {key}")
+
+
+def bind(args, rows):
+    """Check a frozen corpus against its summary and the reviewed pins. Return its unconverted variants by id."""
+    path = args.folder / "summary.json"
+    require(path.is_file(), f"{path} is missing, so the corpus cannot be shown to be whole")
+    summary, pins = (json.loads(p.read_text(), object_pairs_hook=pairs) for p in (path, args.pins))
+    for name in ("archive", "totals", "sha256"):
+        require(summary[name] == pins[name], f"summary.json {name} differs from {args.pins}")
+    files = {"inputs.jsonl": args.folder / "inputs.jsonl", "oracle.jsonl": args.folder / "oracle.jsonl", "manifest.jsonl": args.manifest}
+    require(set(summary["sha256"]) == set(files), "summary.json names other files")
+    for name, file in files.items():
+        require(hashlib.sha256(file.read_bytes()).hexdigest() == summary["sha256"][name], f"{name} differs from summary.json")
+    left = summary["unsupported"]
+    extra = {f"{r['key']}:{n}": {**r, "variant": n} for r in left for n in range(r["variants"])}
+    invalid = sum(r["expect"] == "invalid" for r in rows.values())
+    keys = {r["key"] for r in rows.values()}
+    every = [*rows.values(), *left]
+    counted = {"fixtures": len(keys) + len(left), "files": len({r["json_path"] for r in every}),
+               "variants": len(rows) + len(extra), "accepted": len(rows) - invalid, "invalid": invalid,
+               "unsupportedFixtures": len(left), "unsupportedVariants": len(extra)}
+    require(counted == summary["totals"], f"Corpus counts {counted} differ from summary.json")
+    require(len({r["key"] for r in every}) == counted["fixtures"], "An unsupported fixture is repeated or also in the manifest")
+    require(sum(r["variants"] for r in left) == len(extra), "An unsupported fixture has no variants")
+    return extra
 
 
 class Scorer:
@@ -164,14 +193,18 @@ def run(args):
     require(min(args.batch, args.jobs) > 0 and args.timeout > 0 and args.isolate >= 0, "Limits must be positive")
     for path in (args.out, args.summary):
         require(path is None or not path.exists(), f"{path} exists")
+    args.manifest = args.manifest or args.folder / "manifest.jsonl"
     rows, inputs, oracle = load(args.folder, args.manifest)
     check_manifest(rows, oracle)
+    extra = {} if args.manifest.resolve() == SAMPLE.resolve() else bind(args, rows)
+    rows |= extra
     chosen = select(rows, args)
     scorer = Scorer(args, inputs, oracle, reason_table(args.reasons))
-    results = {}
+    results = {i: ("unsupported", "unsupported-fixture", extra[i]["reason"], None) for i in chosen if i in extra}
+    runnable = [i for i in chosen if i in inputs]
     with ThreadPoolExecutor(args.jobs) as pool:
         try:
-            for part in pool.map(scorer.batch, [chosen[n:n + args.batch] for n in range(0, len(chosen), args.batch)]):
+            for part in pool.map(scorer.batch, [runnable[n:n + args.batch] for n in range(0, len(runnable), args.batch)]):
                 results.update(part)
         except BaseException:
             pool.shutdown(cancel_futures=True)
@@ -211,7 +244,8 @@ def run(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("folder", type=Path, help="Directory with inputs.jsonl and oracle.jsonl")
-    p.add_argument("--manifest", type=Path, default=ROOT / "evidence/state-baseline/manifest.jsonl")
+    p.add_argument("--manifest", type=Path, help="Default: manifest.jsonl in the folder. Name the #21 sample manifest to score the sample")
+    p.add_argument("--pins", type=Path, default=ROOT / "evidence/osaka-corpus/summary.json", help="Reviewed corpus digests and totals")
     p.add_argument("--engine", required=True, help="Command that reads cases and writes replies")
     p.add_argument("--roots", required=True, help="Reference root command, checked against EELS first")
     p.add_argument("--check-roots", help="Second root command, for example the Blood one")

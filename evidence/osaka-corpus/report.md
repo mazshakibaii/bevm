@@ -25,19 +25,19 @@
 | `test_contract_create` | `unexpected length` | Wanted `TYPE_4_TX_CONTRACT_CREATION`. Same message |
 | `test_high_gas_price_paris` | `unsupported`, `overflow` | The adapter cannot represent the value |
 
-**Reason table.** With #21's table alone, REVM scores 14,582, with 81 `unclassified-rejection`. [corpus_reasons.json](../../adapters/state/corpus_reasons.json) explains 79 more. It was **written after seeing REVM's messages**. Its 14 patterns match message wording, not fixtures, but it needs independent review. It cannot affect accepted cases.
-
-**Negative controls.** `corpus_fault.py` spoiled case `10762a2166a281b7` in the 758-case `prague/eip7702_set_code_tx` group. That group scores 757 unspoiled. Each control scored 756, exited 1 and named the case: `gas-used`, `state-root`, `logs`, `rejected-valid`, `unsupported`, `missing`, `engine-crash`. There was no control for a wrong Blood root on the full corpus.
+**Reason table.** With #21's table alone, REVM scores 14,582, with 81 `unclassified-rejection`. [corpus_reasons.json](../../adapters/state/corpus_reasons.json) explains 79 more. It was **written after seeing REVM's messages**. Its 14 patterns match message wording, not fixtures. Integration listed all 79 replies against EELS: every pattern is used and none maps to an unexpected exception. The least specific are the decoder's `invalid bool value` (16) and `invalid parity value` (3), read as signature errors. Independent review is still needed. It cannot affect accepted cases.
+**Negative controls.** `corpus_fault.py` spoiled case `10762a2166a281b7` in the 758-case `prague/eip7702_set_code_tx` group. That group scores 757 unspoiled. Each control scored 756, exited 1 and named the case: `gas-used`, `state-root`, `logs`, `rejected-valid`, `unsupported`, `missing`, `engine-crash`. With the same case's Blood root spoiled instead (`root`), the group also scored 756 and exited 1, class `check-roots`.
 
 ## Red and green
 
-- **Workers:** both reported their tests red first. Integration did not replay that. **Fault wrapper:** 7 of 7 subtests failed without it, then passed.
+- **Workers:** both reported red first, not replayed here. **Fault wrapper:** 7 of 7 subtests failed without it, then passed.
+- **Review fault:** the scorer ignored `summary.json`. All three files cut to 6 cases scored 6/6, exit 0. It now checks digests and counts against that file and the committed [summary.json](summary.json), and exits 2. Unconverted fixtures score `unsupported`, tested with synthetic chain-5 variants. The full rerun is unchanged.
 - **Merge fault:** the first combined `verify.sh` failed with 165 run, 1 error. `test_corpus_freeze` left its `harness` module loaded, which broke `test_dvp`. The test now unloads it.
 
 | Command | Result |
 |---|---|
-| `bash tools/ci/verify.sh` with native binaries | 191 run, 183 passed, 8 skipped, plus kit 10/10 |
-| `tests.test_corpus_freeze`, `tests.test_corpus_score` | 6/6, 12/12 |
+| `bash tools/ci/verify.sh` with native binaries | 195 run, 187 passed, 8 skipped, plus kit 10/10 |
+| `tests.test_corpus_freeze`, `tests.test_corpus_score` | 6/6, 16/16 |
 | `blood check`, `blood lint` | clean, 0 findings |
 | `blood test --engine vm`, `--engine native` | 62/62 each |
 | `cargo test --release --locked --offline`, REVM adapter | 8/8 |
@@ -67,18 +67,18 @@ python3 -B adapters/state/corpus_freeze.py freeze $S/fixtures.tar.gz $S/new-corp
 python3 -B adapters/state/corpus_freeze.py check $S/new-corpus --roots "$S/stateenv/bin/python -B adapters/state/roots.py"
 E="$S/state-target/release/state-reference"
 # Control: E="python3 -B adapters/state/corpus_fault.py gas 10762a2166a281b7 $E" and --group prague/eip7702_set_code_tx
-python3 -B adapters/state/corpus_score.py $S/new-corpus --manifest $S/new-corpus/manifest.jsonl --engine "$E" \
+# Wrong Blood root: --check-roots "python3 -B adapters/state/corpus_fault.py root 10762a2166a281b7 $S/eth-trie", same group
+python3 -B adapters/state/corpus_score.py $S/new-corpus --engine "$E" \
   --roots "$S/stateenv/bin/python -B adapters/state/roots.py" --check-roots $S/eth-trie \
   --reasons adapters/state/revm/reasons.json --reasons adapters/state/corpus_reasons.json --out full.jsonl --summary full.json
 ```
 
-**Private output.** `evidence29.tgz`, SHA-256 `4e6d46b47a890d6b8b9a7bac13625b8bef07f8273fc597504de72ae594e939a6`, holds results, controls and logs. `full.jsonl` is `508cb90352b1781168422f8f4987b90d11da5a01e4883c67d10bfc003e5b4594`. The host is to save it as `runs/evm-sprint/evidence29.tgz`, not yet confirmed here. It omits the corpus, which the replay rebuilds.
+**Private output.** The archive predates the review fixes. `evidence29.tgz`, SHA-256 `4e6d46b47a890d6b8b9a7bac13625b8bef07f8273fc597504de72ae594e939a6`, holds results, controls and logs. `full.jsonl` is `508cb90352b1781168422f8f4987b90d11da5a01e4883c67d10bfc003e5b4594`. The host is to save it as `runs/evm-sprint/evidence29.tgz`, not yet confirmed here. It omits the corpus, which the replay rebuilds.
 
 ## Limitations and gaps
 
-- `corpus_score.py` does not read the freeze's `summary.json`. A future corpus with unsupported fixtures needs them added to its denominator by hand. Here there are none.
 - After 20 isolated faults (`--isolate`), remaining bad batches are reported whole. `--timeout` applies per batch.
-- State fixtures publish no return data, so `output` is checked for form only. Block-level behaviour is out of scope.
+- State fixtures publish no return data, so `output` is checked for form only. `--pins` can name another record, so check the command used. Block-level behaviour is out of scope.
 - One x86-64 machine. CI has no corpus or REVM binary, so it runs only the synthetic corpus tests.
 
-**Spend.** Issue wall from 02:20:45 UTC to this report: about 11 minutes. Aggregate worker effort is estimated at 14 minutes, including integration. Cost and token usage are unavailable. **Approvals pending.** Review of the reason table, separate Boat review, host PR and CI, and any gate decision by its named owner.
+**Spend.** Issue wall from 02:20:45 UTC to this report: about 15 minutes, including review fixes. Aggregate worker effort is estimated at 17 minutes, including integration. Cost and token usage are unavailable. **Approvals pending.** Review of the reason table, re-review of the fixes, separate Boat review, host PR and CI, and any gate decision by its named owner.
