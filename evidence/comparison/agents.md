@@ -13,7 +13,7 @@ Times come from the dispatching host and the agents ([agents.json](agents.json))
 | bb | B, Blood | 62.0 s | 31 s, with lint | 10/1 |
 | br | B, Rust | 31.7 s | 10 s | 4/2 |
 
-All sessions used Claude Opus 5.6 in parallel on one shared machine, in clones that could not see each other's work. Each maintenance session changed A, then B, with the languages swapped. Each change passed on the first attempt after a failing test.
+All sessions used Claude Opus 5.6 in parallel on one shared machine, in separate clones. Agents were told not to read each other's files, but they shared a user and machine, so access was not blocked. Each maintenance session changed A, then B, with the languages swapped. Each change passed on the first attempt after a failing test.
 
 ## Verdicts
 
@@ -27,7 +27,9 @@ All sessions used Claude Opus 5.6 in parallel on one shared machine, in clones t
 
 Both evaluators passed a correct Python model and rejected every planted fault: 30 for the original rules and 8 for the changes.
 
-## Release builds
+## Release builds on the busy machine
+
+The [comparison report](report.md#3-agent-work-and-builds) uses a rerun on a dedicated VM as its main timing ([dedicated.json](dedicated.json)). Its binaries have the same hashes. The figures here are kept for comparison.
 
 Three rounds at `c58c567`, median (range), from [builds.json](builds.json). It also holds tool versions and hashes.
 

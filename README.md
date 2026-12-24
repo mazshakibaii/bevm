@@ -8,7 +8,17 @@ BEVM is a prototype Ethereum execution engine written in Blood. It runs signed t
 
 The engine passes **all 14,664** frozen Osaka `state_test` cases from EELS `tests@v21.0.3`: 13,849 accepted and 815 invalid. It also passes the 94 Osaka `transaction_test` cases and the 235 kit smoke frames. The [sprint report](evidence/sprint/report.md) has the commands, hashes, failures and limits.
 
-That is a result on one frozen selection. The [draft release notes](RELEASE_NOTES.md#test-coverage) list the test families, transaction types and gaps. It does not establish Ethereum equivalence, or an advantage over [REVM](https://github.com/bluealloy/revm).
+That is a result on one frozen selection. The [draft release notes](RELEASE_NOTES.md#test-coverage) list the test families, transaction types and gaps. It does not establish Ethereum equivalence.
+
+**REVM remains the recommended default.** The [comparison](evidence/comparison/report.md) used small synthetic tests and found no BEVM advantage that would justify adopting it:
+
+| Compared | Result |
+|---|---|
+| Speed against [REVM](https://github.com/bluealloy/revm) | BEVM took about 2.0 times as long on a loop and was faster on three tiny frames. One clean run of four attempts |
+| Mistakes caught, Blood and Rust | The same 4 of 7 planted faults |
+| Agent time on two small tasks | Rust was shorter each time |
+| Clean build of those tasks | Rust 0.26 to 0.34 s, Blood 1.66 to 1.97 s. Blood also builds its standard library |
+| Program size | Blood about 220 KB, Rust about 345 KB |
 
 | Part | Where it runs |
 |---|---|

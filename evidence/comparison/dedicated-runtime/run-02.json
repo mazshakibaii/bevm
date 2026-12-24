@@ -1,0 +1,178 @@
+{
+  "status": "screen-only",
+  "pairs": 50,
+  "iterations": {
+    "exact-42": 1414618,
+    "short-42": 2380880,
+    "revert-42": 1388320,
+    "sum-squares": 2665
+  },
+  "hashes": {
+    "A": "ba8c890a81a775e7291c87489fdaa9ad414cf7e9083325b49a1216713404db9c",
+    "B": "db808b34ef71ea203a868200994b5676c1f6b3863ad892bbe4f0175eb14491f7"
+  },
+  "aa": {
+    "exact-42": {
+      "pairs": 50,
+      "medianA_ns": 137.80675348397943,
+      "medianB_ns": 144.79706464925513,
+      "pairedMedianRatio": 1.0032383738610826,
+      "bootstrap95": [
+        0.9733741813748251,
+        1.0093187638703538
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9961805285220923,
+        1.0058555343210456
+      ]
+    },
+    "short-42": {
+      "pairs": 50,
+      "medianA_ns": 128.2301646870065,
+      "medianB_ns": 127.10051241557744,
+      "pairedMedianRatio": 0.9998186566861049,
+      "bootstrap95": [
+        0.9882996801639412,
+        1.0169668598092008
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        0.9938037154824508,
+        1.00390588288578
+      ]
+    },
+    "revert-42": {
+      "pairs": 50,
+      "medianA_ns": 148.2016880114095,
+      "medianB_ns": 145.97875561830125,
+      "pairedMedianRatio": 1.0030881682109154,
+      "bootstrap95": [
+        0.9908664650187811,
+        1.036906927000186
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        1.00050480076593,
+        1.0042514072212791
+      ]
+    },
+    "sum-squares": {
+      "pairs": 50,
+      "medianA_ns": 39416.16904315197,
+      "medianB_ns": 35738.349718574114,
+      "pairedMedianRatio": 1.0162462439489715,
+      "bootstrap95": [
+        0.994137898013963,
+        1.0471123548517929
+      ],
+      "assessment": "noise-ok",
+      "halves": [
+        1.011882456569928,
+        1.0206100313280146
+      ]
+    }
+  },
+  "ab": {
+    "exact-42": {
+      "pairs": 50,
+      "medianA_ns": 84.5627512162294,
+      "medianB_ns": 164.91270293464385,
+      "pairedMedianRatio": 0.5119414403341662,
+      "bootstrap95": [
+        0.48144134700880414,
+        0.5293898341110759
+      ],
+      "assessment": "screen-only",
+      "halves": [
+        0.5268754074603744,
+        0.5041158776352758
+      ]
+    },
+    "short-42": {
+      "pairs": 50,
+      "medianA_ns": 55.54629905749135,
+      "medianB_ns": 148.1614783189409,
+      "pairedMedianRatio": 0.35074687957623485,
+      "bootstrap95": [
+        0.33364432145561307,
+        0.3619949958486275
+      ],
+      "assessment": "screen-only",
+      "halves": [
+        0.3556005074043659,
+        0.34414475419274926
+      ]
+    },
+    "revert-42": {
+      "pairs": 50,
+      "medianA_ns": 85.57118495735853,
+      "medianB_ns": 161.35179245418925,
+      "pairedMedianRatio": 0.5250799433220583,
+      "bootstrap95": [
+        0.513351086514704,
+        0.5366044308272847
+      ],
+      "assessment": "screen-only",
+      "halves": [
+        0.5271999143675703,
+        0.5229599722765463
+      ]
+    },
+    "sum-squares": {
+      "pairs": 50,
+      "medianA_ns": 90781.78705440901,
+      "medianB_ns": 44620.10581613508,
+      "pairedMedianRatio": 2.0377788796552254,
+      "bootstrap95": [
+        1.8915270318624362,
+        2.266053099901041
+      ],
+      "assessment": "screen-only",
+      "halves": [
+        1.9791017774024144,
+        2.23754190810694
+      ]
+    }
+  },
+  "commit": "6a5ba1ce5a23af9fbecd0e67a2d8108f04ef2755",
+  "primary": "sum-squares",
+  "wrongEngine": "refused",
+  "warmup": {
+    "exact-42": 100000,
+    "short-42": 100000,
+    "revert-42": 100000,
+    "sum-squares": 1000
+  },
+  "seconds": 187.3,
+  "machine": {
+    "cpu": "AMD EPYC",
+    "kernel": "7.0.0-44-generic",
+    "core": "cpu7",
+    "quietBefore": {
+      "cpu0": 0.007,
+      "cpu1": 0.003,
+      "cpu2": 0.01,
+      "cpu3": 0.01,
+      "cpu4": 0.003,
+      "cpu5": 0.003,
+      "cpu6": 0.01,
+      "cpu7": 0.003
+    },
+    "busyDuring": {
+      "cpu0": 0.015,
+      "cpu1": 0.012,
+      "cpu2": 0.01,
+      "cpu3": 0.012,
+      "cpu4": 0.012,
+      "cpu5": 0.012,
+      "cpu6": 0.012,
+      "cpu7": 0.996
+    },
+    "stealTicks": 28
+  },
+  "raw": {
+    "aa.jsonl": "67e7fbac2a7b48b0e741dcf416ab3e080153deb1380199e1c343e48f6bc20cfb",
+    "ab.jsonl": "a23313f031f76d0f4d86ef67dc12c37b172b154a0ed90c8e661bbc3eb27c8953"
+  }
+}

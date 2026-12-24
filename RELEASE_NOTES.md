@@ -64,7 +64,18 @@ Passing this selection does not show general Ethereum equivalence.
 
 ## Compared with REVM
 
-The [comparison report](evidence/comparison/report.md) is the place for speed and language comparisons, their method and their limits. These notes make no such claim. REVM remains a valid choice.
+**REVM remains the recommended default.** The [comparison report](evidence/comparison/report.md) has the method, failed runs and limits.
+
+- **Speed:** in the one clean run of four attempts, BEVM took about 2.0 times as long as REVM on a loop. It was faster on three tiny frames, where setup cost dominates. Transactions were not timed.
+- **Safety:** Blood and Rust compilers caught the same 4 of 7 planted faults.
+- **Agent work:** on two small tasks Rust was quicker to write and build. Blood programs were about 35% smaller.
+
+## Before any release
+
+- **Gates:** all nine are open. Only their named owners can close them.
+- **Licence:** BEVM has none, and the notices of linked dependencies are not collected. See the [release process](docs/release.md#limits).
+- **Review:** no independent security review or sign-off exists.
+- **Package:** the host must replay and pack the final merged commit. Its checksums belong in #45, not here.
 
 ## What you have to trust
 

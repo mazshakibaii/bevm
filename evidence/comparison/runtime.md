@@ -1,5 +1,7 @@
 # #45 · Does current BEVM cost more per frame than the pinned REVM?
 
+> **Shared machine only.** A later run on a dedicated VM finished cleanly. It is reported separately in the [comparison report](report.md#1-running-evm-code).
+
 24 December 2026 · base 0b40106 · measured commit 6a5ba1c · [rule](../../experiments/comparison/runtime/RULE.md) · about 15 minutes elapsed, over the 13 minute cap. Reviewer: **pending**.
 
 **Inconclusive. There is no usable BEVM/REVM ratio.** run-01 failed its REVM control. run-02, the one allowed retry, passed the control, but the operator's 150 s time limit killed it at BEVM pair 47 of 50. The rule allows no third run.
@@ -42,4 +44,4 @@ taskset -c 7 python3 -B experiments/comparison/runtime/run.py /tmp/b45 /tmp/run4
 
 ## Next decision
 
-Quote no BEVM/REVM time. A new attempt needs a new rule, a dedicated core and enough time to finish. Nothing here covers transactions, state, blocks, arm64, language effects or adoption.
+Quote no BEVM/REVM time from these runs. A new attempt needs a new rule, a dedicated core and enough time to finish. Nothing here covers transactions, state, blocks, arm64, language effects or adoption.
