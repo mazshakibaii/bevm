@@ -1,0 +1,301 @@
+/// These call `call_op` directly. No callee runs here.
+/// Gas sums are written out from EIP-150, 2929 and the Yellow Paper memory cost, not taken from the implementation.
+namespace bevm
+
+priv const CG_SELF: u64 = 0xaa
+priv const CG_TARGET: u64 = 0xbb
+
+priv fn cg_try(mut f: Frame, fork: Fork, op: u8, is_static: bool, mut s: State) -> Result<CallRequest, Halt> {
+    let ctx = CallContext { address: Word.of(CG_SELF), caller: Word.of(0xcc), value: Word.of(0), is_static }
+    try call_op(mut f, fork, op, ctx, mut s)
+}
+
+/// An incomplete state that knows only the target, which has balance 1 and no code.
+priv fn cg_state() -> State {
+    let s = State.new(false)
+    s.load_account(Word.of(CG_TARGET), .Some(Account { nonce: 0, balance: Word.of(1), code: [] }))
+    s
+}
+
+/// A frame whose stack holds `operands`, given in pop order.
+priv fn cg_frame(gas: u64, operands: [Word]) -> Frame {
+    let f = Frame.new(gas)
+    for i in 0..operands.len() { f.stack.push(operands[operands.len() - 1 - i]) }
+    f
+}
+
+test "a cold call charges the access and the callee gas" {
+    let s = cg_state()
+    let zero = Word.of(0)
+    // 2600 access + 1000 passed on = 3600.
+    let f = cg_frame(10000, [Word.of(1000), Word.of(CG_TARGET), zero, zero, zero, zero, zero])
+    let got = cg_try(mut f, .Osaka, 0xf1, false, mut s)
+    let want = CallRequest {
+        op: 0xf1
+        gas: 1000
+        target: Word.of(CG_TARGET)
+        value: zero
+        input_at: 0
+        input_size: 0
+        output_at: 0
+        output_size: 0
+    }
+    assert got == .Ok(want)
+    assert f.gas == 6400
+    assert f.stack.is_empty()
+}
+
+/// Operands in pop order. `value` is left out for DELEGATECALL and STATICCALL.
+priv fn cg_operands(op: u8, gas: Word, target: Word, value: u64, ranges: [u64]) -> Vec<Word> {
+    let out: Vec<Word> = [gas, target]
+    if op == 0xf1 || op == 0xf2 { out.push(Word.of(value)) }
+    for r in ranges { out.push(Word.of(r)) }
+    out
+}
+
+/// Call a cold 0xbb. Checks the caller's gas left and the callee's gas.
+priv fn cg_price(op: u8, gas: u64, operand: Word, value: u64, ranges: [u64], left: u64, callee: u64) {
+    let s = cg_state()
+    let f = cg_frame(gas, cg_operands(op, operand, Word.of(CG_TARGET), value, ranges))
+    let got = cg_try(mut f, .Osaka, op, false, mut s)
+    let .Ok(r) = got else {
+        assert false
+        return
+    }
+    assert r.op == op && r.target == Word.of(CG_TARGET) && r.value == Word.of(value)
+    assert r.gas == callee
+    assert f.gas == left
+    assert f.stack.is_empty()
+}
+
+/// The halt from calling `target` with no callee gas and empty ranges.
+priv fn cg_halt(gas: u64, fork: Fork, op: u8, target: Word, value: u64, is_static: bool, mut s: State) -> Option<Halt> {
+    let f = cg_frame(gas, cg_operands(op, Word.of(0), target, value, [0, 0, 0, 0]))
+    cg_try(mut f, fork, op, is_static, mut s).err()
+}
+
+priv fn cg_ops() -> Vec<u8> { [0xf1, 0xf2, 0xf4, 0xfa] }
+
+priv fn cg_value_ops() -> Vec<u8> { [0xf1, 0xf2] }
+
+priv fn cg_max() -> Word {
+    Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+}
+
+test "exactly the four call opcodes are claimed" {
+    let claimed: Vec<u8> = [0xf1, 0xf2, 0xf4, 0xfa]
+    for i in 0..256 {
+        let op = i.to_u8()
+        assert is_call_op(op) == claimed.contains(op)
+    }
+}
+
+test "each opcode pops its own operands and pays for a cold then a warm target" {
+    for op in cg_ops() {
+        cg_price(op, 2600, Word.of(0), 0, [0, 0, 0, 0], 0, 0)
+        let s = cg_state()
+        let bb = Word.of(CG_TARGET)
+        assert cg_halt(2599, .Osaka, op, bb, 0, false, mut s) == .Some(.OutOfGas)
+        let warm = cg_state()
+        warm.warm_account(bb)
+        assert cg_halt(100, .Osaka, op, bb, 0, false, mut warm) == .None
+        assert cg_halt(99, .Osaka, op, bb, 0, false, mut warm) == .Some(.OutOfGas)
+    }
+}
+
+test "a missing operand is a stack underflow" {
+    for op in cg_ops() {
+        let s = cg_state()
+        let operands = cg_operands(op, Word.of(0), Word.of(CG_TARGET), 0, [0, 0, 0])
+        let f = cg_frame(10000, operands)
+        assert cg_try(mut f, .Osaka, op, false, mut s) == .Err(.StackUnderflow)
+    }
+}
+
+test "the callee gets at most all but one 64th" {
+    // 9000 - 2600 = 6400 left after the access. 6400 / 64 = 100 stays, 6300 is the most to pass on.
+    for op in cg_ops() {
+        cg_price(op, 9000, cg_max(), 0, [0, 0, 0, 0], 100, 6300)
+        // Only the top limb is set: the operand is compared as a full word.
+        cg_price(op, 9000, Word { a: 1, b: 0, c: 0, d: 0 }, 0, [0, 0, 0, 0], 100, 6300)
+        cg_price(op, 9000, Word.of(6301), 0, [0, 0, 0, 0], 100, 6300)
+        cg_price(op, 9000, Word.of(6300), 0, [0, 0, 0, 0], 100, 6300)
+        cg_price(op, 9000, Word.of(6299), 0, [0, 0, 0, 0], 101, 6299)
+    }
+    // 2663 - 2600 = 63, and 63 / 64 = 0, so everything may go.
+    cg_price(0xf1, 2663, cg_max(), 0, [0, 0, 0, 0], 0, 63)
+}
+
+test "value costs 9000 and adds a free stipend" {
+    // 2600 + 9000 = 11600.
+    for op in cg_value_ops() {
+        cg_price(op, 11600, Word.of(0), 1, [0, 0, 0, 0], 0, 2300)
+        // 18000 - 11600 = 6400, so 6300 + 2300 = 8600 for the callee.
+        cg_price(op, 18000, cg_max(), 1, [0, 0, 0, 0], 100, 8600)
+        let s = cg_state()
+        assert cg_halt(11599, .Osaka, op, Word.of(CG_TARGET), 1, false, mut s) == .Some(.OutOfGas)
+    }
+}
+
+test "a value call to an absent or empty account pays for a new account" {
+    let bb = Word.of(CG_TARGET)
+    for empty in [false, true] {
+        let s = State.new(true)
+        if empty { s.load_account(bb, .Some(Account { nonce: 0, balance: Word.of(0), code: [] })) }
+        // 2600 + 9000 + 25000 = 36600 cold, then 34100 warm.
+        assert cg_halt(36599, .Osaka, 0xf1, bb, 1, false, mut s) == .Some(.OutOfGas)
+        assert cg_halt(34100, .Osaka, 0xf1, bb, 1, false, mut s) == .None
+        assert cg_halt(34099, .Osaka, 0xf1, bb, 1, false, mut s) == .Some(.OutOfGas)
+        // CALLCODE keeps the value: 100 + 9000. A call without value creates nothing: 100.
+        assert cg_halt(9100, .Osaka, 0xf2, bb, 1, false, mut s) == .None
+        assert cg_halt(100, .Osaka, 0xf1, bb, 0, false, mut s) == .None
+    }
+}
+
+test "a nonce, a balance or code each make the account exist" {
+    let bb = Word.of(CG_TARGET)
+    for i in 0..3 {
+        let account = Account {
+            nonce: if i == 0 { 1 } else { 0 }
+            balance: if i == 1 { Word { a: 1, b: 0, c: 0, d: 0 } } else { Word.of(0) }
+            code: if i == 2 { [0] } else { [] }
+        }
+        let s = State.new(false)
+        s.load_account(bb, .Some(move account))
+        assert cg_halt(11600, .Osaka, 0xf1, bb, 1, false, mut s) == .None
+    }
+}
+
+test "both ranges are paid for before the 64th is taken" {
+    for op in cg_ops() {
+        // Input ends at 33: 2 words, 6 gas. Output ends at 96: 3 words, 9 gas in all. 2600 + 9 = 2609.
+        cg_price(op, 2609, Word.of(0), 0, [1, 32, 64, 32], 0, 0)
+        // The larger range first costs the same.
+        cg_price(op, 2609, Word.of(0), 0, [64, 32, 1, 32], 0, 0)
+        // 9009 - 2609 = 6400.
+        cg_price(op, 9009, cg_max(), 0, [1, 32, 64, 32], 100, 6300)
+    }
+    // 1024 words: 3 * 1024 + 1024 * 1024 / 512 = 5120.
+    cg_price(0xf1, 7720, Word.of(0), 0, [0, 0, 0, 32768], 0, 0)
+}
+
+test "the request carries both ranges and memory covers them" {
+    let s = cg_state()
+    let f = cg_frame(10000, cg_operands(0xfa, Word.of(0), Word.of(CG_TARGET), 0, [3, 5, 40, 30]))
+    let got = cg_try(mut f, .Osaka, 0xfa, true, mut s)
+    let .Ok(r) = got else {
+        assert false
+        return
+    }
+    assert r.input_at == 3 && r.input_size == 5
+    assert r.output_at == 40 && r.output_size == 30
+    // 40 + 30 = 70 bytes round up to 96.
+    assert f.memory.len() == 96
+}
+
+test "an empty range ignores its offset and memory bounds hold" {
+    let s = cg_state()
+    let zero = Word.of(0)
+    let bb = Word.of(CG_TARGET)
+    let f = cg_frame(2600, [zero, bb, cg_max(), zero, cg_max(), zero])
+    let got = cg_try(mut f, .Osaka, 0xf4, false, mut s)
+    let .Ok(r) = got else {
+        assert false
+        return
+    }
+    assert r.input_at == 0 && r.output_at == 0 && f.memory.is_empty()
+    // An unpayable offset or size, in either range, is OutOfGas and allocates nothing.
+    let one = Word.of(1)
+    let high = Word { a: 0, b: 0, c: 1, d: 0 }
+    for big in [cg_max(), high, Word.of(std.u64.MAX)] {
+        for ranges in [[big, one, zero, zero], [zero, big, zero, zero], [zero, zero, big, one], [zero, zero, zero, big]] {
+            let g = cg_frame(std.u64.MAX, [zero, bb, ranges[0], ranges[1], ranges[2], ranges[3]])
+            assert cg_try(mut g, .Osaka, 0xfa, false, mut s) == .Err(.OutOfGas)
+            assert g.memory.is_empty()
+        }
+    }
+    // 64 MiB is this engine's limit. One byte more is paid for but refused.
+    let g = cg_frame(std.u64.MAX, [zero, bb, zero, zero, Word.of(67108864), one])
+    assert cg_try(mut g, .Osaka, 0xfa, false, mut s) == .Err(.Unsupported { op: 0xfa })
+    assert g.memory.is_empty()
+}
+
+test "only a CALL with value is a static violation" {
+    let bb = Word.of(CG_TARGET)
+    let s = cg_state()
+    // Before any charge or warming, even with no gas.
+    assert cg_halt(0, .Osaka, 0xf1, bb, 1, true, mut s) == .Some(.StaticViolation)
+    assert s.warm_account(bb)
+    assert cg_halt(100, .Osaka, 0xf1, bb, 0, true, mut s) == .None
+    assert cg_halt(9100, .Osaka, 0xf2, bb, 1, true, mut s) == .None
+    assert cg_halt(100, .Osaka, 0xf4, bb, 0, true, mut s) == .None
+    assert cg_halt(100, .Osaka, 0xfa, bb, 0, true, mut s) == .None
+}
+
+test "precompiles are 0x01 to 0x11 and 0x100 from Osaka" {
+    for fork in [Fork.Prague, Fork.Osaka] {
+        for i in 0..0x200 {
+            assert is_precompile(fork, Word.of(i)) == (i >= 1 && i <= 17 || i == 256 && fork == .Osaka)
+        }
+        assert !is_precompile(fork, Word { a: 0, b: 1, c: 0, d: 1 })
+        assert !is_precompile(fork, Word { a: 0, b: 0, c: 1, d: 1 })
+    }
+}
+
+test "targets this engine cannot run are unsupported" {
+    let bb = Word.of(CG_TARGET)
+    let delegated: Vec<u8> = [0xef, 1, 0]
+    for _ in 0..20 { delegated.push(0x11) }
+    for op in cg_ops() {
+        let refused: Option<Halt> = .Some(.Unsupported { op })
+        let known = State.new(true)
+        assert cg_halt(50000, .Prague, op, Word.of(1), 0, false, mut known) == refused
+        assert cg_halt(50000, .Prague, op, Word.of(17), 0, false, mut known) == refused
+        assert cg_halt(50000, .Osaka, op, Word.of(256), 0, false, mut known) == refused
+        assert cg_halt(50000, .Prague, op, Word.of(256), 0, false, mut known) == .None
+        // The top 96 bits of an address operand are ignored, so this is 0x01.
+        assert cg_halt(50000, .Prague, op, Word { a: 1, b: 1 << 32, c: 0, d: 1 }, 0, false, mut known) == refused
+        let unlisted = State.new(false)
+        assert cg_halt(2600, .Osaka, op, bb, 0, false, mut unlisted) == refused
+        // The access is paid for before the missing account is noticed.
+        let cold = State.new(false)
+        assert cg_halt(2599, .Osaka, op, bb, 0, false, mut cold) == .Some(.OutOfGas)
+        let s = State.new(false)
+        s.load_account(bb, .Some(Account { nonce: 1, balance: Word.of(0), code: delegated.clone() }))
+        assert cg_halt(50000, .Osaka, op, bb, 0, false, mut s) == refused
+    }
+}
+
+test "code that only looks like a delegation is called" {
+    let bb = Word.of(CG_TARGET)
+    // 22 and 24 bytes with the prefix, then 23 bytes with another version.
+    for i in 0..3 {
+        let code: Vec<u8> = [0xef, 1, if i == 2 { 1 } else { 0 }]
+        let rest: u64 = if i == 0 { 19 } else if i == 1 { 21 } else { 20 }
+        for _ in 0..rest { code.push(0x11) }
+        let s = State.new(false)
+        s.load_account(bb, .Some(Account { nonce: 1, balance: Word.of(0), code: move code }))
+        assert cg_halt(2600, .Osaka, 0xf1, bb, 0, false, mut s) == .None
+    }
+}
+
+test "an outer rollback undoes the warming of a child that succeeded" {
+    let bb = Word.of(CG_TARGET)
+    let s = cg_state()
+    let outer = s.checkpoint()
+    let child = s.checkpoint()
+    assert cg_halt(2600, .Osaka, 0xfa, bb, 0, false, mut s) == .None
+    let released = try {
+        s.release(child)?
+        true
+    } catch { StaleCheckpoint {} => false }
+    assert released
+    // Still warm after the child commits.
+    assert cg_halt(100, .Osaka, 0xfa, bb, 0, false, mut s) == .None
+    let undone = try {
+        s.rollback(outer)?
+        true
+    } catch { StaleCheckpoint {} => false }
+    assert undone
+    assert cg_halt(2599, .Osaka, 0xfa, bb, 0, false, mut s) == .Some(.OutOfGas)
+}
