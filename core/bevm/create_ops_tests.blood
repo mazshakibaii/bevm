@@ -1,0 +1,234 @@
+/// CREATE and CREATE2 inside a frame. Addresses are the EIP-1014 examples and a published CREATE sequence.
+/// Gas is summed by hand from EIP-150, 2929 and 3860 and the Yellow Paper prices.
+namespace bevm
+
+/// This account made CO_FIRST with nonce 0 and CO_SECOND with nonce 1.
+priv const CO_ME: Word = Word { a: 0, b: 0x6ac7ea33, c: 0xf8831ea9dcc53393, d: 0xaaa88b25a785dbf0 }
+priv const CO_FIRST: Word = Word { a: 0, b: 0xcd234a47, c: 0x1b72ba2f1ccf0a70, d: 0xfcaba648a5eecd8d }
+priv const CO_SECOND: Word = Word { a: 0, b: 0x343c43a3, c: 0x7d37dff08ae8c4a1, d: 0x1544c718abb4fcf8 }
+/// EIP-1014 example 2: this creator, salt 0 and init code 0x00 give CO_SALTED.
+priv const CO_BEEF: Word = Word { a: 0, b: 0xdeadbeef, c: 0, d: 0 }
+priv const CO_SALTED: Word = Word { a: 0, b: 0xb928f69b, c: 0xb1d91cd65274e3c7, d: 0x9d8986362984fda3 }
+
+/// Deploy or revert with the one byte 0x5b. 3 + 2 + 3 + 3 + 3 + 2 = 16 gas.
+priv const CO_DEPLOY: [u8; 8] = [0x60, 0x5b, 0x5f, 0x53, 0x60, 1, 0x5f, 0xf3]
+priv const CO_REVERT: [u8; 8] = [0x60, 0x5b, 0x5f, 0x53, 0x60, 1, 0x5f, 0xfd]
+
+priv fn co_ctx(address: Word, is_static: bool) -> CallContext {
+    CallContext { address, caller: Word.of(0xcc), value: Word.of(9), is_static }
+}
+
+priv fn co_try(mut f: Frame, op: u8, address: Word, is_static: bool, mut s: State) -> Result<CreateRequest, Halt> {
+    try create_op(mut f, op, co_ctx(address, is_static), mut s)
+}
+
+/// `address` has nonce 1 and balance 10. Every other account is absent.
+priv fn co_state(address: Word) -> State {
+    let s = State.new(true)
+    s.load_account(address, hx_account(1, 10, []))
+    s
+}
+
+/// Create with `init`, at most 32 bytes, and salt 0. Return the pushed word and RETURNDATASIZE.
+/// 3 + 2 + 6 + 9 = 20 gas, or 22 for CREATE2, then 32002 or 32008, then 2 + 3 + 2 + 3 + 6 + 3 + 2 = 21.
+priv fn co_code(op: u8, init: [u8], value: u8) -> Vec<u8> {
+    let size = init.len().to_u8()
+    let code = hx_join([0x5f + size], init)
+    cl_then(mut code, [0x5f, 0x52])
+    if op == 0xf5 { code.push(0x5f) }
+    cl_then(mut code, [0x60, size, 0x60, 32 - size, 0x60, value, op, 0x5f, 0x52, 0x3d, 0x60, 32, 0x52, 0x60, 64, 0x5f, 0xf3])
+    code
+}
+
+/// An outer checkpoint must still close, so the run leaves none open.
+priv fn co_run(address: Word, code: [u8], mut s: State) -> Outcome {
+    let outer = s.checkpoint()
+    let done = execute_calls(Frame.new(100000), .Osaka, code, co_ctx(address, false), hx_env(1000), mut s)
+    assert (try s.release(outer)).is_ok()
+    done
+}
+
+/// The nonce, balance and code length. 999 three times when absent.
+priv fn co_account(s: State, address: Word) -> [u64; 3] {
+    let found = s.account(address) catch { Missing {} => .None }
+    let .Some(account) = found else { return [999, 999, 999] }
+    [account.nonce, account.balance.d, account.code.len()]
+}
+
+test "a create opcode pays for memory and init code and keeps one 64th" {
+    let s = co_state(CO_ME)
+    let f = cg_frame(100000, [Word.of(5), Word.of(1), Word.of(33)])
+    f.memory = [1, 2, 3]
+    f.memory.resize_u8(32, 7)
+    let .Ok(got) = co_try(mut f, 0xf0, CO_ME, false, mut s) else { assert false; return }
+    // 32000, 3 for the second memory word and 2 * 2 leave 67993. One 64th is 1062.
+    assert got.op == 0xf0 && got.gas == 66931 && f.gas == 1062
+    assert got.value == Word.of(5) && got.address == CO_SECOND
+    assert got.init.len() == 33 && got.init[0] == 2 && got.init[1] == 3 && got.init[30] == 7 && got.init[31] == 0
+    assert f.stack.is_empty() && f.memory.len() == 64
+    // The frame loop warms the address and raises the nonce.
+    assert s.journal.is_empty()
+}
+
+test "CREATE2 also pays for hashing and uses the salt" {
+    // EIP-1014 examples: creator, salt, init code, address.
+    let s = co_state(CO_BEEF)
+    let f = cg_frame(100000, [Word.of(0), Word.of(0), Word.of(1), Word.of(0)])
+    let .Ok(got) = co_try(mut f, 0xf5, CO_BEEF, false, mut s) else { assert false; return }
+    // 32000 + 3 memory + 2 init + 6 hash leave 67989. One 64th is 1062.
+    assert got.address == CO_SALTED && got.gas == 66927 && f.gas == 1062
+    let g = cg_frame(100000, [Word.of(0), Word.of(0), Word.of(4), Word.of(0xcafebabe)])
+    g.memory = [0xde, 0xad, 0xbe, 0xef]
+    g.memory.resize_u8(32, 0)
+    // The creator is unknown. CREATE2 does not need its nonce.
+    let t = State.new(false)
+    let .Ok(other) = co_try(mut g, 0xf5, Word.of(0xdeadbeef), false, mut t) else { assert false; return }
+    assert other.address == Word { a: 0, b: 0x60f3f640, c: 0xa8508fc6a86d45df, d: 0x051962668e1e8ac7 }
+}
+
+test "a create opcode refuses static frames, long init code, missing gas and an unknown nonce" {
+    for op in [0xf0u8, 0xf5] {
+        let zero = Word.of(0)
+        let s = co_state(CO_ME)
+        let f = cg_frame(100000, [zero, zero, zero, zero])
+        assert co_try(mut f, op, CO_ME, true, mut s) is .Err(.StaticViolation)
+        // 49152 bytes are 1536 words: 32000 + 4608 + 4608 memory + 3072 init, and 9216 for the CREATE2 hash.
+        let cost: u64 = if op == 0xf0 { 44288 } else { 53504 }
+        let exact = cg_frame(cost, [zero, zero, Word.of(49152), zero])
+        assert co_try(mut exact, op, CO_ME, false, mut s) is .Ok(_)
+        assert exact.gas == 0
+        let short = cg_frame(cost - 1, [zero, zero, Word.of(49152), zero])
+        assert co_try(mut short, op, CO_ME, false, mut s) is .Err(.OutOfGas)
+        for size in [Word.of(49153), Word { a: 1, b: 0, c: 0, d: 0 }] {
+            let long = cg_frame(10000000, [zero, zero, size, zero])
+            assert co_try(mut long, op, CO_ME, false, mut s) is .Err(.OutOfGas)
+        }
+        let few = cg_frame(100000, [zero, zero])
+        assert co_try(mut few, op, CO_ME, false, mut s) is .Err(.StackUnderflow)
+    }
+    let unknown = State.new(false)
+    let f = cg_frame(100000, [Word.of(0), Word.of(0), Word.of(0)])
+    assert co_try(mut f, 0xf0, CO_ME, false, mut unknown) is .Err(.Unsupported { op: 0xf0 })
+}
+
+test "a creation deploys code and pushes its address" {
+    let s = co_state(CO_ME)
+    let done = co_run(CO_ME, co_code(0xf0, CO_DEPLOY, 4), mut s)
+    assert done.halt == Halt.Return && immediate(done.output, 0, 32) == CO_SECOND
+    assert done.output[63] == 0
+    // 16 to run and 200 for one byte of code.
+    assert done.gas_left == 100000 - 20 - 32002 - 216 - 21
+    assert co_account(s, CO_ME) == [2, 6, 0] && co_account(s, CO_SECOND) == [1, 4, 1]
+    assert s.warm_accounts.contains(CO_SECOND) && s.created.contains(CO_SECOND)
+
+    let t = co_state(CO_BEEF)
+    let salted = co_run(CO_BEEF, co_code(0xf5, [0x00], 0), mut t)
+    assert immediate(salted.output, 0, 32) == CO_SALTED
+    assert salted.gas_left == 100000 - 22 - 32008 - 21
+    assert co_account(t, CO_BEEF) == [2, 10, 0] && co_account(t, CO_SALTED) == [1, 0, 0]
+}
+
+test "a failed creation pushes 0 and keeps the nonce and the warm address" {
+    // Gas before the child is 100000 - 20 - 32002 = 67978. One 64th is 1062 and the tail costs 21.
+    // Init code, RETURNDATASIZE, gas left. The third deploys 0xef, the fourth 24577 bytes.
+    let inits: Vec<Vec<u8>> = [
+        CO_REVERT.to_vec(), [0xfe], [0x60, 0xef, 0x5f, 0x53, 0x60, 1, 0x5f, 0xf3], [0x61, 0x60, 0x01, 0x5f, 0xf3]
+    ]
+    for i in 0..inits.len() {
+        let s = co_state(CO_ME)
+        let done = co_run(CO_ME, co_code(0xf0, inits[i], 4), mut s)
+        assert done.halt == Halt.Return && immediate(done.output, 0, 32) == Word.of(0)
+        assert done.output[63] == (if i == 0 { 1 } else { 0 })
+        assert done.gas_left == (if i == 0 { 67978 - 16 - 21 } else { 1062 - 21 })
+        assert co_account(s, CO_ME) == [2, 10, 0] && co_account(s, CO_SECOND) == [999, 999, 999]
+        assert s.warm_accounts.contains(CO_SECOND) && !s.created.contains(CO_SECOND)
+    }
+}
+
+test "a creation that cannot start gives its gas back and changes nothing" {
+    // Too little balance, then a nonce that cannot rise.
+    for nonce in [1u64, std.u64.MAX] {
+        let s = State.new(true)
+        s.load_account(CO_ME, hx_account(nonce, 10, []))
+        let done = co_run(CO_ME, co_code(0xf0, CO_DEPLOY, if nonce == 1 { 11 } else { 0 }), mut s)
+        assert done.halt == Halt.Return && immediate(done.output, 0, 32) == Word.of(0)
+        assert done.gas_left == 100000 - 20 - 32002 - 21
+        assert co_account(s, CO_ME) == [nonce, 10, 0]
+        assert s.journal.is_empty() && s.warm_accounts.len() == 0
+    }
+}
+
+test "a collision spends the child gas and raises the nonce" {
+    let s = co_state(CO_ME)
+    s.load_account(CO_SECOND, hx_account(1, 3, []))
+    let done = co_run(CO_ME, co_code(0xf0, CO_DEPLOY, 4), mut s)
+    assert done.halt == Halt.Return && immediate(done.output, 0, 32) == Word.of(0)
+    assert done.output[63] == 0 && done.gas_left == 1062 - 21
+    assert co_account(s, CO_ME) == [2, 10, 0] && co_account(s, CO_SECOND) == [1, 3, 0]
+    assert s.warm_accounts.contains(CO_SECOND)
+}
+
+test "init code runs as the new account without call data" {
+    let s = co_state(CO_ME)
+    // SSTORE ADDRESS at 0, CALLER at 1, CALLVALUE at 2 and CALLDATASIZE + 7 at 3.
+    let init: [u8; 18] = [
+        0x30, 0x5f, 0x55, 0x33, 0x60, 1, 0x55, 0x34, 0x60, 2, 0x55, 0x36, 0x60, 7, 0x01, 0x60, 3, 0x55
+    ]
+    let code = co_code(0xf0, init, 4)
+    let outer = s.checkpoint()
+    let f = Frame.with_buffers(1000000, [1, 2, 3], [])
+    let done = execute_calls(move f, .Osaka, code, co_ctx(CO_ME, false), hx_env(1000), mut s)
+    assert (try s.release(outer)).is_ok()
+    assert immediate(done.output, 0, 32) == CO_SECOND
+    let want = [CO_SECOND, CO_ME, Word.of(4), Word.of(7)]
+    for i in 0..4 {
+        let slot = s.slot(StorageKey { address: CO_SECOND, slot: Word.of(i) }) catch { Missing {} => return }
+        assert slot.current == want[i]
+    }
+}
+
+test "a revert of the creator undoes the creation and its nonce" {
+    let s = co_state(CO_ME)
+    let code = co_code(0xf0, CO_DEPLOY, 4)
+    code[code.len() - 1] = 0xfd
+    let done = co_run(CO_ME, code, mut s)
+    assert done.halt == Halt.Revert && immediate(done.output, 0, 32) == CO_SECOND
+    assert co_account(s, CO_ME) == [1, 10, 0] && co_account(s, CO_SECOND) == [999, 999, 999]
+    assert s.journal.is_empty() && s.created.len() == 0
+}
+
+test "an unsupported halt in init code stops the run and undoes everything" {
+    let s = co_state(CO_ME)
+    // BLOCKHASH of block 999, whose hash the environment does not have.
+    let init: [u8; 4] = [0x61, 0x03, 0xe7, 0x40]
+    let done = co_run(CO_ME, co_code(0xf0, init, 4), mut s)
+    assert done.halt == Halt.Unsupported { op: 0x40 } && done.gas_left == 0 && done.output.is_empty()
+    assert co_account(s, CO_ME) == [1, 10, 0] && s.journal.is_empty()
+}
+
+/// Start an empty creation from a frame with 50 gas left, stale return data and `held` bytes already suspended.
+priv fn co_start(mut run: ActiveCall, depth: u64, held: u64, mut s: State) -> Result<Turn, Halt> {
+    let request = CreateRequest { op: 0xf0, gas: 1000, value: Word.of(0), address: CO_SECOND, init: [] }
+    try start_create(mut run, move request, depth, held, 100, mut s)
+}
+
+test "a creation obeys the depth and held limits" {
+    let s = co_state(CO_ME)
+    let run = ActiveCall {
+        frame: Frame.with_buffers(50, [], [1, 2])
+        code: []
+        ctx: co_ctx(CO_ME, false)
+        mark: s.checkpoint()
+        output_at: 0
+        output_size: 0
+        created: .None
+    }
+    // Depth comes before the held limit.
+    assert co_start(mut run, 1024, 101, mut s) is .Ok(.Continue)
+    assert run.frame.gas == 1050 && run.frame.returndata.is_empty()
+    assert run.frame.stack.len() == 1 && run.frame.stack[0] == Word.of(0)
+    assert co_start(mut run, 1023, 101, mut s) is .Err(.Unsupported { op: 0xf0 })
+    assert s.journal.is_empty()
+    assert co_start(mut run, 1023, 100, mut s) is .Ok(.Start { callee: _ })
+    assert co_account(s, CO_ME) == [2, 10, 0]
+}
