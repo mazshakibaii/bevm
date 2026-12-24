@@ -1,7 +1,7 @@
 /// Synthetic EIP-1153 model: four transient slots under nested child scopes.
 namespace transient
 
-/// Runs valid commands and returns one digit per read, or `-` when there are none.
+/// Runs valid commands and returns one digit per read or take, or `-` when there are none.
 pub fn run(commands: str) -> str {
     // Top level plus four children, four slots each. Opening a child copies its parent.
     let slots: [u8; 20] = [0; 20]
@@ -14,9 +14,11 @@ pub fn run(commands: str) -> str {
         if op == 'W' {
             slots[base + slot_at(commands, i)] = commands.byte(i + 1) - '0'
             i += 2
-        } else if op == 'R' {
-            let value = slots[base + slot_at(commands, i)]
+        } else if op == 'R' || op == 'T' {
+            let slot = base + slot_at(commands, i)
+            let value = slots[slot]
             out.push("$value")
+            if op == 'T' { slots[slot] = 0 }
             i += 1
         } else if op == 'B' {
             for s in 0..4 { slots[base + 4 + s] = slots[base + s] }
