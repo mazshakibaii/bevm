@@ -1,0 +1,89 @@
+/// One synthetic block, run many times from the same prestate. Only execution and commits are timed.
+/// Keep the timed region equal to that of the REVM adapter in experiments/workloads.
+namespace workloads
+
+/// The workload is outside the shared shape, a transaction did not succeed, or two runs differ.
+pub struct Refused { pub reason: str }
+
+/// `tx_parse` sets the other fields to constants.
+priv fn same_env(a: bevm.Env, b: bevm.Env) -> bool {
+    a.number == b.number && a.timestamp == b.timestamp && a.beneficiary == b.beneficiary
+        && a.gas_limit == b.gas_limit && a.base_fee == b.base_fee && a.prevrandao == b.prevrandao
+        && a.blob_base_fee == b.blob_base_fee
+}
+
+priv fn same(a: bevm.Receipt, b: bevm.Receipt) -> bool {
+    a.success == b.success && a.gas_used == b.gas_used && a.output == b.output && a.logs == b.logs
+}
+
+/// Transactions in block order, never empty. The first one holds the prestate and the environment of all.
+pub fn load(text: str) -> Vec<bevm.TxCase> fails { Refused, bevm.TxUnsupported, std.json.Bad, std.Malformed } {
+    let block: Vec<bevm.TxCase> = []
+    let seen: Set<str> = Set.new()
+    for line in text.lines() {
+        let c = bevm.tx_parse(line)?
+        if !seen.insert(c.id.clone()) { fail Refused { reason: "repeated id ${c.id}" } }
+        if c.tx.kind != 0 || c.tx.access_list.len() != 0 || c.tx.to.is_none() {
+            fail Refused { reason: "${c.id} is not a type 0 call without an access list" }
+        }
+        if !block.is_empty() {
+            if c.state.accounts.len() != 0 { fail Refused { reason: "${c.id} has its own prestate" } }
+            if !same_env(block[0].env, c.env) { fail Refused { reason: "${c.id} has another environment" } }
+        }
+        block.push(move c)
+    }
+    if block.is_empty() { fail Refused { reason: "no transactions" } }
+    block
+}
+
+pub struct Reference {
+    pub receipts: Vec<bevm.Receipt>
+    /// One reply line for each transaction, with the state after it.
+    pub replies: str
+    /// The last of those lines, which holds the final state.
+    pub last: str
+    pub gas_used: u64
+}
+
+/// The untimed pass that every timed one must repeat. It is also the warm-up.
+pub fn reference(block: [bevm.TxCase]) -> Reference fails { Refused, bevm.TxInvalid, bevm.TxUnsupported } {
+    let state = block[0].state.clone()
+    let env = block[0].env.clone()
+    let out = Reference { receipts: [], replies: "", last: "", gas_used: 0 }
+    for c in block {
+        // A block has room for a transaction only while its whole gas limit fits.
+        if out.gas_used + c.tx.gas_limit > env.gas_limit {
+            fail Refused { reason: "${c.id} does not fit in the block" }
+        }
+        let r = bevm.tx_apply(c.tx, mut env, mut state)?
+        if !r.success { fail Refused { reason: "${c.id} did not succeed" } }
+        out.last = bevm.tx_accepted(c.id, r, state)
+        out.replies.push(out.last)
+        out.replies.push("\n")
+        out.gas_used += r.gas_used
+        out.receipts.push(move r)
+    }
+    out
+}
+
+/// Nanoseconds for `iterations` whole blocks. The copies, the checks and freeing the results are outside the timer.
+/// Every run must repeat the receipts of `want`. The last one must also end in its state.
+pub fn timed(block: [bevm.TxCase], want: Reference, iterations: u64) -> u64 fails { Refused, bevm.TxInvalid, bevm.TxUnsupported } {
+    let elapsed: u64 = 0
+    for n in 0..iterations {
+        let state = block[0].state.clone()
+        let env = block[0].env.clone()
+        let got = Vec.with_capacity<bevm.Receipt>(block.len())
+        let start = std.perf.now_ns()
+        for c in block { got.push(bevm.tx_apply(c.tx, mut env, mut state)?) }
+        elapsed += std.perf.now_ns() - start
+        for i in 0..want.receipts.len() {
+            if !same(got[i], want.receipts[i]) { fail Refused { reason: "${block[i].id} changed between runs" } }
+        }
+        let end = block.len() - 1
+        if n + 1 == iterations && bevm.tx_accepted(block[end].id, got[end], state) != want.last {
+            fail Refused { reason: "the final state changed between runs" }
+        }
+    }
+    elapsed
+}

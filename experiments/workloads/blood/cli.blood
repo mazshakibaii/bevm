@@ -1,0 +1,43 @@
+/// `bevm-bench ITERATIONS < CASE.jsonl`. Reply lines of one untimed pass, then the total time.
+namespace workloads.cli
+
+/// Everything for stdout, so a failure prints no partial result.
+priv fn answer(input: std.bytes.Bytes, iterations: u64) -> Result<str, str> {
+    try {
+        let block = workloads.load(input.to_str()?)?
+        let first = workloads.reference(block)?
+        let elapsed = workloads.timed(block, first, iterations)?
+        .Ok("${first.replies}{\"elapsedNs\":$elapsed,\"iterations\":$iterations,\"gasUsed\":${first.gas_used}}\n")
+    } catch {
+        workloads.Refused { reason } => .Err(reason)
+        bevm.TxInvalid { name } => .Err("invalid transaction: $name")
+        bevm.TxUnsupported { reason } => .Err("unsupported: $reason")
+        std.json.Bad { at, expected, .. } => .Err("bad JSON at byte $at of its line, expected $expected")
+        std.Malformed { .. } => .Err("malformed input")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let iterations = if args.len() == 1 {
+        std.num.parse_u64(args[0]) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }
+    } else {
+        0
+    }
+    if iterations == 0 {
+        std.sys.Stdio.eprintln("usage: bevm-bench ITERATIONS < CASE.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    match answer(input, iterations) {
+        .Ok(reply) => {
+            std.sys.Stdio.write_out(reply)?
+            0
+        }
+        .Err(why) => {
+            std.sys.Stdio.eprintln(why)
+            1
+        }
+    }
+}
