@@ -43,6 +43,8 @@ jobs:
         run: bash tools/ci/verify.sh
       - name: Check the pinned Blood compiler
         run: bash tools/blood/check.sh
+      - name: Install the package into a project outside the workspace
+        run: bash tools/ci/embed.sh
       - name: Package the tested revision
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: |

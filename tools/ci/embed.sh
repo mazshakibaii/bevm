@@ -13,6 +13,8 @@ mkdir "$temp/cache" "$temp/state"
 export BLOOD_DB="$temp/store" XDG_CACHE_HOME="$temp/cache" XDG_STATE_HOME="$temp/state"
 export BLOOD_OBJ_CACHE="$temp/cache/objs" BLOOD_PKG_CACHE="$temp/pkgs" BLOOD_CC=${BLOOD_CC:-clang-18}
 export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1
+# Without it, a package that `bevm` takes from this repository is refused, because the clone has a file:// address.
+export BLOOD_PKG_ALLOW_LOCAL=1
 
 tag=v$(sed -n 's/^ *version: "\(.*\)"$/\1/p' core/bevm/package.blood)
 git clone --quiet . "$temp/bevm"
