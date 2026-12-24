@@ -1,0 +1,21 @@
+# Local tool state and credentials
+.env
+.env.*
+!.env.example
+/.codex/
+.claude/settings.local.json
+.venv/
+__pycache__/
+*.py[co]
+.blood/
+.toolchains/
+.DS_Store
+target/
+node_modules/
+
+# Fixture archives, builds and machine-local evidence
+/build/
+/runs/
+/.scratch/
+fixtures.tar.gz
+*.bundle
