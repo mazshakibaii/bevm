@@ -42,6 +42,10 @@ python3 -B -m unittest discover -s tests
 python3 -B adapters/smoke.py "$BEVM_FRAME" "$REVM_FRAME" "$(mktemp -d)"
 ```
 
+[run.blood](../core/bevm/run.blood) is the fast path that `execute`, `execute_in` and `execute_calls` use for common opcodes. `Frame.step` stays the reference. Change an opcode in both, then run `blood test core/bevm/run_tests.blood` in both engines, which compares them at every gas amount. To time a change against an older commit, use the [Blood-only tools](../evidence/performance/report.md#reproduce).
+
+While developing, `blood build --dev` rebuilds in about half the time, and a second checkout can share `BLOOD_OBJ_CACHE`. Start from empty caches for evidence.
+
 Without those variables the native tests skip, so a green `verify.sh` does not show that the engine works. [EVM replay](evm-replay.md) prepares every dependency and runs the whole frozen Osaka corpus. Through these executables, opcodes that need a host, such as SLOAD and CALL, report `unsupported`. So does memory above 64 MiB. See the [evidence](../evidence/frames/report.md).
 
 The library entry `execute_in` adds state, logs and the environment. See the [host API](host-api.md) and its [evidence](../evidence/state-frames/report.md). Run `blood test` in both engines to check it. For the fixed native harness, run `blood build hosted.cli.main --release -o /path/to/bevm-hosted`, then `BEVM_HOSTED=/path/to/bevm-hosted python3 -B tests/test_vm_hosted.py`.
