@@ -1,0 +1,21 @@
+/// What a paid call opcode asks the frame loop to start.
+namespace bevm
+
+/// The caller's frame has paid for everything here, and its memory already covers both ranges.
+@derive(Eq, Show)
+pub struct CallRequest {
+    /// CALL 0xf1, CALLCODE 0xf2, DELEGATECALL 0xf4 or STATICCALL 0xfa.
+    pub op: u8
+    /// Gas the callee starts with, including any stipend.
+    pub gas: u64
+    /// The account whose code runs. It is known, has no delegation and is not a precompile.
+    pub target: Word
+    /// The value operand. Zero for DELEGATECALL and STATICCALL, which have none.
+    pub value: Word
+    /// Call data range in the caller's memory. The offset is zero when the size is zero.
+    pub input_at: u64
+    pub input_size: u64
+    /// Where the caller wants the output, under the same rule.
+    pub output_at: u64
+    pub output_size: u64
+}
