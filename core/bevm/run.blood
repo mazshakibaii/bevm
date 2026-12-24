@@ -148,14 +148,16 @@ priv fn Run.unary(mut r: Run, cost: u64, f: (Word) -> Word) -> bool {
     true
 }
 
-/// The first operand is the top of the stack.
+/// The first operand is the top of the stack. The second is lent from its place there: a copy for a function that is not
+/// inlined would load all four limbs at once, and that waits for the stores that have just written them one by one.
 @inline(always)
 priv fn Run.binary(mut r: Run, mut below: Vec<Word>, cost: u64, f: (Word, Word) -> Word) -> bool {
-    if r.gas < cost || below.is_empty() { return false }
+    let n = below.len()
+    if r.gas < cost || n == 0 { return false }
     r.gas -= cost
     let x = r.top
-    let y = below.items.pop()
-    let w = f(x, y)
+    let w = f(x, below[n - 1])
+    let _ = below.items.pop()
     r.top = w
     true
 }
@@ -163,12 +165,12 @@ priv fn Run.binary(mut r: Run, mut below: Vec<Word>, cost: u64, f: (Word, Word) 
 /// ADDMOD and MULMOD.
 @inline(always)
 priv fn Run.modular(mut r: Run, mut below: Vec<Word>, op: u8) -> bool {
-    if r.gas < 8 || below.len() < 2 { return false }
+    let n = below.len()
+    if r.gas < 8 || n < 2 { return false }
     r.gas -= 8
     let x = r.top
-    let y = below.items.pop()
-    let n = below.items.pop()
-    let w = arith_modular(op, x, y, n)
+    let w = arith_modular(op, x, below[n - 1], below[n - 2])
+    for _ in 0..2 { let _ = below.items.pop() }
     r.top = w
     true
 }

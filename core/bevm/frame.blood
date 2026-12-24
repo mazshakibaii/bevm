@@ -227,11 +227,13 @@ priv fn immediate(code: [u8], at: u64, size: u64) -> Word {
     w
 }
 
+@inline(always)
 priv fn Frame.charge(mut f: Frame, cost: u64) fails { Halt } {
     if f.gas < cost { fail Halt.OutOfGas }
     f.gas -= cost
 }
 
+@inline(always)
 priv fn Frame.pop(mut f: Frame) -> Word fails { Halt } {
     // A failing `Vec.pop` would build a result in memory in two parts, and reading the word back would stall on both.
     if f.stack.is_empty() { fail Halt.StackUnderflow }
@@ -244,8 +246,11 @@ priv fn Frame.push(mut f: Frame, w: Word) fails { Halt } {
 }
 
 // Blood keeps a private method in its own file. These let the other handler files use the frame's checks.
+// Inlined, a popped word stays in registers. That avoids the wait that `Run.binary` describes.
+@inline(always)
 priv fn charge(mut f: Frame, cost: u64) fails { Halt } { f.charge(cost)? }
 
+@inline(always)
 priv fn pop(mut f: Frame) -> Word fails { Halt } { f.pop()? }
 
 priv fn push(mut f: Frame, w: Word) fails { Halt } { f.push(w)? }
