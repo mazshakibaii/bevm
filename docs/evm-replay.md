@@ -1,6 +1,6 @@
 # EVM replay on a clean Linux machine
 
-[prepare.sh](../tools/evm/prepare.sh) builds the pinned dependencies of the EVM checks once, under a directory you choose. Any number of checkouts at this revision can share it. Run it yourself: nothing calls it, it needs no credentials and it installs nothing globally.
+[prepare.sh](../tools/evm/prepare.sh) builds the pinned dependencies of the EVM checks once, under a directory you choose. Any number of checkouts at this revision can share it. [verify.sh](../tools/release/verify.sh) calls it for a [release verification](release.md#verify). Run it yourself for the replay on its own or for faster checks. It needs no credentials and installs nothing globally.
 
 ## Prerequisites
 

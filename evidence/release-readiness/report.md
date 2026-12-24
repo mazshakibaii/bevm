@@ -34,6 +34,20 @@ The seven tests that did not run are historical. Six in `test_bench` need the un
 
 `native-precompile` embeds build paths, so its hash can differ in another directory.
 
+## Environment, spend and location
+
+| Item | Value |
+|---|---|
+| Machine | Boat VM with 8 virtual CPUs of an AMD EPYC 4585PX, Linux 7.0.0-44-generic x86_64 |
+| Blood | 0.0.21 (`ecd70744`, store vintage `84dcf744`) |
+| Code generation | Ubuntu clang 18.1.3 (1ubuntu1), GNU ld 2.42 and `libLLVM.so.20.1` with SHA-256 `4b93481bd1c9d42c0951275dd275d4a9d30db78c309ae2cc0405669bc6dbbf8a` |
+| Rust and Python | rustc 1.97.1 (`8bab26f4f`, 2026-07-14), Python 3.12.3 |
+| Spend | About 42 dedicated VM minutes, estimated from 07:04 to 07:46 UTC on 24 December 2026. This leaves out host validation and CI. The charges are unknown |
+| Raw output | Private Boat archive `bx_9fuh7x52:~/out55/run3/`, as of 24 December 2026. It is not in Git |
+| `summary.json` there | SHA-256 `4a593be148a74bf24b4c6c7ae0d15fe17ab0d8741f5949eb342d023eb6da3324` |
+
+The versions come from `summary.json`. The CPU was read on the same VM after the run.
+
 ## Which revision was tested
 
 | Revision | What ran | Status |
@@ -50,7 +64,7 @@ The [performance results](../transactions/performance/report.md) are those of #5
 ## What changed
 
 - One command prepares pinned dependencies, builds, tests, replays and writes a summary. It fails if a required test did not run.
-- CI runs that command for every change that is more than documents or agent skills. A `release gate` job fails if the native job fails or is skipped without permission.
+- CI runs that command unless a pull request is [out of its scope](../../docs/release.md#ci). A `release gate` job fails if the native job fails or is skipped without permission.
 - `compare.py` also compares both engines without `--trace`, so the 4,000 random frames now check the fast path against REVM.
 - New Blood tests cover quotient correction in the divider and the stack depths of the fast path. Before them, planted faults in DUP7, SWAP9 and the divider passed all 307 Blood tests of that time.
 - Python wheels are pinned by SHA-256. The [inventory](../../third_party/inventory.md) lists the crates and their declared licences.

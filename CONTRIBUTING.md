@@ -13,7 +13,7 @@ Start here for a code change. [AGENTS.md](AGENTS.md) has the rules for issues, e
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes about two minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
-**A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every change that is more than documents.
+**A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every pull request [in its scope](docs/release.md#ci).
 
 **An engine change also changes its recorded binaries.** Copy `engine.sha256` from a verified run to [evidence/release-readiness](evidence/release-readiness/engine.sha256) in the same pull request, or the native CI job fails.
 

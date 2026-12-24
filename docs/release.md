@@ -17,7 +17,7 @@ bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/relea
 
 ## CI
 
-CI runs the same command for every change that is more than documents or agent skills. The `release gate` job is the one to require.
+CI runs the same command on every push to `main` or `integration/**`, every manual run and every pull request, with one exception. It is left out when each file that a pull request changes is a Markdown file (`*.md`) or lies in `.agents/` or `discovery/`. [scope.sh](../tools/ci/scope.sh) decides this, and in doubt the command runs. The `release gate` job is the one to require.
 
 ## Pack
 

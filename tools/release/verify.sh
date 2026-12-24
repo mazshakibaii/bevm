@@ -60,6 +60,7 @@ part_cargo() {
     CARGO_TARGET_DIR=$S/${at#*:} cargo test --release --locked --offline --manifest-path "adapters/${at%:*}/Cargo.toml" | tee "$out/logs/cargo-tests"
     grep -qE '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' "$out/logs/cargo-tests"
   done
+  python3 -I -B tools/release/crates.py --check
 }
 part_mutants() { # Five planted engine faults that the comparison with REVM must catch.
   BLOOD_DIR=$S/blood bash adapters/mutants.sh "$S/target/release/revm-frame" "$out/mutants"
@@ -124,10 +125,11 @@ origin() { sed -n "s/^# $2 //p" "$1"; }
 [[ $(digests "$out/engine.sha256" | wc -l) == 4 ]] || die 'The replay did not list four Blood binaries'
 (cd "$out/replay/bin" && digests "$out/engine.sha256" | sha256sum --check --quiet) || die 'A binary changed after it was tested'
 if [[ -n $expect ]] && ! diff <(digests "$expect") <(digests "$out/engine.sha256") >&2; then
-  if [[ $(origin "$expect" core) != "$(origin "$out/engine.sha256" core)" ]]; then
-    why='core/ differs from the recorded one. If that is intended, record the new binaries from a verified run'
-  elif [[ $(origin "$expect" libLLVM) != "$(origin "$out/engine.sha256" libLLVM)" ]]; then
-    why='core/ is the recorded one, but libLLVM is not. Use the recorded code generator'
+  # libLLVM comes first, because a new test changes core/ without changing these binaries.
+  if [[ $(origin "$expect" libLLVM) != "$(origin "$out/engine.sha256" libLLVM)" ]]; then
+    why='libLLVM is not the recorded one. Use the recorded code generator before looking for another cause'
+  elif [[ $(origin "$expect" core) != "$(origin "$out/engine.sha256" core)" ]]; then
+    why='libLLVM is the recorded one, but core/ is not. If that is intended, record the new binaries from a verified run'
   else
     why='core/ and libLLVM are the recorded ones, so this build is not reproducible. Find out why before a release'
   fi
