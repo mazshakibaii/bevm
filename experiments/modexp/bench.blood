@@ -1,7 +1,7 @@
 /// Test program. Each input line is `GAS ITERATIONS INPUT` in hex, and each answer `halted` or `GAS_USED OUTPUT
 /// ELAPSED_NS`. No iterations means no timing. build.sh puts call_pure.blood or call_native.blood beside it, which hold
 /// `MxbSide`.
-namespace bevm.modexp_bench
+namespace modexp_bench
 
 pub service MxbCall {
     /// Gas used and output, or nothing on a halt.

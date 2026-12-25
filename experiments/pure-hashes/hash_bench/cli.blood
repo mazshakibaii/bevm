@@ -2,9 +2,9 @@
 /// `address`, and `backend` is `pure` or `native`. Both run in this program through the same service and timer.
 namespace hash_bench.cli
 
-/// standalone/crypto: OpenSSL for the hashes, evmone for BLAKE2 F.
-layer Linked: bevm.NativeBackend needs { bevm.CrLib } {
-    fn answer(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> { bevm.crypto_call(address, gas, input) }
+/// bevm_native: OpenSSL for the hashes, evmone for BLAKE2 F.
+layer Linked: bevm.NativeBackend needs { bevm_native.CrLib } {
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> { bevm_native.crypto_call(address, gas, input) }
 }
 
 priv struct Input {
@@ -56,7 +56,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let done = if x.backend == "pure" {
         provide { bevm_pure.Pure } { timed(x) }
     } else {
-        provide { bevm.CrLib, Linked } { timed(x) }
+        provide { bevm_native.CrLib, Linked } { timed(x) }
     }
     if done.first.halt != .Return {
         std.sys.Stdio.eprintln("the precompile did not succeed")

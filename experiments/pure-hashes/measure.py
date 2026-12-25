@@ -101,7 +101,7 @@ def main():
     kit.check(not out.exists(), f"{out} exists")
     commit = (build / "COMMIT").read_text().strip()
     git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, text=True, capture_output=True, check=True).stdout.strip()
-    sources = ("core", "adapters/bench/blood", "standalone/crypto", "experiments/pure-hashes")
+    sources = ("core", "adapters/bench/blood", "standalone/bevm_native", "experiments/pure-hashes")
     kit.check(not git("status", "--porcelain", "--", *sources), "Commit the code first")
     kit.check(not git("diff", commit, "--", *sources), "Build the current commit first")
     cores = os.sched_getaffinity(0)

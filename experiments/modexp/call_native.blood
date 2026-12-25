@@ -1,11 +1,11 @@
-/// The native side: OpenSSL behind standalone/crypto.
-namespace bevm.modexp_bench
+/// The native side: OpenSSL behind standalone/bevm_native.
+namespace modexp_bench
 
-pub bundle MxbSide = { bevm.CrLib, MxbCall.Side }
+pub bundle MxbSide = { bevm_native.CrLib, MxbCall.Side }
 
-pub layer MxbCall.Side: MxbCall needs { bevm.CrLib } {
+pub layer MxbCall.Side: MxbCall needs { bevm_native.CrLib } {
     fn call(gas: u64, input: [u8]) -> Option<(u64, Vec<u8>)> {
-        let answer = bevm.crypto_call(5, gas, input)
+        let answer = bevm_native.crypto_call(5, gas, input)
         assert answer is .Some(_) // A host fault stops the program.
         match answer {
             .Some(.Done { gas_used, output }) => .Some((gas_used, output))
