@@ -49,11 +49,11 @@ On 25 December 2026, for the archive with the digest above:
 - **Licence texts.** The files of evmone, intx, blst and c-kzg-4844 at the pinned commits equal the Apache-2.0 text in the notices. OpenSSL's leaves out the appendix and has one `https` address. The texts for libsecp256k1 and the GCC exception equal the ones in their sources. None of the Apache-2.0 projects has a `NOTICE` file.
 - **Notices inside files.** The sources were searched for other notices: for OpenSSL the files behind each member, matched by name, and the headers they include, with Ubuntu's patches applied. For GCC, the file behind each member and the main internal headers. For the rest, every file that the compiler read. blst's assembly files carry no notice, but the scripts that generate them do. The result is eight notices in OpenSSL and the Hewlett-Packard and Silicon Graphics notice in the C++ headers.
 - **What is kept out.** GCC's demangler has licence terms of its own. libstdc++ uses it to print the type of an uncaught exception. [curves.cpp](../standalone/bevm_native/native/curves.cpp) replaces that function with one that only ends the process, and the build stops if the demangler comes back.
+- **The trusted setup.** `src/trusted_setup.txt` in the pinned c-kzg-4844 crate has SHA-256 `d39b9f2d047cc9dca2de58f264b6a09448ccd34db967881a6713eacacf0f26b7`. The file `presets/mainnet/trusted_setups/trusted_setup_4096.json` of [ethereum/consensus-specs](https://github.com/ethereum/consensus-specs) at commit `3a25c7cafbea4f9a574a1b4b5e97e5f6289ecd33`, converted with `scripts/convert_trusted_setup.py` of c-kzg-4844, gives the same bytes. The `LICENSE` of that repository is CC0 1.0, and the one of c-kzg-4844 is Apache-2.0. Neither names the setup file itself.
 
-Two points need a legal opinion:
+One point needs a legal opinion:
 
 - **Two parts of OpenSSL** name another project as their origin: AES-GCM for AVX-512 (Intel's Multi-Buffer Crypto library) and SM2, SM3 and SM4 (Ribose's code from Botan). OpenSSL has both under Apache-2.0 with the copyright of Intel and Ribose. The notices of the original projects are not included.
-- **The trusted setup** has no licence statement of its own. The notices treat it as part of c-kzg-4844.
 
 ## Used to build or test, not in the binaries
 
