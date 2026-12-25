@@ -136,7 +136,7 @@ def run(args):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--decoder", required=True, help="Command built from eth_tx.cli.main")
+    p.add_argument("--decoder", required=True, help="Command built from eth_tx_cli.cli.main")
     p.add_argument("--engine", required=True, help="Command built from bevm_tx.cli.main")
     p.add_argument("--timeout", type=float, default=25, help="Seconds for each program. Keep twice this under the harness limit")
     return run(p.parse_args())

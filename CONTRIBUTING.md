@@ -14,6 +14,8 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes about two minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
+`blood lint` warns about a public function that only tests use if its package has an `entry`. Libraries such as `core/bevm` and `core/eth_tx` have none, so look for those functions yourself.
+
 **A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every pull request [in its scope](docs/release.md#ci).
 
 If the binary hashes change, check the [toolchain](docs/release.md#ci) first. For an intentional change to the binaries, follow the [verification steps](docs/release.md#verify) and include the updated hashes in the pull request.
@@ -22,9 +24,9 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 
 | Path | What it is |
 |---|---|
-| `core/bevm`, `core/bevm_tx` | The engine and its transaction command. `frame.blood` defines each instruction, `run.blood` is the [fast path](docs/adr/0002-reference-step-and-fast-path.md) |
-| `core/eth_tx`, `core/eth_trie` | Transaction decoder, state roots |
-| `core/bevm_pure` | Optional [precompile backend](docs/adr/0008-pure-blood-precompiles.md) in Blood. Its arithmetic is in `core/eth_hash` and `core/eth_modexp` |
+| `core/bevm`, `core/bevm_frame`, `core/bevm_tx` | The engine, and its frame and transaction programs. `frame.blood` defines each instruction, `run.blood` is the [fast path](docs/adr/0002-reference-step-and-fast-path.md) |
+| `core/eth_tx`, `core/eth_tx_cli`, `core/eth_trie` | Transaction decoder, its program, state roots |
+| `core/bevm_pure` | Optional [precompile backend](docs/adr/0008-pure-blood-precompiles.md) in Blood. Its arithmetic is in `core/eth_hash` and `core/eth_modexp`, a whole program in `core/bevm_pure_example` |
 | `core/transfer` | The runnable example in the README |
 | `examples/embed` | A project outside the workspace that installs `bevm` from Git. `bash tools/ci/embed.sh` proves that HEAD installs that way |
 | `core/hosted`, `core/probe` | A test harness for the host API, a compiler check |

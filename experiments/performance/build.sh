@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the baseline and the current commit with the pinned Blood only. Usage: build.sh NEW_DIR [BASE_COMMIT]
-# Each side gets its own copy, store and caches: bench (adapters/bench/blood), frame (bevm.cli) and hosted.
+# Each side gets its own copy, store and caches: bench (adapters/bench/blood), frame (bevm_frame.cli) and hosted.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD base=${2:-6c9ff69}
@@ -17,7 +17,9 @@ side() { # NAME COMMIT
   cd "$d"
   export BLOOD_DB=$d/store XDG_CACHE_HOME=$d/cache XDG_STATE_HOME=$d/state BLOOD_OBJ_CACHE=$d/cache/objs
   blood build bench.cli.main --release -o "$out/$1-bench"
-  blood build bevm.cli.main --release -o "$out/$1-frame"
+  # Older commits have this program inside the library.
+  local frame=bevm_frame; [[ -d core/$frame ]] || frame=bevm
+  blood build "$frame.cli.main" --release -o "$out/$1-frame"
   blood build perf.cli.main --release -o "$out/$1-hosted"
 }
 (side old "$base") > "$out/old.log" 2>&1 & a=$!

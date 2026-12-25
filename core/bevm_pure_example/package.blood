@@ -1,0 +1,7 @@
+Package {
+    name: "bevm_pure_example"
+    version: "0.0.1"
+    entry: "bevm_pure_example.main"
+    deps: [Dep { name: "bevm" }, Dep { name: "bevm_pure" }]
+    caps: [.Stdio]
+}

@@ -1,4 +1,4 @@
-// Pinned to a commit on BEVM's main branch. From v0.1.0 on, `tag: "v0.1.0"` can replace `rev`.
+// Pinned to a commit on BEVM's main branch. From v0.1.0 on, `tag: "v0.1.0"` can replace `rev`, and `bevm` needs no `caps`.
 Package {
     name: "embed"
     entry: "embed.main"

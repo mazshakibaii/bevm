@@ -23,7 +23,7 @@ timed() { # STEP FILE COMMAND...: one row, with a disposable stripped copy for i
         "$(stat -c %s "$file")" "$(stat -c %s "$tmp/stripped")" "$(cut -d" " -f1 /proc/loadavg)" "$(sha "$file")" | tee -a "$out/build-loop.tsv"
 }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
-build() { (cd "$src" && blood build "$1.cli.main" --release -o "$bin/$1"); }
+build() { (cd "$src" && blood build "${1/#eth_tx/eth_tx_cli}.cli.main" --release -o "$bin/$1"); } # eth_tx is a library
 clean() { (cd "$tmp/empty" && env -i "$@"); } # no environment, empty directory
 usage() { # TEXT: bevm-tx with a bad argument prints this and exits 2
     local got code=0; got=$(clean "$bin/bevm_tx" bad 2>&1) || code=$?

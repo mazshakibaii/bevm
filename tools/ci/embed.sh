@@ -4,7 +4,7 @@
 # Usage: bash tools/ci/embed.sh. Needs Clang 16+. The compiler's installer downloads the pinned release.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ -z $(git status --porcelain core/bevm examples/embed) ]] || { echo 'Commit core/bevm and examples/embed first. This checks HEAD' >&2; exit 2; }
+[[ -z $(git status --porcelain core examples/embed) ]] || { echo 'Commit core and examples/embed first. This checks HEAD' >&2; exit 2; }
 bin=$(bash tools/blood/install.sh)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
@@ -21,20 +21,34 @@ git clone --quiet . "$temp/bevm"
 git -C "$temp/bevm" update-ref "refs/tags/$tag" HEAD
 cp -r "$temp/bevm/examples/embed" "$temp/app"
 cd "$temp/app"
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm --caps Env,Stdio
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm
 "$bin/blood" lint
 got=$("$bin/blood" run)
 [[ $got == $'Bob received 1 ETH\nGas used: 21000' ]] || { echo "Unexpected output: $got" >&2; exit 1; }
 
+# The same for the transaction decoder. A project needs no grants for any of these packages.
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/eth_tx
+
 # The same for the optional backend, as core/bevm_pure/README.md says.
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure --caps Env,Stdio
-cat > pure_tests.blood <<'X'
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure
+cat > embed_tests.blood <<'X'
 namespace embed
 
 test "the pure backend answers" {
     let answer = provide { bevm_pure.Pure } { bevm.NativeBackend.answer(4, 18, "abc") }
     assert answer == .Some(.Done { gas_used: 18, output: ['a', 'b', 'c'] })
 }
+
+test "the decoder answers" {
+    let name = try {
+        let _ = eth_tx.decode([])?
+        "decoded"
+    } catch {
+        eth_tx.Invalid { name } => name
+        eth_tx.Unsupported { reason } => reason
+    }
+    assert name == "RLP_ERROR_EOF"
+}
 X
 "$bin/blood" test
-echo "ok: bevm $tag and bevm_pure install and run outside the workspace"
+echo "ok: bevm $tag, eth_tx and bevm_pure install and run outside the workspace"

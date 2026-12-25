@@ -4,7 +4,7 @@
 
 ```bash
 uv venv ~/sprint/txenv && uv pip install --python ~/sprint/txenv/bin/python -r adapters/tx/requirements.txt
-blood build eth_tx.cli.main --release -o /tmp/tx
+blood build eth_tx_cli.cli.main --release -o /tmp/tx
 ~/sprint/txenv/bin/python adapters/tx/oracle.py score --results /tmp/tx-results.jsonl -- /tmp/tx
 TX_DECODE=/tmp/tx python3 -m unittest tests/test_tx.py
 ```

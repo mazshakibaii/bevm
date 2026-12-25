@@ -1,6 +1,6 @@
 """Issue 24 end-to-end checks: signed bytes through the real decoder, sender recovery and Blood engine.
 
-Set TX_DECODE and BEVM_TX to the binaries built from eth_tx.cli.main and bevm_tx.cli.main. Set STATE_REFERENCE to pinned
+Set TX_DECODE and BEVM_TX to the binaries built from eth_tx_cli.cli.main and bevm_tx.cli.main. Set STATE_REFERENCE to pinned
 REVM to compare complete replies as well, and OSAKA_CASES to the extracted sample to do so for every sample case.
 Expected values are worked by hand from the EIPs. The transactions were signed by libsecp256k1.
 """

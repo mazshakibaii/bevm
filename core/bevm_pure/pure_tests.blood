@@ -114,36 +114,3 @@ test "every other address is a host fault, whatever the gas" {
         for gas in [0u64, PLENTY] { assert pt_ask(address, gas, "abc").is_none() }
     }
 }
-
-/// 21000 for the transaction, 3 + 2 + 6 for the first MSTORE, 17 for the pushes of the call, 100 for the warm address,
-/// 3 + 6 for the second MSTORE and 5 to return: 21142, and the price of the precompile.
-test "a contract gets its hash in the same transaction" {
-    for (address, price, answer) in [
-        (2u8, 72u64, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-        (3, 720, "0000000000000000000000008eb208f7e05d987a9b044a8e98c6b087f15a0bfc")
-    ] {
-        let native = native()
-        let state = bevm.State.new(true)
-        let receipt = bevm_pure.example.call(address, mut native, mut state)?
-        assert receipt.success && !native.fault
-        assert receipt.gas_used == 21142 + price
-        assert receipt.output == std.enc.hex_decode_vec("${answer}0000000000000000000000000000000000000000000000000000000000000001")?
-        let .Some(alice) = state.account(bevm.Word.of(bevm_pure.example.ALICE))? else { return assert false }
-        assert alice.nonce == 1 && alice.balance == bevm.Word.of(1000000 - 21142 - price)
-    }
-}
-
-test "a contract that calls a missing precompile ends as a fault, and nothing changes" {
-    let native = native()
-    let state = bevm.State.new(true)
-    let refused = try {
-        let _ = bevm_pure.example.call(0x0a, mut native, mut state)?
-        false
-    } catch {
-        bevm.TxUnsupported { .. } => true
-        bevm.TxInvalid { .. } => false
-    }
-    assert refused && native.fault && native.pending.is_none()
-    let .Some(alice) = state.account(bevm.Word.of(bevm_pure.example.ALICE))? else { return assert false }
-    assert alice.nonce == 0 && alice.balance == bevm.Word.of(1000000)
-}

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 S=${S:-$HOME/sprint} out=$1; shift
-: "${TX:?eth_tx.cli.main binary}" "${BEVM_TX:?bevm_tx.cli.main binary}" "${TRIE:?eth_trie.cli.main binary}"
+: "${TX:?eth_tx_cli.cli.main binary}" "${BEVM_TX:?bevm_tx.cli.main binary}" "${TRIE:?eth_trie.cli.main binary}"
 mkdir -p "$out"
 exec python3 -B adapters/state/corpus_score.py "$S/corpus29" \
   --engine "$S/txenv/bin/python -B adapters/state/blood.py --timeout 60 --decoder $TX --engine $BEVM_TX" \

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 S=${S:-$HOME/sprint} out=$(realpath -m "$1"); shift
-: "${TX:?eth_tx.cli.main binary}" "${BEVM_TX:?bevm_tx.cli.main binary}" "${TRIE:?eth_trie.cli.main binary}"
+: "${TX:?eth_tx_cli.cli.main binary}" "${BEVM_TX:?bevm_tx.cli.main binary}" "${TRIE:?eth_trie.cli.main binary}"
 : "${NATIVE_PRECOMPILE:?adapters/precompile binary}"
 base=${BASE-$S/merged30/full.jsonl}
 mkdir -p "$out"

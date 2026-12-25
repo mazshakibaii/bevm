@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 S=${S:-$HOME/sprint}; out=$(realpath -m "$1"); mkdir "$out"; b=$out/bin; mkdir "$b"
-for x in bevm_tx:bevm-tx eth_tx:tx eth_trie:eth-trie; do blood build ${x%:*}.cli.main --release -o "$b/${x#*:}"; done
+for x in bevm_tx:bevm-tx eth_tx_cli:tx eth_trie:eth-trie; do blood build ${x%:*}.cli.main --release -o "$b/${x#*:}"; done
 export TX_DECODE=$b/tx BEVM_TX=$b/bevm-tx ETH_TRIE=$b/eth-trie STATE_REFERENCE=$S/state-target/release/state-reference \
   OSAKA_CASES=$S/osaka ROOT_PYTHON=$S/stateenv/bin/python TX_PYTHON=$S/txenv/bin/python
 python3 -B -m unittest tests.test_deployment tests.test_execution_gate

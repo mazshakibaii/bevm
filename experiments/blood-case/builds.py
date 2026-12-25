@@ -13,7 +13,7 @@ out = Path(sys.argv[1]).resolve()
 out.mkdir()
 source = out / "source"
 source.mkdir()
-for name in ("adapters/revm", "core/bevm"):
+for name in ("adapters/revm", "core/bevm", "core/bevm_frame"):
     shutil.copytree(root / name, source / name, ignore=shutil.ignore_patterns("target", ".blood"))
 shutil.copy(root / "workspace.blood", source)
 cargo = Path(os.environ["CARGO_HOME"]).resolve()
@@ -26,7 +26,7 @@ for name, cmd in (("Blood", ["blood"]), ("Rust", ["rustc"]), ("Clang", ["clang-1
     print(name, subprocess.check_output(cmd + ["--version"], text=True).splitlines()[0], flush=True)
 
 for lang, src, build, check in [
-    ("Blood", "core/bevm/cli.blood", ["blood","build","bevm.cli.main","--release","-o","frame"],
+    ("Blood", "core/bevm_frame/cli.blood", ["blood","build","bevm_frame.cli.main","--release","-o","frame"],
      ["blood","check"]),
     ("Rust", "adapters/revm/src/main.rs", ["cargo","build","--release",*manifest], ["cargo","check",*manifest])
 ]:

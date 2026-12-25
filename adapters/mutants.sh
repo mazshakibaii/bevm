@@ -14,13 +14,13 @@ mutant() { # name, file, sed expression, S03 divergences, smoke divergences
   local dir=$out/$1
   mkdir -p "$dir/core"
   cp workspace.blood "$dir/"
-  cp -r core/bevm "$dir/core/"
+  cp -r core/bevm core/bevm_frame "$dir/core/"
   sed -i "$3" "$dir/core/bevm/$2"
   ! cmp -s "core/bevm/$2" "$dir/core/bevm/$2" || { echo "$1 changed nothing"; return 1; }
   (
     cd "$dir"
     blood_env "$dir"
-    "$blood" build bevm.cli.main --release -o "$dir/frame"
+    "$blood" build bevm_frame.cli.main --release -o "$dir/frame"
   ) > "$dir/build.log" 2>&1 || { cat "$dir/build.log"; return 1; }
   echo "## $1: $2: $3"
   diverges "$dir/frame" adapters/frames.jsonl "$4" && diverges "$dir/frame" parity/data/smoke.jsonl "$5"

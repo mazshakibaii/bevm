@@ -44,9 +44,9 @@ Four programs are built from the workspace. Each reads JSON lines on standard in
 
 | Program | Build command | Source |
 |---|---|---|
-| `bevm-frame` | `blood build bevm.cli.main --release -o ./bevm-frame` | <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src> |
+| `bevm-frame` | `blood build bevm_frame.cli.main --release -o ./bevm-frame` | `core/bevm_frame/cli.blood` |
 | `bevm-tx` | `blood build bevm_tx.cli.main --release -o ./bevm-tx` | <Src path="core/bevm_tx/cli.blood">`core/bevm_tx/cli.blood`</Src> |
-| `eth-tx` | `blood build eth_tx.cli.main --release -o ./tx` | <Src path="core/eth_tx/cli.blood">`core/eth_tx/cli.blood`</Src> |
+| `eth-tx` | `blood build eth_tx_cli.cli.main --release -o ./tx` | `core/eth_tx_cli/cli.blood` |
 | `eth-trie` | `blood build eth_trie.cli.main --release -o ./eth-trie` | <Src path="core/eth_trie/cli.blood">`core/eth_trie/cli.blood`</Src> |
 
 While developing, `blood build --dev` rebuilds one program in about half the time. The <Src path="evidence/performance/build.md">build study</Src> has the timings and an opt-in script that keeps a warm store for each program.

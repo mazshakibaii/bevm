@@ -1,8 +1,8 @@
 # eth_tx
 
-Decode Ethereum transaction bytes, legacy and types 1 to 4. No hashing, sender recovery or intrinsic gas.
+Decode Ethereum transaction bytes, legacy and types 1 to 4. No hashing, sender recovery or intrinsic gas. The library needs no `--caps` to install. Its command is a package of its own, [core/eth_tx_cli](../eth_tx_cli/cli.blood).
 
-    blood build eth_tx.cli.main --release -o /tmp/tx
+    blood build eth_tx_cli.cli.main --release -o /tmp/tx
     /tmp/tx < transactions.jsonl
 
 Each input line is `{"txbytes":"0x..."}` with no other field. Each gives one output line:
@@ -35,7 +35,7 @@ Fields are read in order and the first fault wins. Signature and chain checks fo
 ## Deviations and limits
 
 - A type 4 envelope that is cut short or has trailing bytes reports `TYPE_4_INVALID_AUTHORIZATION_FORMAT`, though its tuples are intact. The pinned fixtures assign that name. Other types report `RLP_ERROR_EOF` or `RLP_ERROR_SIZE`.
-- `eth_tx.decode_on(raw, chain_id)` takes any 64-bit chain. `eth_tx.decode` and this command use chain 1, because the input line carries no chain. The chain in an authorization is not checked here. Execution skips a tuple for another chain.
+- `eth_tx.decode_on(raw, chain_id)` takes any 64-bit chain. `eth_tx.decode` and the command use chain 1, because the input line carries no chain. The chain in an authorization is not checked here. Execution skips a tuple for another chain.
 - The 94 `transaction_test` fixtures hold no type 1 to 3 transactions and no accepted type 4 transaction. The [state corpus](../../evidence/sprint/report.md) also sends signed transactions through this decoder, including [types 3 and 4](../../evidence/typed-execution/report.md).
 - Error names absent from those 94 fixtures were written from memory of the upstream list. Check them before scoring a wider selection: `NONCE_IS_MAX`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`, the access list names, the type 3 names and `TYPE_4_TX_CONTRACT_CREATION`.
 - A list where a gas price, fee or v belongs reports `RLP_INVALID_HEADER`, for want of a known specific name.

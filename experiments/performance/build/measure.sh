@@ -13,7 +13,14 @@ for f in old new; do
   git -C "$root" archive HEAD workspace.blood core | tar -x -C "$w/$f"
   cp "$here/build.sh" "$w/$f/experiments/performance/build/"
 done
-old() { state old; for p in $all; do (cd "$w/old" && blood build "$p.cli.main" --release -o "$w/old.bin/$p") || return 1; done; }
+old() {
+  local p package
+  state old
+  for p in $all; do
+    case $p in bevm) package=bevm_frame ;; eth_tx) package=eth_tx_cli ;; *) package=$p ;; esac
+    (cd "$w/old" && blood build "$package.cli.main" --release -o "$w/old.bin/$p") || return 1
+  done
+}
 new() { state new; bash "$w/new/experiments/performance/build/build.sh" "$w/new.bin"; }
 sums() { (cd "$w/$1.bin" && sha256sum $all | sha256sum | cut -c1-16); }
 # Gas left of 100 by PUSH0 on an empty stack and above a PUSH1, then both again with --trace, which only uses Frame.step.

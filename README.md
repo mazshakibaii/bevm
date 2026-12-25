@@ -63,7 +63,7 @@ In the directory of your own Blood project:
 blood pkg add github:mazshakibaii/bevm@4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0 --path core/bevm --caps Env,Stdio
 ```
 
-This pins one commit of `main`. From v0.1.0 on, the [release tag](https://github.com/mazshakibaii/bevm/tags) works too: `github:mazshakibaii/bevm@v0.1.0`. The [example project](examples/embed) runs the same transfer from outside this repository.
+This pins one commit of `main`, where `bevm` still asks for two capabilities. From v0.1.0 on it asks for none, and the [release tag](https://github.com/mazshakibaii/bevm/tags) works too: `blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm`. The [example project](examples/embed) runs the same transfer from outside this repository.
 
 For contracts that call hash or MODEXP precompiles, add the optional [`bevm_pure`](core/bevm_pure/README.md) backend. It is written in Blood, and nobody has reviewed its arithmetic yet.
 

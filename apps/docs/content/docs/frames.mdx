@@ -44,7 +44,7 @@ loop {
 }
 ```
 
-This is how `bevm-frame --trace` works, in <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src>. `Frame.step_in` is the same with a host. It never rolls back, so a caller that steps must take its own checkpoint.
+This is how `bevm-frame --trace` works, in `core/bevm_frame/cli.blood`. `Frame.step_in` is the same with a host. It never rolls back, so a caller that steps must take its own checkpoint.
 
 ## A frame with state
 

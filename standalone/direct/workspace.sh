@@ -50,7 +50,7 @@ Package {
     name: "bevm"
     version: "0.0.1"
     entry: "bevm.signed_cli.main"
-    deps: [Dep { name: "eth_tx", caps: [.Env, .Stdio] }]
+    deps: [Dep { name: "eth_tx" }]
     caps: [.Env, .Stdio]
     ffi: Ffi { symbols: ["bevm_*"], linux: Link { libs: [$libs], lib_dirs: ["native"] } }
 }

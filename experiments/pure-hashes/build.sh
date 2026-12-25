@@ -23,8 +23,7 @@ cp "$out/native/libbevm_crypto.a" core/bevm/lib/
 cat > core/bevm/package.blood <<'PACKAGE'
 Package {
     name: "bevm"
-    entry: "bevm.cli.main"
-    caps: [.Env, .Stdio]
+    caps: []
     ffi: Ffi { symbols: ["bevm_*"], linux: Link { lib_dirs: ["lib"], libs: ["bevm_crypto"] } }
 }
 PACKAGE
