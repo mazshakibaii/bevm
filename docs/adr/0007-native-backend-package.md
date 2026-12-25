@@ -1,6 +1,6 @@
 # ADR 0007 · The native backend is a package with a prebuilt archive
 
-24 December 2026. It adds to [ADR 0005](0005-standalone-links-native-libraries.md). The decision to keep a binary in the repository needs the owner's approval, see [below](#for-the-owner).
+24 December 2026. It adds to [ADR 0005](0005-standalone-links-native-libraries.md). The owner approved the binary on 25 December 2026, see [below](#what-the-owner-decided).
 
 ## Context
 
@@ -28,7 +28,7 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 | | (a) Sources that Blood compiles | (b) Prebuilt archive in the package | (c) A setup script that the consumer runs |
 |---|---|---|---|
 | Works through `blood pkg add` | Not for evmone, which is C++, nor for blst's assembly. libcrypto needs its own configure step and generated assembly | Yes, for everything | Only after a second step, and every later build needs `LIBRARY_PATH` |
-| Repository size | Not measured, because it cannot carry all five | 9.3 MB, 3.6 MB compressed, again for each update | Nothing |
+| Repository size | Not measured, because it cannot carry all five | 9.2 MB, 3.6 MB compressed, again for each update | Nothing |
 | Pinned by digest | `package.lock` covers the sources | `package.lock` covers the archive. `SHA256SUMS` and the build script tie it to its sources | Only the script checks digests. The lock file does not see the library |
 | Trust | The upstream projects | Also whoever built the archive, until someone rebuilds it | The upstream projects and the consumer's own compiler |
 | Licences | Notices in the sources | Notices must be added, because this distributes binaries | The consumer collects them |
@@ -46,13 +46,16 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 
 - The package works on x86-64 Linux only. Another platform needs its own archive.
 - A security fix in a library reaches consumers only when we rebuild, commit and tag. The [package README](../../standalone/bevm_native/README.md#the-archive) has the steps.
-- The rebuild must use the same versions of `clang-18`, binutils and the GCC headers. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
+- The rebuild pins the sources and the C++ headers, but not `clang-18`, binutils and the C headers of the machine. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
 - The history keeps every version of the archive.
 
-**Installing takes two grants, not one command.** `core/bevm` and `core/eth_tx` declare `.Env` and `.Stdio` for the small programs inside them, and Blood 0.0.22 asks every consumer to approve what a dependency declares. If `core/bevm/cli.blood` and `core/eth_tx/cli.blood` moved to packages of their own, both libraries could declare `caps: []`. In a trial of that change, `blood pkg add … --path standalone/bevm_native --allow-ffi` alone was enough. It changes how `bevm-frame` and `eth-tx` are built, so it is a separate decision.
+**Installing takes two grants, not one command.** `core/bevm` and `core/eth_tx` declare `.Env` and `.Stdio` for the small programs inside them, and Blood 0.0.22 asks every consumer to approve what a dependency declares. If `core/bevm/cli.blood` and `core/eth_tx/cli.blood` moved to packages of their own, both libraries could declare `caps: []`. In a trial of that change, `blood pkg add … --path standalone/bevm_native --allow-ffi` alone was enough.
 
-## For the owner
+## What the owner decided
 
-1. Accept a 9.3 MB binary in this public repository, and its update policy. The alternative is (c).
-2. Move the two command-line programs out of the libraries, or keep the grants.
-3. Have someone review the notices, because the repository now distributes the libraries in binary form.
+On 25 December 2026 the owner approved:
+
+1. **The binary.** The 9.2 MB archive is committed to this public repository, with the update policy above.
+2. **The move.** The two command-line programs leave the libraries, in a separate pull request. The grants go away once both changes are merged.
+
+Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the points that need one.

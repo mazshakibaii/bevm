@@ -67,6 +67,6 @@ Both use the same Blood engine. The standalone program does not replace the harn
 - The frozen fixtures use chain 1 only. Other chain IDs rest on smaller tests.
 - It checks neither blob proofs nor blocks, and prints no state root.
 - It reads all input before the first reply, so memory grows with the input.
-- The notices needed to distribute the binary have not been collected. See [licence and status](/status#third-party-components).
+- To distribute the binary you must include the notices of the linked libraries, `standalone/bevm_native/NOTICES.txt`, and of Blood. See [licence and status](/status#third-party-components).
 
 The <Src path="docs/standalone.md">standalone guide</Src> lists the library behind each precompile and the remaining limits. [Verification](/verification#standalone-program) has the test results.

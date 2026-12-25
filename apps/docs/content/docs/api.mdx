@@ -123,7 +123,7 @@ All in <Src path="core/bevm/state.blood">`state.blood`</Src>.
 | `NativeBackend` | A service with `answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult>`. `.None` is a host fault | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 | `NativeBackend.Absent` | The layer without a backend. Every call is a host fault | <Src path="core/bevm/native.blood">`native.blood`</Src> |
 
-`Native.direct()` and the layer `NativeBackend.Linked` are in <Src path="standalone/direct/native_direct.blood">`native_direct.blood`</Src>, which only the standalone build adds to the namespace.
+The package `bevm_native`, in `standalone/bevm_native/backend.blood`, has a linked backend. `bevm_native.Linked` is what a `main` or a test provides, and `bevm_native.direct()` is the `Native` for `tx_apply_direct`. See [Native precompiles](/precompiles#in-the-process).
 
 ## Wire helpers
 
@@ -166,5 +166,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 Nobody has reviewed the arithmetic of the last three packages.
 
 From v0.1.0 on, `bevm` and these packages install without `--caps`, except `eth_trie`. It contains the `eth-trie` program and needs `--caps Env,Stdio`.
+
+`bevm_native` is outside `core`, in `standalone/bevm_native`. It links C and C++ libraries from a prebuilt archive, for x86-64 Linux only. [Native precompiles](/precompiles#in-the-process) describes it.
 
 `eth_tx.Tx` holds the decoded fields with the raw signature. It is a different type from `bevm.Tx`, which holds a recovered sender. The host converts one to the other after recovery.

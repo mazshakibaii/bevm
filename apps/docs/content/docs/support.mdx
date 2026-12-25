@@ -39,7 +39,7 @@ The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain
 | `SELFDESTRUCT` under EIP-6780 | Supported |
 | EIP-7702 delegation | Supported. Nested calls follow one delegation |
 | The 18 Osaka precompiles | Through a backend, either linked into the process or outside it. See [Native precompiles](/precompiles) |
-| Signature recovery | Left to the host by the library. The standalone program links libsecp256k1 |
+| Signature recovery | Left to the host by the library. The standalone program and the optional `bevm_native` package link libsecp256k1 |
 
 ## Engine limits
 
@@ -64,6 +64,8 @@ Raising a limit is a change of behaviour and needs a test on both sides of it.
 | Linux x86-64 with an x86-64-v3 CPU | The only platform with recorded results |
 | Linux arm64 | The Blood installer accepts it. The replay setup refuses it and no engine result is recorded |
 | Anything else | Not tried |
+
+The optional `bevm_native` package is a prebuilt binary for x86-64 Linux only. Its security fixes reach you only through a new commit. See [Native precompiles](/precompiles#in-the-process).
 
 Toolchain for the recorded run was Blood 0.0.21, Clang 18.1.3, libLLVM 20.1, rustc 1.97.1 and Python 3.12.3 on Linux 7.0.0-44-generic.
 

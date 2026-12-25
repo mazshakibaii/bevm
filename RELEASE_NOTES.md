@@ -20,6 +20,7 @@ blood pkg add github:mazshakibaii/bevm@4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0 
 
 - Legacy and type 1–4 transactions under Osaka rules. The chain ID is 1 unless you set another.
 - An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
+- An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs on x86-64 Linux only and contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
 - All 18 Osaka precompile addresses through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.

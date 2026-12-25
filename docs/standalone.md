@@ -6,7 +6,7 @@ It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as b
 
 ## Build
 
-You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18`, the C++ headers and static runtime of GCC 13, and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18`, `libstdc++-13-dev` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
+You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18` and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
 
 ```bash
 bash standalone/build.sh ./bevm-signed
@@ -53,7 +53,7 @@ All 18 Osaka addresses run in the process, without the [restart](precompiles.md)
 | `0x0a` | KZG point evaluation | c-kzg-4844 and blst |
 | `0x0b` to `0x11` | BLS12-381 | blst |
 
-Versions, digests and licences are in the [dependency list](dependencies.md#in-the-standalone-program).
+Versions, digests and licences are in the [dependency list](dependencies.md#in-the-standalone-program-and-bevm_native).
 
 ## Use from Blood
 
@@ -107,7 +107,7 @@ It builds the program from an empty store, runs the tests of each library bindin
 
 ## Limits
 
-- The `bevm_native` package is for x86-64 Linux only.
+- The `bevm_native` package is for x86-64 Linux only. It contains a prebuilt binary that you have to trust or [rebuild](../standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - The program is experimental and nobody has reviewed its security. A flaw in a linked C or C++ library runs inside the process.
 - BLS12-381 and KZG use the same libraries as the Rust backend. Agreement between the two says nothing about that arithmetic. The EELS fixtures are the independent check.
 - The frozen fixtures use chain ID 1 only. Other chain IDs rest on smaller tests.
