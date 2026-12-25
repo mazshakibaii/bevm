@@ -30,10 +30,39 @@ test "a blob price that needs more than 256 bits on the way is unsupported" {
     assert txb_price(std.u64.MAX) == "blob price is too large"
 }
 
+test "another update fraction gives another price" {
+    // Mainnet's fractions since Osaka: BPO1 in EIP-8134, then BPO2 in EIP-8135.
+    assert blob_price_with(100000000, OSAKA_BLOB_FRACTION)? == Word.of(470442149)
+    assert blob_price_with(100000000, 8346193)? == Word.of(159773)
+    assert blob_price_with(100000000, 11684671)? == Word.of(5209)
+    assert blob_price_with(0, 11684671)? == Word.of(1)
+    assert blob_price_with(116846710, 11684671)? == Word.of(22026)
+    assert blob_price_with(1883240507, 11684671)? == Word { a: 0x16f92a28e77, b: 0xde854306c4958ae9, c: 0x79124190ff67a957, d: 0xd07bb54824f01d1a }
+}
+
+priv fn txb_refusal(excess: u64, fraction: u64) -> str {
+    try {
+        let _ = blob_price_with(excess, fraction)?
+        "priced"
+    } catch { TxUnsupported { reason } => reason }
+}
+
+test "an update fraction is from 1 to 2^32 - 1" {
+    assert txb_refusal(0, 0) == "blob update fraction is out of range"
+    assert txb_refusal(177, 1) == "priced"
+    assert txb_refusal(178, 1) == "blob price is too large"
+    assert txb_refusal(666857961533, 4294967295) == "priced"
+    assert txb_refusal(std.u64.MAX, 4294967295) == "blob price is too large"
+    // 2^58 at fraction 1: a term outgrows 256 bits and wraps to a small one unless it is refused.
+    assert txb_refusal(288230376151711744, 1) == "blob price is too large"
+    assert txb_refusal(0, 4294967296) == "blob update fraction is out of range"
+    assert txb_refusal(1883240508, 11684671) == "blob price is too large"
+}
+
 priv fn txb_env(excess: str) -> str {
     let text = "{\"currentCoinbase\":\"0x00000000000000000000000000000000000000cb\",\"currentGasLimit\":\"0x07270e00\",\"currentNumber\":\"0x01\",\"currentTimestamp\":\"0x3e8\",\"currentRandom\":\"0x00\",\"currentDifficulty\":\"0x00\",\"currentBaseFee\":\"0x07\",\"currentExcessBlobGas\":\"$excess\"}"
     try {
-        let env = txw_env(std.json.Cursor.new(text))?
+        let env = txw_env(std.json.Cursor.new(text), OSAKA_BLOB_FRACTION)?
         if env.blob_base_fee == Word.of(env.blob_base_fee.d) { "${env.blob_base_fee.d}" } else { "wide" }
     } catch {
         TxUnsupported { reason } => reason

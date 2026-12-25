@@ -39,6 +39,16 @@ Each input line is one transaction with its own state. Each gets one reply line,
 
 **Chain ID.** The default is 1. `--chain-id N` sets another, from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. A transaction signed for another chain is `invalid`. Only the rules of Osaka are implemented, so another chain ID does not add another chain's rules.
 
+**Blob price.** The program works out the price of blob gas from `currentExcessBlobGas`. The update fraction in that formula is Osaka's original 5007716 unless `--blob-fraction N` sets another, from 1 to 2^32 - 1. Mainnet has changed it twice since Osaka, so a recent mainnet block needs its own value:
+
+| Mainnet blocks from | `--blob-fraction` |
+|---|---|
+| Osaka | 5007716, the default |
+| 9 December 2025, 14:21:11 UTC ([BPO1](https://eips.ethereum.org/EIPS/eip-8134)) | 8346193 |
+| 7 January 2026, 01:01:11 UTC ([BPO2](https://eips.ethereum.org/EIPS/eip-8135)) | 11684671 |
+
+The program does not choose by timestamp. One value applies to every line of a run.
+
 ## Precompiles
 
 All 18 Osaka addresses run in the process, without the [restart](precompiles.md) that `bevm-tx --native` needs. Blood checks the input, charges the gas before any expensive work and handles rollback. The libraries do the arithmetic. [ADR 0005](adr/0005-standalone-links-native-libraries.md) says why.

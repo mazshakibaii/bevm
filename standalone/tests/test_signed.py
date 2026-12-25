@@ -147,6 +147,15 @@ class Chains(unittest.TestCase):
         rows = [case("a", VECTORS["chains"]["1"]["type 2"], CHAINID)]
         self.assertEqual(signed(rows), signed(rows, "--chain-id", "1"))
 
+    def test_the_blob_fraction_sets_the_price(self):
+        # By the EIP-4844 formula this excess costs 2 at Osaka's fraction and 1 at BPO2's. The transaction offers 1.
+        row = case("a", VECTORS["chains"]["1"]["type 3"], "0x4a5f5260205ff3")
+        row["env"] = dict(ENV, currentExcessBlobGas=hex(5007716))
+        for args in ((), ("--blob-fraction", "5007716")):
+            self.assertEqual(reason(*signed([row], *args)), ("invalid", "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS"))
+        (reply,) = signed([row], "--blob-fraction", "11684671")
+        self.assertEqual((reply["status"], reply.get("output")), ("accepted", f"0x{1:064x}"))
+
     def test_rejection_order(self):
         rows = [case(name, "0x" + tx) for name, (tx, _) in order.CASES.items()]
         self.assertEqual({r["id"]: reason(r) for r in signed(rows)}, {name: ("invalid", want) for name, (_, want) in order.CASES.items()})
@@ -277,7 +286,8 @@ class Input(unittest.TestCase):
     def test_a_bad_chain_id_or_option_runs_nothing(self):
         line = json.dumps(case("a", VECTORS["unprotected"])) + "\n"
         for args in (["--chain-id"], ["--chain-id", ""], ["--chain-id", "x"], ["--chain-id", "-1"], ["--chain-id", "0x1"],
-                     ["--chain-id", str(2**64)], ["--chain-id", "1", "2"], ["--other"]):
+                     ["--chain-id", str(2**64)], ["--chain-id", "1", "2"], ["--other"],
+                     ["--blob-fraction"], ["--blob-fraction", "0"], ["--blob-fraction", str(2**32)], ["--chain-id", "1", "--chain-id", "1"]):
             with self.subTest(args):
                 done = start(line, *args)
                 self.assertGreater(done.returncode, 0)

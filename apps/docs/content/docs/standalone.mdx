@@ -47,6 +47,8 @@ The repository includes <Src path="standalone/example.jsonl">one synthetic trans
 
 `--chain-id` takes a decimal from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. The rules are Osaka's on every chain ID, so this does not add another chain's own rules.
 
+`--blob-fraction` sets the update fraction that turns the excess blob gas into a price. The default is Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671. The <Src path="docs/standalone.md">full guide</Src> lists the values in between.
+
 [Programs and wire formats](/programs#bevm-signed) describes the input and the replies.
 
 ## Two ways to run signed bytes

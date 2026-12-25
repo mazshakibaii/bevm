@@ -28,6 +28,8 @@ The state test folders have fork names such as `cancun` and `berlin`. Those name
 
 The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain_id` in the library or `--chain-id` in the standalone program. The rules stay those of Osaka. The scored corpus uses chain 1 only, and other chain IDs rest on smaller tests.
 
+Mainnet has raised the blob update fraction twice since Osaka, in [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) and [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135). `blob_price` and the programs use Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671: in the library, pass it to `blob_price_with` and put the result in `Env.blob_base_fee`, or pass it as `--blob-fraction` to the standalone program. `blob_price_with` is newer than v0.1.0. With that version, work out the price yourself and set `Env.blob_base_fee`. The scored corpus uses the original value only.
+
 ## Execution features
 
 | Feature | Status |
@@ -53,7 +55,7 @@ These are BEVM's own. Ethereum has no such limits, and reaching one gives `unsup
 | Precompile gas per call | 16,777,216 |
 | Precompile answers per case, restarting backend only | 1,024 |
 | Precompile input and output per case, restarting backend only | 64 MiB |
-| Blob excess the price calculation can represent | Below 811,346,079 |
+| Blob excess the price calculation can represent | Below 811,346,079 at Osaka's update fraction, 1,883,240,508 at mainnet's current one |
 
 Raising a limit is a change of behaviour and needs a test on both sides of it.
 

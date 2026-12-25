@@ -1,22 +1,46 @@
 /// The standalone command: JSONL cases on stdin, one reply line for each, in order. signed.blood has the shapes.
 namespace bevm_signed.cli
 
-priv const USAGE: str = "usage: bevm-signed [--chain-id DECIMAL] < cases.jsonl"
+priv const USAGE: str = "usage: bevm-signed [--chain-id DECIMAL] [--blob-fraction DECIMAL] < cases.jsonl"
 
-/// The chain to run, 1 without arguments. `.None` for any other arguments. Zero is no chain: in an authorization it means every chain.
-priv fn chain_of(args: [str]) -> Option<u64> {
-    if args.is_empty() { return .Some(1) }
-    if args.len() != 2 || args[0] != "--chain-id" || args[1].is_empty() { return .None }
-    for i in 0..args[1].len() {
-        if args[1].byte(i) < '0' || args[1].byte(i) > '9' { return .None }
+@derive(Copy)
+pub struct Options {
+    pub chain_id: u64
+    pub blob_fraction: u64
+}
+
+/// A decimal from 1 to `max`.
+priv fn decimal(text: str, max: u64) -> Option<u64> {
+    if text.is_empty() { return .None }
+    for i in 0..text.len() {
+        if text.byte(i) < '0' || text.byte(i) > '9' { return .None }
     }
-    let id = std.num.parse_u64(args[1]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
-    if id == 0 { .None } else { .Some(id) }
+    let n = std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if n == 0 || n > max { .None } else { .Some(n) }
+}
+
+/// Chain 1 and Osaka's fraction unless an option says otherwise. `.None` for any other arguments.
+/// Zero is no chain: in an authorization it means every chain.
+priv fn options_of(args: [str]) -> Option<Options> {
+    let chain: Option<u64> = .None
+    let fraction: Option<u64> = .None
+    if args.len() % 2 != 0 { return .None }
+    for i in 0..args.len() / 2 {
+        let text = args[2 * i + 1]
+        if args[2 * i] == "--chain-id" && chain.is_none() {
+            chain = .Some(decimal(text, std.u64.MAX)?)
+        } else if args[2 * i] == "--blob-fraction" && fraction.is_none() {
+            fraction = .Some(decimal(text, 0xffffffff)?)
+        } else {
+            return .None
+        }
+    }
+    .Some(Options { chain_id: chain.unwrap_or(1), blob_fraction: fraction.unwrap_or(bevm.OSAKA_BLOB_FRACTION) })
 }
 
 /// Exit status 2 and no replies if the arguments are wrong or a line has no readable id, because a reply could not name its case.
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let .Some(chain_id) = chain_of(std.os.args()) else {
+    let .Some(options) = options_of(std.os.args()) else {
         std.sys.Stdio.eprintln(USAGE)
         return 2
     }
@@ -36,7 +60,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
             std.sys.Stdio.eprintln("line $number has no readable id")
             return 2
         }
-        out.push(provide { bevm_native.Linked } { bevm_signed.signed_answer(id, line, chain_id) })
+        out.push(provide { bevm_native.Linked } { bevm_signed.signed_answer(id, line, options.chain_id, options.blob_fraction) })
         out.push("\n")
     }
     std.sys.Stdio.write_out(out)?

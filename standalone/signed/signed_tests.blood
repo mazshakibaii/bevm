@@ -23,7 +23,7 @@ priv fn sg_line(txbytes: str) -> str {
     "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$SG_ENV,\"pre\":$SG_PRE,\"txbytes\":\"$txbytes\"}"
 }
 
-priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } { signed_answer("c1", sg_line(txbytes), chain_id) }
+priv fn sg_on(chain_id: u64, txbytes: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } { signed_answer("c1", sg_line(txbytes), chain_id, bevm.OSAKA_BLOB_FRACTION) }
 
 priv fn sg_stopped(status: str, reason: str) -> str {
     "{\"id\":\"c1\",\"status\":\"$status\",\"reason\":\"$reason\"}"
@@ -48,6 +48,19 @@ test "typed transactions run on their own chain" {
         for txbytes in [SG_ACCESS, SG_FEES, SG_BLOB] {
             assert sg_ran(sg_on(1337, txbytes), "539")
         }
+    }
+}
+
+test "the blob fraction decides the price, the charge and what is refused" {
+    // An excess of 10015432 costs 7 at Osaka's fraction, which is e squared, and 2 at BPO2's. The transaction offers 5.
+    let line = sg_line(SG_BLOB).replace("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x98d2c8\"").replace("0x465f5260205ff3", "0x4a5f5260205ff3")
+    provide { bevm_native.Linked } {
+        assert signed_answer("c1", line, 1337, 5007716) == sg_stopped("invalid", "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS")
+        let reply = signed_answer("c1", line, 1337, 11684671)
+        // The code now returns BLOBBASEFEE, for the same gas as CHAINID.
+        assert sg_ran(reply, "2")
+        // 10000000 - 21015 * 10 - 131072 * 2 = 9527706 = 0x91619a.
+        assert reply.contains("\"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf\":{\"nonce\":\"0x06\",\"balance\":\"0x91619a\"")
     }
 }
 
@@ -97,13 +110,13 @@ priv fn sg_with(from: str, to: str) -> str needs { bevm.NativeBackend, bevm_nati
     let line = sg_line(SG_LEGACY)
     let changed = line.replace(from, to)
     assert changed != line
-    signed_answer("c1", changed, 1337)
+    signed_answer("c1", changed, 1337, bevm.OSAKA_BLOB_FRACTION)
 }
 
 test "a state check comes after the signature" {
     provide { bevm_native.Linked } {
         let low = sg_line(SG_NO_SIGNER).replace("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"")
-        assert signed_answer("c1", low, 1337) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+        assert signed_answer("c1", low, 1337, bevm.OSAKA_BLOB_FRACTION) == sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
         assert sg_with("\"nonce\":\"0x05\"", "\"nonce\":\"0x06\"") == sg_stopped("invalid", "NONCE_MISMATCH_TOO_LOW")
     }
 }
@@ -115,10 +128,10 @@ test "a malformed line is an error and never a rejection" {
         assert sg_with("\"fork\":\"Osaka\",", "") == malformed
         assert sg_with("0xf862", "f862") == malformed
         assert sg_with("0xf862", "0xf86") == malformed
-        assert signed_answer("c1", "${sg_line(SG_LEGACY)} {}", 1337) == malformed
+        assert signed_answer("c1", "${sg_line(SG_LEGACY)} {}", 1337, bevm.OSAKA_BLOB_FRACTION) == malformed
         // The bytes are for another chain, but the prestate cannot be read.
         let broken = sg_line(SG_MAINNET).replace("\"storage\":{}", "\"storage\":{},\"x\":1")
-        assert signed_answer("c1", broken, 1337) == malformed
+        assert signed_answer("c1", broken, 1337, bevm.OSAKA_BLOB_FRACTION) == malformed
     }
 }
 
@@ -128,15 +141,15 @@ test "what the engine cannot hold is unsupported unless the bytes are invalid an
         let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
         assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
         let other = sg_line(SG_MAINNET).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
-        assert signed_answer("c1", other, 1337) == sg_stopped("invalid", "INVALID_CHAINID")
+        assert signed_answer("c1", other, 1337, bevm.OSAKA_BLOB_FRACTION) == sg_stopped("invalid", "INVALID_CHAINID")
     }
 }
 
 /// The code at 0xdd calls the identity precompile with all its gas and ignores the result.
 test "a precompile that the host cannot answer is an error and never an Ethereum result" {
     let line = sg_line(SG_LEGACY).replace("0x465f5260205ff3", "0x5f5f5f5f5f60045af100")
-    provide { bevm_native.Linked } { assert signed_answer("c1", line, 1337).contains("\"status\":\"accepted\"") }
+    provide { bevm_native.Linked } { assert signed_answer("c1", line, 1337, bevm.OSAKA_BLOB_FRACTION).contains("\"status\":\"accepted\"") }
     provide { bevm_native.CrLib, bevm.NativeBackend.Absent } {
-        assert signed_answer("c1", line, 1337) == sg_stopped("error", "opcode 0xf1")
+        assert signed_answer("c1", line, 1337, bevm.OSAKA_BLOB_FRACTION) == sg_stopped("error", "opcode 0xf1")
     }
 }
