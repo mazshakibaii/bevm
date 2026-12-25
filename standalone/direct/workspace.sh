@@ -31,4 +31,4 @@ P
 }
 package bevm_signed bevm_signed.cli.main > "$dir/standalone/signed/package.blood"
 package bevm_probe bevm_probe.main > "$dir/standalone/probe/package.blood"
-sed 's#"standalone/bevm_native"#"standalone/*"#' "$root/workspace.blood" > "$dir/workspace.blood"
+cp "$root/workspace.blood" "$dir/"
