@@ -78,7 +78,7 @@ export BLOOD_DB=$out/build/store BLOOD_OBJ_CACHE=$out/build/objs XDG_CACHE_HOME=
 mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
 step build
 { git rev-parse HEAD; blood --version; "${BLOOD_CC:-clang-18}" --version | head -1; rustc --version; python3 --version; uname -srm; } > "$out/toolchain.txt"
-for x in bevm:bevm-frame bevm_tx:bevm-tx eth_tx:eth-tx eth_trie:eth-trie; do
+for x in bevm_frame:bevm-frame bevm_tx:bevm-tx eth_tx:eth-tx eth_trie:eth-trie; do
   blood build "${x%:*}.cli.main" --release -o "$out/bin/${x#*:}"
 done > "$out/build.log" 2>&1 || { tail -20 "$out/build.log" >&2; exit 1; }
 cargo build --release --offline --locked --manifest-path adapters/precompile/Cargo.toml --target-dir "$out/build/cargo" \

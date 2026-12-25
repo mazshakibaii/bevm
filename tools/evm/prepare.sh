@@ -148,7 +148,7 @@ mkdir -p "$d/cache" "$d/state"
 export BLOOD_DB="$d/store" BLOOD_OBJ_CACHE="$d/cache/objs" XDG_CACHE_HOME="$d/cache" XDG_STATE_HOME="$d/state" BLOOD_JOBS=2
 export CARGO_TARGET_DIR="$S/target" CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=5
 export REVM_FRAME="$S/target/release/revm-frame" BEVM_FRAME="$d/bevm-frame"
-framebuild() { blood build bevm.cli.main --release -o "$BEVM_FRAME"; }
+framebuild() { blood build bevm_frame.cli.main --release -o "$BEVM_FRAME"; }
 X
 } > "$stage/env"
 if [[ -e $S/env ]]; then

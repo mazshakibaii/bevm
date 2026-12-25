@@ -35,7 +35,7 @@ blood test --engine vm
 
 ## Frame engine
 
-[core/bevm](../core/bevm/frame.blood) holds the interpreter, state, calls and transactions. The `bevm-frame` program built from it runs one frame and covers every opcode that needs no host. `bash adapters/replay.sh NEW_DIR` builds it and pinned REVM from clean state, checks the S03 traces and opcode tests, and requires 235/235 kit smoke frames from both engines. It needs network access. With two built executables, run the checks alone:
+[core/bevm](../core/bevm/frame.blood) holds the interpreter, state, calls and transactions. The `bevm-frame` program, from [core/bevm_frame](../core/bevm_frame/cli.blood), runs one frame and covers every opcode that needs no host. `bash adapters/replay.sh NEW_DIR` builds it and pinned REVM from clean state, checks the S03 traces and opcode tests, and requires 235/235 kit smoke frames from both engines. It needs network access. With two built executables, run the checks alone:
 
 ```bash
 export BEVM_FRAME=/path/to/bevm-frame REVM_FRAME=/path/to/revm-frame

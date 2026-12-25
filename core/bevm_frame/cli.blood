@@ -1,5 +1,5 @@
 /// JSONL frame adapter. See parity/README.md. `--trace` writes one line per step before each result.
-namespace bevm.cli
+namespace bevm_frame.cli
 
 priv struct Input {
     id: str

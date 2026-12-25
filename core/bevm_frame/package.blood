@@ -1,0 +1,7 @@
+Package {
+    name: "bevm_frame"
+    version: "0.0.1"
+    entry: "bevm_frame.cli.main"
+    deps: [Dep { name: "bevm" }]
+    caps: [.Env, .Stdio]
+}

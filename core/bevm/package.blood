@@ -1,6 +1,5 @@
 Package {
     name: "bevm"
     version: "0.1.0"
-    entry: "bevm.cli.main"
-    caps: [.Env, .Stdio]
+    caps: []
 }

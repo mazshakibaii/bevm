@@ -21,7 +21,7 @@ git clone --quiet . "$temp/bevm"
 git -C "$temp/bevm" update-ref "refs/tags/$tag" HEAD
 cp -r "$temp/bevm/examples/embed" "$temp/app"
 cd "$temp/app"
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm --caps Env,Stdio
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm
 "$bin/blood" lint
 got=$("$bin/blood" run)
 [[ $got == $'Bob received 1 ETH\nGas used: 21000' ]] || { echo "Unexpected output: $got" >&2; exit 1; }

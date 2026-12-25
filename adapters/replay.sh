@@ -20,7 +20,7 @@ build_blood() {
   "$blood" lint
   "$blood" test --engine vm
   "$blood" test --engine native
-  "$blood" build bevm.cli.main --release -o "$out/bevm-frame"
+  "$blood" build bevm_frame.cli.main --release -o "$out/bevm-frame"
 }
 build_revm() {
   unset CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_TARGET RUSTC_WRAPPER
