@@ -8,10 +8,10 @@ The [MIT-licensed source](LICENSE) is available on [GitHub](https://github.com/m
 blood run transfer.main
 ```
 
-To use the library in your own Blood project, install the `bevm` package. This pins one commit of `main`. From v0.1.0 on, `@v0.1.0` works in place of the commit and `--caps` is not needed. See the [example project](examples/embed).
+To use the library in your own Blood project, install the `bevm` package. See the [example project](examples/embed).
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0 --path core/bevm --caps Env,Stdio
+blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
 ```
 
 [Get started](https://bevm.aorta.network/quickstart) · [Library API](https://bevm.aorta.network/api) · [Build from source](docs/build.md)

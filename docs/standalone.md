@@ -59,10 +59,10 @@ Versions, digests and licences are in the [dependency list](dependencies.md#in-t
 
 The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, Blood 0.0.22 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it. If you distribute a program that links it, include its [NOTICES.txt](../standalone/bevm_native/NOTICES.txt).
 
-`REV` is a full commit, or use `--tag` instead. If your project already depends on `bevm`, pin both to the same commit, because Blood refuses two versions of one package. `--allow-ffi` lets the package call its C functions. It needs no other permission:
+If your project already depends on `bevm`, use the same tag or commit for both, because Blood refuses two versions of one package. `--allow-ffi` lets the package call its C functions. It needs no other permission:
 
 ```bash
-blood pkg add https://github.com/mazshakibaii/bevm.git --rev REV --path standalone/bevm_native --allow-ffi
+blood pkg add github:mazshakibaii/bevm@v0.1.0 --path standalone/bevm_native --allow-ffi
 ```
 
 `package.lock` then pins the commit and a hash of every file, the archive included. Your `main` provides the libraries and runs a transaction:
