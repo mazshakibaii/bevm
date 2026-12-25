@@ -1,11 +1,13 @@
 """What keeps the standalone checks honest: the counts CI accepts, the refusals, and the place of the steps in the workflow."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,6 +143,18 @@ class Workflow(unittest.TestCase):
 
     def test_the_gate_needs_the_native_job(self):
         self.assertIn("needs: [verify, native]", self.jobs["gate"])
+
+    def test_the_gate_passes_only_verified_commits(self):
+        step = textwrap.dedent(self.jobs["gate"].split("        run: |\n")[1])
+        for quick, native, needed, passes in (
+                ("success", "success", "true", True), ("success", "skipped", "false", True),
+                ("success", "skipped", "true", False), ("success", "skipped", "", False),
+                ("success", "failure", "true", False), ("success", "cancelled", "true", False),
+                ("failure", "success", "true", False), ("cancelled", "skipped", "false", False)):
+            with self.subTest(quick=quick, native=native, needed=needed):
+                done = subprocess.run(["bash", "-e", "-c", step], capture_output=True,
+                                      env={**os.environ, "QUICK": quick, "NATIVE": native, "NEEDED": needed})
+                self.assertEqual(done.returncode == 0, passes)
 
     def test_only_a_verified_push_to_main_can_publish(self):
         release = self.jobs["release"]

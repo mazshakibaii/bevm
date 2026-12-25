@@ -151,10 +151,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(bash tools/release/pending.sh "$BEFORE")
+          tag=$(bash tools/release/pending.sh "$BEFORE" "$GITHUB_SHA")
           [[ -n $tag ]] || { echo 'Nothing to publish'; exit 0; }
           # If another merge landed first, neither the check before this merge nor the owner's yes covers the result.
-          git merge-base --is-ancestor "$BEFORE" HEAD^2 || { echo "$tag was not merged from a branch that was up to date with main" >&2; exit 1; }
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA^2" || { echo "$tag was not merged from a branch that was up to date with main" >&2; exit 1; }
           # The owner may have called the release off, or corrected its notes, since this run started.
           git fetch -q origin main
           git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- "docs/releases/$tag.md" || { echo "The notes for $tag have changed on main" >&2; exit 1; }

@@ -112,9 +112,11 @@ class Pending(unittest.TestCase):
     def merge(self, branch):
         self.git("merge", "-q", "--no-ff", "-m", "x", branch)
 
-    def pending(self, base="base", cwd=None):
-        cwd = cwd or self.root
-        done = run("bash", cwd / "tools/release/pending.sh", base, cwd=cwd)
+    def head(self):
+        return run("git", "rev-parse", "HEAD", cwd=self.root).stdout.strip()
+
+    def pending(self, base="base", commit=None):
+        done = run("bash", self.root / "tools/release/pending.sh", base, self.head() if commit is None else commit, cwd=self.root)
         self.warning = done.stderr
         return done.stdout.strip() if done.returncode == 0 else "refused"
 
@@ -123,7 +125,7 @@ class Pending(unittest.TestCase):
         release = (ROOT / ".github/workflows/boat.yml").read_text().split("\n  release:\n")[1]
         self.write(".git/bin/gh", "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n")
         (self.root / ".git/bin/gh").chmod(0o755)
-        sha = run("git", "rev-parse", "HEAD", cwd=self.root).stdout.strip()
+        sha = self.head()
         done = run("bash", "-e", "-c", textwrap.dedent(release.split("        run: |\n")[1]), cwd=self.root, BEFORE=before,
                    GITHUB_SHA=sha, GITHUB_REPOSITORY="o/r", PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
         return done.returncode, done.stdout.splitlines(), sha
@@ -194,6 +196,20 @@ class Pending(unittest.TestCase):
         code, sent, _ = self.publish()
         self.assertNotEqual(code, 0)
         self.assertNotIn("api", sent)
+
+    def test_it_judges_the_named_commit_from_any_checkout(self):
+        """Agents merge by hash from a checkout that is on something else. Silence there must not read as clearance."""
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        release = self.head()
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.pending(commit=release), "v0.1.0")
+        self.assertEqual(self.pending(), "")
+        self.assertIn(f"merging {self.head()[:7]} into base:", self.warning)
+        for commit in ("", "HEAD", "side", release[:7], "f" * 40):
+            with self.subTest(commit):
+                self.assertEqual(self.pending(commit=commit), "refused")
 
     def test_only_the_commit_counts(self):
         self.write("docs/releases/v0.1.0.md", "First.\n")

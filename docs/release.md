@@ -32,15 +32,15 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
 **A merge into `main` publishes a version if it adds or changes that version's notes.** After the [release gate](#ci) passes, [CI](../.github/workflows/boat.yml) creates the tag and the GitHub release on the merge commit. Nobody pushes a tag by hand. An agent can do every step below, but only the owner decides to publish.
 
 1. **Prepare it.** In a pull request titled `chore(release): vX.Y.Z`, set `version` in [core/bevm/package.blood](../core/bevm/package.blood) and write `docs/releases/vX.Y.Z.md`. Say what changed for someone who uses BEVM, and what it still can't do. Use full web addresses, because relative links break on the release page. Bring [RELEASE_NOTES.md](../RELEASE_NOTES.md) up to date too. It describes BEVM as a whole, and changing it alone publishes nothing.
-2. **Check it.** Take it through its checks and review. Then run `git fetch origin main`, and check that this prints `vX.Y.Z`:
+2. **Check it.** Take it through its checks and review. Then run `git fetch origin main`, and check that this prints `vX.Y.Z`. `HEAD_SHA` is the full hash of the commit to merge:
 
    ```bash
-   bash tools/release/pending.sh origin/main
+   bash tools/release/pending.sh origin/main HEAD_SHA
    ```
 
 3. **Ask the owner.** Show them the full notes and any open finding, then ask whether to publish vX.Y.Z. Only their yes to that question counts, for that version and those notes. If either changes, or `main` gains anything before the merge, bring the branch up to date and ask again. A subagent can't ask, so it reports back.
 4. **Merge it** with a merge commit. CI refuses to publish if another merge landed first. Until CI has published it, merge nothing that changes `.github/workflows`, because GitHub may then refuse to create the release.
-5. **Confirm it.** Check that `gh api repos/mazshakibaii/bevm/git/ref/tags/vX.Y.Z --jq .object.sha` prints the merge commit. Then install the tag from GitHub in a copy of the [example](../examples/embed) and run it. [embed.sh](../tools/ci/embed.sh) tests the same in CI, but nothing before this step uses the published address.
+5. **Confirm it.** Check that `gh api repos/mazshakibaii/bevm/git/ref/tags/vX.Y.Z --jq .object.sha` prints the merge commit, and that `gh api repos/mazshakibaii/bevm/releases/tags/vX.Y.Z --jq .html_url` finds the release. Then install the tag from GitHub in a copy of the [example](../examples/embed) and run it. [embed.sh](../tools/ci/embed.sh) tests the same in CI, but nothing before this step uses the published address.
 
    ```bash
    cp -r examples/embed "$(mktemp -d)/app" && cd "$_"
@@ -50,7 +50,7 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
 
 6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides.
 
-If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. Don't re-run it once a newer version is out. For anything else, start again with a pull request that fixes the cause and changes the notes.
+If the run fails or is cancelled, check for the tag and the release as in step 5. If the tag exists, it stays, and only a missing release page is left for the owner to add. If not, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. Don't re-run it once a newer version is out. For anything else, start again with a pull request that fixes the cause and changes the notes.
 
 To call a release off or correct its notes while the run is going, merge the removal or the correction at once. Just before publishing, the run stops if its notes no longer match `main`. Corrected notes need a new yes, and their own run publishes them. Once the tag exists, it's too late for either.
 
