@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build libbevm_native.a from pinned sources: build.sh OUT_DIR. It writes only that file, which needs only glibc.
-# Needs Linux x86-64, clang-18 with the headers of GCC 13, binutils, curl, dpkg-deb and tar. Installs nothing.
+# Needs Linux x86-64, clang-18, the C headers of glibc, binutils, curl, dpkg-deb and tar. Installs nothing.
 # BEVM_NATIVE_SOURCES names a directory that keeps the verified downloads, so that a second build needs no network.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -43,7 +43,8 @@ done
 include=$work/root/usr/include lib=$work/root/usr/lib/x86_64-linux-gnu gcclib=$work/root/usr/lib/gcc/x86_64-linux-gnu/13
 evmone=$work/evmone/lib blst=$work/blst/blst kzg=$work/c-kzg/src
 
-cxx=(clang++-18 -std=c++20 -O2 -fPIC -fno-addrsig -ffile-prefix-map="$work"=. -ffile-prefix-map="$here"=.)
+# The C++ headers of the pinned package, because Clang would take those of the newest GCC on the host.
+cxx=(clang++-18 -nostdinc++ -isystem "$include/c++/13" -isystem "$include/x86_64-linux-gnu/c++/13" -std=c++20 -O2 -fPIC -fno-addrsig -ffile-prefix-map="$work"=. -ffile-prefix-map="$here"=.)
 crypto=("${cxx[@]}" -fno-exceptions -fno-rtti -Wall -Wextra -Werror)
 curves=("${cxx[@]}" -DNDEBUG -isystem "$evmone" -isystem "$work/intx/include")
 cc=(clang-18 -O2 -fPIC -fno-addrsig -fno-builtin -DNDEBUG -D__BLST_PORTABLE__ -ffile-prefix-map="$work"=. -ffile-prefix-map="$here"=. -I"$blst/bindings" -I"$kzg")
