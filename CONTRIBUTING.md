@@ -14,6 +14,8 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes about two minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
+`blood lint` warns about a public function that only tests use if its package has an `entry`. Libraries such as `core/bevm` and `core/eth_tx` have none, so look for those functions yourself.
+
 **A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every pull request [in its scope](docs/release.md#ci).
 
 If the binary hashes change, check the [toolchain](docs/release.md#ci) first. For an intentional change to the binaries, follow the [verification steps](docs/release.md#verify) and include the updated hashes in the pull request.

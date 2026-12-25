@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the unchanged S05 batch adapters on the current engine, plus one wrong BEVM. Usage: build.sh NEW_DIR
-# Flags match experiments/bench/build.sh. That script copies only part of core/, so its lint step now fails on
-# exports used elsewhere. This one copies all of core/ and runs independent steps side by side. Works offline.
+# Flags match experiments/bench/build.sh. That script copies only part of core/. This one copies all
+# of it and runs independent steps side by side. Works offline.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root=$PWD
