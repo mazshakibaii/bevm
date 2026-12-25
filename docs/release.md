@@ -50,7 +50,9 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
 
 6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. The commit they pin before v0.1.0 needs `--caps Env,Stdio`. The tag does not.
 
-If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. For anything else, start again with a pull request that fixes the cause and changes the notes. If the owner calls the release off, remove its notes and never re-run the old run, because it would still publish.
+If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. For anything else, start again with a pull request that fixes the cause and changes the notes.
+
+To call a release off or correct its notes while the run is going, merge the removal or the correction at once. Just before publishing, the run stops if its notes no longer match `main`. Corrected notes need a new yes, and their own run publishes them. Once the tag exists, it's too late for either.
 
 ## Pack
 

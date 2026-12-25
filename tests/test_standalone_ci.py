@@ -147,13 +147,14 @@ class Workflow(unittest.TestCase):
         self.assertIn("    needs: gate\n", release)
         self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
         self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
-        # What it compares, with the history to do so, and the commit it tags. Without the last, GitHub tags the newest one.
-        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}", 'pending.sh "$BEFORE"', '-f target_commitish="$GITHUB_SHA"'):
+        # What it compares, and the history to do so. test_ci.py runs the step itself.
+        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}"):
             self.assertIn(line, release)
 
     def test_a_later_merge_cannot_cancel_a_release(self):
         """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""
         self.assertIn("\n  group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}\n", self.text)
+        self.assertIn("\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
 
 
 if __name__ == "__main__":

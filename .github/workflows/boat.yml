@@ -153,5 +153,8 @@ jobs:
         run: |
           tag=$(bash tools/release/pending.sh "$BEFORE")
           [[ -n $tag ]] || { echo 'Nothing to publish'; exit 0; }
+          # The owner may have called the release off, or corrected its notes, since this run started.
+          git fetch -q origin main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- "docs/releases/$tag.md" || { echo "The notes for $tag have changed on main" >&2; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
             -f name="BEVM $tag" -F body=@"docs/releases/$tag.md" --jq .html_url

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,8 +89,8 @@ class Pending(unittest.TestCase):
         self.version("0.1.0")
         self.commit()
         self.git("branch", "base")
-        self.git("init", "-q", "--bare", "origin.git")
-        self.git("remote", "add", "origin", str(self.root / "origin.git"))
+        self.git("init", "-q", "--bare", ".git/origin.git")
+        self.git("remote", "add", "origin", str(self.root / ".git/origin.git"))
 
     def git(self, *args):
         done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=self.root,
@@ -111,7 +112,53 @@ class Pending(unittest.TestCase):
     def pending(self, base="base", cwd=None):
         cwd = cwd or self.root
         done = run("bash", cwd / "tools/release/pending.sh", base, cwd=cwd)
+        self.warning = done.stderr
         return done.stdout.strip() if done.returncode == 0 else "refused"
+
+    def publish(self, before="base"):
+        """Run the workflow's own step, with a `gh` that only prints what it was given."""
+        release = (ROOT / ".github/workflows/boat.yml").read_text().split("\n  release:\n")[1]
+        self.write(".git/bin/gh", "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n")
+        (self.root / ".git/bin/gh").chmod(0o755)
+        sha = run("git", "rev-parse", "HEAD", cwd=self.root).stdout.strip()
+        done = run("bash", "-e", "-c", textwrap.dedent(release.split("        run: |\n")[1]), cwd=self.root, BEFORE=before,
+                   GITHUB_SHA=sha, GITHUB_REPOSITORY="o/r", PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
+        return done.returncode, done.stdout.splitlines(), sha
+
+    def test_the_workflow_publishes_the_notes_on_the_merged_commit(self):
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.assertEqual(self.publish("HEAD")[:2], (0, ["Nothing to publish"]))
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        code, sent, sha = self.publish()
+        self.assertEqual((code, sent), (0, ["api", "repos/o/r/releases", "-f", "tag_name=v0.1.0", "-f", f"target_commitish={sha}",
+                                            "-f", "name=BEVM v0.1.0", "-F", "body=@docs/releases/v0.1.0.md", "--jq", ".html_url"]))
+        self.assertNotEqual(self.publish("absent")[0], 0)
+
+    def test_notes_that_changed_on_main_stop_a_running_release(self):
+        """The owner may call a release off, or correct its notes, while its run is still verifying."""
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("branch", "release")
+        for change in (lambda path: path.write_text("Corrected.\n"), Path.unlink):
+            change(self.root / "docs/releases/v0.1.0.md")
+            self.commit()
+            self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+            self.git("switch", "-q", "release")
+            code, sent, _ = self.publish()
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("api", sent)
+            self.git("switch", "-q", "main")
+
+    def test_only_the_commit_counts(self):
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.version("0.2.0")
+        self.assertEqual(self.pending(), "v0.1.0", "an uncommitted version")
+        self.git("checkout", "-q", ".")
+        (self.root / "docs/releases/v0.1.0.md").unlink()
+        self.assertEqual(self.pending(), "v0.1.0", "notes deleted but not committed")
 
     def test_new_or_changed_notes_for_this_version_publish_it_once(self):
         self.write("docs/releases/v0.1.0.md", "First.\n")
@@ -125,6 +172,7 @@ class Pending(unittest.TestCase):
         self.git("push", "-q", "origin", "refs/tags/v0.1.0")
         self.git("tag", "-d", "v0.1.0")
         self.assertEqual(self.pending(), "", "already published, though this clone lacks the tag")
+        self.assertIn("already published", self.warning)
 
     def test_other_merges_publish_nothing(self):
         self.version("0.2.0")
@@ -133,9 +181,13 @@ class Pending(unittest.TestCase):
         self.write("docs/releases/v0.1.0.md", "Another version.\n")
         self.commit()
         self.assertEqual(self.pending(), "", "notes for another version")
+        self.assertIn("not those of v0.2.0", self.warning)
         self.write("docs/releases/v0.2.0.md", "Second.\n")
         self.commit()
         self.git("branch", "noted")
+        self.write("docs/releases/v0.1.0.md", "Mended.\n")
+        self.commit()
+        self.assertEqual(self.pending("noted"), "", "this version waits, but only another one's notes changed")
         (self.root / "docs/releases/v0.2.0.md").unlink()
         self.commit()
         self.assertEqual(self.pending("noted"), "", "notes removed")
