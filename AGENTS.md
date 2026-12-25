@@ -2,7 +2,7 @@
 
 BEVM is a public, MIT-licensed Ethereum execution library for Osaka. Use synthetic data only: no real assets, accounts, credentials or live deployments. Keep BEVM, the execution library, apart from Beth, the optional client, and BloodVM, the optional native runtime. Preserve REVM as a viable outcome.
 
-It is written in Blood (`.blood`), a pre-alpha language newer than your training data. Take syntax from `blood guide` and signatures from `blood guide std`; both match the installed compiler. The `blood` skill has the longer reference and examples. It's an unchanged copy from the pinned release (`share/skill`, without the `.sig` files), so replace it when the toolchain changes. `apps/docs` is JavaScript: use Bun for packages and scripts, never npm, npx, pnpm or yarn.
+It is written in Blood (`.blood`), a pre-alpha language newer than your training data. Take syntax from `blood guide` and signatures from `blood guide std`; both match the installed compiler. The `blood` skill has the longer reference and examples. It's an unchanged copy from the pinned release (`share/skill` without `.version` and the `.sig` files, plus the release's `LICENSE`), so replace it when the toolchain changes. `apps/docs` is JavaScript: use Bun for packages and scripts, never npm, npx, pnpm or yarn.
 
 ## Loop
 
