@@ -79,5 +79,12 @@ ld -r -d --gc-sections --force-group-allocation "${keep[@]/#/--undefined=}" -Map
 # GCC's demangler has licence terms of its own, which NOTICES.txt does not cover. curves.cpp keeps it out.
 if grep -qF 'cp-demangle' "$work/link.map"; then echo 'The link took cp-demangle.o from libstdc++' >&2; exit 1; fi
 objcopy --strip-unneeded --remove-section=.comment "${keep[@]/#/--keep-global-symbol=}" "$work/all.o" "$work/bevm_native.o"
+# objcopy leaves GNU-unique symbols visible until they are weak. This one is the empty string of libstdc++'s old ABI.
+unique=_ZNSs4_Rep20_S_empty_rep_storageE
+objcopy --weaken-symbol="$unique" "$work/bevm_native.o"
+objcopy --localize-symbol="$unique" "$work/bevm_native.o"
+# Anything else visible could meet another copy in the consumer's program.
+seen=$(nm -g --defined-only "$work/bevm_native.o" | awk '{print $3}' | sort)
+[[ $seen == "$(printf '%s\n' "${keep[@]}" | sort)" ]] || { echo "The archive shows other names: $seen" >&2; exit 1; }
 rm -f "$out/libbevm_native.a"
 ar rcsD "$out/libbevm_native.a" "$work/bevm_native.o"
