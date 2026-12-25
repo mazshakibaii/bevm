@@ -1,5 +1,6 @@
 // Calls evmone's BN254 library. Gas, padding and length rules are in curves.blood.
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <evmone_precompiles/bn254.hpp>
 #include <exception>
@@ -57,6 +58,13 @@ int32_t pairing(const uint8_t* in, size_t len, uint8_t* out)
     return 32;
 }
 }  // namespace
+
+// Ends the process after an uncaught exception. The one in libstdc++ also prints its type, which takes GCC's demangler
+// and its licence terms into the archive.
+void __gnu_cxx::__verbose_terminate_handler()
+{
+    std::abort();
+}
 
 // Returns the output length, -1 for an invalid point or -3 for a host error.
 // `in` holds exactly 128 bytes for 6, 96 for 7 and whole pairs of 192 for 8. `out` has room for 64.

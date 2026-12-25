@@ -17,6 +17,6 @@ BEVM's own code is licensed under the <Src path="LICENSE">MIT License</Src>, cop
 
 The four Blood programs include the Blood runtime and standard library. The separate precompile program links Rust libraries, including `revm-precompile`. Python packages, compilers and Ethereum fixtures are build or test dependencies.
 
-The optional [standalone program](/standalone) links libsecp256k1, OpenSSL libcrypto, evmone, intx, blst, c-kzg-4844 and the GCC C++ runtime.
+The optional [standalone program](/standalone) and the `bevm_native` package link libsecp256k1, OpenSSL libcrypto, evmone, intx, blst, c-kzg-4844 and the GCC C++ runtime.
 
-The <Src path="docs/dependencies.md">dependency inventory</Src> lists declared licences and missing notices. The <Src path="docs/release.md">packaging guide</Src> explains how to verify a local build. The binary notice bundle is incomplete, and the notices for the standalone program have not been collected. Anyone who distributes a binary must include them.
+The <Src path="docs/dependencies.md">dependency inventory</Src> lists declared licences and missing notices. The <Src path="docs/release.md">packaging guide</Src> explains how to verify a local build. The notice bundle for the packed programs is incomplete. The notices for the libraries in `bevm_native` are in `standalone/bevm_native/NOTICES.txt`. They were compared with the pinned sources, and nobody with legal training has reviewed them. Anyone who distributes a program that links these libraries must include them.

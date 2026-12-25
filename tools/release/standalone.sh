@@ -34,10 +34,12 @@ part() { # NAME COMMAND... in a subshell with an empty Blood store of its own, s
 }
 
 bin=$out/bevm-signed
+# The first part downloads the pinned sources, and the others check and reuse them.
+export BEVM_NATIVE_SOURCES=$out/sources
 part build bash standalone/build.sh "$bin"
 [[ -f $bin && -x $bin ]] || die 'The build made no program'
 built=$(sha256sum < "$bin")
-for name in crypto curves direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
+for name in consumer crypto curves direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
 pids=()
 for script in standalone/*/test.sh; do
   name=$(basename "$(dirname "$script")")

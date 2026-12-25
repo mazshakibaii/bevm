@@ -1,0 +1,160 @@
+/// From the bytes of a signed transaction to a `bevm.Tx`: decode them, then recover the sender and the type 4 authorities.
+namespace bevm_native
+
+/// Half the order of secp256k1, rounded down. A larger `s` is not a valid signature (EIP-2).
+priv const SGN_HALF_ORDER: [u8; 32] = [
+    0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0
+]
+
+/// Decode the bytes of a signed Osaka transaction for `chain_id` and recover its signers. Run it with that chain in `Env`.
+///
+/// `bevm.NativeFault` means that the library failed, which says nothing about the transaction.
+pub fn signed_tx(raw: [u8], chain_id: u64) -> bevm.Tx needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let t = eth_tx.decode_on(raw, chain_id) catch {
+        eth_tx.Invalid { name } => {
+            // EELS recovers the sender before it looks for an empty list. The decoder does no curve arithmetic.
+            if name == "TYPE_4_EMPTY_AUTHORIZATION_LIST" { let _ = sgn_sender(raw, chain_id)? }
+            fail bevm.TxInvalid { name }
+        }
+        eth_tx.Unsupported { reason } => fail bevm.TxUnsupported { reason }
+    }
+    let access: Vec<bevm.TxAccess> = []
+    for entry in t.access_list {
+        access.push(bevm.TxAccess { address: sgn_word(entry.address)?, slots: sgn_words(entry.keys)? })
+    }
+    let authorizations: Vec<bevm.TxAuthorization> = []
+    for a in t.authorizations {
+        authorizations.push(bevm.TxAuthorization {
+            chain_id: sgn_word(a.chain_id)?
+            address: sgn_word(a.address)?
+            nonce: sgn_word(a.nonce)?.d
+            authority: sgn_authority(a)?
+        })
+    }
+    bevm.Tx {
+        kind: t.kind
+        sender: sgn_sender(raw, chain_id)?
+        nonce: sgn_word(t.nonce)?.d
+        gas_limit: sgn_word(t.gas_limit)?.d
+        to: if t.to.is_empty() { .None } else { .Some(sgn_word(t.to)?) }
+        value: sgn_word(t.value)?
+        data: t.data.clone()
+        max_fee: sgn_word(if t.kind < 2 { t.gas_price } else { t.max_fee })?
+        priority_fee: sgn_word(if t.kind < 2 { t.gas_price } else { t.priority_fee })?
+        access_list: move access
+        max_blob_fee: sgn_word(t.blob_fee)?
+        blob_hashes: sgn_words(t.blob_hashes)?
+        authorizations: move authorizations
+    }
+}
+
+/// A decoded field. The decoder has checked its width.
+priv fn sgn_word(bytes: [u8]) -> bevm.Word fails { bevm.TxUnsupported } {
+    if bytes.len() > 32 { fail bevm.TxUnsupported { reason: "transaction field is over 256 bits" } }
+    cr_word(bytes)
+}
+
+/// At most 32 bytes, with zeros before them up to 32.
+priv fn sgn_pad(bytes: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(32 - bytes.len(), 0)
+    out.push_bytes(bytes)
+    out
+}
+
+priv fn sgn_words(items: [Vec<u8>]) -> Vec<bevm.Word> fails { bevm.TxUnsupported } {
+    let out: Vec<bevm.Word> = []
+    for item in items { out.push(sgn_word(item)?) }
+    out
+}
+
+/// The sender of bytes whose shape, chain and signature range the decoder has checked for `chain_id`.
+priv fn sgn_sender(raw: [u8], chain_id: u64) -> bevm.Word needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let typed = raw[0] < 0x80
+    let list = sgn_item(raw, if typed { 1 } else { 0 })?
+    let items: Vec<eth_tx.rlp.Item> = []
+    let at = list.start
+    while at < list.end {
+        let item = sgn_item(raw, at)?
+        at = item.end
+        items.push(item)
+    }
+    // The last three are v, r and s. The rest is signed as it stands.
+    let n = items.len()
+    if n < 9 { fail bevm.TxUnsupported { reason: "decoded transaction is too short" } }
+    let v = raw[items[n - 3].start..items[n - 3].end]
+    let fields = raw[list.start..items[n - 4].end].to_vec()
+    let parity: u8 = if v.is_empty() { 0 } else { v[v.len() - 1] & 1 }
+    if !typed {
+        // 27 or 28, or 35 or 36 and twice the chain. An even `v` has parity 1 in both forms.
+        parity = 1 - parity
+        if v.len() > 1 || v[0] > 28 {
+            sgn_push(mut fields, sgn_integer(chain_id))
+            sgn_push(mut fields, [])
+            sgn_push(mut fields, [])
+        }
+    }
+    let message: Vec<u8> = if typed { [raw[0]] } else { [] }
+    sgn_push_list(mut message, fields)
+    let r = raw[items[n - 2].start..items[n - 2].end]
+    let s = raw[items[n - 1].start..items[n - 1].end]
+    let .Some(signer) = sgn_recover(message, r, s, parity)? else { fail bevm.TxInvalid { name: "INVALID_SIGNATURE_VRS" } }
+    signer
+}
+
+/// The signer of an EIP-7702 tuple. `.None` makes execution skip the tuple.
+priv fn sgn_authority(a: eth_tx.Authorization) -> Option<bevm.Word> needs { CrLib } fails { bevm.TxUnsupported, bevm.NativeFault } {
+    let parity = sgn_word(a.y_parity)?.d
+    // The decoder leaves these to execution.
+    if parity > 1 || pa_below(SGN_HALF_ORDER, sgn_pad(a.s)) { return .None }
+    let fields: Vec<u8> = []
+    sgn_push(mut fields, a.chain_id)
+    sgn_push(mut fields, a.address)
+    sgn_push(mut fields, a.nonce)
+    let message: Vec<u8> = [5]
+    sgn_push_list(mut message, fields)
+    sgn_recover(message, a.r, a.s, parity.to_u8())?
+}
+
+/// The address whose key signed `message`. `r` and `s` have at most 32 bytes.
+priv fn sgn_recover(message: [u8], r: [u8], s: [u8], parity: u8) -> Option<bevm.Word> needs { CrLib } fails { bevm.NativeFault } {
+    let compact = sgn_pad(r)
+    compact.push_bytes(sgn_pad(s))
+    let .Some(key) = recover_key(std.crypto.keccak256(message), compact, parity)? else { return .None }
+    .Some(cr_word(std.crypto.keccak256(key)[12..32]))
+}
+
+priv fn sgn_item(raw: [u8], at: u64) -> eth_tx.rlp.Item fails { bevm.TxUnsupported } {
+    eth_tx.rlp.next(raw, at, raw.len()) catch { _ => fail bevm.TxUnsupported { reason: "decoded transaction is not RLP" } }
+}
+
+/// Big-endian bytes without leading zeros.
+priv fn sgn_integer(n: u64) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    bytes.push_u64_be(n)
+    let start: u64 = 0
+    while start < 8 && bytes[start] == 0 { start += 1 }
+    bytes[start..].to_vec()
+}
+
+/// Append the RLP of a string.
+priv fn sgn_push(mut out: Vec<u8>, bytes: [u8]) {
+    if bytes.len() != 1 || bytes[0] >= 0x80 { sgn_push_head(mut out, 0x80, bytes.len()) }
+    for b in bytes { out.push(b) }
+}
+
+/// Append the RLP of a list whose items are already encoded in `fields`.
+priv fn sgn_push_list(mut out: Vec<u8>, fields: [u8]) {
+    sgn_push_head(mut out, 0xc0, fields.len())
+    for b in fields { out.push(b) }
+}
+
+priv fn sgn_push_head(mut out: Vec<u8>, base: u8, len: u64) {
+    if len < 56 {
+        out.push(base + len.to_u8())
+        return
+    }
+    let size = sgn_integer(len)
+    out.push(base + 55 + size.len().to_u8())
+    for b in size { out.push(b) }
+}

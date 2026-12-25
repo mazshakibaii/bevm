@@ -23,7 +23,7 @@ CI runs the same command on every push to `main` or `integration/**`, every manu
 
 Jobs run on GitHub-hosted runners. The Actions variable `BEVM_RUNNER=boat` moves them to Boat. Deleting it moves them back.
 
-After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and CI does not compare its digest.
+After it, the same job builds and tests the [standalone program](standalone.md#test) on the prepared fixtures. A failure there fails the job and the gate. The program is not part of the package below, and CI does not compare its digest. CI does compare the [bevm_native](../standalone/bevm_native/README.md#the-archive) archive with what its pinned sources give.
 
 ## Tag
 

@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 . "$root/standalone/direct/env.sh"
 bash "$root/standalone/direct/workspace.sh" "$work/ws"
 cd "$work/ws"
-blood build bevm.signed_cli.main --release -o "$work/bevm-signed" >&2
+blood build bevm_signed.cli.main --release -o "$work/bevm-signed" >&2
 [[ -x $work/bevm-signed ]] || { echo 'No executable' >&2; exit 1; }
 mv "$work/bevm-signed" "$out"
 echo "$out"

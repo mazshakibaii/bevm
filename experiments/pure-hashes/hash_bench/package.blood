@@ -3,7 +3,8 @@ Package {
     version: "0.0.1"
     entry: "hash_bench.cli.main"
     deps: [
-        Dep { name: "bevm", allow_ffi: true }
+        Dep { name: "bevm" }
+        Dep { name: "bevm_native", allow_ffi: true }
         Dep { name: "bevm_pure" }
         Dep { name: "bench", caps: [.Env, .Stdio] }
     ]

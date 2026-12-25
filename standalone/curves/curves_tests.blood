@@ -1,5 +1,5 @@
 /// The BN254 precompiles' gas and input rules. Points come from EIP-196, EIP-197 and EIP-1108.
-namespace bevm
+namespace bevm_native
 
 priv fn cut_words(words: [u8]) -> Vec<u8> {
     let input: Vec<u8> = []
