@@ -153,6 +153,17 @@ fn amsterdam_has_its_own_costs_opcodes_and_transfer_log() {
 }
 
 #[test]
+fn each_fork_prices_blobs_with_its_own_fraction() {
+    // sstore(1, blobbasefee). e^(8126464 / 11684671) is 2.005, and e^(8126464 / 5007716) is 5.07.
+    let mut c = call("0x4a60015500");
+    c["env"]["currentExcessBlobGas"] = json!("0x7c0000");
+    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x05");
+    c["fork"] = json!("Amsterdam");
+    c["env"]["slotNumber"] = json!("0x01");
+    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x02");
+}
+
+#[test]
 fn an_unavailable_block_hash_is_unsupported() {
     // blockhash(0) at block 1 needs history that the input lacks.
     let r = run(&call("0x60004000"));

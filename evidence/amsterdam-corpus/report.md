@@ -22,7 +22,7 @@
 | Cases | REVM | Cause |
 |---:|---|---|
 | 5 | Accepted | A gas limit above 4,294,967,295. EIP-8037 now refuses it. REVM v120 has no such check |
-| 3 | Refused, `gas floor … exceeds the gas limit (16777216)` | The calldata floor is above the execution limit, which EELS calls `INTRINSIC_GAS_TOO_LOW`. The reason table reads this wording as the ordinary floor error |
+| 3 | Refused, `gas floor … exceeds the gas limit (16777216)` | The larger of the intrinsic gas and the calldata floor is above the execution limit, which EELS calls `INTRINSIC_GAS_TOO_LOW`. In `b1e68b767d225f9b` it is the floor, in the other two the intrinsic gas. REVM words both like an ordinary floor error, and the reason table reads them so |
 | 2 | Refused, `unexpected length` | A blob or authorization transaction without a recipient. The decoder's message is too generic to map, as in Osaka |
 | 1 | `unsupported`, `overflow` | A gas price that the adapter cannot represent, as in Osaka |
 
@@ -36,7 +36,7 @@ Checked on 25 December 2026:
 
 - `tests@v21.0.3` is the newest full EELS release, and the parity kit already pins it.
 - All Amsterdam EIPs listed in EIP-7773 are in Last Call.
-- Since the release tag, `forks/amsterdam` in the EELS default branch has changed only in comments.
+- Since the release tag, `src/ethereum/forks/amsterdam` in EELS has changed only in comments, up to `a7c0f8f66608c9c4d0f0a77a03abfdb3754adb58` of 23 December.
 - EIP-7773 gives no mainnet time yet. Check all four points again before claiming support.
 
 ## Inputs and pins
@@ -66,6 +66,7 @@ For BEVM, name the program from [the standalone guide](../../docs/standalone.md)
 
 - Each case is one transaction. Rules about whole blocks are not covered: block access lists (EIP-7928), block gas totals (EIP-7778) and builder requests (EIP-8282).
 - The fixtures publish no return data, and no split between ordinary gas and state gas. This score can't show an error in either.
+- The score can't show a wrong blob fraction. Osaka's fraction in the REVM adapter gives the same 16,896 passes. A test of the adapter covers the value, 11,684,671.
 - The transactions all use chain 1.
 - One machine. CI prepares the corpus but scores no engine on it yet.
 
