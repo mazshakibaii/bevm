@@ -302,8 +302,12 @@ test "a two byte target agrees at every gas and stack height" {
     }
 }
 
-/// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
 priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
+    rt_host_agrees_on(.Osaka, code, gas) && rt_host_agrees_on(.Amsterdam, code, gas)
+}
+
+/// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
+priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool {
     let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: true }
     let env = env_at(10, [])
     let s = State.new(false)
@@ -316,12 +320,12 @@ priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
     loop {
         run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
         while g.gas > f.gas {
-            if g.step_in(.Osaka, code, ctx, env, mut t) is .Some(_) { return false }
+            if g.step_in(fork, code, ctx, env, mut t) is .Some(_) { return false }
         }
         if f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
-        let x = f.step_in(.Osaka, code, ctx, env, mut s)
-        let y = g.step_in(.Osaka, code, ctx, env, mut t)
+        let x = f.step_in(fork, code, ctx, env, mut s)
+        let y = g.step_in(fork, code, ctx, env, mut t)
         if x != y || f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
         if x.is_some() { return f.output == g.output }
@@ -346,7 +350,7 @@ priv fn rt_host_opcodes(first: u64, last: u64) -> bool {
 
 test "hashes and the call context agree with a host" { assert rt_host_opcodes(0x20, 0x20) && rt_host_opcodes(0x30, 0x3a) }
 
-test "block opcodes agree with a host" { assert rt_host_opcodes(0x3b, 0x4a) }
+test "block opcodes agree with a host" { assert rt_host_opcodes(0x3b, 0x4b) }
 
 test "storage and log opcodes agree with a host" { assert rt_host_opcodes(0x53, 0x5e) && rt_host_opcodes(0xa0, 0xa1) }
 
