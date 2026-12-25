@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install the committed `bevm` into a copy of examples/embed, as an outside project would, and compare what it prints.
 # It clones HEAD and gives only that clone the release tag, so it needs neither the published tag nor GitHub.
-# Usage: bash tools/ci/embed.sh. Needs Clang 16+. The compiler's installer downloads the pinned release.
+# With the URL of a repository it installs the tag published there instead.
+# Usage: bash tools/ci/embed.sh [URL]. Needs Clang 16+. The compiler's installer downloads the pinned release.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ -z $(git status --porcelain core examples/embed) ]] || { echo 'Commit core and examples/embed first. This checks HEAD' >&2; exit 2; }
@@ -19,18 +20,20 @@ export BLOOD_PKG_ALLOW_LOCAL=1
 tag=v$(sed -n 's/^ *version: "\(.*\)"$/\1/p' core/bevm/package.blood)
 git clone --quiet . "$temp/bevm"
 git -C "$temp/bevm" update-ref "refs/tags/$tag" HEAD
+url=${1:-file://$temp/bevm}
+[[ $# == 0 ]] || unset BLOOD_OFFLINE
 cp -r "$temp/bevm/examples/embed" "$temp/app"
 cd "$temp/app"
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm
+"$bin/blood" pkg add "$url" --tag "$tag" --path core/bevm
 "$bin/blood" lint
 got=$("$bin/blood" run)
 [[ $got == $'Bob received 1 ETH\nGas used: 21000' ]] || { echo "Unexpected output: $got" >&2; exit 1; }
 
 # The same for the transaction decoder. A project needs no grants for any of these packages.
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/eth_tx
+"$bin/blood" pkg add "$url" --tag "$tag" --path core/eth_tx
 
 # The same for the optional backend, as core/bevm_pure/README.md says.
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure
+"$bin/blood" pkg add "$url" --tag "$tag" --path core/bevm_pure
 cat > embed_tests.blood <<'X'
 namespace embed
 

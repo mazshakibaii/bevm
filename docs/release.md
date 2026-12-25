@@ -27,31 +27,20 @@ After it, the same job builds and tests the [standalone program](standalone.md#t
 
 ## Tag
 
-A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` installs. Only the owner publishes one. A published tag must never move, because projects lock its commit.
+A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` installs. Only the owner approves one. A published tag must never move, because projects lock its commit.
 
 1. Set `version` in [core/bevm/package.blood](../core/bevm/package.blood) in a pull request. The tag is that version with a `v` in front.
-2. After the merge, [verify](#verify) the merge commit. Then check that it installs outside the workspace. [embed.sh](../tools/ci/embed.sh) does so without a published tag, and CI runs it on every pull request.
+2. After the merge, CI [verifies](#ci) the merge commit. If that passes and the version has no tag yet, [release.yml](../.github/workflows/release.yml) asks the owner for approval. Check the tag and the commit in the name of the job. If another commit is merged first, the request moves to that one.
+3. Approve it under **Review deployments** on the run. The workflow creates the tag, installs it from GitHub in a copy of the [example](../examples/embed) and runs it. Nothing before this step uses the published address.
+4. In a new pull request, pin the [example](../examples/embed) to the tag and update the install commands in the guides:
 
    ```bash
-   bash tools/ci/embed.sh
+   (cd examples/embed && blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm)
    ```
 
-3. Tag that commit and push only the tag:
+The approval comes from the `release` environment in the repository's settings, which must have the owner as a required reviewer. Without one the workflow stops before the tag. It guards this workflow only. Anyone who can push to the repository can still create a tag by hand.
 
-   ```bash
-   git tag v0.1.0 COMMIT
-   git push origin v0.1.0
-   ```
-
-4. Install the tag from GitHub in a copy of the [example](../examples/embed) and run it. Nothing before this step uses the published address.
-
-   ```bash
-   cp -r examples/embed "$(mktemp -d)/app" && cd "$_"
-   blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
-   blood run
-   ```
-
-5. In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. The commit they pin before v0.1.0 needs `--caps Env,Stdio`. The tag does not.
+To tag by hand, verify the commit, then run `git tag v0.1.0 COMMIT` and `git push origin v0.1.0`. `bash tools/ci/embed.sh https://github.com/mazshakibaii/bevm.git` checks the published tag.
 
 ## Pack
 

@@ -51,6 +51,32 @@ class Scope(unittest.TestCase):
         self.assertEqual(self.scope("README.md", base=""), "native=true\n")
 
 
+class Untagged(unittest.TestCase):
+    def untagged(self, version, tags=(), remote=None):
+        with tempfile.TemporaryDirectory() as temp:
+            package = Path(temp) / "core/bevm/package.blood"
+            package.parent.mkdir(parents=True)
+            package.write_text(f'Package {{\n    name: "bevm"\n    version: "{version}"\n}}\n')
+            for args in (["init", "-q"], ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one"],
+                         *(["tag", tag] for tag in tags)):
+                done = run("git", *args, cwd=temp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+                self.assertEqual(done.returncode, 0, done.stderr)
+            return run("bash", ROOT / "tools/release/untagged.sh", remote or temp, cwd=temp)
+
+    def test_a_version_without_its_tag_is_named(self):
+        self.assertEqual(self.untagged("0.2.0", ["v0.1.0", "v0.2.0-rc", "x/v0.2.0"]).stdout, "tag=v0.2.0\n")
+
+    def test_a_version_with_its_tag_is_not(self):
+        self.assertEqual(self.untagged("0.2.0", ["v0.2.0"]).stdout, "tag=\n")
+
+    def test_doubt_names_nothing_and_fails(self):
+        for version, remote in (("", None), ("0.2", None), ("0.2.0; id", None), ("0.2.0", "/absent")):
+            with self.subTest(version, remote=remote):
+                done = self.untagged(version, remote=remote)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual(done.stdout, "")
+
+
 class Refusals(unittest.TestCase):
     def test_quick_checks_refuse_a_path_that_leads_nowhere(self):
         done = run("bash", ROOT / "tools/ci/verify.sh", BEVM_FRAME="/absent/bevm-frame")

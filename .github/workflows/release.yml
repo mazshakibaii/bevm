@@ -1,0 +1,72 @@
+name: BEVM release
+# After a verified push to main, offer to tag the version in core/bevm/package.blood if it has no tag yet.
+# The owner approves each tag in the `release` environment. See docs/release.md.
+on:
+  workflow_run:
+    workflows: [BEVM verification]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A pull request from a fork's main also matches `branches`, but its event is not a push.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Look for a version without a tag
+        id: version
+        run: bash tools/release/untagged.sh "https://github.com/$GITHUB_REPOSITORY.git" >> "$GITHUB_OUTPUT"
+      # GitHub creates a missing environment without protection, and the tag would then need no approval.
+      - name: Require the owner's approval
+        if: steps.version.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '.protection_rules[].type')
+          grep -qx required_reviewers <<< "$rules" || { echo '::error::The release environment has no required reviewer'; exit 1; }
+
+  tag:
+    name: tag ${{ needs.check.outputs.tag }} at ${{ github.event.workflow_run.head_sha }}
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    # Only the newest commit waits for approval.
+    concurrency:
+      group: bevm-release
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT"
+
+  install:
+    needs: tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Install the published tag into a project outside the workspace
+        run: bash tools/ci/embed.sh "https://github.com/$GITHUB_REPOSITORY.git"
