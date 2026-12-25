@@ -53,6 +53,8 @@ test "an update fraction is from 1 to 2^32 - 1" {
     assert txb_refusal(178, 1) == "blob price is too large"
     assert txb_refusal(666857961533, 4294967295) == "priced"
     assert txb_refusal(std.u64.MAX, 4294967295) == "blob price is too large"
+    // 2^58 at fraction 1: a term outgrows 256 bits and wraps to a small one unless it is refused.
+    assert txb_refusal(288230376151711744, 1) == "blob price is too large"
     assert txb_refusal(0, 4294967296) == "blob update fraction is out of range"
     assert txb_refusal(1883240508, 11684671) == "blob price is too large"
 }
