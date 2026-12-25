@@ -1,29 +1,51 @@
 Third-party code in native/libbevm_native.a
 
-The archive holds machine code built from unmodified sources of these projects. native/build.sh pins each by digest.
+The archive holds machine code built from the sources of these projects. native/build.sh pins each by digest. The two
+projects marked "as built by Ubuntu" come as static libraries from Ubuntu packages, and OpenSSL includes Ubuntu's patches.
+None of the Apache-2.0 projects has a NOTICE file.
 
-  libsecp256k1 0.2.0   MIT, below
-    Copyright 2013-2021 Andrew Poelstra, Cory Fields, Diederik Huys, Gregory Maxwell, Jonas Nick, Peter Dettman,
-    Pieter Wuille, Thomas Daede, Wladimir J. van der Laan and Russell O'Connor
-  OpenSSL 3.0.13 libcrypto, as built by Ubuntu   Apache-2.0, below
-    Copyright 1995-2022 The OpenSSL Project Authors. All Rights Reserved.
-    Copyright (c) 2002, Oracle and/or its affiliates. All rights reserved
+  libsecp256k1 0.2.0, as built by Ubuntu   MIT, below
+    Copyright (c) 2013 Pieter Wuille
+    Its files also name Andrew Poelstra, Cory Fields, Diederik Huys, Gregory Maxwell, Jonas Nick, Peter Dettman,
+    Russell O'Connor and Thomas Daede, 2013-2021.
+  OpenSSL 3.0.13 libcrypto, as built by Ubuntu   Apache-2.0, below. Some files carry notices of their own, below
+    Copyright 1995-2026 The OpenSSL Project Authors. All Rights Reserved.
+    Copyright 2004-2014, Akamai Technologies. All Rights Reserved.
+    Copyright 2017 BaishanCloud. All rights reserved.
+    Copyright (c) 2015 CloudFlare, Inc.
+    Copyright 2014-2016 Cryptography Research, Inc.
+    Copyright 2011 Google Inc.
+    Copyright (c) 2012-2021, Intel Corporation. All Rights Reserved.
+    Copyright 2012, Samuel Neves
+    Copyright Nokia 2007-2019
+    Copyright (c) 2002-2019, Oracle and/or its affiliates. All rights reserved.
+    Copyright 2019 Red Hat, Inc.
+    Copyright 2017 Ribose Inc. All Rights Reserved.
+    Copyright Siemens AG 2015-2020
   evmone 0.26.0        Apache-2.0, below
-    Copyright 2018-2026 The evmone Authors, Pawel Bylica and The Silkworm Authors
+    Copyright 2023-2024 The evmone Authors.
   intx 0.16.0          Apache-2.0, below
-    Copyright 2019 Pawel Bylica
+    Copyright 2019 Pawel Bylica.
   blst 0.3.17          Apache-2.0, below
     Copyright Supranational LLC
   c-kzg-4844 2.1.8 and its trusted setup   Apache-2.0, below
     Copyright 2024 Benjamin Edgington
-  libstdc++ and libgcc_eh of GCC 13.3.0, as built by Ubuntu
+  libstdc++ and libgcc_eh of GCC 13.3.0, as built by Ubuntu, and the libstdc++ headers
     GPL-3.0 with the GCC Runtime Library Exception 3.1, below. The exception covers a compiled program that contains them.
-    Copyright (C) Free Software Foundation, Inc.
+    Copyright (C) 1994-2023 Free Software Foundation, Inc.
+    The headers from the Standard Template Library carry a notice of their own, below.
 
 The adapters native/crypto.cpp, native/curves.cpp and native/pairing.c are part of BEVM, under its MIT License.
 
 ====================================================================================================
 MIT License
+
+This permission notice applies with each of these copyright notices:
+
+  libsecp256k1, from its COPYING file
+    Copyright (c) 2013 Pieter Wuille
+  native/crypto.cpp, native/curves.cpp and native/pairing.c, from the LICENSE of BEVM
+    Copyright (c) 2026 Maziar Shakibaii
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -249,6 +271,153 @@ Apache License 2.0
    limitations under the License.
 
 ====================================================================================================
+Notices inside OpenSSL
+
+Each of these files also carries the notice of The OpenSSL Project Authors and the Apache License 2.0.
+
+--- crypto/LPdir_unix.c, also available under these terms
+
+Copyright (c) 2004, 2018, Richard Levitte <richard@levitte.org>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- crypto/x509/v3_pci.c and v3_pcia.c, also available under these terms
+
+Copyright (c) 2004 Kungliga Tekniska Högskolan
+(Royal Institute of Technology, Stockholm, Sweden).
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the Institute nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE INSTITUTE AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE INSTITUTE OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+--- crypto/seed/seed.c and seed_local.h
+
+Copyright (c) 2007 KISA(Korea Information Security Agency). All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Neither the name of author nor the names of its contributors may
+   be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+--- crypto/siphash/siphash.c
+
+SipHash reference C implementation
+
+Copyright (c) 2012-2016 Jean-Philippe Aumasson
+Copyright (c) 2012-2014 Daniel J. Bernstein
+
+To the extent possible under law, the author(s) have dedicated all copyright
+and related and neighboring rights to this software to the public domain
+worldwide. This software is distributed without any warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication along
+with this software. If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+
+--- crypto/bio/bio_print.c
+
+Copyright Patrick Powell 1995
+This code is based on code written by Patrick Powell <papowell@astart.com>
+It may be used for any purpose as long as this notice remains intact
+on all source code distributions.
+
+--- crypto/aria/aria.c
+
+Copyright (C) 2017 National Security Research Institute. All Rights Reserved.
+
+Information for ARIA
+    http://210.104.33.10/ARIA/index-e.html (English)
+    http://seed.kisa.or.kr/ (Korean)
+
+Public domain version is distributed above.
+
+--- crypto/camellia/cmll_local.h
+
+Copyright 2006 NTT (Nippon Telegraph and Telephone Corporation) .
+ALL RIGHTS RESERVED.
+
+Intellectual Property information for Camellia:
+    http://info.isl.ntt.co.jp/crypt/eng/info/chiteki.html
+
+News Release for Announcement of Camellia open source:
+    http://www.ntt.co.jp/news/news06e/0604/060413a.html
+
+The Camellia Code included herein is developed by
+NTT (Nippon Telegraph and Telephone Corporation), and is contributed
+to the OpenSSL project.
+
+--- crypto/camellia/asm/cmll-x86_64.pl
+
+Copyright (c) 2008 Andy Polyakov <appro@openssl.org>
+
+This module may be used under the terms of either the GNU General
+Public License version 2 or later, the GNU Lesser General Public
+License version 2.1 or later, the Mozilla Public License version
+1.1 or the BSD License. The exact terms of either license are
+distributed along with this module. For further details see
+http://www.openssl.org/~appro/camellia/.
+
+====================================================================================================
 GCC RUNTIME LIBRARY EXCEPTION
 
 Version 3.1, 31 March 2009
@@ -321,3 +490,31 @@ consistent with the licensing of the Independent Modules.
 The availability of this Exception does not imply any general
 presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
+
+====================================================================================================
+Notice inside the libstdc++ headers
+
+The years for Silicon Graphics differ from file to file, 1996 to 1999.
+
+Copyright (c) 1994
+Hewlett-Packard Company
+
+Permission to use, copy, modify, distribute and sell this software
+and its documentation for any purpose is hereby granted without fee,
+provided that the above copyright notice appear in all copies and
+that both that copyright notice and this permission notice appear
+in supporting documentation.  Hewlett-Packard Company makes no
+representations about the suitability of this software for any
+purpose.  It is provided "as is" without express or implied warranty.
+
+
+Copyright (c) 1996
+Silicon Graphics Computer Systems, Inc.
+
+Permission to use, copy, modify, distribute and sell this software
+and its documentation for any purpose is hereby granted without fee,
+provided that the above copyright notice appear in all copies and
+that both that copyright notice and this permission notice appear
+in supporting documentation.  Silicon Graphics makes no
+representations about the suitability of this software for any
+purpose.  It is provided "as is" without express or implied warranty.
