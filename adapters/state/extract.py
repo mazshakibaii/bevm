@@ -55,15 +55,15 @@ def content_hash(case):
     return "0x" + hashlib.sha256(text.encode()).hexdigest()
 
 
-def inventory(archive):
-    """The kit's own Osaka state_test selection, with its opaque keys."""
+def inventory(archive, fork="Osaka"):
+    """The kit's own state_test selection for one fork, with its opaque keys."""
     parity.verify_archive(archive, parity.PIN)
     with tarfile.open(archive, "r|gz") as tar:
         for member in tar:
             if member.name == "fixtures/.meta/index.json":
                 index = json.load(tar.extractfile(member))
                 rows = parity.prepare(index, parity.PIN["counts"])
-                return {r["id"]: r for r in rows if r["fork"] == "Osaka" and r["format"] == "state_test"}
+                return {r["id"]: r for r in rows if r["fork"] == fork and r["format"] == "state_test"}
     raise ValueError("Archive has no index")
 
 
@@ -85,11 +85,11 @@ def fixtures(archive, rows):
     raise ValueError(f"Archive lacks {sorted(wanted)}")
 
 
-def split(key, case):
+def split(key, case, fork="Osaka"):
     """Yield (index, input, oracle) for every post variant. Inputs name nothing and hold no answers."""
-    require(set(case["post"]) == {"Osaka"}, "Fork differs")
+    require(set(case["post"]) == {fork}, "Fork differs")
     require(int(case["config"]["chainid"], 16) == 1, "The input contract carries no chain id, so only chain 1 fits")
-    for index, post in enumerate(case["post"]["Osaka"]):
+    for index, post in enumerate(case["post"][fork]):
         raw = post["txbytes"]
         require(len(raw) > 2 and raw.startswith("0x"), "Signed bytes are missing")
         case_id = hashlib.sha256(f"{key}:{index}".encode()).hexdigest()[:16]
@@ -98,7 +98,7 @@ def split(key, case):
         if error:
             require(post["state"] == case["pre"], "A refused transaction changed state")
         logs = [{k: log[k] for k in ("address", "topics", "data")} for log in receipt["logs"]] if receipt else []
-        yield index, {"id": case_id, "fork": "Osaka", "env": case["env"], "pre": case["pre"], "txbytes": raw}, {
+        yield index, {"id": case_id, "fork": fork, "env": case["env"], "pre": case["pre"], "txbytes": raw}, {
             "id": case_id, "stateRoot": post["hash"], "logsHash": post["logs"], "post": post["state"], "logs": logs,
             "gasUsed": int(receipt["cumulativeGasUsed"], 16) if receipt else None,
             "success": receipt["status"] if receipt else None,

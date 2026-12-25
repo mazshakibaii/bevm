@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -54,7 +55,7 @@ def execute(command, rows, timeout):
 
 def group(row):
     """fork/eip directory of the fixture, for example prague/eip7623_increase_calldata_cost."""
-    parts = row.get("json_path", "").removeprefix("state_tests/for_osaka/").split("/")[:-1]
+    parts = re.sub("^state_tests/for_[a-z]+/", "", row.get("json_path", "")).split("/")[:-1]
     return "/".join(parts[:2]) or "ungrouped"
 
 

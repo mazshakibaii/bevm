@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt, io::{BufRead, Write}, marker::PhantomData, panic};
 
 const CHAIN_ID: u64 = 1;
-const OSAKA_MAX_BLOBS_PER_TX: u64 = 6; // EIP-7594
+const MAX_BLOBS_PER_TX: u64 = 6; // EIP-7594
 const OSAKA_BLOB_UPDATE_FRACTION: u64 = 5_007_716; // EIP-7691, unchanged in Osaka
+const AMSTERDAM_BLOB_UPDATE_FRACTION: u64 = 11_684_671; // EIP-8135, unchanged in Amsterdam
 // REVM computes the blob price in wrapping u128. Every intermediate fits below this bound.
 const MAX_EXCESS_BLOB_GAS: u64 = 250_000_000;
 
@@ -58,7 +59,12 @@ struct Case { #[serde(rename = "id")] _id: String, fork: String, env: Env, pre: 
 struct Env {
     current_coinbase: String, current_gas_limit: String, current_number: String, current_timestamp: String,
     current_random: String, current_difficulty: String, current_base_fee: String, current_excess_blob_gas: String,
+    #[serde(default, deserialize_with = "present")]
+    slot_number: Option<String>,
 }
+
+/// The field may be absent, but not null.
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> { String::deserialize(d).map(Some) }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -169,7 +175,7 @@ fn hexed(b: impl AsRef<[u8]>) -> String { hex::encode_prefixed(b) }
 /// Minimal whole bytes and at least one, as EELS writes quantities.
 fn number(v: U256) -> String { hexed(&v.to_be_bytes::<32>()[(32 - v.byte_len()).min(31)..]) }
 
-fn block(e: &Env) -> Res<BlockEnv> {
+fn block(e: &Env, amsterdam: bool) -> Res<BlockEnv> {
     let random = bytes("currentRandom", &e.current_random)?;
     if random.len() != 32 { return error("currentRandom: expected 32 bytes"); }
     if !quantity("currentDifficulty", &e.current_difficulty)?.is_zero() { return unsupported("non-zero difficulty after the merge"); }
@@ -183,9 +189,10 @@ fn block(e: &Env) -> Res<BlockEnv> {
         basefee: quantity64("currentBaseFee", &e.current_base_fee)?,
         difficulty: U256::ZERO,
         prevrandao: Some(B256::from_slice(&random)),
+        slot_num: quantity64("slotNumber", e.slot_number.as_deref().unwrap_or("0x0"))?,
         ..Default::default()
     };
-    block.set_blob_excess_gas_and_price(excess, OSAKA_BLOB_UPDATE_FRACTION);
+    block.set_blob_excess_gas_and_price(excess, if amsterdam { AMSTERDAM_BLOB_UPDATE_FRACTION } else { OSAKA_BLOB_UPDATE_FRACTION });
     Ok(block)
 }
 
@@ -226,12 +233,18 @@ fn execute(line: &str) -> Res<Value> {
     // Check the whole input first, so that a fault cannot hide behind a rejection.
     let raw = bytes("txbytes", &case.txbytes)?;
     let mut state = Alloc::parse(case.pre)?;
-    let block = block(&case.env)?;
-    if case.fork != "Osaka" { return unsupported(format!("fork {}", case.fork)); }
+    let amsterdam = case.fork == "Amsterdam";
+    let block = block(&case.env, amsterdam)?;
+    let spec = match case.fork.as_str() {
+        "Osaka" => SpecId::OSAKA,
+        "Amsterdam" => SpecId::AMSTERDAM,
+        fork => return unsupported(format!("fork {fork}")),
+    };
+    if case.env.slot_number.is_some() != amsterdam { return error("slotNumber: Amsterdam needs it and Osaka has none"); }
     let tx = transaction(&raw)?;
 
-    let mut cfg = CfgEnv::new_with_spec(SpecId::OSAKA).with_chain_id(CHAIN_ID);
-    cfg.set_max_blobs_per_tx(OSAKA_MAX_BLOBS_PER_TX);
+    let mut cfg = CfgEnv::new_with_spec(spec).with_chain_id(CHAIN_ID);
+    cfg.set_max_blobs_per_tx(MAX_BLOBS_PER_TX);
     let done = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet().transact(tx)
         .map_err(|e| match e {
             EVMError::Transaction(e) => Stop::Invalid(e.to_string()),

@@ -92,6 +92,13 @@ class Corpus(unittest.TestCase):
         self.assertEqual(self.summary["groups"], {g: {"pass": 4} for g in GROUPS})
         self.assertEqual(self.summary["expect"], {"accepted": {"pass": 4}, "invalid": {"pass": 4}})
 
+    def test_groups_are_named_alike_in_every_fork(self):
+        for row in self.manifest:
+            row["json_path"] = row["json_path"].replace("for_osaka", "for_amsterdam")
+        self.save()
+        self.score("", "--group", GROUPS[0])
+        self.assertEqual(self.summary["groups"], {GROUPS[0]: {"pass": 4}})
+
     def test_wrong_fields_and_host_faults_keep_their_class(self):
         wrong = accepted()["post"]
         wrong[base.COINBASE]["balance"] = "0x010279"
