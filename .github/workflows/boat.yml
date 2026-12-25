@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: bevm-${{ github.workflow }}-${{ github.ref }}
+  # Each commit on main has its own group. In a shared one, the next merge would cancel a waiting run, and with it a release.
+  group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -131,3 +132,31 @@ jobs:
           echo "quick $QUICK, native $NATIVE, native needed: $NEEDED"
           [[ $QUICK == success ]]
           [[ $NATIVE == success || $NATIVE == skipped && $NEEDED == false ]]
+
+  # Publish a version if this merge added or changed its notes. Agents ask the owner before such a merge. See docs/release.md.
+  release:
+    needs: gate
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Create the tag and the release
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(bash tools/release/pending.sh "$BEFORE" "$GITHUB_SHA")
+          [[ -n $tag ]] || { echo 'Nothing to publish'; exit 0; }
+          # If another merge landed first, neither the check before this merge nor the owner's yes covers the result.
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA^2" || { echo "$tag was not merged from a branch that was up to date with main" >&2; exit 1; }
+          # The owner may have called the release off, or corrected its notes, since this run started.
+          git fetch -q origin main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- "docs/releases/$tag.md" || { echo "The notes for $tag have changed on main" >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
+            -f name="BEVM $tag" -F body=@"docs/releases/$tag.md" --jq .html_url

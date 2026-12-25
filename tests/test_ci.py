@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +75,209 @@ class Refusals(unittest.TestCase):
                     self.assertNotEqual(done.returncode, 0)
                     self.assertIn(why, done.stderr)
             self.assertEqual(os.listdir(temp), [])
+
+
+class Pending(unittest.TestCase):
+    """Which merges publish a version. A published tag must never move, so doubt must publish nothing."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.git("init", "-q", "-b", "main")
+        self.write("tools/release/pending.sh", (ROOT / "tools/release/pending.sh").read_text())
+        self.version("0.1.0")
+        self.commit()
+        self.git("branch", "base")
+        self.git("init", "-q", "--bare", ".git/origin.git")
+        self.git("remote", "add", "origin", str(self.root / ".git/origin.git"))
+
+    def git(self, *args):
+        done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=self.root,
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def version(self, value):
+        self.write("core/bevm/package.blood", f'Package {{\n    name: "bevm"\n    version: "{value}"\n    caps: []\n}}\n')
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+
+    def merge(self, branch):
+        self.git("merge", "-q", "--no-ff", "-m", "x", branch)
+
+    def head(self):
+        return run("git", "rev-parse", "HEAD", cwd=self.root).stdout.strip()
+
+    def pending(self, base="base", commit=None):
+        done = run("bash", self.root / "tools/release/pending.sh", base, self.head() if commit is None else commit, cwd=self.root)
+        self.warning = done.stderr
+        return done.stdout.strip() if done.returncode == 0 else "refused"
+
+    def publish(self, before="base"):
+        """Run the workflow's own step, with a `gh` that only prints what it was given."""
+        release = (ROOT / ".github/workflows/boat.yml").read_text().split("\n  release:\n")[1]
+        self.write(".git/bin/gh", "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n")
+        (self.root / ".git/bin/gh").chmod(0o755)
+        sha = self.head()
+        done = run("bash", "-e", "-c", textwrap.dedent(release.split("        run: |\n")[1]), cwd=self.root, BEFORE=before,
+                   GITHUB_SHA=sha, GITHUB_REPOSITORY="o/r", PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
+        return done.returncode, done.stdout.splitlines(), sha
+
+    def test_the_workflow_publishes_the_notes_on_the_merged_commit(self):
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.assertEqual(self.publish("HEAD")[:2], (0, ["Nothing to publish"]))
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("switch", "-q", "main")
+        self.merge("side")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        code, sent, sha = self.publish()
+        self.assertEqual((code, sent), (0, ["api", "repos/o/r/releases", "-f", "tag_name=v0.1.0", "-f", f"target_commitish={sha}",
+                                            "-f", "name=BEVM v0.1.0", "-F", "body=@docs/releases/v0.1.0.md", "--jq", ".html_url"]))
+        self.assertNotEqual(self.publish("absent")[0], 0)
+
+    def test_notes_that_changed_on_main_stop_a_running_release(self):
+        """The owner may call a release off, or correct its notes, while its run is still verifying."""
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("switch", "-q", "main")
+        self.merge("side")
+        self.git("branch", "release")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.assertEqual(self.publish()[0], 0, "it publishes until the notes change")
+        for change in (lambda path: path.write_text("Corrected.\n"), Path.unlink):
+            change(self.root / "docs/releases/v0.1.0.md")
+            self.commit()
+            self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+            self.git("switch", "-q", "release")
+            code, sent, _ = self.publish()
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("api", sent)
+            self.git("switch", "-q", "main")
+
+    def test_a_merge_that_main_overtook_publishes_nothing(self):
+        """Its check before the merge, and the owner's yes, were for other code or another version."""
+        for name, change in (("version", lambda: self.version("0.2.0")), ("code", lambda: self.write("core/x.blood", "x\n"))):
+            with self.subTest(name):
+                self.git("switch", "-q", "-C", "notes", "base")
+                if name == "code":
+                    self.version("0.2.0")
+                self.write("docs/releases/v0.2.0.md", "Second.\n")
+                self.commit()
+                self.assertEqual(self.pending(), "v0.2.0" if name == "code" else "")
+                self.git("switch", "-q", "-C", "other", "base")
+                change()
+                self.commit()
+                self.assertEqual(self.pending(), "")
+                self.git("switch", "-q", "-C", "main", "base")
+                self.merge("other")
+                self.git("branch", "-f", "before")
+                self.merge("notes")
+                self.git("push", "-q", "-f", "origin", "HEAD:refs/heads/main")
+                self.assertEqual(self.pending("before"), "v0.2.0")
+                code, sent, _ = self.publish("before")
+                self.assertNotEqual(code, 0)
+                self.assertNotIn("api", sent)
+
+    def test_only_a_merge_publishes(self):
+        """A direct push, a squash or a rebase does not show what was checked."""
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        code, sent, _ = self.publish()
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("api", sent)
+
+    def test_it_judges_the_named_commit_from_any_checkout(self):
+        """Agents merge by hash from a checkout that is on something else. Silence there must not read as clearance."""
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        release = self.head()
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.pending(commit=release), "v0.1.0")
+        self.assertEqual(self.pending(), "")
+        self.assertIn(f"merging {self.head()[:7]} into base:", self.warning)
+        for commit in ("", "HEAD", "side", release[:7], "f" * 40):
+            with self.subTest(commit):
+                self.assertEqual(self.pending(commit=commit), "refused")
+
+    def test_only_the_commit_counts(self):
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.version("0.2.0")
+        self.assertEqual(self.pending(), "v0.1.0", "an uncommitted version")
+        self.git("checkout", "-q", ".")
+        (self.root / "docs/releases/v0.1.0.md").unlink()
+        self.assertEqual(self.pending(), "v0.1.0", "notes deleted but not committed")
+
+    def test_new_or_changed_notes_for_this_version_publish_it_once(self):
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.assertEqual(self.pending(), "v0.1.0")
+        self.assertEqual(self.pending("HEAD"), "", "the merge after it")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/v0.1.0")
+        self.assertEqual(self.pending(), "v0.1.0", "a branch is not a tag")
+        self.git("tag", "v0.1.0")
+        self.assertEqual(self.pending(), "v0.1.0", "a tag that only this clone has is not published")
+        self.git("push", "-q", "origin", "refs/tags/v0.1.0")
+        self.git("tag", "-d", "v0.1.0")
+        self.assertEqual(self.pending(), "", "already published, though this clone lacks the tag")
+        self.assertIn("already published", self.warning)
+
+    def test_other_merges_publish_nothing(self):
+        self.version("0.2.0")
+        self.commit()
+        self.assertEqual(self.pending(), "", "a version without notes")
+        self.write("docs/releases/v0.1.0.md", "Another version.\n")
+        self.commit()
+        self.assertEqual(self.pending(), "", "notes for another version")
+        self.assertIn("not those of v0.2.0", self.warning)
+        self.write("docs/releases/v0.2.0.md", "Second.\n")
+        self.commit()
+        self.git("branch", "noted")
+        self.write("docs/releases/v0.1.0.md", "Mended.\n")
+        self.commit()
+        self.assertEqual(self.pending("noted"), "", "this version waits, but only another one's notes changed")
+        (self.root / "docs/releases/v0.2.0.md").unlink()
+        self.commit()
+        self.assertEqual(self.pending("noted"), "", "notes removed")
+        self.assertEqual(self.pending("0" * 40), "", "GitHub's name for a branch that is new")
+
+    def test_doubt_is_refused(self):
+        self.assertEqual(self.pending(""), "refused")
+        self.assertEqual(self.pending("absent"), "refused")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        for value in ("0.1", "0.1.0-rc1", "v0.1.0", "../x", ""):
+            with self.subTest(value):
+                self.version(value)
+                self.commit()
+                self.assertEqual(self.pending(), "refused")
+        self.version("0.1.0")
+        self.commit()
+        self.assertEqual(self.pending(), "v0.1.0")
+        self.git("remote", "set-url", "origin", str(self.root / "absent.git"))
+        self.assertEqual(self.pending(), "refused", "GitHub does not answer")
+
+    def test_notes_on_an_old_branch_are_refused(self):
+        """Otherwise the merge could publish a version or notes that nobody saw."""
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("switch", "-q", "base")
+        self.commit()
+        self.git("switch", "-q", "side")
+        self.assertEqual(self.pending(), "refused")
 
 
 class Environment(unittest.TestCase):

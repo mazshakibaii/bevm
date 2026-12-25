@@ -1,11 +1,13 @@
 """What keeps the standalone checks honest: the counts CI accepts, the refusals, and the place of the steps in the workflow."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,7 +125,7 @@ class Workflow(unittest.TestCase):
     """The standalone steps belong to the native job, which the release gate requires."""
 
     def setUp(self):
-        text = (ROOT / ".github/workflows/boat.yml").read_text()
+        self.text = text = (ROOT / ".github/workflows/boat.yml").read_text()
         self.jobs = {m[1]: m[2] for m in re.finditer(r"^  ([a-z]+):\n((?:(?:    .*)?\n)+)", text.split("\njobs:\n")[1], re.M)}
 
     def test_the_native_job_runs_it_and_cannot_hide_a_failure(self):
@@ -141,6 +143,37 @@ class Workflow(unittest.TestCase):
 
     def test_the_gate_needs_the_native_job(self):
         self.assertIn("needs: [verify, native]", self.jobs["gate"])
+
+    def test_the_gate_passes_only_verified_commits(self):
+        step = textwrap.dedent(self.jobs["gate"].split("        run: |\n")[1])
+        for quick, native, needed, passes in (
+                ("success", "success", "true", True), ("success", "skipped", "false", True),
+                ("success", "skipped", "true", False), ("success", "skipped", "", False),
+                ("success", "failure", "true", False), ("success", "cancelled", "true", False),
+                ("failure", "success", "true", False), ("cancelled", "skipped", "false", False)):
+            with self.subTest(quick=quick, native=native, needed=needed):
+                done = subprocess.run(["bash", "-e", "-c", step], capture_output=True,
+                                      env={**os.environ, "QUICK": quick, "NATIVE": native, "NEEDED": needed})
+                self.assertEqual(done.returncode == 0, passes)
+
+    def test_only_a_verified_push_to_main_can_publish(self):
+        release = self.jobs["release"]
+        self.assertIn("    needs: gate\n", release)
+        self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
+        self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
+        # What it compares, and the history to do so. test_ci.py runs the step itself.
+        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}", "GH_TOKEN: ${{ github.token }}"):
+            self.assertIn(line, release)
+        self.assertNotIn(" ref:", release)
+        self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
+        for job in ("verify", "gate", "release"):
+            self.assertNotIn("continue-on-error", self.jobs[job])
+        self.assertIn("          else\n            echo native=true | tee", self.jobs["verify"])
+
+    def test_a_later_merge_cannot_cancel_a_release(self):
+        """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""
+        self.assertIn("\n  group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}\n", self.text)
+        self.assertIn("\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n", self.text)
 
 
 if __name__ == "__main__":
