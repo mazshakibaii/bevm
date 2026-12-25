@@ -5,7 +5,7 @@ export const docsOrigin = 'https://bevm.aorta.network';
 export const aortaDocs = 'https://docs.aorta.network/';
 export const repo = 'https://github.com/mazshakibaii/bevm';
 /** The repository revision every source and evidence link points at. */
-export const sourceCommit = '6a0af307a2f72e644b1ad49998ddc037300d30e0';
+export const sourceCommit = 'c8e5a08fd12c8de36aebceee7990a0b59025d262';
 export const sourceDate = '25 December 2026';
 export const socialCard = docsOrigin + '/social-card.png';
 export const searchIndex = '/search.json';
