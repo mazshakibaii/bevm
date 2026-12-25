@@ -35,7 +35,7 @@ The program is 7,181,824 bytes, loads only glibc (2.38 or later) and has SHA-256
 | Blood tests in the VM engine, native and native `--release` | 379 each |
 | Cargo and Python tests | 15 passed. 298 of 305 passed and the 7 known optional ones did not run |
 
-[engine.sha256](https://github.com/mazshakibaii/bevm/blob/4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0/evidence/release-readiness/engine.sha256) was the unedited file of this run. The current one comes from [Blood 0.0.22](../toolchain-0.0.22/report.md).
+[engine.sha256](https://github.com/mazshakibaii/bevm/blob/4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0/evidence/release-readiness/engine.sha256) was the unedited file of this run. The [Blood 0.0.22 run](../toolchain-0.0.22/report.md) replaced it, and later changes to the binaries replace it again.
 
 | Program | Digest | Why |
 |---|---|---|

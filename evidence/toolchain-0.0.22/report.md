@@ -25,7 +25,7 @@ The Python total is four lower than in the [#72 run](../S72/report.md#release-ve
 
 ## Binaries
 
-[engine.sha256](../release-readiness/engine.sha256) is the unedited file of this run.
+[engine.sha256](../release-readiness/engine.sha256) was the unedited file of this run. Later changes to the binaries replace it, and its header names the commit of its run.
 
 | Program | Blood 0.0.21 | Blood 0.0.22 |
 |---|---|---|
