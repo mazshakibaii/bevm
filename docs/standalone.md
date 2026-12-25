@@ -59,19 +59,10 @@ Versions, digests and licences are in the [dependency list](dependencies.md#in-t
 
 The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux, Blood 0.0.22 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it.
 
-First allow the two packages that it brings along. `bevm` and `eth_tx` each contain a small command-line program, so Blood asks you to grant what those programs need, although the library functions need nothing. Put this in your `package.blood`, inside `Package { … }`:
-
-```blood
-grants: [
-    Grant { via: ["bevm_native", "bevm"], caps: [.Env, .Stdio] }
-    Grant { via: ["bevm_native", "eth_tx"], caps: [.Env, .Stdio] }
-]
-```
-
-If your package has a `caps` list, it must contain `.Env` and `.Stdio`. Then add the package. `REV` is a full commit, or use `--tag` instead:
+`REV` is a full commit, or use `--tag` instead. `--allow-ffi` lets the package call its C functions. It needs no other permission:
 
 ```bash
-blood pkg add https://github.com/mazshakibaii/bevm.git --rev REV --path standalone/bevm_native --caps Env,Stdio --allow-ffi
+blood pkg add https://github.com/mazshakibaii/bevm.git --rev REV --path standalone/bevm_native --allow-ffi
 ```
 
 `package.lock` then pins the commit and a hash of every file, the archive included. Your `main` provides the libraries and runs a transaction:

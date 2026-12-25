@@ -49,13 +49,13 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 - The rebuild pins the sources and the C++ headers, but not `clang-18`, binutils and the C headers of the machine. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
 - The history keeps every version of the archive.
 
-**Installing takes two grants, not one command.** `core/bevm` and `core/eth_tx` declare `.Env` and `.Stdio` for the small programs inside them, and Blood 0.0.22 asks every consumer to approve what a dependency declares. If `core/bevm/cli.blood` and `core/eth_tx/cli.blood` moved to packages of their own, both libraries could declare `caps: []`. In a trial of that change, `blood pkg add … --path standalone/bevm_native --allow-ffi` alone was enough.
+**Installing takes one flag, `--allow-ffi`.** At first it also took two grants, because `core/bevm` and `core/eth_tx` declared `.Env` and `.Stdio` for the small programs inside them, and Blood 0.0.22 asks every consumer to approve what a dependency declares. Those programs are now packages of their own, and `bevm`, `eth_tx` and `bevm_native` declare `caps: []`. The [install test](../../standalone/consumer/test.sh) fails if one of them asks for a capability again.
 
 ## What the owner decided
 
 On 25 December 2026 the owner approved:
 
 1. **The binary.** The 9.2 MB archive is committed to this public repository, with the update policy above.
-2. **The move.** The two command-line programs leave the libraries, in a separate pull request. The grants go away once both changes are merged.
+2. **The move.** The two command-line programs leave the libraries, in a separate pull request. It merged on the same day as #77.
 
-Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the points that need one.
+Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the point that needs one.

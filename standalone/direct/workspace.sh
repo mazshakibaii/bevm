@@ -22,8 +22,8 @@ Package {
     name: "$1"
     entry: "$2"
     deps: [
-        Dep { name: "bevm", caps: [.Env, .Stdio] }
-        Dep { name: "bevm_native", caps: [.Env, .Stdio], allow_ffi: true }
+        Dep { name: "bevm" }
+        Dep { name: "bevm_native", allow_ffi: true }
     ]
     caps: [.Env, .Stdio]
 }

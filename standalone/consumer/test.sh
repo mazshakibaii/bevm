@@ -20,14 +20,11 @@ Package {
     name: "consumer"
     entry: "consumer.main"
     toolchain: "0.0.22"
-    grants: [
-        Grant { via: ["bevm_native", "bevm"], caps: [.Env, .Stdio] }
-        Grant { via: ["bevm_native", "eth_tx"], caps: [.Env, .Stdio] }
-    ]
 }
 P
 cd "$work/app"
-blood pkg add "file://$work/bevm.git" --rev "$rev" --path standalone/bevm_native --caps Env,Stdio --allow-ffi >&2
+# The package may link C code, but neither it nor what it depends on may ask for a capability.
+blood pkg add "file://$work/bevm.git" --rev "$rev" --path standalone/bevm_native --allow-ffi >&2
 cat package.blood package.lock >&2
 blood check >&2
 blood build consumer.main --release -o "$work/consumer" >&2

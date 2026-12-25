@@ -4,9 +4,9 @@ Package {
     name: "bevm_native"
     version: "0.1.0"
     deps: [
-        Dep { name: "bevm", caps: [.Env, .Stdio] }
-        Dep { name: "eth_tx", caps: [.Env, .Stdio] }
+        Dep { name: "bevm" }
+        Dep { name: "eth_tx" }
     ]
-    caps: [.Env, .Stdio]
+    caps: []
     ffi: Ffi { symbols: ["bevm_*"], linux: Link { libs: ["bevm_native"], lib_dirs: ["native"] } }
 }

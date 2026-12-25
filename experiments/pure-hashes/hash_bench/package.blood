@@ -4,7 +4,7 @@ Package {
     entry: "hash_bench.cli.main"
     deps: [
         Dep { name: "bevm" }
-        Dep { name: "bevm_native", caps: [.Env, .Stdio], allow_ffi: true }
+        Dep { name: "bevm_native", allow_ffi: true }
         Dep { name: "bevm_pure" }
         Dep { name: "bench", caps: [.Env, .Stdio] }
     ]

@@ -19,7 +19,7 @@ side() { # NAME DEPS PACKAGE_FIELDS
   printf 'Package { name: "modexp_bench", entry: "modexp_bench.main", caps: [.Env, .Stdio], deps: [%s]%s }\n' "$2" "${3-}" >"$d/core/modexp_bench/package.blood"
 }
 side pure 'Dep { name: "eth_modexp" }'
-side native 'Dep { name: "bevm", caps: [.Env, .Stdio] }, Dep { name: "bevm_native", caps: [.Env, .Stdio], allow_ffi: true }' ', ffi: Ffi {}'
+side native 'Dep { name: "bevm" }, Dep { name: "bevm_native", allow_ffi: true }' ', ffi: Ffi {}'
 for name in pure native; do
   # One store for each side. A shared one builds the first side twice.
   (cd "$out/$name-ws" && export BLOOD_DB=$out/$name-ws/store BLOOD_OBJ_CACHE=$out/$name-ws/objs &&
