@@ -1,5 +1,5 @@
-/// `blood run bevm_pure.example.main`: one transaction whose contract calls RIPEMD-160, without any linked library.
-namespace bevm_pure.example
+/// `blood run bevm_pure_example.main`: one transaction whose contract calls RIPEMD-160, without any linked library.
+namespace bevm_pure_example
 
 pub const ALICE: u64 = 1001
 priv const CONTRACT: u64 = 1002

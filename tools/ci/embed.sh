@@ -4,7 +4,7 @@
 # Usage: bash tools/ci/embed.sh. Needs Clang 16+. The compiler's installer downloads the pinned release.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ -z $(git status --porcelain core/bevm examples/embed) ]] || { echo 'Commit core/bevm and examples/embed first. This checks HEAD' >&2; exit 2; }
+[[ -z $(git status --porcelain core examples/embed) ]] || { echo 'Commit core and examples/embed first. This checks HEAD' >&2; exit 2; }
 bin=$(bash tools/blood/install.sh)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
@@ -30,7 +30,7 @@ got=$("$bin/blood" run)
 "$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/eth_tx
 
 # The same for the optional backend, as core/bevm_pure/README.md says.
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure --caps Env,Stdio
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure
 cat > embed_tests.blood <<'X'
 namespace embed
 

@@ -9,7 +9,7 @@ A program that uses BEVM as a library has two ways to run a precompile: [restart
 ## Decision
 
 - **Primitives are packages of their own.** [core/eth_hash](../../core/eth_hash) holds RIPEMD-160 and BLAKE2 F. It knows nothing about Ethereum's gas. [core/eth_modexp](../../core/eth_modexp) holds MODEXP with its gas and length rules. Both depend only on `std`, know nothing about BEVM and can move to their own repositories.
-- **`bevm_pure` is their first consumer.** [core/bevm_pure](../../core/bevm_pure/pure.blood) provides a `NativeBackend` layer with the gas, length and failure rules of Osaka. It links nothing, so any `main` can use it: `provide { bevm_pure.Pure }` around `bevm.tx_apply_direct`, with the `Native` of `bevm_pure.native()`. [example.blood](../../core/bevm_pure/example.blood) is a whole program.
+- **`bevm_pure` is their first consumer.** [core/bevm_pure](../../core/bevm_pure/pure.blood) provides a `NativeBackend` layer with the gas, length and failure rules of Osaka. It links nothing, so any `main` can use it: `provide { bevm_pure.Pure }` around `bevm.tx_apply_direct`, with the `Native` of `bevm_pure.native()`. [example.blood](../../core/bevm_pure_example/example.blood) is a whole program.
 - **It answers `0x02` SHA-256, `0x03` RIPEMD-160, `0x04` identity, `0x05` MODEXP and `0x09` BLAKE2 F.** Every other address is a host fault, never an EVM result, as [ADR 0004](0004-unsupported-is-not-a-result.md) requires. The run ends as `TxUnsupported` with `native.fault` set.
 - **Expected values come from publications** or from Python's hashlib and `pow`, never from an engine or this code.
 
