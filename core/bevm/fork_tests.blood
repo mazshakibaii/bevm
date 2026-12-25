@@ -1,0 +1,206 @@
+/// What Amsterdam adds to Osaka: EIP-7843 and EIP-8024. The expected operands use the encoders in EIP-8024, which the engine
+/// does not have, and the example codes are its test cases.
+namespace bevm
+
+/// `height` distinct words, with `height` on top.
+priv fn fk_frame(height: u64, gas: u64) -> Frame {
+    let f = Frame.new(gas)
+    for i in 1..=height { f.stack.push(Word.of(i)) }
+    f
+}
+
+/// One step of `op` with an immediate byte, on `height` words with exactly its price.
+priv fn fk_step(mut f: Frame, op: u8, immediate: u64) -> Option<Halt> { f.step(.Amsterdam, [op, immediate.to_u8()]) }
+
+/// The stack has `height` words, in order except for the two places counted from the top, which are exchanged.
+priv fn fk_swapped(f: Frame, height: u64, n: u64, m: u64) -> bool {
+    if f.stack.len() != height || f.pc != 2 || f.gas != 0 { return false }
+    for i in 1..=height {
+        let from = if i == height + 1 - n { height + 1 - m } else if i == height + 1 - m { height + 1 - n } else { i }
+        if f.stack[i - 1] != Word.of(from) { return false }
+    }
+    true
+}
+
+test "DUPN copies the word that every immediate names" {
+    let seen: u64 = 0
+    for n in 17u64..=235 {
+        let x = (n + 111) % 256
+        let f = fk_frame(n, 3)
+        assert fk_step(mut f, 0xe6, x) == .None
+        assert f.stack.len() == n + 1 && f.stack[n] == Word.of(1) && f.pc == 2 && f.gas == 0
+        let short = fk_frame(n - 1, 3)
+        assert fk_step(mut short, 0xe6, x) == .Some(.StackUnderflow)
+        seen += 1
+    }
+    assert seen == 219
+}
+
+test "SWAPN exchanges the top with the word that every immediate names" {
+    for n in 17u64..=235 {
+        let x = (n + 111) % 256
+        let f = fk_frame(n + 1, 3)
+        assert fk_step(mut f, 0xe7, x) == .None
+        assert fk_swapped(f, n + 1, 1, n + 1)
+        let short = fk_frame(n, 3)
+        assert fk_step(mut short, 0xe7, x) == .Some(.StackUnderflow)
+    }
+}
+
+test "EXCHANGE exchanges the two words that every immediate names" {
+    let seen: u64 = 0
+    for n in 1u64..=14 {
+        for m in n + 1..=30 - n {
+            let k = if m <= 16 { 16 * (n - 1) + (m - 1) } else { 16 * (29 - m) + (n - 1) }
+            let f = fk_frame(m + 1, 3)
+            assert fk_step(mut f, 0xe8, k ^ 143) == .None
+            assert fk_swapped(f, m + 1, n + 1, m + 1)
+            let short = fk_frame(m, 3)
+            assert fk_step(mut short, 0xe8, k ^ 143) == .Some(.StackUnderflow)
+            seen += 1
+        }
+    }
+    // 0 to 81 and 128 to 255.
+    assert seen == 210
+}
+
+test "immediates that look like JUMPDEST or a push are refused" {
+    for op in [0xe6u8, 0xe7, 0xe8] {
+        for x in 0u64..256 {
+            let first: u64 = if op == 0xe8 { 82 } else { 91 }
+            let f = fk_frame(300, 3)
+            assert (fk_step(mut f, op, x) == .Some(.InvalidOpcode)) == (x >= first && x <= 127)
+        }
+        // The price comes before the immediate, and that before the stack.
+        let poor = fk_frame(300, 2)
+        assert fk_step(mut poor, op, 91) == .Some(.OutOfGas)
+        let empty = fk_frame(0, 3)
+        assert fk_step(mut empty, op, 91) == .Some(.InvalidOpcode)
+    }
+}
+
+test "an immediate past the end of the code is zero" {
+    // Zero is DUPN 145, SWAPN 145 and EXCHANGE 9 16.
+    let f = fk_frame(200, 9)
+    assert f.step(.Amsterdam, [0xe6]) == .None && f.stack[200] == Word.of(56) && f.pc == 2
+    let g = fk_frame(200, 3)
+    assert g.step(.Amsterdam, [0xe7]) == .None && g.stack[199] == Word.of(55) && g.stack[54] == Word.of(200)
+    let h = fk_frame(200, 3)
+    assert h.step(.Amsterdam, [0xe8]) == .None && h.stack[190] == Word.of(184) && h.stack[183] == Word.of(191)
+}
+
+test "DUPN does not grow a full stack" {
+    let f = fk_frame(1024, 3)
+    assert fk_step(mut f, 0xe6, 128) == .Some(.StackOverflow)
+    let g = fk_frame(1023, 3)
+    assert fk_step(mut g, 0xe6, 128) == .None
+}
+
+/// Run the code on the fast path. `.None` if it did not stop, or else the stack from the bottom.
+priv fn fk_stack(code: str) -> Option<Vec<u64>> {
+    let bytes = std.enc.hex_decode_vec(code) catch { std.Malformed { .. } => return .None }
+    let f = Frame.new(10000)
+    let jumps = new_jumps()
+    loop {
+        run_ahead(mut f, mut jumps, bytes)
+        let halted = f.step(.Amsterdam, bytes)
+        if halted is .Some(halt) {
+            if halt != .Stop { return .None }
+            let out: Vec<u64> = []
+            for i in 0..f.stack.len() { out.push(f.stack[i].d) }
+            return .Some(out)
+        }
+    }
+}
+
+/// `count` words that are zero, except at the places given with their values, counted from the bottom.
+priv fn fk_words(count: u64, places: [(u64, u64)]) -> Option<Vec<u64>> {
+    let out: Vec<u64> = []
+    for _ in 0..count { out.push(0) }
+    for (at, value) in places { out[at] = value }
+    .Some(out)
+}
+
+test "the example codes of EIP-8024" {
+    assert fk_stack("60016000808080808080808080808080808080e680") == fk_words(18, [(0, 1), (17, 1)])
+    assert fk_stack("600160008080808080808080808080808080806002e780") == fk_words(18, [(0, 2), (17, 1)])
+    assert fk_stack("600260008080808080600160008080808080808080e8") == fk_words(17, [(0, 1), (7, 2)])
+    assert fk_stack("600060016002e88e") == fk_words(3, [(0, 1), (2, 2)])
+    assert fk_stack("600080808080808080808080808080808080808080808080808080808060016002e88f") == fk_words(30, [(0, 1), (29, 2)])
+    assert fk_stack("60008080e88e15") == fk_words(3, [(2, 1)])
+    assert fk_stack("600456e65b") == fk_words(0, [])
+    for bad in ["e75b", "e852", "6000808080808080808080808080808080e680"] { assert fk_stack(bad) == .None }
+}
+
+test "the fast path stops for the new opcodes and agrees with every step" {
+    for op in [0xe6u8, 0xe7, 0xe8] {
+        for x in 0u64..256 {
+            let code: Vec<u8> = []
+            for _ in 0..40 { code.push(0x5a) }
+            code.push(op)
+            code.push(x.to_u8())
+            code.push(0x01)
+            assert rt_agrees(.Amsterdam, code, 1000)
+        }
+    }
+}
+
+test "older forks have none of the new opcodes, and Amsterdam keeps CLZ" {
+    for fork in [Fork.Prague, Fork.Osaka] {
+        for op in [0xe6u8, 0xe7, 0xe8, 0x4b] {
+            let f = fk_frame(300, 100)
+            assert f.step(fork, [op, 0x80]) == .Some(.InvalidOpcode)
+            let g = fk_frame(300, 100)
+            let s = State.new(true)
+            assert g.step_in(fork, [op, 0x80], env_context(), env_at(10, []), mut s) == .Some(.InvalidOpcode)
+        }
+    }
+    assert execute(.Amsterdam, [0x5f, 0x1e], 7).halt == Halt.Stop
+    for i in 0u64..300 { assert is_precompile(.Amsterdam, Word.of(i)) == (i >= 1 && i <= 17 || i == 256) }
+}
+
+test "SLOTNUM pushes the block's slot for 2 gas" {
+    let env = env_at(10, [])
+    env.slot_number = 0xfedcba9876543210
+    let s = State.new(true)
+    let f = Frame.new(2)
+    assert f.step_in(.Amsterdam, [0x4b], env_context(), env, mut s) == .None
+    assert f.stack[0] == Word.of(0xfedcba9876543210) && f.gas == 0 && f.pc == 1
+    let poor = Frame.new(1)
+    assert poor.step_in(.Amsterdam, [0x4b], env_context(), env, mut s) == .Some(.OutOfGas)
+    let full = fk_frame(1024, 2)
+    assert full.step_in(.Amsterdam, [0x4b], env_context(), env, mut s) == .Some(.StackOverflow)
+    // Without a host it is missing, not invalid.
+    assert execute(.Amsterdam, [0x4b], 2).halt == Halt.Unsupported { op: 0x4b }
+}
+
+test "Amsterdam refuses the opcodes whose new prices are missing" {
+    for op in [0x31u8, 0x3b, 0x3c, 0x3f, 0x55, 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff] {
+        let ctx = env_context()
+        ctx.is_static = false
+        let code: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, op, 0x00]
+        let s = State.new(true)
+        assert execute_in(Frame.new(100000), .Amsterdam, code, ctx, env_at(10, []), mut s).halt == Halt.Unsupported { op }
+        assert execute_calls(Frame.new(100000), .Amsterdam, code, ctx, env_at(10, []), mut s).halt == Halt.Unsupported { op }
+        assert execute_calls(Frame.new(100000), .Osaka, code, ctx, env_at(10, []), mut s).halt != Halt.Unsupported { op }
+    }
+    // A cold slot costs the same in both forks: 2 + 2100.
+    let s = State.new(true)
+    assert execute_in(Frame.new(2102), .Amsterdam, [0x5f, 0x54], env_context(), env_at(10, []), mut s).halt == Halt.Stop
+}
+
+test "a transaction runs on Osaka only" {
+    for fork in [Fork.Prague, Fork.Amsterdam] {
+        let env = txv_env()
+        env.fork = fork
+        assert txv_verdict(txv_tx(), env, txv_rich()) == "unsupported fork is not Osaka"
+        let block = txt_env(TXT_BENEFICIARY)
+        block.fork = fork
+        let s = txt_state(1000000, [])
+        let reason = try {
+            let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 1), txt_plan(21000, 21000), mut block, mut s)?
+            ""
+        } catch { TxUnsupported { reason } => reason }
+        assert reason == "fork is not Osaka" && txt_has(s, TXT_SENDER, 4, Word.of(1000000))
+    }
+}

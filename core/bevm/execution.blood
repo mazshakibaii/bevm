@@ -1,16 +1,22 @@
 /// Frame execution with a host: the call context, the block environment and the state.
 namespace bevm
 
+/// Opcodes that EIP-8037 or EIP-8038 reprices for Amsterdam. Their new costs are not here yet, so they are refused.
+priv fn is_repriced(op: u8, fork: Fork) -> bool {
+    fork == .Amsterdam && (op == 0x31 || op == 0x3b || op == 0x3c || op == 0x3f || op == 0x55 || op == 0xff || is_call_op(op) || is_create_op(op))
+}
+
 /// Execute one instruction with a host. `.None` means the frame continues.
 /// Only the environment and state opcodes and SELFDESTRUCT differ from `Frame.step`, and KECCAK256 in how it finds the hash. A halt here does not undo state changes.
 pub fn Frame.step_in(
     mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Option<Halt> {
     let op = f.opcode(code)
-    let for_env = is_env_op(op)
+    let for_env = is_env_op(op, fork)
     let ends = op == 0xff
     let hashes = op == 0x20
     if !for_env && !ends && !hashes && !is_state_op(op) { return f.step(fork, code) }
+    if is_repriced(op, fork) { return .Some(.Unsupported { op }) }
     f.pc += 1
     try {
         if hashes {

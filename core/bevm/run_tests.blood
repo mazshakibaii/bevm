@@ -37,7 +37,7 @@ priv fn rt_every_gas(code: [u8]) -> bool {
     for gas in 0..=most {
         if !rt_agrees(.Osaka, code, gas) { return false }
     }
-    rt_agrees(.Prague, code, plenty) && rt_agrees(.Osaka, code, std.u64.MAX)
+    rt_agrees(.Prague, code, plenty) && rt_agrees(.Amsterdam, code, plenty) && rt_agrees(.Osaka, code, std.u64.MAX)
 }
 
 /// `words` pushed in order with PUSH32, then `tail`.

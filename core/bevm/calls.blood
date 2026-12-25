@@ -109,6 +109,7 @@ priv fn take_turn(
         if run.frame.step_in(fork, run.code, run.ctx, env, mut s) is .Some(halt) { return .Halted { halt } }
         return .Continue
     }
+    if is_repriced(op, fork) { return .Halted { halt: .Unsupported { op } } }
     run.frame.pc += 1
     try {
         if creates {

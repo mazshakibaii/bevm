@@ -37,7 +37,7 @@ diverges() { # engine, frames, expected divergences
 # The return tail's PUSH0 costs 3. CLZ is live before Osaka. MSTORE swaps its two low limbs. PUSH data counts as code.
 # DUP7 copies the word above its own on the fast path only, which no trace shows.
 mutant push0-gas frame.blood 's/f.charge(2)?/f.charge(3)?/' 8 86 > "$out/1.log" & a=$!
-mutant clz-prague frame.blood 's/op == 0x1e \&\& fork == Fork.Osaka {/op == 0x1e {/' 1 0 > "$out/2.log" & b=$!
+mutant clz-prague frame.blood 's/op == 0x1e \&\& fork != Fork.Prague {/op == 0x1e {/' 1 0 > "$out/2.log" & b=$!
 mutant mstore-limbs frame.blood 's/at + 16, value.c/at + 16, value.d/; s/at + 24, value.d/at + 24, value.c/' 3 74 \
   > "$out/3.log" & c=$!
 mutant push-data-jump flow.blood 's/i += 1 + flow_push_size(op)/i += 1/' 0 1 > "$out/4.log" & d=$!
