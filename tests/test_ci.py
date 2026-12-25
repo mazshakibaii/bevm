@@ -76,6 +76,92 @@ class Refusals(unittest.TestCase):
             self.assertEqual(os.listdir(temp), [])
 
 
+class Pending(unittest.TestCase):
+    """Which merges publish a version. A published tag must never move, so doubt must publish nothing."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.git("init", "-q", "-b", "main")
+        self.write("tools/release/pending.sh", (ROOT / "tools/release/pending.sh").read_text())
+        self.version("0.1.0")
+        self.commit()
+        self.git("branch", "base")
+
+    def git(self, *args):
+        done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=self.root,
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def version(self, value):
+        self.write("core/bevm/package.blood", f'Package {{\n    name: "bevm"\n    version: "{value}"\n    caps: []\n}}\n')
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+
+    def pending(self, base="base", cwd=None):
+        cwd = cwd or self.root
+        done = run("bash", cwd / "tools/release/pending.sh", base, cwd=cwd)
+        return done.stdout.strip() if done.returncode == 0 else "refused"
+
+    def test_new_or_changed_notes_for_this_version_publish_it_once(self):
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.assertEqual(self.pending(), "v0.1.0")
+        self.assertEqual(self.pending("HEAD"), "", "the merge after it")
+        self.git("branch", "v0.1.0")
+        self.assertEqual(self.pending(), "v0.1.0", "a branch is not a tag")
+        self.git("tag", "v0.1.0")
+        self.assertEqual(self.pending(), "", "already published")
+
+    def test_other_merges_publish_nothing(self):
+        self.version("0.2.0")
+        self.commit()
+        self.assertEqual(self.pending(), "", "a version without notes")
+        self.write("docs/releases/v0.1.0.md", "Another version.\n")
+        self.commit()
+        self.assertEqual(self.pending(), "", "notes for another version")
+        self.write("docs/releases/v0.2.0.md", "Second.\n")
+        self.commit()
+        self.git("branch", "noted")
+        (self.root / "docs/releases/v0.2.0.md").unlink()
+        self.commit()
+        self.assertEqual(self.pending("noted"), "", "notes removed")
+        self.assertEqual(self.pending("0" * 40), "", "GitHub's name for a branch that is new")
+
+    def test_doubt_is_refused(self):
+        self.assertEqual(self.pending(""), "refused")
+        self.assertEqual(self.pending("absent"), "refused")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        for value in ("0.1", "0.1.0-rc1", "v0.1.0", "../x", ""):
+            with self.subTest(value):
+                self.version(value)
+                self.commit()
+                self.assertEqual(self.pending(), "refused")
+        self.version("0.1.0")
+        self.commit()
+        self.git("clone", "-q", "--depth", "1", f"file://{self.root}", "shallow")
+        self.assertEqual(self.pending("HEAD", self.root / "shallow"), "refused", "a clone that may lack the tag")
+
+    def test_notes_on_an_old_branch_are_refused(self):
+        """Otherwise the merge could publish a version or notes that nobody saw."""
+        self.git("switch", "-q", "-c", "side")
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("switch", "-q", "base")
+        self.commit()
+        self.git("switch", "-q", "side")
+        self.assertEqual(self.pending(), "refused")
+
+
 class Environment(unittest.TestCase):
     def test_only_listed_settings_of_the_caller_reach_a_verification(self):
         """Left-over settings must not choose what is built or tested, whether or not anyone thought of them."""

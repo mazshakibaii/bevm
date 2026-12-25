@@ -142,6 +142,12 @@ class Workflow(unittest.TestCase):
     def test_the_gate_needs_the_native_job(self):
         self.assertIn("needs: [verify, native]", self.jobs["gate"])
 
+    def test_only_a_verified_push_to_main_can_publish(self):
+        release = self.jobs["release"]
+        self.assertIn("    needs: gate\n", release)
+        self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
+        self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
+
 
 if __name__ == "__main__":
     unittest.main()

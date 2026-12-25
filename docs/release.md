@@ -27,23 +27,20 @@ After it, the same job builds and tests the [standalone program](standalone.md#t
 
 ## Tag
 
-A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` installs. Only the owner publishes one. A published tag must never move, because projects lock its commit.
+A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` installs. A published tag must never move, because projects lock its commit.
 
-1. Set `version` in [core/bevm/package.blood](../core/bevm/package.blood) in a pull request. The tag is that version with a `v` in front.
-2. After the merge, [verify](#verify) the merge commit. Then check that it installs outside the workspace. [embed.sh](../tools/ci/embed.sh) does so without a published tag, and CI runs it on every pull request.
+**A merge into `main` publishes a version if it adds or changes that version's notes.** After the [release gate](#ci) passes, [CI](../.github/workflows/boat.yml) creates the tag and the GitHub release on the merge commit. Nobody pushes a tag by hand. An agent can do every step below, but only the owner decides to publish.
 
-   ```bash
-   bash tools/ci/embed.sh
-   ```
-
-3. Tag that commit and push only the tag:
+1. **Prepare it.** In a pull request titled `chore(release): vX.Y.Z`, set `version` in [core/bevm/package.blood](../core/bevm/package.blood) and write `docs/releases/vX.Y.Z.md`. Say what changed for someone who uses BEVM, and what it still can't do. Use full web addresses, because relative links break on the release page.
+2. **Check it.** Take it through its checks and review. Then run `git fetch --tags origin`, and check that this prints `vX.Y.Z`:
 
    ```bash
-   git tag v0.1.0 COMMIT
-   git push origin v0.1.0
+   bash tools/release/pending.sh origin/main
    ```
 
-4. Install the tag from GitHub in a copy of the [example](../examples/embed) and run it. Nothing before this step uses the published address.
+3. **Ask the owner.** Show them the full notes and any open finding, then ask whether to publish vX.Y.Z. Only their yes to that question counts, for that version and those notes. If either changes, or `main` gains more than documents before the merge, ask again. A subagent can't ask, so it reports back.
+4. **Merge it**, then merge nothing else until CI has published it. GitHub keeps only the newest waiting run on `main`, so another merge could cancel this one.
+5. **Confirm it.** Check that `gh api repos/mazshakibaii/bevm/git/ref/tags/vX.Y.Z --jq .object.sha` prints the merge commit. Then install the tag from GitHub in a copy of the [example](../examples/embed) and run it. [embed.sh](../tools/ci/embed.sh) tests the same in CI, but nothing before this step uses the published address.
 
    ```bash
    cp -r examples/embed "$(mktemp -d)/app" && cd "$_"
@@ -51,7 +48,9 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
    blood run
    ```
 
-5. In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. The commit they pin before v0.1.0 needs `--caps Env,Stdio`. The tag does not.
+6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. The commit they pin before v0.1.0 needs `--caps Env,Stdio`. The tag does not.
+
+If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs. The owner's yes still holds, because the commit and notes are the same. For anything else, start again with a pull request that fixes the cause and changes the notes.
 
 ## Pack
 
