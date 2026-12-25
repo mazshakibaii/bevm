@@ -123,7 +123,7 @@ class Workflow(unittest.TestCase):
     """The standalone steps belong to the native job, which the release gate requires."""
 
     def setUp(self):
-        text = (ROOT / ".github/workflows/boat.yml").read_text()
+        self.text = text = (ROOT / ".github/workflows/boat.yml").read_text()
         self.jobs = {m[1]: m[2] for m in re.finditer(r"^  ([a-z]+):\n((?:(?:    .*)?\n)+)", text.split("\njobs:\n")[1], re.M)}
 
     def test_the_native_job_runs_it_and_cannot_hide_a_failure(self):
@@ -147,6 +147,13 @@ class Workflow(unittest.TestCase):
         self.assertIn("    needs: gate\n", release)
         self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
         self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
+        # What it compares, with the history to do so, and the commit it tags. Without the last, GitHub tags the newest one.
+        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}", 'pending.sh "$BEFORE"', '-f target_commitish="$GITHUB_SHA"'):
+            self.assertIn(line, release)
+
+    def test_a_later_merge_cannot_cancel_a_release(self):
+        """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""
+        self.assertIn("\n  group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}\n", self.text)
 
 
 if __name__ == "__main__":

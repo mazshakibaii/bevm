@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: bevm-${{ github.workflow }}-${{ github.ref }}
+  # Each commit on main has its own group. In a shared one, the next merge would cancel a waiting run, and with it a release.
+  group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -144,7 +145,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 0 # With every tag.
+          fetch-depth: 0
       - name: Create the tag and the release
         env:
           BEFORE: ${{ github.event.before }}

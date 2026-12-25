@@ -88,6 +88,8 @@ class Pending(unittest.TestCase):
         self.version("0.1.0")
         self.commit()
         self.git("branch", "base")
+        self.git("init", "-q", "--bare", "origin.git")
+        self.git("remote", "add", "origin", str(self.root / "origin.git"))
 
     def git(self, *args):
         done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=self.root,
@@ -116,10 +118,13 @@ class Pending(unittest.TestCase):
         self.commit()
         self.assertEqual(self.pending(), "v0.1.0")
         self.assertEqual(self.pending("HEAD"), "", "the merge after it")
-        self.git("branch", "v0.1.0")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/v0.1.0")
         self.assertEqual(self.pending(), "v0.1.0", "a branch is not a tag")
         self.git("tag", "v0.1.0")
-        self.assertEqual(self.pending(), "", "already published")
+        self.assertEqual(self.pending(), "v0.1.0", "a tag that only this clone has is not published")
+        self.git("push", "-q", "origin", "refs/tags/v0.1.0")
+        self.git("tag", "-d", "v0.1.0")
+        self.assertEqual(self.pending(), "", "already published, though this clone lacks the tag")
 
     def test_other_merges_publish_nothing(self):
         self.version("0.2.0")
@@ -148,8 +153,9 @@ class Pending(unittest.TestCase):
                 self.assertEqual(self.pending(), "refused")
         self.version("0.1.0")
         self.commit()
-        self.git("clone", "-q", "--depth", "1", f"file://{self.root}", "shallow")
-        self.assertEqual(self.pending("HEAD", self.root / "shallow"), "refused", "a clone that may lack the tag")
+        self.assertEqual(self.pending(), "v0.1.0")
+        self.git("remote", "set-url", "origin", str(self.root / "absent.git"))
+        self.assertEqual(self.pending(), "refused", "GitHub does not answer")
 
     def test_notes_on_an_old_branch_are_refused(self):
         """Otherwise the merge could publish a version or notes that nobody saw."""
