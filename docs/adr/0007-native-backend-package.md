@@ -57,5 +57,6 @@ On 25 December 2026 the owner approved:
 
 1. **The binary.** The 9.2 MB archive is committed to this public repository, with the update policy above.
 2. **The move.** The two command-line programs leave the libraries, in a separate pull request. It merged on the same day as #77.
+3. **OpenSSL as it is.** The archive keeps the two unused parts of OpenSSL that name another project as their origin. Cutting them out would mean replacing private OpenSSL functions.
 
 Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the point that needs one.
