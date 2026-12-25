@@ -7,10 +7,10 @@ Each program reads JSON lines on standard input and writes one reply line for ea
 
 | Program | Usage | Source |
 |---|---|---|
-| `bevm-frame` | `bevm-frame [--trace] < frames.jsonl` | <Src path="core/bevm/cli.blood">`core/bevm/cli.blood`</Src> |
+| `bevm-frame` | `bevm-frame [--trace] < frames.jsonl` | `core/bevm_frame/cli.blood` |
 | `bevm-tx` | `bevm-tx [--native] < cases.jsonl` | <Src path="core/bevm_tx/cli.blood">`core/bevm_tx/cli.blood`</Src> |
 | `bevm-signed` | `bevm-signed [--chain-id DECIMAL] < cases.jsonl` | <Src path="standalone/signed/signed_cli.blood">`standalone/signed`</Src> |
-| `eth-tx` | `tx < transactions.jsonl` | <Src path="core/eth_tx/cli.blood">`core/eth_tx/cli.blood`</Src> |
+| `eth-tx` | `tx < transactions.jsonl` | `core/eth_tx_cli/cli.blood` |
 | `eth-trie` | Reads post-states, writes roots | <Src path="core/eth_trie/cli.blood">`core/eth_trie/cli.blood`</Src> |
 | `native-precompile` | One precompile call per line. Rust | <Src path="adapters/precompile/README.md">`adapters/precompile`</Src> |
 

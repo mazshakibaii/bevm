@@ -84,7 +84,7 @@ You need Blood 0.0.22 on your `PATH`, Git and Clang 16 or newer. In the director
 blood pkg add github:mazshakibaii/bevm@4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0 --path core/bevm --caps Env,Stdio
 ```
 
-This pins one commit of `main`. From v0.1.0 on, the release tag works too: replace the commit with `v0.1.0`.
+This pins one commit of `main`. From v0.1.0 on, the release tag works too: replace the commit with `v0.1.0` and leave out `--caps`.
 
 The command adds this dependency to your `package.blood` and records its content hash in `package.lock`. Commit both files. On a new machine, run `blood pkg fetch` before `blood run`.
 
@@ -92,7 +92,7 @@ The command adds this dependency to your `package.blood` and records its content
 Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", rev: "4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0", path: "core/bevm" }, caps: [.Env, .Stdio] }
 ```
 
-`--caps` grants what the package declares. Its `bevm-frame` program reads arguments and standard input. Blood refuses to add the package without the grant.
+`--caps` grants what the package declares. At this commit the package contains the `bevm-frame` program, which reads arguments and standard input, and Blood refuses to add it without the grant. From v0.1.0 on the program is a package of its own and `bevm` declares no capabilities.
 
 The `examples/embed` directory in the repository is a complete project that does this and runs the same transfer.
 
