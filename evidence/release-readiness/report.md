@@ -23,7 +23,7 @@ The seven tests that did not run are historical. Six in `test_bench` need the un
 
 ## Hashes
 
-[engine.sha256](engine.sha256) was the unedited file from that run. It now comes from the [Blood 0.0.22 run](../toolchain-0.0.22/report.md). CI rebuilds the four Blood programs and requires these digests.
+[engine.sha256](engine.sha256) was the unedited file from that run. The [Blood 0.0.22 run](../toolchain-0.0.22/report.md) replaced it, and so does each later change that moves the binaries. Its header names the commit of its run. CI rebuilds the four Blood programs and requires these digests.
 
 | Other file | SHA-256 |
 |---|---|

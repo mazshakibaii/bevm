@@ -6,7 +6,7 @@ Osaka precompiles for BEVM in Blood alone: `0x02` SHA-256, `0x03` RIPEMD-160, `0
 
 ## Install
 
-Add `bevm` and `bevm_pure` from the same commit. Blood refuses two different ones. `COMMIT` is the full hash of any commit on `main` that has this directory. Commits before v0.1.0 also need `--caps Env,Stdio` on both commands.
+Add `bevm` and `bevm_pure` from the same commit. Blood refuses two different ones. `COMMIT` is the full hash of any commit on `main` that has this directory. Older commits, without a `core/bevm_frame` directory, also need `--caps Env,Stdio` on both commands.
 
 ```bash
 blood pkg add github:mazshakibaii/bevm@COMMIT --path core/bevm
