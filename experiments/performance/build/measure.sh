@@ -17,7 +17,7 @@ old() {
   local p package
   state old
   for p in $all; do
-    case $p in bevm) package=bevm_frame ;; *) package=$p ;; esac
+    case $p in bevm) package=bevm_frame ;; eth_tx) package=eth_tx_cli ;; *) package=$p ;; esac
     (cd "$w/old" && blood build "$package.cli.main" --release -o "$w/old.bin/$p") || return 1
   done
 }

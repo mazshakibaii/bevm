@@ -25,7 +25,7 @@ if [ "$(nproc)" -ge 8 ]; then lanes=2; export BLOOD_JOBS=4 BLOOD_JOBSERVER_SLOTS
 
 one() {
   local package=$1 # The programs keep the names of evidence/performance/build.md.
-  case $1 in bevm) package=bevm_frame ;; esac
+  case $1 in bevm) package=bevm_frame ;; eth_tx) package=eth_tx_cli ;; esac
   local d=$keep/$1 tmp=
   mkdir -p "$d"
   if BLOOD_DB=$d/store BLOOD_OBJ_CACHE=$d/objs blood build "$package.cli.main" --release -o "$d/program" > "$d/log" 2>&1 \

@@ -1,5 +1,5 @@
-/// JSONL adapter: one `{"txbytes":"0x..."}` in, one result out. See README.md.
-namespace eth_tx.cli
+/// JSONL adapter: one `{"txbytes":"0x..."}` in, one result out. See core/eth_tx/README.md.
+namespace eth_tx_cli.cli
 
 /// The single known field, so an expected value cannot reach the decoder.
 priv fn parse(line: str) -> Vec<u8> fails { std.json.Bad, std.Malformed } {

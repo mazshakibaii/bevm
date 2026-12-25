@@ -3,7 +3,7 @@
 [blood.py](blood.py) joins the transaction decoder, sender recovery from [adapters/tx](../tx/README.md) and the Blood engine into one `--engine` command. It needs the Python environment described there. [EVM replay](../../docs/evm-replay.md) prepares both environments under `$S`, which replaces `~/sprint` below, and runs all 14,664 cases with the precompile bridge.
 
 ```sh
-blood build eth_tx.cli.main --release -o ./tx
+blood build eth_tx_cli.cli.main --release -o ./tx
 blood build bevm_tx.cli.main --release -o ./bevm-tx
 blood build eth_trie.cli.main --release -o ./eth-trie
 python3 -B adapters/state/harness.py ~/sprint/osaka \

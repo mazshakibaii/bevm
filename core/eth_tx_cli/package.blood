@@ -1,0 +1,7 @@
+Package {
+    name: "eth_tx_cli"
+    version: "0.0.1"
+    entry: "eth_tx_cli.cli.main"
+    deps: [Dep { name: "eth_tx" }]
+    caps: [.Env, .Stdio]
+}
