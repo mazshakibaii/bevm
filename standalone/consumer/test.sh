@@ -30,5 +30,8 @@ blood check >&2
 blood build consumer.main --release -o "$work/consumer" >&2
 # Nothing from the host but glibc, and no environment.
 if ldd "$work/consumer" | grep -vE 'linux-vdso|ld-linux|lib(c|m|dl|pthread)\.so'; then echo 'It loads another library' >&2; exit 1; fi
+# The guides promise that glibc 2.38 is enough.
+glibc=$(objdump -T "$work/consumer" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+[[ $(printf '%s\n' "$glibc" GLIBC_2.38 | sort -V | tail -1) == GLIBC_2.38 ]] || { echo "It needs $glibc" >&2; exit 1; }
 [[ $(env -i "$work/consumer") == ok ]]
 echo 'ok 1 passed'
