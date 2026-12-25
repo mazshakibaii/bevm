@@ -41,7 +41,7 @@ Checked on 25 December 2026:
 
 ## Inputs and pins
 
-- **Base** `04b006199222caf2509902e7311477bae17ea56e`, plus the change that adds this report. BEVM's program was built from the engine at `8348eac`, which is the same as the base.
+- **Base** `04b006199222caf2509902e7311477bae17ea56e`, plus the change that adds this report. BEVM's program was built with `standalone/build.sh` at `f40a9ce`, whose engine is the same as the base.
 - **EELS** `tests@v21.0.3`, `fixtures.tar.gz` SHA-256 `46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24`.
 - **Corpus SHA-256:** inputs `ae4fb9d495727f66ffbb1978c42bdc5b2a139787b3d4de7ae61e7e4c1eba90d2`, oracle `ac95118c1017d4cc78d19b9d5e5d33a5dea96ed33fd17fe8bac81e6e567a691b`, manifest `91d12c670d10735156da0b15ef20aff6ef16c1d634dabac18a673980883f5602`.
 - **REVM** v120 `6b2e655b91f21c3a21770bed78def5b379ed1d17`, rustc and Cargo 1.97.1. **Blood** 0.0.22.
