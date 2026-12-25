@@ -59,8 +59,12 @@ struct Case { #[serde(rename = "id")] _id: String, fork: String, env: Env, pre: 
 struct Env {
     current_coinbase: String, current_gas_limit: String, current_number: String, current_timestamp: String,
     current_random: String, current_difficulty: String, current_base_fee: String, current_excess_blob_gas: String,
+    #[serde(default, deserialize_with = "present")]
     slot_number: Option<String>,
 }
+
+/// The field may be absent, but not null.
+fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> { String::deserialize(d).map(Some) }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -171,9 +175,7 @@ fn hexed(b: impl AsRef<[u8]>) -> String { hex::encode_prefixed(b) }
 /// Minimal whole bytes and at least one, as EELS writes quantities.
 fn number(v: U256) -> String { hexed(&v.to_be_bytes::<32>()[(32 - v.byte_len()).min(31)..]) }
 
-fn block(e: &Env, spec: SpecId) -> Res<BlockEnv> {
-    let amsterdam = spec == SpecId::AMSTERDAM;
-    if e.slot_number.is_some() != amsterdam { return error("slotNumber: Amsterdam needs it and Osaka has none"); }
+fn block(e: &Env, amsterdam: bool) -> Res<BlockEnv> {
     let random = bytes("currentRandom", &e.current_random)?;
     if random.len() != 32 { return error("currentRandom: expected 32 bytes"); }
     if !quantity("currentDifficulty", &e.current_difficulty)?.is_zero() { return unsupported("non-zero difficulty after the merge"); }
@@ -231,12 +233,14 @@ fn execute(line: &str) -> Res<Value> {
     // Check the whole input first, so that a fault cannot hide behind a rejection.
     let raw = bytes("txbytes", &case.txbytes)?;
     let mut state = Alloc::parse(case.pre)?;
+    let amsterdam = case.fork == "Amsterdam";
+    let block = block(&case.env, amsterdam)?;
     let spec = match case.fork.as_str() {
         "Osaka" => SpecId::OSAKA,
         "Amsterdam" => SpecId::AMSTERDAM,
         fork => return unsupported(format!("fork {fork}")),
     };
-    let block = block(&case.env, spec)?;
+    if case.env.slot_number.is_some() != amsterdam { return error("slotNumber: Amsterdam needs it and Osaka has none"); }
     let tx = transaction(&raw)?;
 
     let mut cfg = CfgEnv::new_with_spec(spec).with_chain_id(CHAIN_ID);

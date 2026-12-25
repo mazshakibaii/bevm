@@ -73,6 +73,11 @@ fn evm_rejections_are_invalid() {
 #[test]
 fn schema_faults_are_never_rejections() {
     rejects("unsupported", |c| c["fork"] = json!("Prague"));
+    // The whole input is checked first, whatever the fork.
+    rejects("error", |c| { c["fork"] = json!("Prague"); c["env"]["currentRandom"] = json!("0xzz"); });
+    rejects("error", |c| { c["fork"] = json!("Prague"); c["env"]["slotNumber"] = json!("0xzz"); });
+    rejects("error", |c| c["env"]["slotNumber"] = json!(null));
+    rejects("error", |c| { c["fork"] = json!("Amsterdam"); c["env"]["slotNumber"] = json!(null); });
     rejects("unsupported", |c| c["env"]["currentDifficulty"] = json!("0x01"));
     rejects("unsupported", |c| c["pre"][IDLE]["code"] = json!("0xef0100"));
     rejects("unsupported", |c| c["pre"][IDLE]["nonce"] = json!("0x010000000000000000"));
@@ -154,13 +159,14 @@ fn amsterdam_has_its_own_costs_opcodes_and_transfer_log() {
 
 #[test]
 fn each_fork_prices_blobs_with_its_own_fraction() {
-    // sstore(1, blobbasefee). e^(8126464 / 11684671) is 2.005, and e^(8126464 / 5007716) is 5.07.
+    // sstore(1, blobbasefee). EIP-4844 fake_exponential(1, 100000000, fraction) in Python: 470442149 for Osaka's 5007716
+    // and 5209 for Amsterdam's 11684671. The fork between them, BPO1, would give 159773.
     let mut c = call("0x4a60015500");
-    c["env"]["currentExcessBlobGas"] = json!("0x7c0000");
-    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x05");
+    c["env"]["currentExcessBlobGas"] = json!("0x05f5e100");
+    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x1c0a60a5");
     c["fork"] = json!("Amsterdam");
     c["env"]["slotNumber"] = json!("0x01");
-    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x02");
+    assert_eq!(run(&c)["post"][CONTRACT]["storage"]["0x01"], "0x1459");
 }
 
 #[test]
