@@ -1,8 +1,8 @@
 /// BLS12-381 and KZG precompiles 0x0a to 0x11: gas and input rules from EIP-4844 and EIP-2537.
-/// Curve arithmetic, curve and subgroup checks and proofs are blst's and c-kzg's, see adapter.c.
-namespace bevm
+/// Curve arithmetic, curve and subgroup checks and proofs are blst's and c-kzg's, see native/pairing.c.
+namespace bevm_native
 
-/// adapter.c. A program opens it with `provide { PaLib }`.
+/// native/pairing.c. A program opens it with `provide { PaLib }`.
 pub extern service PaLib {
     /// Output length, -1 for an invalid point or proof, -3 for a host fault. Charges no gas.
     fn run(address: u32, input: [u8], mut out: [u8]) -> i32 = "bevm_pairing_run"
@@ -42,7 +42,7 @@ priv const PA_G2_DISCOUNTS: [u64; 128] = [
 ]
 
 /// `.None` means a host fault or an address outside 10 to 17. It is never an Ethereum result.
-pub fn pairing_call(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> needs { PaLib } {
+pub fn pairing_call(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> needs { PaLib } {
     let n = input.len()
     match address {
         10 => pa_point_evaluation(gas, input)
@@ -58,7 +58,7 @@ pub fn pairing_call(address: u64, gas: u64, input: [u8]) -> Option<NativeResult>
 }
 
 /// EIP-4844: versioned hash, z, y, commitment and proof. The library checks that z and y are below the group order.
-priv fn pa_point_evaluation(gas: u64, input: [u8]) -> Option<NativeResult> needs { PaLib } {
+priv fn pa_point_evaluation(gas: u64, input: [u8]) -> Option<bevm.NativeResult> needs { PaLib } {
     if gas < 50000 || input.len() != 192 { return .Some(.Halted) }
     let hash: Vec<u8> = []
     hash.resize_u8(32, 0)
@@ -80,7 +80,7 @@ priv fn pa_point_evaluation(gas: u64, input: [u8]) -> Option<NativeResult> needs
 }
 
 /// Pairs of a point and any 32 byte scalar. The discount stays at its last value past 128 pairs.
-priv fn pa_msm(address: u32, gas: u64, input: [u8], pair: u64, each: u64, discounts: [u64], size: u64) -> Option<NativeResult> needs { PaLib } {
+priv fn pa_msm(address: u32, gas: u64, input: [u8], pair: u64, each: u64, discounts: [u64], size: u64) -> Option<bevm.NativeResult> needs { PaLib } {
     let n = input.len()
     let k = n / pair
     if k == 0 || n % pair != 0 { return .Some(.Halted) }
@@ -93,12 +93,12 @@ priv fn pa_msm(address: u32, gas: u64, input: [u8], pair: u64, each: u64, discou
 }
 
 /// Charges `cost` before looking at the points. `sized` says whether the length is right.
-priv fn pa_run(address: u32, gas: u64, cost: u64, sized: bool, input: [u8], size: u64) -> Option<NativeResult> needs { PaLib } {
+priv fn pa_run(address: u32, gas: u64, cost: u64, sized: bool, input: [u8], size: u64) -> Option<bevm.NativeResult> needs { PaLib } {
     if !sized || cost > gas || !pa_fields(input) { return .Some(.Halted) }
     pa_library(address, cost, input, size)
 }
 
-priv fn pa_library(address: u32, cost: u64, input: [u8], size: u64) -> Option<NativeResult> needs { PaLib } {
+priv fn pa_library(address: u32, cost: u64, input: [u8], size: u64) -> Option<bevm.NativeResult> needs { PaLib } {
     let output: Vec<u8> = []
     output.resize_u8(256, 0)
     let code = PaLib.run(address, input, mut output)
@@ -115,14 +115,15 @@ priv fn pa_fields(input: [u8]) -> bool {
         for j in at..at + 16 {
             if input[j] != 0 { return false }
         }
-        if !pa_reduced(input[at + 16..at + 64]) { return false }
+        if !pa_below(input[at + 16..at + 64], PA_MODULUS) { return false }
     }
     true
 }
 
-priv fn pa_reduced(x: [u8]) -> bool {
-    for i in 0..48 {
-        if x[i] != PA_MODULUS[i] { return x[i] < PA_MODULUS[i] }
+/// Whether big-endian `x` is less than `y`, which has the same length.
+priv fn pa_below(x: [u8], y: [u8]) -> bool {
+    for i in 0..x.len() {
+        if x[i] != y[i] { return x[i] < y[i] }
     }
     false
 }

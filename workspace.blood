@@ -1,4 +1,4 @@
 Workspace {
-    members: ["core/*"]
+    members: ["core/*", "standalone/*"]
     toolchain: "0.0.22"
 }

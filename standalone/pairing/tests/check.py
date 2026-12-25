@@ -52,7 +52,7 @@ def cases():
             if file.startswith("fail-"):
                 add(v["Name"], address, 10**7, v["Input"], "halted")
                 continue
-            done = f"done {v['Gas']} {v['Expected']}"
+            done = f"{v['Gas']} {v['Expected']}"
             add(v["Name"], address, v["Gas"], v["Input"], done)
             add(v["Name"] + " spare gas", address, v["Gas"] + 7, v["Input"], done)
             add(v["Name"] + " one gas short", address, v["Gas"] - 1, v["Input"], "halted")
@@ -82,15 +82,15 @@ def cases():
     # Infinity, zero and unreduced scalars.
     g1, g2 = (vectors[f][0]["Input"] for f in ("blsG1Mul", "blsG2Mul"))
     g1, g2 = g1[:256], g2[:512]
-    add("G1 0+0", 11, 375, "00" * 256, "done 375 " + "00" * 128)
-    add("G2 0+0", 13, 600, "00" * 512, "done 600 " + "00" * 256)
+    add("G1 0+0", 11, 375, "00" * 256, "375 " + "00" * 128)
+    add("G2 0+0", 13, 600, "00" * 512, "600 " + "00" * 256)
     for address, point, cost in ((12, g1, 12000), (14, g2, 22500)):
         zero = "00" * (len(point) // 2)
         for name, p, k, want in (
             ("infinity", zero, 5, zero), ("zero scalar", point, 0, zero), ("scalar r", point, R, zero),
             ("scalar r+1", point, R + 1, point),
         ):
-            add(f"{address} {name}", address, cost, p + f"{k:064x}", f"done {cost} {want}")
+            add(f"{address} {name}", address, cost, p + f"{k:064x}", f"{cost} {want}")
         size, cost, discount = MSM[address]
         for k in (128, 129, 300):
             gas = k * cost * discount // 1000
@@ -98,11 +98,10 @@ def cases():
             add(f"{address} {k} terms short", address, gas - 1, row * k, "halted")
             # 1 and r-1 cancel. An odd count leaves one point.
             pair = row + point + f"{R - 1:064x}"
-            add(f"{address} {k} terms", address, gas, pair * (k // 2) + row * (k % 2), f"done {gas} {point if k % 2 else zero}")
-    add("pairing at infinity", 15, 70300, "00" * 384, f"done 70300 {1:064x}")
-    add("pairing G1 at infinity", 15, 70300, "00" * 128 + g2, f"done 70300 {1:064x}")
-    add("pairing of generators", 15, 70300, g1 + g2, f"done 70300 {0:064x}")
-    add("address 9", 9, 10**7, "00" * 64, "fault")
+            add(f"{address} {k} terms", address, gas, pair * (k // 2) + row * (k % 2), f"{gas} {point if k % 2 else zero}")
+    add("pairing at infinity", 15, 70300, "00" * 384, f"70300 {1:064x}")
+    add("pairing G1 at infinity", 15, 70300, "00" * 128 + g2, f"70300 {1:064x}")
+    add("pairing of generators", 15, 70300, g1 + g2, f"70300 {0:064x}")
     add("address 18", 18, 10**7, "00" * 64, "fault")
     return out
 
@@ -110,12 +109,12 @@ def cases():
 def starved(program, call):
     """Replies to one valid proof as memory grows. The trusted setup must fail as a fault, never as a halt."""
     replies = set()
-    for size in range(6 << 20, 14 << 20, 512 << 10):
+    for size in range(8 << 20, 32 << 20, 512 << 10):
         run = subprocess.run([program], input=call, capture_output=True, text=True, env={}, timeout=60,
                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (size, size)))
         if run.returncode == 0:
             replies.add(run.stdout.split(" ")[0].strip())
-        if "done" in replies:
+        if "50000" in replies:
             break
     return replies
 
@@ -138,7 +137,7 @@ def main():
     if bad:
         return 1
     low = starved(sys.argv[1], text.splitlines()[0] + "\n")
-    if low != {"fault", "done"}:
+    if low != {"fault", "50000"}:
         sys.exit(f"a proof without enough memory: {sorted(low)}, not a fault")
     print(f"ok {len(rows) + 1} passed")
     return 0

@@ -1,8 +1,8 @@
 # Dependencies and licences
 
-BEVM's own code is licensed under the [MIT License](../LICENSE). Third-party components retain their own licences. The notice bundle for the binaries has yet to be assembled.
+BEVM's own code is licensed under the [MIT License](../LICENSE). Third-party components retain their own licences. The notice bundle for the packed binaries has yet to be assembled.
 
-Licences below are the ones each project declares in its package metadata. Nobody has reviewed the licence texts against them.
+Licences below are the ones each project declares in its package metadata. Only for [bevm_native](#in-the-standalone-program-and-bevm_native) were they compared with the licence texts.
 
 ## In the packed binaries
 
@@ -22,22 +22,38 @@ An earlier guide named `fastrlp` under MPL-2.0. That came from metadata for the 
 
 With the prepared environment sourced, `python3 -I -B tools/release/crates.py --check` compares the list with the locked crates.
 
-## In the standalone program
+## In the standalone program and `bevm_native`
 
-The optional [standalone program](standalone.md) is not in the package. Its build downloads these pinned sources and links them. The digests are in the build script of each group.
+The optional [standalone program](standalone.md) is not in the package of binaries. Its build downloads these pinned sources and links them. The [bevm_native](../standalone/bevm_native/README.md) package holds the same code as a prebuilt archive in this repository, `libbevm_native.a`, with its [digest](../standalone/bevm_native/native/SHA256SUMS). Except for Blood, the digest of each source is in [build.sh](../standalone/bevm_native/native/build.sh), which rebuilds the archive.
 
 | Component | Used for | Pin | Declared licence |
 |---|---|---|---|
 | Blood 0.0.22 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
-| libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2`, [crypto](../standalone/crypto/build.sh) | MIT |
-| OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18`, [crypto](../standalone/crypto/build.sh) | Apache-2.0 |
-| evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179`, [crypto](../standalone/crypto/build.sh) and [curves](../standalone/curves/build.sh) | Apache-2.0 |
-| intx 0.16.0, headers | BN254 | [curves](../standalone/curves/build.sh) | Apache-2.0 |
-| blst 0.3.17 | BLS12-381, KZG | Crate archive, [pairing](../standalone/pairing/build.sh). Only its C and assembly are built | Apache-2.0 |
-| c-kzg-4844 2.1.8 and its trusted setup | KZG | Crate archive, [pairing](../standalone/pairing/build.sh). Only its C is built | Apache-2.0 |
-| GCC C++ runtime | evmone | The host's Ubuntu package, not pinned by digest | GPL-3.0 with the GCC Runtime Library Exception |
+| libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2` | MIT |
+| OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18` | Apache-2.0 |
+| evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179` | Apache-2.0 |
+| intx 0.16.0, headers | BN254 | Tag `v0.16.0` | Apache-2.0 |
+| blst 0.3.17 | BLS12-381, KZG | Crate archive. Only its C and assembly are built | Apache-2.0 |
+| c-kzg-4844 2.1.8 and its trusted setup | KZG | Crate archive. Only its C is built | Apache-2.0 |
+| GCC 13.3.0 C++ runtime and headers | evmone | Ubuntu packages `13.3.0-6ubuntu2~24.04.2` | GPL-3.0 with the GCC Runtime Library Exception |
 
-Anyone who distributes the program must include the notices of these projects. They have not been collected. The tests also use the Python and Rust components below, `strace` and nothing else.
+**The repository distributes this code in binary form,** so the notices travel with it in [NOTICES.txt](../standalone/bevm_native/NOTICES.txt). They were [compared with the pinned sources](#what-was-compared) and nobody with legal training has reviewed them. Anyone who distributes a program that links the archive must include them too.
+
+The tests also use the Python and Rust components below, `strace` and nothing else.
+
+### What was compared
+
+On 25 December 2026, for the archive with the digest above:
+
+- **What is inside.** A rebuild with a linker map gave the same bytes. The map lists ten objects that the script compiles and 753 members of the Ubuntu libraries that leave code or data in it: 726 from libcrypto, 3 from libsecp256k1, 22 from libstdc++ and 2 from libgcc_eh. The compiler's dependency lists name the headers.
+- **Licence texts.** The files of evmone, intx, blst and c-kzg-4844 at the pinned commits equal the Apache-2.0 text in the notices. OpenSSL's leaves out the appendix and has one `https` address. The texts for libsecp256k1 and the GCC exception equal the ones in their sources. None of the Apache-2.0 projects has a `NOTICE` file.
+- **Notices inside files.** The sources were searched for other notices: for OpenSSL the files behind each member, matched by name, and the headers they include, with Ubuntu's patches applied. For GCC, the file behind each member and the main internal headers. For the rest, every file that the compiler read. blst's assembly files carry no notice, but the scripts that generate them do. The result is eight notices in OpenSSL and the Hewlett-Packard and Silicon Graphics notice in the C++ headers.
+- **What is kept out.** GCC's demangler has licence terms of its own. libstdc++ uses it to print the type of an uncaught exception. [curves.cpp](../standalone/bevm_native/native/curves.cpp) replaces that function with one that only ends the process, and the build stops if the demangler comes back.
+- **The trusted setup.** `src/trusted_setup.txt` in the pinned c-kzg-4844 crate has SHA-256 `d39b9f2d047cc9dca2de58f264b6a09448ccd34db967881a6713eacacf0f26b7`. The file `presets/mainnet/trusted_setups/trusted_setup_4096.json` of [ethereum/consensus-specs](https://github.com/ethereum/consensus-specs) at commit `3a25c7cafbea4f9a574a1b4b5e97e5f6289ecd33`, converted with `scripts/convert_trusted_setup.py` of c-kzg-4844, gives the same bytes. The `LICENSE` of that repository is CC0 1.0, and the one of c-kzg-4844 is Apache-2.0. Neither names the setup file itself.
+
+One point needs a legal opinion:
+
+- **Two parts of OpenSSL** name another project as their origin: AES-GCM for AVX-512 (Intel's Multi-Buffer Crypto library) and SM2, SM3 and SM4 (Ribose's code from Botan). OpenSSL has both under Apache-2.0 with the copyright of Intel and Ribose. The notices of the original projects are not included.
 
 ## Used to build or test, not in the binaries
 

@@ -1,4 +1,4 @@
-namespace bevm.signed_cli
+namespace bevm_signed.cli
 
 test "the chain is 1 unless one decimal says otherwise" {
     assert chain_of([]) == .Some(1)

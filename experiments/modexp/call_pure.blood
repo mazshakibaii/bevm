@@ -1,5 +1,5 @@
 /// The pure Blood side.
-namespace bevm.modexp_bench
+namespace modexp_bench
 
 pub bundle MxbSide = { MxbCall.Side }
 

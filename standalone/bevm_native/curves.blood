@@ -1,6 +1,6 @@
 /// BN254 precompiles 0x06 to 0x08: gas from EIP-1108, input rules from EIP-196 and EIP-197.
-/// Curve arithmetic and point checks are evmone's, see curves.cpp.
-namespace bevm
+/// Curve arithmetic and point checks are evmone's, see native/curves.cpp.
+namespace bevm_native
 
 priv const CU_ADD_GAS: u64 = 150
 priv const CU_MUL_GAS: u64 = 6000
@@ -8,14 +8,14 @@ priv const CU_PAIRING_GAS: u64 = 45000
 priv const CU_PAIR_GAS: u64 = 34000
 priv const CU_PAIR_BYTES: u64 = 192
 
-/// curves.cpp. A program opens it with `provide { CuLibrary }`.
+/// native/curves.cpp. A program opens it with `provide { CuLibrary }`.
 pub extern service CuLibrary {
     /// Output length, -1 for an invalid point, otherwise a host error.
     fn run(address: u32, input: [u8], mut out: [u8]) -> i32 = "bevm_curves_run"
 }
 
 /// `.None` means a host fault or an address outside 6 to 8. It is never an Ethereum result.
-pub fn curves_call(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> needs { CuLibrary } {
+pub fn curves_call(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> needs { CuLibrary } {
     match address {
         6 => cu_run(6, gas, CU_ADD_GAS, cu_sized(input, 128), 64)
         7 => cu_run(7, gas, CU_MUL_GAS, cu_sized(input, 96), 64)
@@ -37,7 +37,7 @@ priv fn cu_sized(input: [u8], size: u64) -> Vec<u8> {
 }
 
 /// Charges `cost` before the library sees `input`.
-priv fn cu_run(address: u32, gas: u64, cost: u64, input: [u8], size: u64) -> Option<NativeResult> needs { CuLibrary } {
+priv fn cu_run(address: u32, gas: u64, cost: u64, input: [u8], size: u64) -> Option<bevm.NativeResult> needs { CuLibrary } {
     if cost > gas { return .Some(.Halted) }
     let out: Vec<u8> = []
     out.resize_u8(64, 0)
