@@ -14,8 +14,8 @@ pub struct SignedWorld {
     pub state: State
 }
 
-pub fn signed_world(row: std.json.Cursor, chain_id: u64) -> SignedWorld fails { TxUnsupported, std.json.Bad, std.Malformed } {
-    let env = txw_env(row.field("env")?)?
+pub fn signed_world(row: std.json.Cursor, chain_id: u64, blob_fraction: u64) -> SignedWorld fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let env = txw_env(row.field("env")?, blob_fraction)?
     env.chain_id = Word.of(chain_id)
     SignedWorld { env: move env, state: txw_pre(row.field("pre")?)? }
 }

@@ -50,7 +50,7 @@ The EIP-7623 floor is 21,000 plus 10 for each zero byte and 40 for each other by
 
 ### The plan
 
-Validation returns a `TxPlan` with the sender's `gas_price`, the beneficiary's `tip`, the `intrinsic` gas, the `floor` and the whole `blob_fee` in wei. The blob fee is burned and never refunded. `blob_price` in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> computes the EIP-4844 price in exact integers, with at most 6 blobs in one transaction.
+Validation returns a `TxPlan` with the sender's `gas_price`, the beneficiary's `tip`, the `intrinsic` gas, the `floor` and the whole `blob_fee` in wei. The blob fee is burned and never refunded. `blob_price` in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> computes the EIP-4844 price in exact integers at Osaka's update fraction, and `blob_price_with` at any other, with at most 6 blobs in one transaction.
 
 The sender's balance check compares gas limit times maximum fee, plus blob gas times maximum blob fee, plus value, at full width. A cost over 256 bits cannot wrap round to something affordable.
 
