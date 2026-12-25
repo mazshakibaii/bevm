@@ -78,19 +78,23 @@ bevm.Tx {
 
 ## Use it from your own package
 
-The example's <Src path="core/transfer/package.blood">`package.blood`</Src> shows the dependency. `bevm` is a member of the repository workspace, declared in <Src path="workspace.blood">`workspace.blood`</Src>.
+You need Blood 0.0.22 on your `PATH`, Git and Clang 16 or newer. In the directory of your own Blood project, add the `bevm` package:
 
-```rust title="core/transfer/package.blood"
-Package {
-    name: "transfer"
-    version: "0.0.1"
-    entry: "transfer.main"
-    deps: [Dep { name: "bevm", caps: [.Env, .Stdio] }]
-    caps: [.Env, .Stdio]
-}
+```bash
+blood pkg add github:mazshakibaii/bevm@4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0 --path core/bevm --caps Env,Stdio
 ```
 
-Use BEVM directly from this workspace. The `0.0.1` in the package files is a placeholder for local builds.
+This pins one commit of `main`. From v0.1.0 on, the release tag works too: replace the commit with `v0.1.0`.
+
+The command adds this dependency to your `package.blood` and records its content hash in `package.lock`. Commit both files. On a new machine, run `blood pkg fetch` before `blood run`.
+
+```rust title="package.blood"
+Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", rev: "4b25ee5609806e87e1dc7fdc9c6d26082da2b6d0", path: "core/bevm" }, caps: [.Env, .Stdio] }
+```
+
+`--caps` grants what the package declares. Its `bevm-frame` program reads arguments and standard input. Blood refuses to add the package without the grant.
+
+The `examples/embed` directory in the repository is a complete project that does this and runs the same transfer.
 
 ## Next steps
 

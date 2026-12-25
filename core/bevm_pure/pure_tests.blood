@@ -1,0 +1,149 @@
+/// Prices are from the Yellow Paper, appendix E, and EIP-152. Digests of "" and "abc" are in FIPS 180 examples and on
+/// the RIPEMD-160 page. Those at the block boundaries are from Python's hashlib. BLAKE2 F has all of EIP-152 except
+/// vector 8, whose 2^32 - 1 rounds take too long here, and one vector from ethereum/execution-spec-tests v5.4.0.
+namespace bevm_pure
+
+priv const PLENTY: u64 = 16777216
+
+priv fn pt_ask(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> {
+    provide { Pure } { bevm.NativeBackend.answer(address, gas, input) }
+}
+
+/// `input` gives `output` for `price`, no gas limit changes that, and one gas less is out of gas.
+priv fn pt_priced(address: u64, input: [u8], price: u64, output: str) fails { std.Malformed } {
+    let want: Option<bevm.NativeResult> = .Some(.Done { gas_used: price, output: std.enc.hex_decode_vec(output)? })
+    assert pt_ask(address, PLENTY, input) == want
+    assert pt_ask(address, price, input) == want
+    if price > 0 { assert pt_ask(address, price - 1, input) == .Some(.Halted) }
+}
+
+/// The bytes that core/eth_hash/ripemd160_tests.blood hashes.
+priv fn pt_pattern(size: u64) -> Vec<u8> {
+    let data: Vec<u8> = []
+    for i in 0..size { data.push(((7 * i + size) & 255).to_u8()) }
+    data
+}
+
+test "SHA-256 costs 60 and 12 per word" {
+    pt_priced(2, "", 60, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")?
+    pt_priced(2, "abc", 72, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")?
+    pt_priced(2, pt_pattern(55), 84, "81afe5b788dc2ce138ff83d9b20164db75a94d75d2b2432eea4a0ef605088c72")?
+    pt_priced(2, pt_pattern(56), 84, "2aba54f0ac632420a2b502431408866e40e1d5e430df4cd822642c78ab2eb9c1")?
+    pt_priced(2, pt_pattern(63), 84, "733d3d4ee79ee67145bf73da13588f6f235d37414fc64b14a2f00f1762792f5e")?
+    pt_priced(2, pt_pattern(64), 84, "79322907b3e9d013d7dc2c2f256674dbf733045cde01df3539271c6f5605feb8")?
+    pt_priced(2, pt_pattern(65), 96, "d85c007c6eb440f085afa2b84f6f2bce4658b240e9f62cb1364bf0485a57e720")?
+    pt_priced(2, pt_pattern(4096), 1596, "d010f6d76d0eb4dce5d5b5b34014a8a157ec4380a66c24d7d455a9bf652db14a")?
+}
+
+test "RIPEMD-160 costs 600 and 120 per word, and fills the low 20 bytes of a word" {
+    pt_priced(3, "", 600, "0000000000000000000000009c1185a5c5e9fc54612808977ee8f548b2258d31")?
+    pt_priced(3, "abc", 720, "0000000000000000000000008eb208f7e05d987a9b044a8e98c6b087f15a0bfc")?
+    pt_priced(3, pt_pattern(64), 840, "000000000000000000000000fdd721c94769fc21316ecff699e63a77ef64fab4")?
+    pt_priced(3, pt_pattern(65), 960, "0000000000000000000000004f5953456c001a29a93a01b13edfd89a40613606")?
+}
+
+test "identity costs 15 and 3 per word" {
+    pt_priced(4, "", 15, "")?
+    pt_priced(4, [0xab], 18, "ab")?
+    for (size, price) in [(32u64, 18u64), (33, 21), (4096, 399)] {
+        let data = pt_pattern(size)
+        pt_priced(4, data, price, std.enc.hex_str(data))?
+    }
+}
+
+/// 3 ^ 2 mod 5 at the lowest price of EIP-7883. core/eth_modexp has the published vectors.
+test "MODEXP answers with its price, and halts on a length over 1024" {
+    let one = "0000000000000000000000000000000000000000000000000000000000000001"
+    pt_priced(5, std.enc.hex_decode_vec("$one$one${one}030205")?, 500, "04")?
+    pt_priced(5, "", 500, "")?
+    assert pt_ask(5, PLENTY, "abc") == .Some(.Halted)
+}
+
+/// The state, message and counter of every vector in EIP-152, for "abc".
+priv const PT_BODY: str = "48c9bdf267e6096a3ba7ca8485ae67bb2bf894fe72f36e3cf1361d5f3af54fa5d182e6ad7f520e511f6c3e2b8c68059b6bbd41fbabd9831f79217e1319cde05b616263000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000"
+
+priv fn pt_blake(rounds: str, flag: str) -> Vec<u8> fails { std.Malformed } {
+    std.enc.hex_decode_vec("$rounds$PT_BODY$flag")?
+}
+
+test "BLAKE2 F costs one gas per round" {
+    // Vectors 4, 5, 6 and 7 of the EIP.
+    pt_priced(9, pt_blake("00000000", "01")?, 0, "08c9bcf367e6096a3ba7ca8485ae67bb2bf894fe72f36e3cf1361d5f3af54fa5d282e6ad7f520e511f6c3e2b8c68059b9442be0454267ce079217e1319cde05b")?
+    pt_priced(9, pt_blake("0000000c", "01")?, 12, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923")?
+    pt_priced(9, pt_blake("0000000c", "00")?, 12, "75ab69d3190a562c51aef8d88f1c2775876944407270c42c9844252c26d2875298743e7f6d5ea2f2d3e8d226039cd31b4e426ac4f2d3d666a610c2116fde4735")?
+    pt_priced(9, pt_blake("00000001", "01")?, 1, "b63a380cb2897d521994a85234ee2c181b5f844d2c624c002677e9703449d2fba551b3a8333bcdf5f2f7e08993d53923de3d64fcc68c034e717b9293fed7a421")?
+    // `valid-rounds-1024` of tests/istanbul/eip152_blake2.
+    pt_priced(9, pt_blake("00000400", "01")?, 1024, "689419d2bf32b5a9901a2c733b9946727026a60d8773117eabb35f04a52cdcf1b8fb4473454cf03d46c36a10b3f784aae4dc80a24424960e66a8ad5a8c2bfb30")?
+}
+
+test "BLAKE2 F halts on a wrong length or flag" {
+    // Vectors 0, 1, 2 and 3 of the EIP.
+    assert pt_ask(9, PLENTY, []) == .Some(.Halted)
+    assert pt_ask(9, PLENTY, pt_blake("00000c", "01")?) == .Some(.Halted)
+    assert pt_ask(9, PLENTY, pt_blake("000000000c", "01")?) == .Some(.Halted)
+    assert pt_ask(9, PLENTY, pt_blake("0000000c", "02")?) == .Some(.Halted)
+    assert pt_ask(9, PLENTY, pt_blake("0000000c", "ff")?) == .Some(.Halted)
+}
+
+test "no length traps" {
+    for size in 0..300 {
+        let input: Vec<u8> = Vec.filled(size, 0xff)
+        for address in [2u64, 3, 4, 5, 9] { assert pt_ask(address, PLENTY, input).is_some() }
+    }
+    // The largest words there are. Every addition in F has to wrap.
+    let input: Vec<u8> = Vec.filled(213, 0xff)
+    for i in 0..3 { input[i] = 0 }
+    input[212] = 1
+    assert pt_ask(9, 255, input) is .Some(.Done { gas_used: 255, .. })
+}
+
+/// Vector 8 asks for 2^32 - 1 rounds. This ends at once only if the gas is checked before any work.
+test "BLAKE2 F without the gas for its rounds does no work" {
+    let input = pt_blake("ffffffff", "01")?
+    for gas in [0u64, PLENTY, 0xfffffffe] {
+        for _ in 0..1000 { assert pt_ask(9, gas, input) == .Some(.Halted) }
+    }
+}
+
+test "every other address is a host fault, whatever the gas" {
+    let others: Vec<u64> = [0, 1, 0xff, 0x100, 0x101, std.u64.MAX]
+    for address in 5..0x13 {
+        if address != 5 && address != 9 { others.push(address) }
+    }
+    for address in others {
+        for gas in [0u64, PLENTY] { assert pt_ask(address, gas, "abc").is_none() }
+    }
+}
+
+/// 21000 for the transaction, 3 + 2 + 6 for the first MSTORE, 17 for the pushes of the call, 100 for the warm address,
+/// 3 + 6 for the second MSTORE and 5 to return: 21142, and the price of the precompile.
+test "a contract gets its hash in the same transaction" {
+    for (address, price, answer) in [
+        (2u8, 72u64, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        (3, 720, "0000000000000000000000008eb208f7e05d987a9b044a8e98c6b087f15a0bfc")
+    ] {
+        let native = native()
+        let state = bevm.State.new(true)
+        let receipt = bevm_pure.example.call(address, mut native, mut state)?
+        assert receipt.success && !native.fault
+        assert receipt.gas_used == 21142 + price
+        assert receipt.output == std.enc.hex_decode_vec("${answer}0000000000000000000000000000000000000000000000000000000000000001")?
+        let .Some(alice) = state.account(bevm.Word.of(bevm_pure.example.ALICE))? else { return assert false }
+        assert alice.nonce == 1 && alice.balance == bevm.Word.of(1000000 - 21142 - price)
+    }
+}
+
+test "a contract that calls a missing precompile ends as a fault, and nothing changes" {
+    let native = native()
+    let state = bevm.State.new(true)
+    let refused = try {
+        let _ = bevm_pure.example.call(0x0a, mut native, mut state)?
+        false
+    } catch {
+        bevm.TxUnsupported { .. } => true
+        bevm.TxInvalid { .. } => false
+    }
+    assert refused && native.fault && native.pending.is_none()
+    let .Some(alice) = state.account(bevm.Word.of(bevm_pure.example.ALICE))? else { return assert false }
+    assert alice.nonce == 0 && alice.balance == bevm.Word.of(1000000)
+}

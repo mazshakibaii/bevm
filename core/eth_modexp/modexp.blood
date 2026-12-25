@@ -1,0 +1,93 @@
+/// The MODEXP precompile (0x05) under Osaka rules: EIP-198 with the length limits of EIP-7823 and the prices of
+/// EIP-7883. `std.bigint` multiplies and divides, so odd and even moduli share one path. Not constant-time.
+namespace eth_modexp
+
+/// What one call did. On `Halted` the caller loses all its gas and there is no output.
+@derive(Eq, Show)
+pub enum ModexpResult {
+    Done { gas_used: u64, output: Vec<u8> }
+    /// Out of gas, or a length over 1024 bytes.
+    Halted
+}
+
+/// One call to address 5. Before `gas` covers the cost, this reads the lengths and at most 32 bytes of the exponent.
+pub fn precompile(gas: u64, input: [u8]) -> ModexpResult {
+    let sizes: [u64; 3] = [0, 0, 0]
+    for i in 0..96 {
+        // The size so far is at most 1024, so this cannot overflow.
+        let size = sizes[i / 32] << 8 | mx_byte(input, i).to_u64()
+        if size > 1024 { return .Halted }
+        sizes[i / 32] = size
+    }
+    let base_size = sizes[0]
+    let exponent_size = sizes[1]
+    let modulus_size = sizes[2]
+    let exponent_at = 96 + base_size
+
+    let longest = std.num.max(base_size, modulus_size)
+    let words = (longest + 7) / 8
+    let each: u64 = if longest <= 32 { 16 } else { 2 * words * words }
+    // The first 32 bytes of the exponent count up to their highest bit, as in EIP-198, and later bytes in full.
+    let head_size = std.num.min(exponent_size, 32)
+    let head_bits = mx_number(mx_read(input, exponent_at, head_size)).bit_len()
+    let rounds = 16 * (exponent_size - head_size) + (if head_bits > 0 { head_bits - 1 } else { 0 })
+    let cost = std.num.max(500, each * std.num.max(rounds, 1))
+    if gas < cost { return .Halted }
+
+    let base = mx_read(input, 96, base_size)
+    let exponent = mx_read(input, exponent_at, exponent_size)
+    let modulus = mx_read(input, exponent_at + exponent_size, modulus_size)
+    .Done { gas_used: cost, output: modexp(base, exponent, modulus) }
+}
+
+/// `base ^ exponent mod modulus` on big-endian numbers, as long as `modulus`. 0 to the power 0 is 1, and a zero or
+/// empty modulus gives zeros. The work grows with the exponent's bits times the square of the modulus, without a limit.
+pub fn modexp(base: [u8], exponent: [u8], modulus: [u8]) -> Vec<u8> {
+    let rest = try { mx_power(mx_number(base), exponent, mx_number(modulus))? } catch {
+        std.DivByZero {} => std.bigint.BigInt.zero()
+    }
+    let out: Vec<u8> = Vec.filled(modulus.len(), 0)
+    for i in 0..out.len() {
+        if i > 0 && i % 8 == 0 { rest = rest.shr(64) }
+        out[out.len() - 1 - i] = (rest.to_u64_wrapping() >> (8 * (i % 8)) & 0xff).to_u8()
+    }
+    out
+}
+
+/// Square and multiply from the exponent's top bit.
+/// shortcut: up to two products a bit, each with its own allocations. Use a 4-bit window if a benchmark asks for it.
+priv fn mx_power(base: std.bigint.BigInt, exponent: [u8], modulus: std.bigint.BigInt) -> std.bigint.BigInt fails { std.DivByZero } {
+    let factor = base.rem(modulus)?
+    let result = std.bigint.BigInt.one().rem(modulus)?
+    let bit = mx_number(exponent).bit_len()
+    while bit > 0 {
+        bit -= 1
+        result = result.mul(result).rem(modulus)?
+        if exponent[exponent.len() - 1 - bit / 8] >> (bit % 8).to_u8() & 1 == 1 {
+            result = result.mul(factor).rem(modulus)?
+        }
+    }
+    result
+}
+
+priv fn mx_number(bytes: [u8]) -> std.bigint.BigInt {
+    let out = std.bigint.BigInt.zero()
+    let limb: u64 = 0
+    for i in 0..bytes.len() {
+        limb = limb << 8 | bytes[i].to_u64()
+        // Eight more shifts push these bytes out of `limb`.
+        if (bytes.len() - i) % 8 == 1 { out = out.shl(64).add(std.bigint.BigInt.from_u64(limb)) }
+    }
+    out
+}
+
+/// Bytes past the end of the input are zero.
+priv fn mx_byte(input: [u8], at: u64) -> u8 {
+    if at < input.len() { input[at] } else { 0 }
+}
+
+priv fn mx_read(input: [u8], at: u64, size: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(size)
+    for i in at..at + size { out.push(mx_byte(input, i)) }
+    out
+}

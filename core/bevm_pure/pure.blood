@@ -1,0 +1,59 @@
+/// Osaka precompiles in Blood alone, without a linked library. See docs/adr/0008-pure-blood-precompiles.md.
+///
+/// From a `main` or a test, with `native` from `bevm_pure.native()`:
+/// `provide { bevm_pure.Pure } { bevm.tx_apply_direct(tx, mut env, mut native, mut state)? }`
+///
+/// SHA-256, RIPEMD-160, identity, MODEXP and BLAKE2 F are here. A call to any other precompile is a host fault: the run ends as
+/// `TxUnsupported` with `native.fault` set and has no Ethereum result.
+namespace bevm_pure
+
+/// The `Native` of a run that asks the `NativeBackend` in scope at once.
+pub fn native() -> bevm.Native {
+    bevm.Native { on: true, in_process: true, answers: [], pending: .None, fault: false }
+}
+
+pub layer Pure: bevm.NativeBackend {
+    /// Each price is checked before any work. A new precompile is one more arm, with its gas and length rules below.
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<bevm.NativeResult> {
+        let words = (input.len() + 31) / 32
+        match address {
+            2 => pure_priced(gas, 60 + 12 * words) { std.crypto.sha256(input).to_vec() }
+            3 => pure_priced(gas, 600 + 120 * words) {
+                // The digest is the low 20 bytes of a word.
+                let out: Vec<u8> = Vec.filled(12, 0)
+                out.push_bytes(eth_hash.ripemd160(input))
+                out
+            }
+            4 => pure_priced(gas, 15 + 3 * words) { input.to_vec() }
+            5 => match eth_modexp.precompile(gas, input) {
+                .Done { gas_used, output } => .Some(.Done { gas_used, output })
+                .Halted => .Some(.Halted)
+            }
+            9 => pure_blake2f(gas, input)
+            _ => .None
+        }
+    }
+}
+
+/// Out of gas, or the `output` for `price`.
+priv fn pure_priced(gas: u64, price: u64, output: () -> Vec<u8>) -> Option<bevm.NativeResult> {
+    if gas < price { .Some(.Halted) } else { .Some(.Done { gas_used: price, output: output() }) }
+}
+
+/// EIP-152: one gas for each round. The numbers are little-endian, except for the rounds.
+priv fn pure_blake2f(gas: u64, input: [u8]) -> Option<bevm.NativeResult> {
+    if input.len() != 213 || input[212] > 1 { return .Some(.Halted) }
+    let rounds = std.bytes.load_u32_be(input, 0)
+    pure_priced(gas, rounds.to_u64()) {
+        let h: [u64; 8] = [0; 8]
+        for i in 0..8 { h[i] = std.bytes.load_u64_le(input, 4 + 8 * i) }
+        let m: [u64; 16] = [0; 16]
+        for i in 0..16 { m[i] = std.bytes.load_u64_le(input, 68 + 8 * i) }
+        let t0 = std.bytes.load_u64_le(input, 196)
+        let t1 = std.bytes.load_u64_le(input, 204)
+        eth_hash.blake2f(rounds, mut h, m, t0, t1, input[212] == 1)
+        let out: Vec<u8> = Vec.with_capacity(64)
+        for word in h { out.push_u64_le(word) }
+        out
+    }
+}

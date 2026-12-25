@@ -34,9 +34,9 @@ Two things come back. A `Receipt` or a typed failure, and the `State` holding th
 
 ## The boundary with native code
 
-The precompile backend is the boundary where precompile arithmetic leaves Blood. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
+The engine has no precompile arithmetic. The 18 Osaka precompiles are computed by whatever backend the host connects through `Native`. The engine does the dispatch, the gas, the value transfer and the rollback. It checks the shape of an answer and never the answer itself.
 
-In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost. The standalone program links native libraries instead and answers each call in the process.
+In the checked-in replay the backend is a Rust program built on `revm-precompile`, and the engine reaches it by stopping and restarting the case. [Native precompiles](/precompiles) describes that arrangement and its cost. The standalone program links native libraries instead and answers each call in the process. The optional `bevm_pure` package answers five of them in Blood, so no arithmetic leaves the language there.
 
 ## The workspace
 
@@ -48,6 +48,9 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 | `bevm_tx` | The `bevm-tx` program. One transaction case per JSON line | <Src path="core/bevm_tx/">`core/bevm_tx`</Src> |
 | `eth_tx` | Transaction decoder for legacy and types 1 to 4 | <Src path="core/eth_tx/">`core/eth_tx`</Src> |
 | `eth_trie` | Merkle Patricia trie, state roots and log hashes | <Src path="core/eth_trie/">`core/eth_trie`</Src> |
+| `eth_hash` | RIPEMD-160 and the BLAKE2 F function. Unreviewed | `core/eth_hash` |
+| `eth_modexp` | MODEXP under Osaka rules. Unreviewed | `core/eth_modexp` |
+| `bevm_pure` | An optional precompile backend in Blood, for `0x02` to `0x05` and `0x09` | `core/bevm_pure` |
 | `hosted` | A fixed native harness for hosted frames | <Src path="core/hosted/">`core/hosted`</Src> |
 | `transfer` | The quickstart example | <Src path="core/transfer/">`core/transfer`</Src> |
 | `probe` | One integer expression that proves the toolchain can run a test | <Src path="core/probe/">`core/probe`</Src> |
@@ -63,5 +66,6 @@ Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the P
 | Precompiles come from outside, by restarting the case | <Src path="docs/adr/0003-precompiles-by-restart.md">ADR 0003</Src> |
 | `unsupported` is never an Ethereum result | <Src path="docs/adr/0004-unsupported-is-not-a-result.md">ADR 0004</Src> |
 | An optional program links native libraries and answers precompiles in the process | <Src path="docs/adr/0005-standalone-links-native-libraries.md">ADR 0005</Src> |
+| An optional package answers some precompiles in Blood alone | `docs/adr/0008-pure-blood-precompiles.md` |
 
 The next four pages follow the layers from the bottom up.

@@ -1,0 +1,40 @@
+/// The first group is every short vector of the authors' page, https://homes.esat.kuleuven.be/~bosselae/ripemd160.html.
+/// The other digests are those of Python's hashlib, `hashlib.new("ripemd160", data)`.
+namespace eth_hash
+
+priv fn rmd_hex(data: [u8]) -> str { std.enc.hex_str(ripemd160(data)) }
+
+/// Byte i is 7 * i + size, so no two positions of a block can be swapped unnoticed.
+priv fn rmd_pattern(size: u64) -> Vec<u8> {
+    let data: Vec<u8> = []
+    for i in 0..size { data.push(((7 * i + size) & 255).to_u8()) }
+    data
+}
+
+test "RIPEMD-160 gives the published digests" {
+    assert rmd_hex("") == "9c1185a5c5e9fc54612808977ee8f548b2258d31"
+    assert rmd_hex("a") == "0bdc9d2d256b3ee9daae347be6f4dc835a467ffe"
+    assert rmd_hex("abc") == "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"
+    assert rmd_hex("message digest") == "5d0689ef49d2fae572b881b123a85ffa21595f36"
+    assert rmd_hex("abcdefghijklmnopqrstuvwxyz") == "f71c27109c692c1b56bbdceb5b9d2865b3708dbc"
+    assert rmd_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "12a053384a9c0c88e405a06c27dcf49ada62eb2b"
+    assert rmd_hex("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") == "b0e20b6e3116640286ed3a87a5713079b21f5189"
+    assert rmd_hex("12345678901234567890123456789012345678901234567890123456789012345678901234567890") == "9b752e45573d4b39f4dbd3323cab82bf63326bfb"
+}
+
+/// The page also has a million times "a", which is more memory than Blood's test VM allows.
+test "RIPEMD-160 of a long input" {
+    assert rmd_hex(rmd_pattern(100000)) == "3749210164a7b039cc50b3f12fd71e27845f5bd5"
+}
+
+test "RIPEMD-160 pads correctly at each block boundary" {
+    assert rmd_hex(rmd_pattern(55)) == "8ce4447e6a334c0d0fd3e0497000d5517b290c6b"
+    assert rmd_hex(rmd_pattern(56)) == "02bbf2b0a77eb8de66c498f16384e495975a36c0"
+    assert rmd_hex(rmd_pattern(63)) == "487308a77bcebfff3ec6a8961aeec6cb37674388"
+    assert rmd_hex(rmd_pattern(64)) == "fdd721c94769fc21316ecff699e63a77ef64fab4"
+    assert rmd_hex(rmd_pattern(65)) == "4f5953456c001a29a93a01b13edfd89a40613606"
+    assert rmd_hex(rmd_pattern(119)) == "24df45a68bf7057239f2b9b0523d1da9cd13f088"
+    assert rmd_hex(rmd_pattern(120)) == "57cb6d761e1c48de60fea795121dbf972f262e5d"
+    assert rmd_hex(rmd_pattern(128)) == "55246fefe2e0f589c3cfd43279f97691117330ef"
+    assert rmd_hex(rmd_pattern(4096)) == "5b8e0607147a4e6f304be82f987bc80f96204e0d"
+}

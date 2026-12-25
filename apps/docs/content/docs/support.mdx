@@ -77,7 +77,7 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 | Block fixtures | None of the `blockchain_test` formats run, including the engine, reorg and sync ones |
 | Client | Consensus, networking, RPC, a mempool and a database |
 | Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through a backend |
-| Cryptography in Blood | Signature recovery and all precompile arithmetic. Native libraries do both |
+| Cryptography in Blood | Signature recovery, curves, pairings and KZG. Native libraries do them. The optional `bevm_pure` package has unreviewed hashes and MODEXP in Blood |
 | Assurance | An independent security review, fuzzing against the full engine, a second machine and production workloads |
 
 ## Known sharp edges

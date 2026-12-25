@@ -1,6 +1,6 @@
 # Native precompiles
 
-Blood has no precompile arithmetic of its own. On Osaka it can hand the 18 precompiles, `0x01` to `0x11` and `0x100`, to an outside backend. Without one they are `unsupported`. Under the Prague frame rules they always are.
+The engine has no precompile arithmetic of its own. The optional package [`bevm_pure`](adr/0008-pure-blood-precompiles.md) answers `0x02` to `0x05` and `0x09` in Blood, and treats any other address as a host fault. On Osaka the engine can hand the 18 precompiles, `0x01` to `0x11` and `0x100`, to an outside backend. Without one they are `unsupported`. Under the Prague frame rules they always are.
 
 ```text
 blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, value, rollback, state

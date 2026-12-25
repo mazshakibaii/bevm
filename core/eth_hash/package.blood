@@ -1,0 +1,5 @@
+Package {
+    name: "eth_hash"
+    version: "0.0.1"
+    caps: []
+}

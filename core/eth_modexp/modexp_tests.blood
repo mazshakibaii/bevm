@@ -1,0 +1,132 @@
+/// The gas and input rules, from the text of EIP-198, EIP-7823 and EIP-7883. Results follow from plain arithmetic.
+namespace eth_modexp
+
+priv fn mxt_input(base: u64, exponent: u64, modulus: u64, body: str) -> Vec<u8> {
+    let input: Vec<u8> = []
+    for size in [base, exponent, modulus] {
+        for _ in 0..24 { input.push(0) }
+        for i in 0..8 { input.push((size >> (56 - 8 * i) & 0xff).to_u8()) }
+    }
+    input.push_hex_decoded(body) catch { std.Malformed { .. } => assert false }
+    input
+}
+
+/// `input` costs exactly `cost`, gives `output`, and halts with one gas less.
+priv fn mxt_is(input: [u8], cost: u64, output: [u8]) -> bool {
+    precompile(cost, input) == .Done { gas_used: cost, output: output.to_vec() }
+        && precompile(std.u64.MAX, input) == .Done { gas_used: cost, output: output.to_vec() }
+        && precompile(cost - 1, input) is .Halted
+}
+
+priv fn mxt_word(low: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled<u8>(32, 0)
+    out[31] = low
+    out
+}
+
+/// How many of the lines hold. Each is an input, its cost and its output.
+priv fn mxt_vectors(lines: str) -> u64 fails { std.Malformed, std.Overflow } {
+    let held: u64 = 0
+    for line in lines.lines() {
+        let part = line.split(" ")
+        if mxt_is(std.enc.hex_decode_vec(part[0])?, std.num.parse_u64(part[1])?, std.enc.hex_decode_vec(part[2])?) { held += 1 }
+    }
+    held
+}
+
+test "the examples of EIP-198" {
+    // 255 iterations of 16 gas.
+    let p = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2efffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"
+    assert mxt_is(mxt_input(1, 32, 32, "03$p"), 4080, mxt_word(1))
+    assert mxt_is(mxt_input(0, 32, 32, p), 4080, mxt_word(0))
+    let huge = mxt_input(0, 32, 0, "")
+    for i in 64..96 { huge[i] = 0xff }
+    assert precompile(std.u64.MAX, huge) is .Halted
+    // A byte after the modulus is ignored, and missing ones are zeros. The result is Python's pow(3, 65535, 2**255).
+    let want = std.enc.hex_decode_vec("3b01b01ac41f2d6e917c6d6a221ce793802469026d9ab7578fa2e79e4da6aaab")?
+    let zeros = "00000000000000000000000000000000000000000000000000000000000000"
+    assert mxt_is(mxt_input(1, 2, 32, "03ffff80${zeros}07"), 500, want)
+    assert mxt_is(mxt_input(1, 2, 32, "03ffff80"), 500, want)
+}
+
+test "a header cut short is padded with zeros" {
+    for size in 0..97 { assert mxt_is(Vec.filled<u8>(size, 0), 500, []) }
+    // The modulus length is 0x0100 here, because its last byte is missing.
+    assert mxt_is(mxt_input(1, 1, 257, "")[..95], 2048, Vec.filled<u8>(256, 0))
+}
+
+test "each length may be 1024 bytes and no more" {
+    for at in 0..3 {
+        for byte in 0..30 {
+            let input = mxt_input(1, 1, 1, "020305")
+            input[32 * at + byte] = 1
+            assert precompile(std.u64.MAX, input) is .Halted
+        }
+    }
+    assert precompile(std.u64.MAX, mxt_input(1025, 1, 1, "")) is .Halted
+    assert precompile(std.u64.MAX, mxt_input(1, 1025, 1, "")) is .Halted
+    assert precompile(std.u64.MAX, mxt_input(1, 1, 1025, "")) is .Halted
+    assert mxt_is(mxt_input(1024, 1, 1, ""), 32768, [0])
+    assert mxt_is(mxt_input(1, 1024, 1, ""), 253952, [0])
+    assert mxt_is(mxt_input(1, 1, 1024, ""), 32768, Vec.filled<u8>(1024, 0))
+    // 2 * 128 words squared * (16 * 992 + 255)
+    let full = mxt_input(1024, 1024, 1024, "")
+    for _ in 0..1056 { full.push(0xff) }
+    assert mxt_is(full, 528449536, Vec.filled<u8>(1024, 0))
+}
+
+test "the price follows the longer operand and the exponent's first 32 bytes" {
+    // Base, exponent and modulus lengths, and the cost. Each exponent is 0x8000..00, so its top bit counts in full.
+    let rows: [(u64, u64, u64, u64); 9] = [
+        (32, 32, 32, 4080), (33, 32, 32, 12750), (32, 32, 33, 12750), (0, 32, 40, 12750), (41, 32, 0, 18360)
+        (1, 4, 1, 500), (1, 5, 1, 624), (1, 33, 1, 4336), (1, 34, 1, 4592),
+    ]
+    for (base, exponent, modulus, cost) in rows {
+        let input = mxt_input(base, exponent, modulus, "")
+        for _ in 0..base { input.push(0) }
+        input.push(0x80)
+        assert mxt_is(input, cost, Vec.filled<u8>(modulus, 0))
+    }
+    // Only the last of 33 exponent bytes is set, so the first 32 are zero and add nothing: 16 * 16 is under the minimum.
+    let input = mxt_input(1, 33, 1, "02")
+    for _ in 0..32 { input.push(0) }
+    input.push(3)
+    input.push(5)
+    assert mxt_is(input, 500, [3])
+}
+
+test "zero, one and empty operands" {
+    assert modexp([], [], []) == []
+    assert modexp([9], [9], []) == []
+    assert modexp([9], [9], [0, 0]) == [0, 0]
+    assert modexp([9], [], [0]) == [0]
+    // 0 to the power 0 is 1, except modulo 1.
+    assert modexp([], [], [0, 7]) == [0, 1]
+    assert modexp([0], [0, 0], [2]) == [1]
+    assert modexp([0], [0], [1]) == [0]
+    assert modexp([5], [0], [0, 1]) == [0, 0]
+    assert modexp([5], [9], [1]) == [0]
+    assert modexp([], [1], [7]) == [0]
+    assert modexp([0, 0, 3], [0, 4], [0, 0, 100]) == [0, 0, 81]
+    // 1000 mod 7 is 6, whose square is 1.
+    assert modexp([3, 232], [2], [7]) == [1]
+}
+
+test "the largest operands" {
+    // m = 2^8192 - 1 and base = m - 1, which is -1 modulo m.
+    let odd: Vec<u8> = Vec.filled<u8>(1024, 0xff)
+    let minus = odd.clone()
+    minus[1023] = 0xfe
+    let one: Vec<u8> = Vec.filled<u8>(1024, 0)
+    one[1023] = 1
+    assert modexp(minus, [3], odd) == minus
+    assert modexp(minus, [2], odd) == one
+    // The same modulo the even number 2^8192 - 2.
+    let even = minus.clone()
+    let below = minus.clone()
+    below[1023] = 0xfd
+    assert modexp(below, [3], even) == below
+    assert modexp(below, [2], even) == one
+    // An exponent of 1024 bytes: -1 to an odd power.
+    assert modexp([6], odd, [7]) == [6]
+}
