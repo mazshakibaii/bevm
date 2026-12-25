@@ -38,19 +38,19 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
    bash tools/release/pending.sh origin/main
    ```
 
-3. **Ask the owner.** Show them the full notes and any open finding, then ask whether to publish vX.Y.Z. Only their yes to that question counts, for that version and those notes. If either changes, or `main` gains more than documents before the merge, ask again. A subagent can't ask, so it reports back.
-4. **Merge it.** Until CI has published it, merge nothing that changes `.github/workflows`, because GitHub may then refuse to create the release.
+3. **Ask the owner.** Show them the full notes and any open finding, then ask whether to publish vX.Y.Z. Only their yes to that question counts, for that version and those notes. If either changes, or `main` gains anything before the merge, bring the branch up to date and ask again. A subagent can't ask, so it reports back.
+4. **Merge it** with a merge commit. CI refuses to publish if another merge landed first. Until CI has published it, merge nothing that changes `.github/workflows`, because GitHub may then refuse to create the release.
 5. **Confirm it.** Check that `gh api repos/mazshakibaii/bevm/git/ref/tags/vX.Y.Z --jq .object.sha` prints the merge commit. Then install the tag from GitHub in a copy of the [example](../examples/embed) and run it. [embed.sh](../tools/ci/embed.sh) tests the same in CI, but nothing before this step uses the published address.
 
    ```bash
    cp -r examples/embed "$(mktemp -d)/app" && cd "$_"
-   blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
+   blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm
    blood run
    ```
 
-6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. The commit they pin before v0.1.0 needs `--caps Env,Stdio`. The tag does not.
+6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides.
 
-If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. For anything else, start again with a pull request that fixes the cause and changes the notes.
+If the run fails or is cancelled, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. Don't re-run it once a newer version is out. For anything else, start again with a pull request that fixes the cause and changes the notes.
 
 To call a release off or correct its notes while the run is going, merge the removal or the correction at once. Just before publishing, the run stops if its notes no longer match `main`. Corrected notes need a new yes, and their own run publishes them. Once the tag exists, it's too late for either.
 

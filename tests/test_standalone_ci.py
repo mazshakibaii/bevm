@@ -148,8 +148,13 @@ class Workflow(unittest.TestCase):
         self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
         self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
         # What it compares, and the history to do so. test_ci.py runs the step itself.
-        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}"):
+        for line in ("fetch-depth: 0", "BEFORE: ${{ github.event.before }}", "GH_TOKEN: ${{ github.token }}"):
             self.assertIn(line, release)
+        self.assertNotIn(" ref:", release)
+        self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
+        for job in ("verify", "gate", "release"):
+            self.assertNotIn("continue-on-error", self.jobs[job])
+        self.assertIn("          else\n            echo native=true | tee", self.jobs["verify"])
 
     def test_a_later_merge_cannot_cancel_a_release(self):
         """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""

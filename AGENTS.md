@@ -62,7 +62,7 @@ Otherwise ask the user, and don't start work that depends on it until it merges.
 
 Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check.
 
-**A merge that adds or changes a version's notes publishes that version**, and only the user decides that. Before every merge, run `git fetch origin main`, then `bash tools/release/pending.sh origin/main` with the commit you're merging checked out. Go ahead only if it succeeds and prints nothing, or a "Nothing to publish" that you expected. If it prints a version, follow [the release steps](docs/release.md#tag) and get the user's yes first. If it refuses, fix what it names and run it again.
+**A merge that adds or changes a version's notes publishes that version**, and only the user decides that. Before every merge, run `git fetch origin main`, then `bash tools/release/pending.sh origin/main` with the commit you're merging checked out. Go ahead only if it succeeds and prints nothing, or a "Nothing to publish" that you expected. If it prints a version, follow [the release steps](docs/release.md#tag) and get the user's yes first. If it refuses, fix what it names and run it again. If the script is missing, merge `main` into the branch first.
 
 Subagents commit locally and never push or merge. Tell the user what merged.
 

@@ -109,6 +109,9 @@ class Pending(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", "x")
 
+    def merge(self, branch):
+        self.git("merge", "-q", "--no-ff", "-m", "x", branch)
+
     def pending(self, base="base", cwd=None):
         cwd = cwd or self.root
         done = run("bash", cwd / "tools/release/pending.sh", base, cwd=cwd)
@@ -128,8 +131,11 @@ class Pending(unittest.TestCase):
     def test_the_workflow_publishes_the_notes_on_the_merged_commit(self):
         self.git("push", "-q", "origin", "HEAD:refs/heads/main")
         self.assertEqual(self.publish("HEAD")[:2], (0, ["Nothing to publish"]))
+        self.git("switch", "-q", "-c", "side")
         self.write("docs/releases/v0.1.0.md", "First.\n")
         self.commit()
+        self.git("switch", "-q", "main")
+        self.merge("side")
         self.git("push", "-q", "origin", "HEAD:refs/heads/main")
         code, sent, sha = self.publish()
         self.assertEqual((code, sent), (0, ["api", "repos/o/r/releases", "-f", "tag_name=v0.1.0", "-f", f"target_commitish={sha}",
@@ -138,9 +144,14 @@ class Pending(unittest.TestCase):
 
     def test_notes_that_changed_on_main_stop_a_running_release(self):
         """The owner may call a release off, or correct its notes, while its run is still verifying."""
+        self.git("switch", "-q", "-c", "side")
         self.write("docs/releases/v0.1.0.md", "First.\n")
         self.commit()
+        self.git("switch", "-q", "main")
+        self.merge("side")
         self.git("branch", "release")
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        self.assertEqual(self.publish()[0], 0, "it publishes until the notes change")
         for change in (lambda path: path.write_text("Corrected.\n"), Path.unlink):
             change(self.root / "docs/releases/v0.1.0.md")
             self.commit()
@@ -150,6 +161,39 @@ class Pending(unittest.TestCase):
             self.assertNotEqual(code, 0)
             self.assertNotIn("api", sent)
             self.git("switch", "-q", "main")
+
+    def test_a_merge_that_main_overtook_publishes_nothing(self):
+        """Its check before the merge, and the owner's yes, were for other code or another version."""
+        for name, change in (("version", lambda: self.version("0.2.0")), ("code", lambda: self.write("core/x.blood", "x\n"))):
+            with self.subTest(name):
+                self.git("switch", "-q", "-C", "notes", "base")
+                if name == "code":
+                    self.version("0.2.0")
+                self.write("docs/releases/v0.2.0.md", "Second.\n")
+                self.commit()
+                self.assertEqual(self.pending(), "v0.2.0" if name == "code" else "")
+                self.git("switch", "-q", "-C", "other", "base")
+                change()
+                self.commit()
+                self.assertEqual(self.pending(), "")
+                self.git("switch", "-q", "-C", "main", "base")
+                self.merge("other")
+                self.git("branch", "-f", "before")
+                self.merge("notes")
+                self.git("push", "-q", "-f", "origin", "HEAD:refs/heads/main")
+                self.assertEqual(self.pending("before"), "v0.2.0")
+                code, sent, _ = self.publish("before")
+                self.assertNotEqual(code, 0)
+                self.assertNotIn("api", sent)
+
+    def test_only_a_merge_publishes(self):
+        """A direct push, a squash or a rebase does not show what was checked."""
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+        code, sent, _ = self.publish()
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("api", sent)
 
     def test_only_the_commit_counts(self):
         self.write("docs/releases/v0.1.0.md", "First.\n")
