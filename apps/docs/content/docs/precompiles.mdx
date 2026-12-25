@@ -15,9 +15,9 @@ There are three arrangements.
 
 `tx_apply_direct` asks the `NativeBackend` service in scope. Blood checks the input, charges the gas and handles rollback. The libraries do the arithmetic. If one fails, `native.fault` is true and the result is an error, never an EVM outcome.
 
-To use the libraries from your own Blood program, install `bevm_native` from `standalone/bevm_native`. It answers all 18 addresses and recovers signers. Only `main` or a test can open the linked libraries. `standalone/consumer/main.blood` is a complete program, and `docs/standalone.md` in the repository has the install command. Before you install it, know this:
+To use the libraries from your own Blood program, install `bevm_native` from `standalone/bevm_native`. It answers all 18 addresses and recovers signers. Only `main` or a test can open the linked libraries. `standalone/consumer/main.blood` is a complete program, and `docs/standalone.md` in the repository has the install command. If you already use `bevm`, pin both to the same commit. Before you install it, know this:
 
-- **It runs on x86-64 Linux only.**
+- **It runs only on x86-64 Linux** with glibc 2.38 or later, such as Ubuntu 24.04.
 - **It contains a prebuilt binary**, `libbevm_native.a`, 9.2 MB. You have to trust it, or rebuild it from the pinned sources with `standalone/bevm_native/native/build.sh` and compare the bytes.
 - **Security fixes reach you only through a new commit.** When OpenSSL or another library in it is fixed, someone has to rebuild and commit the archive, and you have to update your pin.
 

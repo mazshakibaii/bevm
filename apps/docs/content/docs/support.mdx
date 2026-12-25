@@ -65,7 +65,7 @@ Raising a limit is a change of behaviour and needs a test on both sides of it.
 | Linux arm64 | The Blood installer accepts it. The replay setup refuses it and no engine result is recorded |
 | Anything else | Not tried |
 
-The optional `bevm_native` package is a prebuilt binary for x86-64 Linux only. Its security fixes reach you only through a new commit. See [Native precompiles](/precompiles#in-the-process).
+The optional `bevm_native` package is a prebuilt binary, only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. Its security fixes reach you only through a new commit. See [Native precompiles](/precompiles#in-the-process).
 
 Toolchain for the recorded run was Blood 0.0.21, Clang 18.1.3, libLLVM 20.1, rustc 1.97.1 and Python 3.12.3 on Linux 7.0.0-44-generic.
 

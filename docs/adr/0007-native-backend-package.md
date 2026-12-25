@@ -37,14 +37,14 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 
 **(b).** [standalone/bevm_native](../../standalone/bevm_native/README.md) depends on `bevm` and `eth_tx`, provides the linked `NativeBackend` and recovers signers. `core/bevm` stays pure Blood without FFI.
 
-- **One archive with one object.** It holds only the code that the nine `bevm_*` functions reach and shows no other function, so its OpenSSL and blst cannot meet another copy in the consumer's program.
+- **One archive with one object.** It holds only the code that the nine `bevm_*` functions reach and shows no other name, so its OpenSSL, blst and C++ runtime cannot meet another copy in the consumer's program.
 - **The binary is checkable.** [build.sh](../../standalone/bevm_native/native/build.sh) builds it from sources pinned by digest. The [release check](../standalone.md#test) builds it again and stops unless the bytes are the same.
 - **One copy of the bindings.** `bevm-signed` uses the same package. Its build still compiles the archive from source and never uses the committed file.
 - **A fault stays a fault.** Any other address, and any failure inside a library, is `.None`, as in [ADR 0004](0004-unsupported-is-not-a-result.md).
 
 ## Consequences
 
-- The package works on x86-64 Linux only. Another platform needs its own archive.
+- The package works only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, because Ubuntu's OpenSSL was built against that glibc. By its symbol versions, a program with `bevm` alone needs only 2.34. Another platform needs its own archive.
 - A security fix in a library reaches consumers only when we rebuild, commit and tag. The [package README](../../standalone/bevm_native/README.md#the-archive) has the steps.
 - The rebuild pins the sources and the C++ headers, but not `clang-18`, binutils and the C headers of the machine. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
 - The history keeps every version of the archive.

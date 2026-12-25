@@ -67,7 +67,7 @@ This pins one commit of `main`, where `bevm` still asks for two capabilities. Fr
 
 For contracts that call hash or MODEXP precompiles, add the optional [`bevm_pure`](core/bevm_pure/README.md) backend. It is written in Blood, and nobody has reviewed its arithmetic yet.
 
-For all 18 precompiles and signer recovery, there is the optional [`bevm_native`](docs/standalone.md#use-from-blood) package. It runs on x86-64 Linux only and contains a prebuilt binary of established C and C++ libraries, which you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in those libraries reach you only through a new commit of this repository.
+For all 18 precompiles and signer recovery, there is the optional [`bevm_native`](docs/standalone.md#use-from-blood) package. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, and contains a prebuilt binary of established C and C++ libraries, which you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in those libraries reach you only through a new commit of this repository.
 
 ### Run signed transactions
 
