@@ -1,0 +1,174 @@
+{
+ "archive": {
+  "bytes": 944748649,
+  "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24"
+ },
+ "totals": {
+  "fixtures": 16907,
+  "files": 2719,
+  "variants": 16907,
+  "accepted": 15872,
+  "invalid": 1035,
+  "unsupportedFixtures": 0,
+  "unsupportedVariants": 0
+ },
+ "sha256": {
+  "inputs.jsonl": "ae4fb9d495727f66ffbb1978c42bdc5b2a139787b3d4de7ae61e7e4c1eba90d2",
+  "oracle.jsonl": "ac95118c1017d4cc78d19b9d5e5d33a5dea96ed33fd17fe8bac81e6e567a691b",
+  "manifest.jsonl": "91d12c670d10735156da0b15ef20aff6ef16c1d634dabac18a673980883f5602"
+ },
+ "unsupportedFixtures": [],
+ "revm": {
+  "selected": 16907,
+  "status": {
+   "pass": 16896,
+   "fail": 10,
+   "unsupported": 1
+  },
+  "class": {
+   "accepted-invalid": 5,
+   "wrong-exception": 3,
+   "unclassified-rejection": 2,
+   "unsupported": 1
+  },
+  "expect": {
+   "accepted": {
+    "pass": 15872
+   },
+   "invalid": {
+    "pass": 1024,
+    "fail": 10,
+    "unsupported": 1
+   }
+  },
+  "resultsSha256": "6a87a8310187a7feb0f70c56faf5c93664a4d4a56bc6eca888a098cfdf4ed449",
+  "nonPasses": [
+   {
+    "key": "d9404034ad8731c3a03752f3c4758148f5f8f611a193daedf2de8ba5906266ce",
+    "caseId": "c2394861f68069f9",
+    "status": "fail",
+    "class": "accepted-invalid",
+    "actual": "accepted",
+    "expected": [
+     "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    ]
+   },
+   {
+    "key": "5b1eb73a1954a7e778006cea59445d51a92817b2eb5152a299ec19fbaf1d7ebe",
+    "caseId": "4efc2f170fc73b3c",
+    "status": "fail",
+    "class": "accepted-invalid",
+    "actual": "accepted",
+    "expected": [
+     "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    ]
+   },
+   {
+    "key": "81605f163916d4946be35ffabf4c1e303130273590982a49a7dd0b19bc7d5ce0",
+    "caseId": "e45235349ab4c98c",
+    "status": "fail",
+    "class": "accepted-invalid",
+    "actual": "accepted",
+    "expected": [
+     "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    ]
+   },
+   {
+    "key": "9027a4bcba7f8de447b8b9e0f3661170fdd041f7287fdcb8e8ca1f5d2cfa95b1",
+    "caseId": "04a259bfd56c1e72",
+    "status": "fail",
+    "class": "accepted-invalid",
+    "actual": "accepted",
+    "expected": [
+     "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    ]
+   },
+   {
+    "key": "7ae3592bc4bec782d6e589205c9bf75c8e1b8434a312fa40d215bfe9547810d4",
+    "caseId": "1fe2281728d512ff",
+    "status": "fail",
+    "class": "accepted-invalid",
+    "actual": "accepted",
+    "expected": [
+     "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    ]
+   },
+   {
+    "key": "6ed3b2741ca217439b090acfeecb90bf90190ef4d2d495b7a44231581781d016",
+    "caseId": "b1e68b767d225f9b",
+    "status": "fail",
+    "class": "wrong-exception",
+    "actual": "gas floor (16777240) exceeds the gas limit (16777216)",
+    "expected": [
+     "INTRINSIC_GAS_TOO_LOW"
+    ]
+   },
+   {
+    "key": "8cb2edc4b3dc6f76244444813921683204d99242d380f2d507f75e8422f056b0",
+    "caseId": "2eb6bdf195178ebe",
+    "status": "fail",
+    "class": "wrong-exception",
+    "actual": "gas floor (16777220) exceeds the gas limit (16777216)",
+    "expected": [
+     "INTRINSIC_GAS_TOO_LOW"
+    ]
+   },
+   {
+    "key": "9a22eefd5c38455db5ad38d4300f2b29fde4e036a03bc92bfe6bb4c679bab79a",
+    "caseId": "538fd3be897d3341",
+    "status": "fail",
+    "class": "wrong-exception",
+    "actual": "gas floor (16785408) exceeds the gas limit (16777216)",
+    "expected": [
+     "INTRINSIC_GAS_TOO_LOW"
+    ]
+   },
+   {
+    "key": "203530692dd3ce20127bd5fca19a7395dedf5788327f67dd9fc577cece4c55af",
+    "caseId": "f9efa93b2624b7d7",
+    "status": "fail",
+    "class": "unclassified-rejection",
+    "actual": "transaction decode: unexpected length",
+    "expected": [
+     "TYPE_3_TX_CONTRACT_CREATION"
+    ]
+   },
+   {
+    "key": "57ef95edb16825dad3a8e3b1a6e03b61cd14fa1be17dfe3afee13626713b818f",
+    "caseId": "fddcf3911bfd4c2c",
+    "status": "unsupported",
+    "class": "unsupported",
+    "actual": "transaction decode: overflow",
+    "expected": null
+   },
+   {
+    "key": "4e5bb61ca5fa7233bafa5f7a015a7cd8027c3962d365884c80ddfdf039e85715",
+    "caseId": "a5caefbcd579c6b7",
+    "status": "fail",
+    "class": "unclassified-rejection",
+    "actual": "transaction decode: unexpected length",
+    "expected": [
+     "TYPE_4_TX_CONTRACT_CREATION"
+    ]
+   }
+  ]
+ },
+ "bevm": {
+  "selected": 16907,
+  "status": {
+   "unsupported": 16907
+  },
+  "class": {
+   "unsupported": 16907
+  },
+  "expect": {
+   "accepted": {
+    "unsupported": 15872
+   },
+   "invalid": {
+    "unsupported": 1035
+   }
+  },
+  "resultsSha256": "981b3ce3642b95cc1e174d68d060d135221d0269c60b1255181026e96fcce53d"
+ }
+}

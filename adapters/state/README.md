@@ -60,6 +60,7 @@ python3 -B adapters/state/corpus_score.py ~/sprint/corpus29 \
   --out results.jsonl --summary summary.json
 ```
 
+- **Amsterdam:** `freeze --fork Amsterdam` freezes that fork's 16,907 fixtures instead. Score them with `--pins evidence/amsterdam-corpus/summary.json`. The [report](../../evidence/amsterdam-corpus/report.md) has the first scores.
 - **Outcomes:** each case is `pass`, `fail` (mismatch or wrong refusal), `unsupported`, `crash`, `timeout` or `error` (missing or malformed). Non-passes carry a class with actual and expected values. Exit 1 on any of them.
 - **Binding:** the folder must match its own `summary.json` and the recorded digests, by hash and by count, or the run exits 2. Fixtures the freeze could not convert score `unsupported`. `--pins` names another reviewed record. Only the #21 sample, `~/sprint/osaka --manifest evidence/state-baseline/manifest.jsonl`, runs without a summary.
 - **Targeted runs:** add `--key KEY_OR_CASE_ID`, `--group prague/eip7702_set_code_tx` or `--rerun results.jsonl`. The output always states how many of the manifest's cases were selected.

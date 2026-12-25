@@ -16,8 +16,8 @@ python3 -I corpus.py $CARGO_TARGET_DIR/release/state-reference <fixtures/state_t
 Every field is required. Unknown and repeated fields are errors.
 
 - `id`: string, returned unchanged.
-- `fork`: `Osaka`. The chain ID is always 1, because the input has no field for it.
-- `env`: `currentCoinbase`, `currentGasLimit`, `currentNumber`, `currentTimestamp`, `currentRandom` (32 bytes), `currentDifficulty` (zero), `currentBaseFee`, `currentExcessBlobGas`.
+- `fork`: `Osaka` or `Amsterdam`. The chain ID is always 1, because the input has no field for it.
+- `env`: `currentCoinbase`, `currentGasLimit`, `currentNumber`, `currentTimestamp`, `currentRandom` (32 bytes), `currentDifficulty` (zero), `currentBaseFee`, `currentExcessBlobGas`, and for Amsterdam only `slotNumber`.
 - `pre`: 20-byte address to `{nonce, balance, code, storage}`. Quantities may have leading zeros. A zero storage value means an absent slot.
 - `txbytes`: signed EIP-2718 bytes, types 0 to 4. Blob transactions carry no sidecar.
 
@@ -48,4 +48,5 @@ The unsupported case is `test_high_gas_price_paris`: its gas price exceeds alloy
 
 - REVM's collision check reads nonce and code but not storage (EIP-7610). Creating at an address that has only storage succeeds here and clears that storage. The adapter leaves this alone. Treat a difference there as a REVM divergence.
 - There are no system calls, withdrawals, requests or block-level checks. One line is one transaction in isolation.
-- The blob limits and fee fraction are Osaka's own. Later blob-parameter forks are not modelled.
+- The blob limits and fee fraction are the fork's own. The blob-parameter forks between Osaka and Amsterdam are not modelled.
+- REVM v120 has no limit of 4,294,967,295 on an Amsterdam transaction's gas (EIP-8037). The [Amsterdam score](../../../evidence/amsterdam-corpus/report.md) lists the 5 cases it accepts wrongly.

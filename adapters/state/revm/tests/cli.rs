@@ -131,6 +131,28 @@ fn storage_and_logs() {
 }
 
 #[test]
+fn amsterdam_has_its_own_costs_opcodes_and_transfer_log() {
+    // sstore(1, slotnum). Before the code: 12000 + 3000 recipient + 6000 value + 16 calldata = 21016.
+    // Then 2 + 3 + 2100 cold + 10000 write, and 64 bytes of new state at 1530: 131041 in all.
+    let mut c = call("0x4b60015500");
+    c["fork"] = json!("Amsterdam");
+    assert_eq!(run(&c)["status"], "error"); // no slotNumber
+    c["env"]["slotNumber"] = json!("0x1234");
+    let r = run(&c);
+    assert_eq!((&r["success"], &r["gasUsed"]), (&json!(true), &json!(131041)), "{r}");
+    assert_eq!(r["post"][CONTRACT]["storage"], json!({"0x01": "0x1234", "0x02": "0x09"}));
+    // EIP-7708: Transfer(address,address,uint256) from the system address.
+    let topic = |a: &str| format!("0x{}{}", "0".repeat(24), &a[2..]);
+    assert_eq!(r["logs"], json!([{"address": "0xfffffffffffffffffffffffffffffffffffffffe", "data": format!("0x{:064x}", 100000),
+        "topics": ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", topic(CALLER), topic(CONTRACT)]}]));
+    // Osaka has neither the field nor the opcode.
+    c["fork"] = json!("Osaka");
+    assert_eq!(run(&c)["status"], "error");
+    c["env"].as_object_mut().unwrap().remove("slotNumber");
+    assert_eq!((&run(&c)["success"], &run(&c)["gasUsed"]), (&json!(false), &json!(400000)));
+}
+
+#[test]
 fn an_unavailable_block_hash_is_unsupported() {
     // blockhash(0) at block 1 needs history that the input lacks.
     let r = run(&call("0x60004000"));

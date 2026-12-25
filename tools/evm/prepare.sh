@@ -88,7 +88,7 @@ venv() {
 venv stateenv
 venv txenv
 
-# The crates share Cargo's cache lock, so they build in turn, beside the two single-threaded extractions.
+# The crates share Cargo's cache lock, so they build in turn, beside the three single-threaded extractions.
 crate() { # crate MANIFEST_DIR TARGET BINARY
   env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_TARGET -u RUSTC_WRAPPER CARGO_INCREMENTAL=0 \
     CARGO_TARGET_DIR="$S/$2" cargo build --quiet --release --locked $offline --manifest-path "$1/Cargo.toml"
@@ -113,23 +113,19 @@ X
   step 'osaka done'
 }
 
-corpus() {
-  if [[ ! -e $S/corpus29 ]]; then
-    python3 -I -B adapters/state/corpus_freeze.py freeze "$S/fixtures.tar.gz" "$stage/corpus29" >/dev/null
-    mv -T "$stage/corpus29" "$S/corpus29"
+corpus() { # corpus FOLDER FORK
+  if [[ ! -e $S/$1 ]]; then
+    python3 -I -B adapters/state/corpus_freeze.py freeze "$S/fixtures.tar.gz" "$stage/$1" --fork "$2" >/dev/null
+    mv -T "$stage/$1" "$S/$1"
   fi
-  # Digests from evidence/osaka-corpus/report.md.
-  sha256sum --check --quiet <<X || die "$S/corpus29 differs from the recorded corpus"
-f7ea61d9c4bfbd0bc8b82c3940c75fab05783d6228db40bdcb6e1283a96985fc  $S/corpus29/inputs.jsonl
-10757da2e6207c9003d36c8abb7e76c8ed47c74febfe9f49dd547f60993a61a3  $S/corpus29/oracle.jsonl
-976c2dc9299040c193377d7bfdde28aa116260758e40eeddabd9b26f17837162  $S/corpus29/manifest.jsonl
-X
-  step 'corpus29 done'
+  jq -er '.sha256 | to_entries[] | "\(.value)  \(.key)"' "evidence/${2,,}-corpus/summary.json" > "$stage/$1.sha256"
+  (cd "$S/$1" && sha256sum --check --quiet "$stage/$1.sha256") || die "$S/$1 differs from the recorded corpus"
+  step "$1 done"
 }
 
-step 'cargo, osaka and corpus29 together'
+step 'cargo, osaka, corpus29 and amsterdam together'
 pids=()
-for part in build osaka corpus; do "$part" & pids+=($!); done
+for part in build osaka 'corpus corpus29 Osaka' 'corpus amsterdam Amsterdam'; do $part & pids+=($!); done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 ((!failed)) || die 'A part failed. Fix the cause above and rerun. Finished parts are kept'

@@ -30,8 +30,8 @@ BAD = {"hash": "0x" + "cc" * 32, "logs": "0x" + "bb" * 32, "txbytes": "0x02", "s
 FILE = "state_tests/for_osaka/x/%s.json"
 
 
-def case(*posts, chain="0x01"):
-    return {"env": {"currentNumber": "0x01"}, "pre": PRE, "config": {"chainid": chain}, "post": {"Osaka": list(posts)}}
+def case(*posts, chain="0x01", fork="Osaka"):
+    return {"env": {"currentNumber": "0x01"}, "pre": PRE, "config": {"chainid": chain}, "post": {fork: list(posts)}}
 
 
 def sha(value):
@@ -52,7 +52,7 @@ class Freeze(unittest.TestCase):
         self.index = [{"id": i, "fork": "Osaka", "format": "state_test", "pre_hash": None, "json_path": path,
                        "fixture_hash": "0x" + sha(c)} for path, cases in self.files.items() for i, c in cases.items()]
 
-    def freeze(self, files=None, expected=2):
+    def freeze(self, files=None, expected=2, fork="Osaka"):
         path = self.dir / "fixtures.tar.gz"
         members = {".meta/index.json": {"test_count": len(self.index), "test_cases": self.index}, **(files or self.files)}
         with tarfile.open(path, "w:gz") as tar:
@@ -64,7 +64,7 @@ class Freeze(unittest.TestCase):
         pin = {**corpus.parity.PIN, "bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                "counts": {"state_test": len(self.index)}}
         with mock.patch.object(corpus.parity, "PIN", pin), contextlib.redirect_stdout(io.StringIO()):
-            return corpus.freeze(path, self.out, expected, sample=None)
+            return corpus.freeze(path, self.out, expected, sample=None, fork=fork)
 
     def refuses(self, message, **kw):
         with self.assertRaisesRegex(ValueError, message):
@@ -86,6 +86,24 @@ class Freeze(unittest.TestCase):
                                              "unsupportedFixtures": 0, "unsupportedVariants": 0})
         for name, value in summary["sha256"].items():
             self.assertEqual(value, hashlib.sha256((self.out / name).read_bytes()).hexdigest())
+
+    def test_another_fork_is_frozen_alone(self):
+        path = "state_tests/for_amsterdam/x/c.json"
+        self.files[path] = {"three": case(OK, fork="Amsterdam")}
+        self.index.append({**self.index[0], "id": "three", "fork": "Amsterdam", "json_path": path,
+                           "fixture_hash": "0x" + sha(self.files[path]["three"])})
+        summary = self.freeze(expected=1, fork="Amsterdam")
+        self.assertEqual([(r["id"], r["fork"]) for r in lines(self.out / "manifest.jsonl")], [("three", "Amsterdam")])
+        self.assertEqual([r["fork"] for r in lines(self.out / "inputs.jsonl")], ["Amsterdam"])
+        self.assertEqual(summary["totals"]["fixtures"], 1)
+        self.out = self.dir / "osaka"
+        self.assertEqual(self.freeze()["totals"]["fixtures"], 2)
+
+    def test_a_file_missing_from_the_index_is_refused_for_its_own_fork(self):
+        stray = {**self.files, "state_tests/for_amsterdam/x/c.json": {}}
+        self.freeze(files=stray)
+        self.out = self.dir / "amsterdam"
+        self.refuses("not in the index", files=stray, expected=0, fork="Amsterdam")
 
     def test_other_chain_is_recorded_and_stays_in_the_denominator(self):
         self.files[FILE % "a"]["one"] = case(OK, OK, chain="0x05")

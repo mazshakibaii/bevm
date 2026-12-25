@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Freeze every Osaka state_test fixture, without choosing any, in the #21 sample's format.
+"""Freeze every state_test fixture of one fork, without choosing any, in the #21 sample's format.
 
   python3 -B adapters/state/corpus_freeze.py freeze ~/sprint/fixtures.tar.gz ~/sprint/corpus29
   python3 -B adapters/state/corpus_freeze.py check ~/sprint/corpus29 \\
       --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py"
 
-freeze checks the pinned archive size and SHA-256, the release totals, the 14,664 Osaka fixtures, every
-fixture_hash and the #21 sample digests. It writes a new directory, sorted by json_path, id and variant:
+--fork Amsterdam freezes that fork instead of Osaka.
+
+freeze checks the pinned archive size and SHA-256, the release totals, the number of fixtures for the fork, every
+fixture_hash and, for Osaka, the #21 sample digests. It writes a new directory, sorted by json_path, id and variant:
   inputs.jsonl    what an engine may see, one line per post variant
   oracle.jsonl    EELS answers
   manifest.jsonl  the columns of evidence/state-baseline/manifest.jsonl
@@ -31,8 +33,7 @@ import extract
 import harness
 from extract import parity, require
 
-FIXTURES = 14664
-FOLDER = "fixtures/state_tests/for_osaka/"
+FIXTURES = {"Osaka": 14664, "Amsterdam": 16907}
 FILES = ("inputs.jsonl", "oracle.jsonl", "manifest.jsonl")
 
 
@@ -45,16 +46,16 @@ def file_hash(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def convert(row, case):
+def convert(row, case, fork):
     """Return the output lines for one verified fixture, or its unsupported record."""
     require(extract.content_hash(case) == row["fixture_hash"], "Fixture content differs: " + row["id"])
-    posts = case["post"]["Osaka"]
+    posts = case["post"][fork]
     require(posts, "No post variants: " + row["id"])
     chain = int(case["config"]["chainid"], 16)
     if chain != 1:
         return [], {**row, "variants": len(posts), "reason": f"chain id {chain}"}
     out = []
-    for number, given, want in extract.split(row["key"], case):
+    for number, given, want in extract.split(row["key"], case, fork):
         entry = {**row, "variant": number, "variants": len(posts), "caseId": given["id"],
                  "expect": "invalid" if want["exception"] else "accepted",
                  "inputSha256": harness.digest(given), "oracleSha256": harness.digest(want)}
@@ -62,22 +63,23 @@ def convert(row, case):
     return out, None
 
 
-def collect(archive, index):
-    """Stream the archive once. Every indexed fixture must appear, and nothing else in the Osaka folder."""
+def collect(archive, index, fork):
+    """Stream the archive once. Every indexed fixture must appear, and nothing else in the fork's folder."""
+    folder = f"fixtures/state_tests/for_{fork.lower()}/"
     wanted, made, unsupported = {}, [], []
     for row in index.values():
         wanted.setdefault("fixtures/" + row["json_path"], {})[row["id"]] = row
     with tarfile.open(archive, "r|gz") as tar:
         for member in tar:
-            if not member.isfile() or not (member.name in wanted or member.name.startswith(FOLDER)):
+            if not member.isfile() or not (member.name in wanted or member.name.startswith(folder)):
                 continue
             rows = wanted.pop(member.name, None)
-            require(rows is not None, f"Osaka file repeated or not in the index: {member.name}")
+            require(rows is not None, f"{fork} file repeated or not in the index: {member.name}")
             cases = json.load(tar.extractfile(member))
             require(set(rows) <= set(cases), f"Archive lacks fixtures in {member.name}")
-            require(set(cases) <= set(rows), f"Osaka fixtures not in the index: {member.name}")
+            require(set(cases) <= set(rows), f"{fork} fixtures not in the index: {member.name}")
             for name, row in rows.items():
-                lines, refused = convert(row, cases[name])
+                lines, refused = convert(row, cases[name], fork)
                 made += lines
                 unsupported += [refused] if refused else []
     require(not wanted, f"Archive lacks {sorted(wanted)[:5]}")
@@ -86,15 +88,16 @@ def collect(archive, index):
     return made, unsupported
 
 
-def freeze(archive, folder, expected=FIXTURES, sample=extract.MANIFEST):
+def freeze(archive, folder, expected=None, sample=extract.MANIFEST, fork="Osaka"):
+    expected = FIXTURES[fork] if expected is None else expected
     if folder.exists():
         raise FileExistsError(f"{folder} exists")
-    index = extract.inventory(archive)
-    require(len(index) == expected, f"{len(index)} Osaka fixtures, expected {expected}")
-    made, unsupported = collect(archive, index)
+    index = extract.inventory(archive, fork)
+    require(len(index) == expected, f"{len(index)} {fork} fixtures, expected {expected}")
+    made, unsupported = collect(archive, index, fork)
     rows = {m[0]["caseId"]: m[0] for m in made}
     require(len(rows) == len(made), "Case ids collide")
-    if sample:
+    if sample and fork == "Osaka":
         for i, row in harness.parse_manifest(sample).items():
             require(rows.get(i) == row, "Differs from the #21 sample: " + row["id"])
     extra = sum(r["variants"] for r in unsupported)
@@ -145,6 +148,7 @@ def main():
     s = sub.add_parser("freeze")
     s.add_argument("archive", type=Path)
     s.add_argument("folder", type=Path, help="New directory")
+    s.add_argument("--fork", choices=FIXTURES, default="Osaka")
     s = sub.add_parser("check")
     s.add_argument("folder", type=Path)
     s.add_argument("--roots", help="Root command with the roots.py line format")
@@ -152,7 +156,7 @@ def main():
     s.add_argument("--workers", type=int, default=4, help="Root processes to run at once")
     args = p.parse_args()
     if args.action == "freeze":
-        summary = freeze(args.archive, args.folder)
+        summary = freeze(args.archive, args.folder, fork=args.fork)
         print(json.dumps({k: summary[k] for k in ("archive", "totals", "sha256", "unsupported")}, indent=1))
     else:
         print(check(args.folder, args.roots, args.timeout, args.workers), "cases sound", "with recomputed roots" if args.roots else "")
