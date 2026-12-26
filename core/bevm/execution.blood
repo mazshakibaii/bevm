@@ -7,6 +7,7 @@ pub fn Frame.step_in(
     mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Option<Halt> {
     let op = f.opcode(code)
+    if is_early(op, fork) { return .Some(.InvalidOpcode) }
     provide { StateSource.Absent } { step_host(mut f, fork, code, op, ctx, env, mut s) }
 }
 
@@ -49,8 +50,9 @@ pub fn execute_in(
 ) -> Outcome {
     let mark = s.checkpoint()
     let jumps = new_jumps()
+    let ahead = fork >= .Cancun
     loop {
-        run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
+        if ahead { run_ahead_in(mut f, mut jumps, code, ctx, env, mut s) }
         if f.step_in(fork, code, ctx, env, mut s) is .Some(halt) {
             let keep = halt is .Stop | .Return
             let closed = try {
