@@ -37,7 +37,7 @@ Source `$S/env` in bash, from the root of each checkout, in every new shell. It 
 | `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked`, REVM v120 `6b2e655b` |
 | `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against their [recorded digests](../evidence/osaka-corpus/report.md) |
 | `amsterdam` | The full Amsterdam corpus, checked against its [recorded digests](../evidence/amsterdam-corpus/report.md) |
-| `older` | Only with `--older`: the corpora of the 13 forks from Frontier to Prague, checked against their [recorded digests](../evidence/older-forks-corpus/report.md). They take 0.6 GB. BEVM does not run these forks yet, and CI does not prepare them |
+| `older` | Only with `--older`: the corpora of the 13 forks from Frontier to Prague, checked against their [recorded digests](../evidence/older-forks-corpus/report.md). They take 0.6 GB. |
 
 A rerun verifies finished parts, keeps them and builds what is missing. If a part differs from its pin, the script exits 2 and leaves it alone. Inspect that part, move it away and rerun. It also refuses a non-empty directory it did not create. Cargo rebuilds its binaries if the adapter sources change.
 

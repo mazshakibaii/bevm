@@ -7,7 +7,7 @@ description: Run Osaka transactions, trace bytecode and embed the BEVM Ethereum 
 
 ## What BEVM does
 
-BEVM takes a decoded transaction with a recovered sender, a block environment and the accounts it needs. It runs the transaction under Ethereum's Osaka rules. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
+BEVM takes a decoded transaction with a recovered sender, a block environment and the accounts it needs. It runs the transaction under the rules of Osaka, or of any other mainnet fork from Frontier to the coming Amsterdam. Those are newer than v0.1.1. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
 
 It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, so the host supplies those pieces.
 

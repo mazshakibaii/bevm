@@ -1,6 +1,6 @@
 # Standalone program
 
-`bevm-signed` takes signed Osaka or Amsterdam transactions as bytes, with their state and block context, and executes them in one process. It decodes the bytes, recovers the sender and the type 4 authorities, runs the engine and calls established native libraries for the cryptography. It needs no Python, Rust, helper program or network at run time.
+`bevm-signed` takes signed transactions of any fork from Frontier to Amsterdam as bytes, with their state and block context, and executes them in one process. It decodes the bytes, recovers the sender and the type 4 authorities, runs the engine and calls established native libraries for the cryptography. It needs no Python, Rust, helper program or network at run time.
 
 It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as before, and none of them links the native libraries. Use synthetic data.
 
@@ -25,8 +25,8 @@ Each input line is one transaction with its own state. Each gets one reply line,
 | Input field | Content |
 |---|---|
 | `id` | Any string. The reply repeats it. A line without one stops the program with status 2 and no replies |
-| `fork` | `Osaka` or `Amsterdam`. Any other fork is `unsupported` |
-| `env` | The block context, as in [example.jsonl](../standalone/example.jsonl). Amsterdam also needs `slotNumber`, and Osaka refuses it |
+| `fork` | A fork from `Frontier` to `Amsterdam`, spelled as in the fixtures, so Petersburg is `ConstantinopleFix`. Another name is `unsupported` |
+| `env` | The block context, as in [example.jsonl](../standalone/example.jsonl). Each fork needs its own fields and refuses those of later ones |
 | `pre` | The accounts that the transaction can reach, with balance, nonce, code and storage |
 | `txbytes` | The signed transaction, `0x` and hex. Legacy or type 1 to 4 |
 
@@ -39,7 +39,7 @@ Each input line is one transaction with its own state. Each gets one reply line,
 
 **Chain ID.** The default is 1. `--chain-id N` sets another, from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. A transaction signed for another chain is `invalid`. The rules are those of `fork`, so another chain ID does not add another chain's rules.
 
-**Blob price.** The program works out the price of blob gas from `currentExcessBlobGas`. The update fraction in that formula is the one of the line's `fork`: Osaka's original 5007716, or 11684671 on Amsterdam. `--blob-fraction N` sets another for every line, from 1 to 2^32 - 1. Mainnet has changed it twice since Osaka, so a recent Osaka block needs its own value:
+**Blob price.** The program works out the price of blob gas from `currentExcessBlobGas`. The update fraction in that formula is the one of the line's `fork`: 3338477 on Cancun, 5007716 on Prague and Osaka, or 11684671 on Amsterdam. `--blob-fraction N` sets another for every line, from 1 to 2^32 - 1. Mainnet has changed it twice since Osaka, so a recent Osaka block needs its own value:
 
 | Mainnet blocks from | `--blob-fraction` |
 |---|---|
@@ -90,6 +90,7 @@ provide { bevm_native.Linked } {
 | `Linked` | Everything a `main` or a test provides: the C functions and a `bevm.NativeBackend` for all 18 addresses |
 | `direct()` | The `bevm.Native` for `tx_apply_direct` |
 | `signed_tx(raw, chain_id)` | Decodes the bytes of a signed transaction for that chain and recovers the sender and the type 4 authorities. Use the same `chain_id` in `Env` |
+| `signed_tx_on(raw, chain_id, fork)` | The same for a block of another fork, which decides the types and signatures that are valid. Give `Env` the same fork. `signed_tx` keeps Osaka's rules |
 | `recover_key(digest, compact, parity)` | The 64 byte public key of a signature. `.None` is an invalid signature. Low `s` is your rule |
 
 **After `TxUnsupported`, check `native.fault`.** If it is true, the backend failed and the result is an error. Otherwise the engine met one of its limits. Neither is an Ethereum result, and `NativeFault` from the other two functions is not one either.

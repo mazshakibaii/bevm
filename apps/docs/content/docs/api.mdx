@@ -68,7 +68,7 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 
 | Type | Definition | Source |
 |---|---|---|
-| `Fork` | `Prague`, `Osaka`, `Amsterdam` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Fork` | `Frontier`, `Homestead`, `TangerineWhistle`, `SpuriousDragon`, `Byzantium`, `Petersburg`, `Istanbul`, `Berlin`, `London`, `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka`, `Amsterdam`, in that order. All but `Prague` and `Osaka` are newer than v0.1.1 | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Halt` | `Stop`, `Return`, `Revert`, `OutOfGas`, `StackUnderflow`, `StackOverflow`, `InvalidOpcode`, `InvalidJump`, `ReturnDataOutOfBounds`, `StaticViolation`, `Unsupported { op: u8 }` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Word` | `a: u64`, `b: u64`, `c: u64`, `d: u64`. Most significant limb first | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64`, `state_gas: StateGas` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |

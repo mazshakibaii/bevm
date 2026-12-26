@@ -54,8 +54,8 @@ Runs one transaction case per line through `tx_apply`. The input has an `id`, a 
 | Input field | Contents |
 |---|---|
 | `id` | A string. A line with no readable id makes the program exit 2 with no replies |
-| `fork` | `"Osaka"` or, newer than v0.1.1, `"Amsterdam"`. Anything else is `unsupported` with reason `fork is not Osaka or Amsterdam` |
-| `env` | The block environment, in the fixture's naming, such as `currentCoinbase`. Amsterdam also needs `slotNumber`, which Osaka refuses |
+| `fork` | A fork from `"Frontier"` to `"Amsterdam"`, spelled as in the fixtures, so Petersburg is `"ConstantinopleFix"`. All but `"Osaka"` are newer than v0.1.1. Another name is `unsupported` with reason `fork is not supported` |
+| `env` | The block environment, in the fixture's naming, such as `currentCoinbase`. Each fork needs its own fields and refuses those of later ones. `slotNumber` is only for Amsterdam |
 | `pre` | Accounts by address, each with its balance, nonce, `code` and `storage` |
 | `tx` | `type`, `sender`, `to`, `data`, `accessList` and the fee fields. Type 3 adds `maxFeePerBlobGas` and `blobVersionedHashes`. Type 4 adds `authorizationList` |
 
