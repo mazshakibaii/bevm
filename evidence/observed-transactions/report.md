@@ -4,7 +4,7 @@
 
 **Answer.** Yes, on every single transaction of both frozen corpora. On Osaka all **14,664** instruction traces are equal. On Amsterdam **16,902 of 16,907** are. The other five are transactions that the specification refuses and REVM runs. All 31,571 observed replies are byte for byte the unobserved ones, and every start has its end.
 
-[rule.md](rule.md) says what is compared. It was committed as `da4e921`, before the first result. Afterwards only what the tools print in `steps` mode changed, and [explain.py](explain.py) was added.
+[rule.md](rule.md) says what is compared. It was committed as `44a1308`, before the first result. Afterwards only what the tools print in `steps` mode changed, and [explain.py](explain.py) was added.
 
 ## Results
 
@@ -67,7 +67,7 @@ done
 
 For `explain.py`, run both programs with `steps` on the input lines of the cases that `compare.py` names. To score the replies, give `corpus_score.py` the engine `DIR/bevm-observe replies`. [call_tracer.blood](call_tracer.blood) is an example that uses only the public functions.
 
-- **BEVM** `6bc1249`, **Blood** 0.0.22, **REVM** `6b2e655b91f21c3a21770bed78def5b379ed1d17`, both corpora from EELS `tests@v21.0.3`.
+- **BEVM** `d31b6c7`, **Blood** 0.0.22, **REVM** `6b2e655b91f21c3a21770bed78def5b379ed1d17`, both corpora from EELS `tests@v21.0.3`.
 - **Scored rows SHA-256:** Osaka `33667809a75d705a306d8e0e54021c0385088a2cfac0e00d9a2b156112642f64`, Amsterdam `38b5732792f372a356eed3b69c0183bfa426eac88b2c0c1ff64250dea80dd17d`. These are the ones in [the parity report](../amsterdam-parity/report.md).
 - **Host:** Linux x86-64, 4 CPUs shared with other jobs.
 

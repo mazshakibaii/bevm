@@ -152,7 +152,7 @@ There has been no independent security review. Passing this selection does not s
 |---|---|
 | Block fixtures | No `blockchain_test` format is part of these checks, including the engine, reorg and sync ones. A <Src path="evidence/block-access/report.md">test host</Src> ran the valid Amsterdam blocks once and compared their access lists. That is no claim that BEVM validates blocks |
 | Other forks | Amsterdam passes <Src path="evidence/amsterdam-parity/report.md">16,907 of 16,907 state tests</Src> in both programs, after the runs above. BEVM runs no fork before Osaka |
-| Fuzzing | Not part of these checks. A separate run compared 121,495 <Src path="evidence/engine-fuzz/report.md">generated transactions</Src> with REVM on Osaka and found one difference, where BEVM follows EIP-7610 |
+| Fuzzing | Not part of these checks. A separate run compared 121,495 <Src path="evidence/engine-fuzz/report.md">generated transactions</Src> with REVM on Osaka. Execution differed in one situation, where BEVM follows EIP-7610. In 399 refused transactions with two faults, the engines named different ones |
 | A second machine | Everything ran on one x86-64 VM |
 | arm64 | No result |
 

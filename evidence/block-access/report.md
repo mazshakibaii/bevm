@@ -36,7 +36,7 @@ The other 5,752 weren't run. They break rules about headers and transactions tha
 
 Instructions for each iteration of the Osaka benchmark, counted with callgrind on this machine. No time was measured.
 
-| Workload | Base `d249118` | With this change |
+| Workload | Base `5c0a6b6` | With this change |
 |---|---:|---:|
 | `eth` | 12,124 | 12,109 |
 | `transfer` | 40,473 | 40,460 |
@@ -47,7 +47,7 @@ The counts vary by about 5 between runs of the same program. On a sample of 101 
 
 ## Inputs and pins
 
-- **Base** `d249118`, plus the commits up to the one that adds this report. **Blood** 0.0.22.
+- **Base** `5c0a6b6`, plus the commits up to the one that adds this report. **Blood** 0.0.22.
 - **EELS** `tests@v21.0.3`, `fixtures.tar.gz` SHA-256 `46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24`.
 - **The selected tests**, 2.0 GB and not in Git: SHA-256 `7e214c46d913860f3e1ab9ea94ed58a0caf92dfe20b1abb9768de6d8a726cea6`.
 - **Expected values** come only from the archive. [counts.json](counts.json) has every count, where "plain" is a run without records.
@@ -65,7 +65,7 @@ bash evidence/block-access/replay.sh $S/fixtures.tar.gz NEW_DIR
 
 - The host is a test program. It takes the header as given, and checks neither its other fields, nor blob counts, nor the state root and transaction root. Accounts and slots are compared one by one instead of by root.
 - It takes the base fee, the excess blob gas and the update fraction from the test.
-- The prestate is always complete, so no block here asks a `StateSource`. The unit tests cover a record with one.
+- The prestate is always complete, so no block here asks a `StateSource`. The unit tests cover a record with one. In the review of #110, a changed host took all state from a source, and all 28,619 lists matched.
 - Nothing compares with another client, and nothing here is a mainnet block.
 
 ## Next decision

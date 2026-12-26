@@ -69,7 +69,7 @@ Read on 26 December 2026. The release is of 20 November (`391d8a05d5cb182542ac7e
 
 ## Inputs and pins
 
-- **BEVM** `f14f2ac40f5333f25e39751a9898aba15a2e32f5`, clean. **Blood** 0.0.22.
+- **BEVM** `bcca5ccae68732f21672a3b46b70a0f75f013d65`, clean. **Blood** 0.0.22.
 - **Corpora:** [Osaka](../osaka-corpus/summary.json) and [Amsterdam](../amsterdam-corpus/summary.json), from EELS `tests@v21.0.3`.
 - **Results SHA-256:** Amsterdam `38b5732792f372a356eed3b69c0183bfa426eac88b2c0c1ff64250dea80dd17d`, Osaka `33667809a75d705a306d8e0e54021c0385088a2cfac0e00d9a2b156112642f64`. Each is the same for both programs and for every batch size.
 - **Programs SHA-256:** `bevm-tx` `b5669a6d0e5a8f103d589c614fea21a20854d30be0dbf2ae6ff971797d333c19`, `bevm-signed` `1e89caf5c94baae3c6a749c863f740ee58532d5af41de30b0ecf94874e787bd4`.
