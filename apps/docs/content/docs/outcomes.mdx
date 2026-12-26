@@ -64,7 +64,7 @@ A transaction that reverts is still a valid transaction. In the test tables, "ac
 | A system call on a fork before Cancun, which has none | `fork is before Cancun` |
 | A type 3 network wrapper that carries the blobs | `unsupported` from the decoder |
 | Frame memory above `MEMORY_LIMIT`, 64 MiB | `Halt.Unsupported` |
-| Suspended frames holding more than `CALL_HELD_LIMIT`, 256 MiB | `Halt.Unsupported` |
+| Suspended frames holding more than `CALL_HELD_LIMIT`, 256 MiB, or 2 GiB before Osaka | `Halt.Unsupported` |
 | Arithmetic that would overflow the engine's fee or blob price calculation | Reasons such as `fee overflow` and `blob price is too large` |
 
 The two memory limits are BEVM's own and protect the host. Ethereum has no such limits. Reaching the frame limit takes more than 8.5 billion gas, so it is hard to do by accident.

@@ -160,7 +160,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | `STACK_LIMIT` | 1,024 | Words on a frame's stack. An EVM rule | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `CALL_DEPTH_LIMIT` | 1,024 | Maximum supported frame depth. An EVM call-depth rule | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 | `MEMORY_LIMIT` | 64 MiB | Memory one frame may hold. An engine limit | <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
-| `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold since Osaka. Before it they may hold 2 GiB. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 
 ## Other packages
 

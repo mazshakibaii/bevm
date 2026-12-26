@@ -100,12 +100,24 @@ python3 -B adapters/state/corpus_score.py CORPORA/berlin --pins evidence/older-f
 
 It exits 1 where the unpublished block hash leaves one case `unsupported`. For `bevm-tx` the engine is [blood.py with the bridge](../../adapters/state/blood.md), and its two time limits have to be 250 s and 260 s. Prague has tests that need it.
 
+## State from a source
+
+The review of #112 found that a contract which `SELFDESTRUCT` deleted could read its old storage after it was created again, if a `StateSource` supplied the state. The corpora didn't show it, because each case is one transaction.
+
+After the fix, a program ran a sequence for each of the 51,988 cases: its transaction, then 1 wei sent to each account of the state it starts with (at most 12), then its transaction again. It did so with all state loaded first, with a source, and with a source and one record for each transaction. Each step's success, gas, output and number of logs, and the final state, were compared.
+
+| Engine | Cases | First transaction succeeded | Accounts of the starting state deleted | Differ with a source | Differ with records |
+|---|---|---|---|---|---|
+| Before the fix, `792c217` | 51,988 | 42,642 | not counted | 4 | 4 |
+| After it | 51,988 | 42,642 | 1,880 | 0 | 0 |
+
+The four are on Berlin, London, Paris and Shanghai. The state that is loaded first is the reference here, and the corpora check only its first transaction. The program isn't in the repository, and CI doesn't repeat the run. The tests in [`state_wiped_tests.blood`](../../core/bevm/state_wiped_tests.blood) keep the case itself.
+
 ## Limits
 
 - `bevm-tx` and REVM use the same precompile code. `bevm-signed` uses C libraries and gives the same rows.
 - A generated case above can agree although the two refuse it for different reasons. The [later run](../engine-fuzz/report.md#two-faults-after-issue-109) compares the reasons.
 - Blocks, rewards, ommers, receipts and the DAO fork are not covered. EELS writes a state root in the receipts before Byzantium. BEVM's receipt has only the fields it had.
 - The older `GeneralStateTests` in `ethereum/legacytests` were not run.
-- `tools/release/verify.sh` was not run.
 
 **Release checks.** `standalone.sh` now replays all 13 with `bevm-signed`. `bevm-tx` shares the engine and stays out, because it takes three times as long.
