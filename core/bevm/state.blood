@@ -93,6 +93,8 @@ pub struct State {
     pub warm_slots: Set<StorageKey>
     /// EIP-161: recipients of nested calls. The transaction removes those that end empty.
     pub touched: Set<Word>
+    /// See `has_touched_ripemd`.
+    priv ripemd_touched: bool
     /// EIP-6780: accounts created in this transaction.
     pub created: Set<Word>
     /// Created accounts that ran SELFDESTRUCT. The transaction deletes them after it pays the fees.
@@ -122,6 +124,7 @@ pub fn State.new(complete: bool) -> State {
         warm_precompiles: false
         warm_slots: Set.new()
         touched: Set.new()
+        ripemd_touched: false
         created: Set.new()
         destroyed: Set.new()
         logs: []
@@ -343,6 +346,7 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
                 let _ = s.warm_slots.remove(key)
             }
             .Touch { address } => {
+                if address == Word.of(3) { s.ripemd_touched = true }
                 let _ = s.touched.remove(address)
             }
             .Created { address } => {
@@ -372,6 +376,7 @@ pub fn State.end_transaction(mut s: State) {
     s.warm_precompiles = false
     s.warm_slots.clear()
     s.touched.clear()
+    s.ripemd_touched = false
     s.created.clear()
     s.destroyed.clear()
     s.logs.clear()
@@ -382,6 +387,9 @@ pub fn State.end_transaction(mut s: State) {
 
 /// KECCAK256 of `input`. This changes nothing that an execution can see.
 priv fn state_hash(mut s: State, input: [u8]) -> Word { known_hash(mut s.hashes, input) }
+
+/// Whether a failed call of this transaction touched the RIPEMD-160 precompile, which `touched` does not keep.
+priv fn has_touched_ripemd(s: State) -> bool { s.ripemd_touched }
 
 /// EIP-2929 starts every transaction with the precompiles warm. The caller ends or undoes that with the transaction.
 priv fn set_warm_precompiles(mut s: State, warm: bool) { s.warm_precompiles = warm }
