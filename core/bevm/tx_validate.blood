@@ -84,9 +84,9 @@ priv fn txv_supported(tx: Tx, env: Env, native: bool) fails { TxUnsupported } {
     }
 }
 
-/// Transactions run from Cancun on. A half-built fork must not look like a result.
+/// Transactions run from London on. A half-built fork must not look like a result.
 priv fn txv_fork(env: Env) fails { TxUnsupported } {
-    if env.fork < .Cancun { fail TxUnsupported { reason: "fork is before Cancun" } }
+    if env.fork < .London { fail TxUnsupported { reason: "fork is before London" } }
 }
 
 /// EIP-3860: 2 gas for each word. The floor has no such part.
@@ -112,6 +112,8 @@ priv fn txv_price(tx: Tx, base_fee: Word) -> (Word, Word) fails { TxInvalid } {
 }
 
 /// Checks the sender's nonce, balance and code, and returns `TxPlan.shortfall`. An absent sender has nonce 0 and balance 0.
+/// Inline: see `State.account`.
+@inline(always)
 priv fn txv_sender(tx: Tx, s: State, gas_price: Word, blob_price: Word) -> Word fails { TxInvalid, TxUnsupported } {
     let nonce: u64 = 0
     let balance = Word.of(0)

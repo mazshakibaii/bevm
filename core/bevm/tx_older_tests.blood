@@ -115,3 +115,53 @@ test "Cancun has ten precompiles, and the BLS12-381 ones are ordinary addresses"
     assert txo_run(.Cancun, [0x60, 0x0a, 0x31])?.gas_used == 21103
     assert txo_run(.Cancun, [0x60, 0x0b, 0x31])?.gas_used == 23603
 }
+
+test "the beneficiary starts warm since Shanghai (EIP-3651)" {
+    let code: [u8; 3] = [0x60, TXT_BENEFICIARY.to_u8(), 0x31]
+    assert txo_run(.Shanghai, code)?.gas_used == 21103
+    for fork in [Fork.London, .Paris] { assert txo_run(fork, code)?.gas_used == 23603 }
+}
+
+test "init code has a price and a limit since Shanghai (EIP-3860)" {
+    let tx = txv_tx()
+    tx.to = .None
+    tx.data = Vec.filled(33, 0)
+    tx.gas_limit = 1000000
+    assert tx_validate(tx, txo_env(.Paris), txv_rich())?.intrinsic == 53132
+    assert tx_validate(tx, txo_env(.Shanghai), txv_rich())?.intrinsic == 53136
+    tx.data = Vec.filled(49153, 0)
+    assert txv_verdict(tx, txo_env(.Paris), txv_rich()) == "ok"
+    assert txv_verdict(tx, txo_env(.Shanghai), txv_rich()) == "invalid INITCODE_SIZE_EXCEEDED"
+}
+
+/// Run a call of `code` on a state where 3, 0xdd and the beneficiary are empty accounts, and return whether it succeeded and which are left.
+priv fn txo_empties(fork: Fork, code: [u8]) -> (bool, bool, bool, bool) fails { TxUnsupported, Missing } {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.fork = fork
+    let s = txt_state(100000000, code)
+    for address in [3u64, 0xdd, TXT_BENEFICIARY] { s.load_account(Word.of(address), .Some(txt_account(0, 0, []))) }
+    let plan = txt_plan(21000, 0)
+    plan.tip = Word.of(0)
+    let native = Native.with_answers([])
+    let r = tx_transition_with(txt_tx(TXT_TARGET, 1000000, 0), plan, mut env, mut native, mut s)?
+    (
+        r.success, s.account(Word.of(3))?.is_some(), s.account(Word.of(0xdd))?.is_some()
+        s.account(Word.of(TXT_BENEFICIARY))?.is_some()
+    )
+}
+
+/// Call 0xdd and then 3, both without value or gas. RIPEMD-160 costs 600, so the second call fails.
+priv fn txo_touching(last: u8) -> Vec<u8> {
+    let code = old_code([0, 0, 0, 0, 0, 0xdd, 0], 0xf1)
+    for b in old_code([0, 0, 0, 0, 0, 3, 0], 0xf1) { code.push(b) }
+    code.push(last)
+    code
+}
+
+test "a transaction deletes the empty accounts it touched, and RIPEMD-160 even after a failed call (EIP-161)" {
+    assert txo_empties(.London, txo_touching(0))? == (true, false, false, false)
+    // Block 2675119 is on Spurious Dragon. Since Paris no such account is left on mainnet.
+    assert txo_empties(.Paris, txo_touching(0))?.1
+    // A failed transaction touches nothing, but its beneficiary still gets the fee, which is zero.
+    assert txo_empties(.London, txo_touching(0xfe))? == (false, true, true, false)
+}

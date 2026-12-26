@@ -47,7 +47,8 @@ pub fn system_call_direct(
 pub fn system_call_on_demand(
     target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State
 ) -> SystemCall needs { NativeBackend, StateSource } fails { TxUnsupported } {
-    txv_fork(env)?
+    // EIP-4788 made the first one.
+    if env.fork < .Cancun { fail TxUnsupported { reason: "fork is before Cancun" } }
     if is_precompile(env.fork, target) { fail TxUnsupported { reason: "precompile target" } }
     let code = txt_code(mut s, target)?
     if code.is_empty() { return .NoCode }

@@ -282,3 +282,23 @@ test "an id is read from a malformed line but never guessed" {
     assert (tx_id(r#"{"id":"c1","id":"c2"}"#) ?? "none") == "none"
     assert (tx_id("") ?? "none") == "none"
 }
+
+/// `TXW_ENV` on `fork` without the fields named, and with `difficulty`.
+priv fn txw_older(fork: str, difficulty: str, without: [str]) -> str {
+    let env = TXW_ENV.replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"$difficulty\"")
+    for field in without { env = env.replace(field, "") }
+    txw_line(env, TXW_PRE, TXW_TX).replace("Osaka", fork)
+}
+
+test "a block has only the fields of its fork, and 0x44 reads the difficulty before Paris" {
+    let random = "\"currentRandom\":\"0x0100000000000000000000000000000000000000000000000000000000000002\","
+    let blob = ",\"currentExcessBlobGas\":\"0x00\""
+    let shanghai = tx_parse(txw_older("Shanghai", "0x00", [blob.clone()]))?.env
+    assert shanghai.fork == .Shanghai && shanghai.prevrandao == Word { a: 1 << 56, b: 0, c: 0, d: 2 } && shanghai.base_fee == Word.of(7)
+    assert txw_refusal(txw_older("Shanghai", "0x00", [])) == "shape"
+    assert txw_refusal(txw_older("Paris", "0x01", [blob.clone()])) == "currentDifficulty is not zero"
+    assert txw_refusal(txw_older("Paris", "0x00", [blob.clone(), random.clone()])) == "shape"
+    let london = tx_parse(txw_older("London", "0x020000", [blob.clone(), random.clone()]))?.env
+    assert london.fork == .London && london.prevrandao == Word.of(0x20000) && london.base_fee == Word.of(7)
+    assert txw_refusal(txw_older("London", "0x020000", [blob.clone()])) == "shape"
+}
