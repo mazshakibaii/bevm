@@ -90,6 +90,17 @@ impl Observer for Unwatched {
     fn watches() -> bool { false }
 }
 
+/// `tx_apply_on_demand` that shows the transaction to `o`, which changes nothing about it.
+///
+/// For a complete state provide `StateSource.Absent`, and for no precompiles `NativeBackend.Absent` with `Native.off()`.
+/// A transaction that is refused shows nothing. After `TxUnsupported`, forget what `o` saw: another run starts from the beginning.
+pub fn tx_apply_observed<O: Observer>(
+    tx: Tx, mut env: Env, mut native: Native, mut s: State, mut o: O
+) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported } {
+    let plan = txv_on_demand(tx, env, mut s, native.on)?
+    txt_observed(tx, plan, mut env, mut native, mut s, mut o)?
+}
+
 /// `run_newest` for an observer. The reference executes every instruction, so none goes by unseen.
 priv fn watch_newest<O: Observer>(
     mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, env: Env, limit: u64, mut native: Native

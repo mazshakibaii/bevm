@@ -1,0 +1,422 @@
+/// What an observer sees. Gas is summed by hand from the Yellow Paper and EIPs 150, 2929, 3541, 3860, 6780, 7708 and 8037.
+namespace bevm
+
+/// Every event as a line of text.
+priv struct Seen {
+    lines: Vec<str>
+    /// The instructions, which `lines` leaves out.
+    steps: Vec<str>
+    /// The last account that a SELFDESTRUCT or a start named, in full.
+    to: Word
+}
+
+/// The last two bytes, which are enough for every address here.
+priv fn ob_word(w: Word) -> str {
+    let bytes: Vec<u8> = []
+    w.push_to(mut bytes)
+    std.enc.hex_str(bytes[30..])
+}
+
+impl Observer for Seen {
+    fn step(mut o: Seen, at: Step) {
+        let words = ""
+        for w in at.frame.stack { words.push(" ${ob_word(w)}") }
+        o.steps.push("${at.depth} ${ob_word(at.ctx.address)} pc=${at.frame.pc} op=${at.op} gas=${at.frame.gas} memory=${at.frame.memory.len()} stack=$words")
+        assert at.op == at.frame.opcode(at.code)
+    }
+    fn start(mut o: Seen, call: CallStart, input: [u8]) {
+        o.to = call.to
+        o.lines.push("${call.depth} start ${call.op} ${ob_word(call.from)} ${ob_word(call.to)} value=${call.value.d} gas=${call.gas}+${call.state_gas} input=${input.len()}")
+    }
+    fn end(mut o: Seen, call: CallEnd, output: [u8]) {
+        let how = match call.ending {
+            .Halted { halt } => "${std.text.show(halt)["Halt.".len()..]}"
+            other => "${std.text.show(other)["Ending.".len()..]}"
+        }
+        o.lines.push("${call.depth} $how gas=${call.gas_left}+${call.state_gas} output=${output.len()}")
+        assert call.succeeded() == (how == "Stop" || how == "Return")
+    }
+    fn log(mut o: Seen, log: Log) { o.lines.push("log ${ob_word(log.address)} topics=${log.topics.len()}") }
+    fn selfdestruct(mut o: Seen, address: Word, to: Word, amount: Word) {
+        o.to = to
+        o.lines.push("selfdestruct ${ob_word(address)} ${ob_word(to)} ${amount.d}")
+    }
+}
+
+priv fn ob_new() -> Seen { Seen { lines: [], steps: [], to: Word.of(0) } }
+
+/// Run the transaction with an observer, and check that a run without one gives the same receipt, state and requests.
+priv fn ob_run(tx: Tx, fork: Fork, mut native: Native, mut s: State) -> Seen {
+    let o = Seen { lines: [], steps: [], to: Word.of(0) }
+    let t = s.clone()
+    let answers = Native { pending: .None, fault: false, on: native.on, in_process: false, answers: native.answers.clone() }
+    let env = so_env(fork)
+    let seen = try {
+        let r = provide { NativeBackend.Absent, StateSource.Absent } { tx_apply_observed(tx, mut env, mut native, mut s, mut o)? }
+        tx_accepted("${r.execution_gas} ${r.state_gas}", r, s)
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+    let plain = try {
+        let r = tx_apply_with(tx, mut env, mut answers, mut t)?
+        tx_accepted("${r.execution_gas} ${r.state_gas}", r, t)
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+    assert seen == plain && native.pending == answers.pending
+    assert s.journal.is_empty() && s.logs.is_empty()
+    move o
+}
+
+/// The target has nonce 1, a balance of 10 and `code`.
+priv fn ob_state(code: [u8]) -> State {
+    let s = txt_state(1000000000, [])
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 10, code)))
+    s
+}
+
+/// A call to the target with 100000 gas for its frame on Osaka.
+priv fn ob_osaka(mut s: State) -> Seen {
+    let native = Native.off()
+    ob_run(txt_tx(TXT_TARGET, 121000, 0), .Osaka, mut native, mut s)
+}
+
+/// Whether these are the lines.
+priv fn ob_is(lines: [str], expected: [str]) -> bool {
+    if lines.len() != expected.len() { return false }
+    for i in 0..lines.len() { if lines[i] != expected[i] { return false } }
+    true
+}
+
+test "each instruction is shown before it runs" {
+    // PUSH1 5, PUSH0, MSTORE, MSIZE and the STOP behind the code.
+    let s = ob_state([0x60, 5, 0x5f, 0x52, 0x59])
+    let o = ob_osaka(mut s)
+    assert ob_is(o.steps, [
+        "0 00aa pc=0 op=96 gas=100000 memory=0 stack="
+        "0 00aa pc=2 op=95 gas=99997 memory=0 stack= 0005"
+        "0 00aa pc=3 op=82 gas=99995 memory=0 stack= 0005 0000"
+        "0 00aa pc=4 op=89 gas=99989 memory=32 stack="
+        "0 00aa pc=5 op=0 gas=99987 memory=32 stack= 0020"
+    ])
+    assert ob_is(o.lines, ["0 start 241 005e 00aa value=0 gas=100000+0 input=0", "0 Stop gas=99987+0 output=0"])
+    // The one that fails is shown as well.
+    let t = ob_state([0x01])
+    let failed = ob_osaka(mut t)
+    assert ob_is(failed.steps, ["0 00aa pc=0 op=1 gas=100000 memory=0 stack="])
+    assert failed.lines[1] == "0 StackUnderflow gas=0+0 output=0"
+}
+
+test "the instructions of a call stand between its start and its end" {
+    let code: Vec<u8> = [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xbb, 0x60, 200, 0xfa]
+    let s = ob_state(code)
+    cl_account(mut s, 0xbb, 0, [0x5f])
+    let o = ob_osaka(mut s)
+    assert o.steps.len() == 10
+    // 8 + 6, then 2600 and the 200 that the callee gets.
+    assert o.steps[6] == "0 00aa pc=8 op=250 gas=99986 memory=0 stack= 0000 0000 0000 0000 00bb 00c8"
+    assert o.steps[7] == "1 00bb pc=0 op=95 gas=200 memory=0 stack="
+    assert o.steps[8] == "1 00bb pc=1 op=0 gas=198 memory=0 stack= 0000"
+    assert o.steps[9] == "0 00aa pc=9 op=0 gas=97384 memory=0 stack= 0001"
+}
+
+/// RETURN a MiB, which costs more than two million gas.
+priv const OB_HUNGRY: [u8; 6] = [0x62, 0x0f, 0xff, 0xff, 0x5f, 0xf3]
+
+/// What the target sees of a CALL to 0xbb with 65535 gas.
+priv fn ob_call(callee: [u8], end: str) -> bool {
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 4, 0, 0)
+    let s = ob_state(code)
+    cl_account(mut s, 0xbb, 1, callee)
+    let o = ob_osaka(mut s)
+    if o.lines.len() != 4 { return false }
+    ob_is(o.lines[1..3], ["1 start 241 00aa 00bb value=0 gas=65535+0 input=4", "1 $end"])
+}
+
+// Two tests for each table, because the VM engine has 64 MB for each.
+test "a frame that ends well or reverts is shown with its output" {
+    assert ob_call([], "Stop gas=65535+0 output=0")
+    assert ob_call([0x00], "Stop gas=65535+0 output=0")
+    // PUSH1 32, PUSH0 and 3 for a word of memory.
+    assert ob_call([0x60, 32, 0x5f, 0xf3], "Return gas=65527+0 output=32")
+    assert ob_call([0x60, 32, 0x5f, 0xfd], "Revert gas=65527+0 output=32")
+}
+
+test "a frame that fails is shown without its gas" {
+    assert ob_call([0xfe], "InvalidOpcode gas=0+0 output=0")
+    assert ob_call([0x01], "StackUnderflow gas=0+0 output=0")
+    assert ob_call([0x5f, 0x56], "InvalidJump gas=0+0 output=0")
+    assert ob_call(OB_HUNGRY, "OutOfGas gas=0+0 output=0")
+}
+
+test "each call opcode names the two accounts and its value" {
+    for (op, value) in [(0xf1u8, 1u64), (0xf2, 1), (0xf4, 0), (0xfa, 0)] {
+        let code: Vec<u8> = []
+        cl_call(mut code, op, 0xbb, 1, 0, 0, 0)
+        let s = ob_state(code)
+        cl_account(mut s, 0xbb, 1, [0x00])
+        // The value brings a stipend of 2300.
+        let gas = 65535 + 2300 * value
+        assert ob_osaka(mut s).lines[1] == "1 start $op 00aa 00bb value=$value gas=$gas+0 input=0"
+    }
+}
+
+test "a call that never starts still has a start and an end" {
+    // The target has 10.
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 11, 0, 0, 0)
+    cl_call(mut code, 0xf1, 0xbb, 10, 0, 0, 0)
+    let s = ob_state(code)
+    cl_account(mut s, 0xbb, 1, [0x00])
+    let o = ob_osaka(mut s)
+    assert ob_is(o.lines[1..5], [
+        "1 start 241 00aa 00bb value=11 gas=67835+0 input=0"
+        "1 NoBalance gas=67835+0 output=0"
+        "1 start 241 00aa 00bb value=10 gas=67835+0 input=0"
+        "1 Stop gas=67835+0 output=0"
+    ])
+}
+
+test "the call at the depth limit is shown, and every start has its end" {
+    let s = State.new(true)
+    // Call itself with all gas.
+    let code: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x30, 0x5a, 0xf1, 0x00]
+    cl_account(mut s, 0xaa, 1, code)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let native = Native.off()
+    let o = Depths { open: 0, deepest: 0, refused: 0 }
+    let done = provide { NativeBackend.Absent, StateSource.Absent } {
+        run_calls(Frame.new(10000000000000), .Osaka, code.to_vec(), ctx, env_at(10, []), CALL_HELD_LIMIT, mut native, mut s, mut o)
+    }
+    assert done.halt == Halt.Stop && o.open == 0 && o.deepest == 1025 && o.refused == 1025
+}
+
+/// The depths of the calls below the root, which this checks.
+@derive(Copy)
+priv struct Depths { open: u64, deepest: u64, refused: u64 }
+
+impl Observer for Depths {
+    fn step(mut o: Depths, at: Step) { assert at.depth == o.open }
+    fn start(mut o: Depths, call: CallStart, input: [u8]) {
+        o.open += 1
+        assert call.depth == o.open
+        o.deepest = std.num.max(o.deepest, call.depth)
+    }
+    fn end(mut o: Depths, call: CallEnd, output: [u8]) {
+        assert call.depth == o.open
+        if call.ending is .TooDeep { o.refused += call.depth }
+        o.open -= 1
+    }
+}
+
+/// What the target sees of `op` with `init` and `value`. The new account is at `made`. A frame of 279000 pays 20 before CREATE and
+/// 32002 for it. 63 of 64 parts of the 246978 that are left are 243119.
+priv fn ob_create(init: [u8], value: u8, nonce: u64, taken: bool, end: str) -> bool {
+    let s = txt_state(1000000000, [])
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(nonce, 10, co_code(0xf0, init, value))))
+    let made = create_address(Word.of(TXT_TARGET), nonce)
+    if taken { s.load_account(made, .Some(txt_account(1, 0, []))) }
+    let native = Native.off()
+    let o = ob_run(txt_tx(TXT_TARGET, 300000, 0), .Osaka, mut native, mut s)
+    if o.lines.len() != 4 || o.to != made { return false }
+    ob_is(o.lines[1..3], ["1 start 240 00aa ${ob_word(made)} value=$value gas=243119+0 input=${init.len()}", "1 $end"])
+}
+
+test "a creation that runs is shown with what it returns" {
+    // 16 for the init code and 200 for its byte.
+    assert ob_create(CO_DEPLOY, 1, 1, false, "Return gas=242903+0 output=1")
+    assert ob_create(CO_REVERT, 1, 1, false, "Revert gas=243103+0 output=1")
+    assert ob_create(OB_HUNGRY, 1, 1, false, "OutOfGas gas=0+0 output=0")
+    // 8192 bytes of code cost 1638400, and code cannot start with 0xef.
+    assert ob_create([0x61, 0x20, 0, 0x5f, 0xf3], 0, 1, false, "OutOfGas gas=0+0 output=0")
+    assert ob_create([0x60, 0xef, 0x5f, 0x53, 0x60, 1, 0x5f, 0xf3], 0, 1, false, "InvalidOpcode gas=0+0 output=0")
+}
+
+test "a creation that never runs is shown with the reason" {
+    assert ob_create(CO_DEPLOY, 11, 1, false, "NoBalance gas=243119+0 output=0")
+    assert ob_create(CO_DEPLOY, 0, std.u64.MAX, false, "NonceLimit gas=243119+0 output=0")
+    assert ob_create(CO_DEPLOY, 0, 1, true, "AddressTaken gas=0+0 output=0")
+}
+
+test "a precompile has a start and an end and no instructions" {
+    for (to, pre, depth, from, gas) in [(TXT_TARGET, 1u64, 1u64, "00aa", 65535u64), (4, 0, 0, "005e", 100000)] {
+        for (result, end) in [
+            (Option.Some(NativeResult.Done { gas_used: 15, output: [7] }), "Return gas=${gas - 15}+0 output=1")
+            (.Some(.Halted), "OutOfGas gas=0+0 output=0")
+            (.None, "Unsupported")
+        ] {
+            let code: Vec<u8> = []
+            cl_call(mut code, 0xf1, 4, 0, 0, 0, 0)
+            let s = ob_state(code)
+            let native = Native.with_answers([])
+            if result is .Some(known) { native = nc_answer(4, gas, [], known.clone()) }
+            let o = ob_run(txt_tx(to, 121000, 0), .Osaka, mut native, mut s)
+            assert o.lines[pre] == "$depth start 241 $from 0004 value=0 gas=$gas+0 input=0"
+            // Without an answer everything stops, so all that is open ends.
+            assert o.lines.len() == 2 * depth + 2 && o.lines[pre + 1].starts_with("$depth $end")
+            if depth == 1 { assert o.lines[3].starts_with(if end == "Unsupported" { "0 Unsupported" } else { "0 Stop" }) }
+            assert o.steps.len() == (if depth == 0 { 0 } else if end == "Unsupported" { 8 } else { 9 })
+        }
+    }
+}
+
+test "an unsupported stop ends every open call from the inside out" {
+    // BLOCKHASH of a hash that the environment does not have, two calls down.
+    let outer: Vec<u8> = []
+    cl_call(mut outer, 0xf1, 0xbb, 0, 0, 0, 0)
+    let s = ob_state(outer)
+    let middle: Vec<u8> = []
+    cl_call(mut middle, 0xf4, 0xdd, 0, 0, 0, 0)
+    cl_account(mut s, 0xbb, 1, middle)
+    cl_account(mut s, 0xdd, 0, [0x60, 9, 0x40])
+    let o = ob_osaka(mut s)
+    assert ob_is(o.lines[3..], [
+        "2 Unsupported { op: 64 } gas=0+0 output=0", "1 Unsupported { op: 64 } gas=0+0 output=0"
+        "0 Unsupported { op: 64 } gas=0+0 output=0"
+    ])
+}
+
+test "a call past the memory limit of this engine ends as well" {
+    let s = State.new(true)
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    let native = Native.off()
+    let o = Seen { lines: [], steps: [], to: Word.of(0) }
+    let done = provide { NativeBackend.Absent, StateSource.Absent } {
+        run_calls(Frame.new(100000), .Osaka, move code, ctx, env_at(10, []), 31, mut native, mut s, mut o)
+    }
+    assert done.halt == Halt.Unsupported { op: 0xf1 }
+    assert o.lines.len() == 2 && o.lines[1] == "1 Unsupported { op: 241 } gas=0+0 output=0"
+}
+
+test "a creation transaction is shown as a creation" {
+    for (init, taken, end) in [
+        (CO_DEPLOY, false, "Return gas=99784+0 output=1"), (CO_REVERT, false, "Revert gas=99984+0 output=1")
+        (CO_DEPLOY, true, "AddressTaken gas=0+0 output=0")
+    ] {
+        let s = txt_state(1000000000, [])
+        if taken { s.load_account(crt_word(TXT_CREATED), .Some(txt_account(1, 0, []))) }
+        let native = Native.off()
+        // 21000 + 32000 + 2, and 7 * 16 + 4 for the init code.
+        let o = ob_run(txt_creation(153002 + 128, 5, init.to_vec()), .Osaka, mut native, mut s)
+        assert o.to == crt_word(TXT_CREATED)
+        assert ob_is(o.lines, ["0 start 240 005e 87e1 value=5 gas=100000+0 input=8", "0 $end"])
+        assert o.steps.len() == (if taken { 0 } else { 6 })
+    }
+}
+
+test "a transaction without code to run has a start and an end" {
+    let s = ob_state([])
+    assert ob_is(ob_osaka(mut s).lines, ["0 start 241 005e 00aa value=0 gas=100000+0 input=0", "0 Stop gas=100000+0 output=0"])
+    // One that is refused shows nothing.
+    let tx = txt_tx(TXT_TARGET, 121000, 0)
+    tx.nonce = 9
+    let native = Native.off()
+    assert ob_run(tx, .Osaka, mut native, mut s).lines.is_empty()
+}
+
+test "logs and selfdestructs are shown as they happen" {
+    // The target gets 3, sends 1 to 0xbb, which logs and reverts, logs, and then destroys itself.
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 1, 0, 0, 0)
+    cl_then(mut code, [0x5f, 0x5f, 0x5f, 0xa1, 0x60, 0xbb, 0xff])
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let s = ob_state(code)
+        cl_account(mut s, 0xbb, 1, [0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0xfd])
+        let native = Native.off()
+        let o = ob_run(txt_tx(TXT_TARGET, 200000, 3), fork, mut native, mut s)
+        let short: Vec<str> = []
+        for line in o.lines { short.push(if line.starts_with("log") || line.starts_with("self") { line.clone() } else { "${line[..8]}" }) }
+        if fork == .Osaka {
+            assert ob_is(short, [
+                "0 start ", "1 start ", "log 00bb topics=0", "1 Revert", "log 00aa topics=1", "selfdestruct 00aa 00bb 13", "0 Stop g"
+            ])
+        } else {
+            // EIP-7708 logs each transfer, from the system address.
+            assert ob_is(short, [
+                "0 start ", "log fffe topics=3", "1 start ", "log fffe topics=3", "log 00bb topics=0", "1 Revert"
+                "log 00aa topics=1", "log fffe topics=3", "selfdestruct 00aa 00bb 13", "0 Stop g"
+            ])
+        }
+    }
+}
+
+test "a selfdestruct is shown only if it succeeds, with a clean address" {
+    // NOT 0 has all bits set, and an address only 160.
+    let s = ob_state([0x5f, 0x19, 0xff])
+    let o = ob_osaka(mut s)
+    let max = std.u64.MAX
+    assert o.lines[1] == "selfdestruct 00aa ffff 10" && o.to == Word { a: 0, b: 0xffffffff, c: max, d: max }
+    // In a static call, and without a beneficiary.
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xfa, 0xbb, 0, 0, 0, 0)
+    code.push(0xff)
+    let t = ob_state(code[..code.len() - 1])
+    cl_account(mut t, 0xbb, 1, [0x5f, 0xff])
+    assert ob_osaka(mut t).lines[2] == "1 StaticViolation gas=0+0 output=0"
+    let u = ob_state([0xff])
+    assert ob_osaka(mut u).lines[1] == "0 StackUnderflow gas=0+0 output=0"
+}
+
+test "value to a precompile shows its log only if the precompile works" {
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 4, 1, 0, 0, 0)
+    for halted in [true, false] {
+        let s = ob_state(code)
+        // The account exists, so it costs no state gas.
+        cl_account(mut s, 4, 1, [])
+        let native = nc_answer(4, 67835, [], if halted { .Halted } else { .Done { gas_used: 15, output: [] } })
+        let o = ob_run(txt_tx(TXT_TARGET, 200000, 0), .Amsterdam, mut native, mut s)
+        assert o.lines.len() == (if halted { 4 } else { 5 })
+        if halted { assert o.lines[2] == "1 OutOfGas gas=0+0 output=0" } else {
+            assert o.lines[2] == "log fffe topics=3" && o.lines[3] == "1 Return gas=67820+0 output=0"
+        }
+    }
+}
+
+test "an Amsterdam transaction shows its state gas" {
+    // 17000000 - 2^24 for state, and 97920 of it for a slot. 15000 are intrinsic, and the store costs 12105.
+    let s = ta_state(SG_SET)
+    let native = Native.off()
+    let o = ob_run(txt_tx(TXT_TARGET, TA_BOTH, 0), .Amsterdam, mut native, mut s)
+    assert ob_is(o.lines, [
+        "0 start 241 005e 00aa value=0 gas=16762216+222784 input=0", "0 Stop gas=16750111+124864 output=0"
+    ])
+}
+
+test "a transaction that cannot pay for its start shows nothing" {
+    // An Amsterdam transfer of value to a new account needs 183600 of state gas before the call starts.
+    let s = ta_state([])
+    let native = Native.off()
+    let o = ob_run(txt_tx(0xdd, 100000, 1), .Amsterdam, mut native, mut s)
+    assert o.lines.is_empty() && o.steps.is_empty()
+}
+
+/// The accounts of state_source_tests.blood.
+priv layer StateSource.Small: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } { so_account(address) }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } { so_slot(address, slot.d) }
+    fn has_storage(address: Word) -> bool fails { Missing } { address == so_taken() }
+    fn block_hash(number: u64) -> Word fails { Missing } { Word.of(0xb10c) }
+}
+
+test "an observer works with state on demand" {
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let s = State.new(false)
+        let env = so_env(fork)
+        let native = Native.off()
+        let o = Seen { lines: [], steps: [], to: Word.of(0) }
+        let r = provide { NativeBackend.Absent, StateSource.Small } {
+            tx_apply_observed(so_tx(fork), mut env, mut native, mut s, mut o)?
+        }
+        let t = State.new(false)
+        let plain = provide { StateSource.Small } { so_run(so_tx(fork), mut env, mut t)? }
+        assert tx_accepted("", r, s) == tx_accepted("", plain, t) && so_knows_only(s, so_needed())
+        // The transaction, two calls to 0xbb that each make a call and a creation, a call to the authority, a creation and a log.
+        assert r.success && o.lines.len() == 2 * 9 + 1
+    }
+}
