@@ -167,6 +167,7 @@ priv fn watch_call<O: Observer>(
     }
     watch_logs(mut o, s, logs)
     if suspended.len() == depth { return }
+    if fork < .Paris && refused.is_none() && request.target == Word.of(3) && (request.op == 0xf1 || request.op == 0xfa) { touch_ripemd(mut s) }
     // It has already pushed the result and given back the gas, which a failure adds nothing to but the price of the account.
     let success = run.frame.stack[run.frame.stack.len() - 1] == Word.of(1)
     let ran: Halt = if !success { .OutOfGas } else if is_precompile(fork, request.target) { .Return } else { .Stop }

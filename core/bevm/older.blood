@@ -86,6 +86,7 @@ priv fn older_selfdestruct(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, m
         // An account that names itself burns its balance.
         if to == ctx.address { set_balance(to, zero, op, mut s)? }
     }
+    if to == Word.of(3) { touch_ripemd(mut s) }
     // EIP-3529 ended the refund.
     if fork < .London && !s.destroyed.contains(ctx.address) { s.add_refund(24000) }
     mark_destroyed(mut s, ctx.address)

@@ -76,7 +76,7 @@ priv fn txo_clear(tx: Tx, env: Env, success: bool, mut s: State) needs { StateSo
     txt_clear_empty(mut s, env.beneficiary)?
     if !success { return }
     if tx.to is .Some(to) { txt_clear_empty(mut s, to)? }
-    // Mainnet deleted this one in block 2675119 although the call to it had failed, and the specification keeps that for every call.
+    // Mainnet deleted this one in block 2675119 although the call to it had failed. The specification keeps that.
     if has_touched_ripemd(s) { txt_clear_empty(mut s, Word.of(3))? }
     for i in 0..s.touched.len() {
         let address = s.touched.items_view()[i]

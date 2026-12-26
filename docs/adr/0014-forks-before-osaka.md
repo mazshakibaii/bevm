@@ -31,7 +31,6 @@ The rules were read from the execution specification, one step at a time. Most d
 
 - A frame before Cancun runs slower, because it has no fast path. A second copy of the loop could fix that, once somebody needs those forks to be fast.
 - `Fork` has 12 new variants. A caller that matches on every variant without `_` has to add them.
-- A touch of account 3 is remembered however many callers fail around it, as on mainnet. The specification forgets it if a call to it succeeds and its caller then fails.
 - A fork before Berlin has no warm addresses. The sets in `State` may still fill up, but no price reads them.
 - EIP-7610 lets storage block a creation on every fork, as the EIP says. The specification destroys that storage instead, also in Osaka. No case of the corpora depends on it. Mainnet has a few such accounts, and nobody can create a contract at one without a hash collision.
 - The hash of a block that the caller doesn't supply is still `Unsupported`, also for block 0.

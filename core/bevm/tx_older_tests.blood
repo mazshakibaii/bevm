@@ -135,14 +135,23 @@ test "init code has a price and a limit since Shanghai (EIP-3860)" {
 }
 
 /// Run a call of `code` on a state where 3, 0xdd and the beneficiary are empty accounts, and return whether it succeeded and which are left.
-priv fn txo_empties(fork: Fork, code: [u8]) -> (bool, bool, bool, bool) fails { TxUnsupported, Missing } {
+priv fn txo_empties(fork: Fork, code: [u8]) -> (bool, bool, bool, bool) fails { TxUnsupported, Missing } { txo_nested(fork, code, [])? }
+
+priv const TXO_NESTED: u64 = 0xee
+priv const TXO_ENDS: u64 = 0xef
+
+/// `txo_empties` with a contract at `TXO_NESTED` that has 1 wei.
+priv fn txo_nested(fork: Fork, code: [u8], nested: [u8]) -> (bool, bool, bool, bool) fails { TxUnsupported, Missing } {
     let env = txt_env(TXT_BENEFICIARY)
     env.fork = fork
     let s = txt_state(100000000, code)
     for address in [3u64, 0xdd, TXT_BENEFICIARY] { s.load_account(Word.of(address), .Some(txt_account(0, 0, []))) }
     let plan = txt_plan(21000, 0)
     plan.tip = Word.of(0)
-    let native = Native.with_answers([])
+    s.load_account(Word.of(TXO_NESTED), .Some(txt_account(1, 1, nested)))
+    // It sends its balance, if it has one, to account 3 and is gone.
+    s.load_account(Word.of(TXO_ENDS), .Some(txt_account(1, 0, [0x60, 3, 0xff])))
+    let native = nc_answer(3, NATIVE_UNPRICED, [], .Done { gas_used: 0, output: Vec.filled(32, 0u8) })
     let r = tx_transition_with(txt_tx(TXT_TARGET, 1000000, 0), plan, mut env, mut native, mut s)?
     (
         r.success, s.account(Word.of(3))?.is_some(), s.account(Word.of(0xdd))?.is_some()
@@ -164,6 +173,35 @@ test "a transaction deletes the empty accounts it touched, and RIPEMD-160 even a
     assert txo_empties(.Paris, txo_touching(0))?.1
     // A failed transaction touches nothing, but its beneficiary still gets the fee, which is zero.
     assert txo_empties(.London, txo_touching(0xfe))? == (false, true, true, false)
+}
+
+/// CALL to `to` with `size` bytes of input, `value` and `gas`.
+priv fn txo_call(size: [u8], value: u8, to: u8, gas: [u8], last: u8) -> Vec<u8> {
+    let code: Vec<u8> = [0x60, 0, 0x60, 0, 0x61]
+    code.push_bytes(size)
+    code.push_bytes([0x60, 0, 0x60, value, 0x60, to, 0x61])
+    code.push_bytes(gas)
+    code.push_bytes([0xf1, last])
+    code
+}
+
+test "RIPEMD-160 stays touched if it was empty when the call to it ended, whatever fails later" {
+    let outer = txo_call([0, 0], 0, 0xee, [0xff, 0xff], 0)
+    // Whether account 3 is left. Its call costs 600 and 120 a word, and value adds 2300 gas.
+    for (nested, left) in [
+        (txo_call([0, 0], 0, 3, [2, 0x58], 0xfe), false), (txo_call([0, 0], 0, 3, [2, 0x57], 0xfe), false)
+        // With its new balance it isn't empty, so nothing remembers it.
+        (txo_call([0, 0], 1, 3, [0, 0], 0xfe), true)
+        // 17 words cost 2640. The failure takes the value back.
+        (txo_call([2, 0x20], 1, 3, [0, 0], 0xfe), false)
+        // A SELFDESTRUCT that names it touches it in the same way.
+        (txo_call([0, 0], 0, 0xef, [0xff, 0], 0xfe), false), (txo_call([0, 0], 1, 0xef, [0xff, 0], 0xfe), true)
+    ] {
+        for fork in [Fork.SpuriousDragon, .Istanbul, .Berlin, .London] {
+            assert txo_nested(fork, outer, nested)? == (true, left, true, false)
+        }
+        assert txo_nested(.Paris, outer, nested)?.1
+    }
 }
 
 test "a byte of data costs 68 before EIP-2028, and a creation 32000 more since EIP-2" {
