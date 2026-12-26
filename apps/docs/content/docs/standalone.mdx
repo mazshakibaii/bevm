@@ -47,7 +47,7 @@ The repository includes <Src path="standalone/example.jsonl">one synthetic trans
 
 `--chain-id` takes a decimal from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. The rules are those of the line's `fork` on every chain ID, so this does not add another chain's own rules. `fork` is a fork from `Frontier` to `Amsterdam`. All but `Osaka` need v0.2.0.
 
-`--blob-fraction` sets the update fraction that turns the excess blob gas into a price. Without it, each line uses its fork's own fraction: Osaka's original 5007716, or 11684671 on Amsterdam. For Osaka blocks on mainnet since 7 January 2026, use 11684671. The <Src path="docs/standalone.md">full guide</Src> lists the values in between.
+`--blob-fraction` sets the update fraction that turns the excess blob gas into a price. Without it, each line uses its fork's own fraction: 3338477 on Cancun, 5007716 on Prague and Osaka, or 11684671 on Amsterdam. For Osaka blocks on mainnet since 7 January 2026, use 11684671. The <Src path="docs/standalone.md">full guide</Src> lists the values in between.
 
 [Programs and wire formats](/programs#bevm-signed) describes the input and the replies.
 
