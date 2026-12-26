@@ -21,7 +21,7 @@ pub fn tx_transition_with(
 priv fn txt_transition(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
-    if env.fork != .Amsterdam { txv_fork(env)? }
+    txv_fork(env)?
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender

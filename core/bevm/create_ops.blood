@@ -35,7 +35,7 @@ priv fn create_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: Sta
     let size = pop(mut f)?
     let salt = if op == 0xf5 { pop(mut f)? } else { Word.of(0) }
     let split = fork == .Amsterdam
-    let longest = if split { AMSTERDAM_INIT_CODE_SIZE } else { MAX_INIT_CODE_SIZE }
+    let longest = if split { TXC_MAX_INIT_CODE } else { MAX_INIT_CODE_SIZE }
     if size != Word.of(size.d) || size.d > longest { fail Halt.OutOfGas }
     let word_gas = if op == 0xf5 { INIT_WORD_GAS + HASH_WORD_GAS } else { INIT_WORD_GAS }
     charge(mut f, (if split { AMSTERDAM_CREATE_GAS } else { CREATE_GAS }) + word_gas * ((size.d + 31) / 32))?

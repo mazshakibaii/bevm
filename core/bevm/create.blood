@@ -8,8 +8,6 @@ priv const AMSTERDAM_CODE_SIZE: u64 = 0x10000
 
 /// EIP-3860.
 priv const MAX_INIT_CODE_SIZE: u64 = 0xc000
-/// EIP-7954.
-priv const AMSTERDAM_INIT_CODE_SIZE: u64 = 0x20000
 
 /// The low 20 bytes of keccak(rlp([sender, nonce])).
 priv fn create_address(sender: Word, nonce: u64) -> Word {

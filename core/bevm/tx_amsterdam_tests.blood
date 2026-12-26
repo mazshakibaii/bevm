@@ -187,3 +187,12 @@ test "an Amsterdam plan above 2^24 of ordinary gas is refused" {
     assert txt_refusal(txt_tx(TXT_TARGET, TA_BOTH, 0), txt_plan(16777217, 0), mut env, mut s) == "gas limit below the plan"
     assert txt_has(s, TXT_SENDER, 4, Word.of(1000000000))
 }
+
+test "a transfer is validated and applied under Amsterdam's rules" {
+    // 12000 for the sender, 9000 to send value and 183600 for the new account.
+    let s = ta_state([])
+    let env = ta_env()
+    let r = tx_apply(txt_tx(TXT_TARGET, 300000, 100), mut env, mut s)?
+    assert r.success && [r.gas_used, r.execution_gas, r.state_gas] == [204600, 21000, 183600]
+    assert r.logs.len() == 1 && txt_has(s, TXT_TARGET, 0, Word.of(100))
+}

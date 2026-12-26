@@ -53,7 +53,7 @@ priv fn txv_shape(tx: Tx) fails { TxInvalid } {
 }
 
 priv fn txv_supported(tx: Tx, env: Env, s: State, native: bool) fails { TxUnsupported } {
-    if env.fork == .Prague { fail TxUnsupported { reason: "fork is not Osaka" } }
+    txv_fork(env)?
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
     if tx.to is .Some(to) {
         if !native && is_precompile(env.fork, to) { fail TxUnsupported { reason: "precompile target" } }
@@ -62,9 +62,9 @@ priv fn txv_supported(tx: Tx, env: Env, s: State, native: bool) fails { TxUnsupp
     if tx.to is .Some(to) { txv_known(s, to, "target")? }
 }
 
-/// The forks whose transactions run, for `tx_transition`. A half-built fork must not look like a result.
+/// Transactions run on Osaka and Amsterdam. A half-built fork must not look like a result.
 priv fn txv_fork(env: Env) fails { TxUnsupported } {
-    if env.fork != .Osaka { fail TxUnsupported { reason: "fork is not Osaka" } }
+    if env.fork == .Prague { fail TxUnsupported { reason: "fork is not Osaka" } }
 }
 
 /// EIP-3860: 2 gas for each word. The floor has no such part.
