@@ -55,6 +55,12 @@ priv fn txt_run(
     // A creation uses the nonce before the increment.
     let to = tx.to ?? create_address(tx.sender, sender.nonce)
     sender.nonce += 1
+    // Only a simulation adds ETH. See `TxSkip.balance`.
+    if plan.shortfall != Word.of(0) {
+        let funded = arith_add(sender.balance, plan.shortfall)
+        if word_below(funded, plan.shortfall) { fail TxUnsupported { reason: "balance overflow" } }
+        sender.balance = funded
+    }
     sender.balance = txt_less(sender.balance, txt_fee(tx.gas_limit, plan.gas_price)?)?
     sender.balance = txt_less(sender.balance, plan.blob_fee)?
     txt_store(mut s, tx.sender, sender)?

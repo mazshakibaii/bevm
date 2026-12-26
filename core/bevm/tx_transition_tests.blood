@@ -431,3 +431,20 @@ test "a creation that the engine cannot finish changes nothing" {
     let short = txt_refusal(txt_creation(60000, 5, []), txt_plan(53000, 21000), mut env, mut poor)
     assert short == "balance below the plan" && txt_has(poor, TXT_SENDER, 4, Word.of(600004))
 }
+
+/// 10 of 210100 are missing. The gas limit is spent whole, so the sender ends with nothing.
+test "the plan's shortfall is added before the sender pays" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let plan = txt_plan(21000, 21000)
+    plan.shortfall = Word.of(10)
+    let s = txt_state(210090, [])
+    let r = tx_transition(txt_tx(TXT_TARGET, 21000, 100), plan, mut env, mut s)?
+    assert r.success && r.gas_used == 21000 && txt_has(s, TXT_SENDER, 5, Word.of(0)) && txt_has(s, TXT_TARGET, 0, Word.of(100))
+    // A failure takes it back, and a sum over 256 bits is one.
+    let poor = txt_state(210089, [])
+    assert txt_refusal(txt_tx(TXT_TARGET, 21000, 100), plan, mut env, mut poor) == "balance below the plan"
+    assert txt_has(poor, TXT_SENDER, 4, Word.of(210089))
+    plan.shortfall = Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    assert txt_refusal(txt_tx(TXT_TARGET, 21000, 100), plan, mut env, mut poor) == "balance overflow"
+    assert txt_has(poor, TXT_SENDER, 4, Word.of(210089)) && poor.journal.is_empty()
+}
