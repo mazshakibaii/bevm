@@ -138,7 +138,8 @@ def batch(job):
     for again in (True, False):
         rows = [generate.row(c) for c in cases]
         results = engines.pairs(rows)
-        sample = [r for r in rows if args.judge and int(r["id"].split(":")[1]) % args.judge_every == 0]
+        # An id is SEED:NUMBER, or SEED:NUMBER:gas, and a seed may hold a colon.
+        sample = [r for r in rows if args.judge and int(r["id"][len(args.seed) + 1:].split(":")[0]) % args.judge_every == 0]
         for i, reply in (engines.ask(args.judge, sample) if sample else {}).items():
             sampled.append((i, *compare(results[i][2], reply, engines.reasons, "eels")))
         covered = answers(args.coverage, rows, args.timeout) if args.coverage else {}

@@ -177,6 +177,12 @@ print(int(sender["balance"], 16) <= g.U256, int(case["env"]["currentBaseFee"], 1
         known = self.fuzz(0, "--known", KNOWN, mode="lone")["outcomes"]["known"]
         self.assertEqual(known, {"total": known["total"], "account with only storage: gasUsed": known["total"]})
 
+    def test_a_seed_with_a_colon_still_asks_the_judge(self):
+        judge = self.commands()["revm"]
+        report = self.fuzz(0, "--seed", "a:b", "--judge", judge, "--judge-every", 20, "--edges", 1)
+        # Cases 0 and 20, and each again with another gas limit.
+        self.assertEqual((report["transactions"], report["eelsSample"]), (80, {"agrees": 4}))
+
     def test_a_difference_from_an_empty_account_3_has_its_own_name(self):
         differs = self.fuzz(1, "--fork", "Berlin", "--shrink", 0, mode="third")["outcomes"]["differs"]
         self.assertEqual(differs, {"total": differs["total"], "empty account 3: gasUsed": differs["total"]})
