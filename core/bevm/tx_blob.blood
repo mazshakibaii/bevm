@@ -1,4 +1,4 @@
-/// What EIP-4844 blobs cost, and which blob transactions Osaka and Amsterdam refuse.
+/// What EIP-4844 blobs cost, and which blob transactions are refused.
 namespace bevm
 
 /// 2^17 per blob.

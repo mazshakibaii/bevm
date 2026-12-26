@@ -11,11 +11,12 @@ python3 -B adapters/state/harness.py ~/sprint/osaka \
   --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" --check-roots ./eth-trie --out results.jsonl
 ```
 
-- The decoder sees `txbytes` only. The engine sees `id`, `fork`, `env`, `pre` and an explicit `tx` with the recovered sender. For types 0 and 1 the gas price fills both fee fields.
+- The decoder sees `txbytes` and `fork` only. The engine sees `id`, `fork`, `env`, `pre` and an explicit `tx` with the recovered sender. For types 0 and 1 the gas price fills both fee fields.
 - Type 3 adds `maxFeePerBlobGas` and `blobVersionedHashes`. Type 4 adds `authorizationList`, whose entries hold `chainId`, `address`, `nonce` and `authority`. The engine requires these fields for their type and refuses them for any other.
 - `authority` is the signer that `oracle.recover_authority` finds, or `0x` if the signature names none. Execution skips such a tuple and still charges for it. The signature itself is not sent.
+- Frontier accepts an `s` over half the group order, which the oracle refuses. The driver then recovers the sender from the other signature of the same message, with n - s and the other parity.
 - CALL, CALLCODE, DELEGATECALL and STATICCALL run and follow one EIP-7702 delegation. Creation transactions, CREATE, CREATE2 and SELFDESTRUCT run too. Calls to precompiles are `unsupported` unless `--engine` is the [native bridge](../../docs/precompiles.md).
-- Decoder refusals and bad signatures are `invalid`. An empty authorization list is reported only once the sender recovers, as in EELS. The type 3 network wrapper and forks other than Osaka and Amsterdam are `unsupported`. Decoded fields that differ from the bytes, or have a wrong width, are `error`.
+- Decoder refusals and bad signatures are `invalid`. An empty authorization list is reported only once the sender recovers, as in EELS. The type 3 network wrapper and names that are not a fork from Frontier to Amsterdam, such as `BPO1`, are `unsupported`. Decoded fields that differ from the bytes, or have a wrong width, are `error`.
 - Unknown input fields, a crash, a timeout, or a missing, extra or reordered reply exit 2 with no output. The [harness](README.md) scores that as `crash` for every case.
 - `--timeout` (25 s) applies to each program. Keep twice that under the harness timeout.
 - The decoder's replies carry no id. A swap of two decoded replies is an `error`, because they are checked against the bytes. A swap of two refusals would not be noticed.

@@ -22,7 +22,7 @@ Replies come in request order and are flushed one by one.
 |---|---|---|
 | `done` | `gasUsed`, `output` | Success. A failed ecrecover or P256VERIFY is `done` with output `0x`. |
 | `halted` | `reason` | Exceptional halt, out of gas included. The caller loses all the gas. |
-| `unsupported` | `reason` | Not an Osaka precompile, or input over 4 MiB. |
+| `unsupported` | `reason` | Not a precompile of any fork up to Osaka, or input over 4 MiB. |
 | `error` | `reason` | Host fault: fatal error, revert, gas used over gas, or panic. Never an EVM result. |
 
 Prices and limits are Osaka's. Before Osaka the engine charges for `0x01` to `0x08` itself and sends 2^64 - 1 as the gas. With that much, MODEXP has no limit on its lengths, and its `gasUsed` means nothing.

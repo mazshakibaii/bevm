@@ -5,7 +5,7 @@ Decode Ethereum transaction bytes, legacy and types 1 to 4. No hashing, sender r
     blood build eth_tx_cli.cli.main --release -o /tmp/tx
     /tmp/tx < transactions.jsonl
 
-Each input line is `{"txbytes":"0x..."}` with no other field. Each gives one output line:
+Each input line is `{"txbytes":"0x..."}`, also with a `"fork"` such as `"Berlin"` if its rules should decide. Other fields and names are refused. Each gives one output line:
 
 - `{"status":"decoded","type":0,...}` with `nonce`, `gasLimit`, `to`, `value`, `data`, `v`, `r`, `s` as raw hex. Zero and an empty `to` are `0x`. Typed transactions put the y parity in `v`.
 - `{"status":"invalid","error":"TransactionException.NAME"}`
@@ -31,6 +31,16 @@ Fields are read in order and the first fault wins. Signature and chain checks fo
 - **Access list** `RLP_INVALID_ACCESS_LIST_{ADDRESS,STORAGE}_TOO_{SHORT,LONG}`.
 - **Type 3** `TYPE_3_TX_ZERO_BLOBS`, `TYPE_3_TX_CONTRACT_CREATION`, `TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH`.
 - **Type 4** `TYPE_4_EMPTY_AUTHORIZATION_LIST` (after the chain and signature checks, but without sender recovery), `TYPE_4_TX_CONTRACT_CREATION`. `TYPE_4_INVALID_AUTHORIZATION_FORMAT` covers every tuple shape fault. `TYPE_4_INVALID_AUTHORITY_SIGNATURE` means only that parity is over one byte or r or s is over 32. Smaller bad signature values decode, because execution skips that tuple.
+
+## Older forks
+
+`eth_tx.decode_with(raw, chain_id, rules)` takes what a fork allows. `decode` and `decode_on` use `eth_tx.LATEST`, which holds since Prague.
+
+| Rule | Changes |
+|---|---|
+| `newest_type` | 0 before Berlin, then 1, 2 from London, 3 from Cancun and 4 from Prague. A later type is `TYPE_n_TX_PRE_FORK`, whatever its fields hold |
+| `names_chain` | False before Spurious Dragon. A legacy `v` other than 27 or 28 is then `INVALID_SIGNATURE_VRS` |
+| `high_s` | True on Frontier only, where `s` goes up to n-1 |
 
 ## Deviations and limits
 

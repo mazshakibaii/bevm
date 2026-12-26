@@ -1,6 +1,6 @@
 # bevm_pure
 
-Osaka precompiles for BEVM in Blood alone: `0x02` SHA-256, `0x03` RIPEMD-160, `0x04` identity, `0x05` MODEXP and `0x09` BLAKE2 F. Nothing is linked. A call to any other precompile is a host fault, never an Ethereum result. [ADR 0008](../../docs/adr/0008-pure-blood-precompiles.md) says why it is a package of its own.
+Precompiles for BEVM on every fork, in Blood alone: `0x02` SHA-256, `0x03` RIPEMD-160, `0x04` identity, `0x05` MODEXP and `0x09` BLAKE2 F. Nothing is linked. A call to any other precompile is a host fault, never an Ethereum result. [ADR 0008](../../docs/adr/0008-pure-blood-precompiles.md) says why it is a package of its own.
 
 **Nobody has reviewed this arithmetic, and it is not constant-time. Use it for public data only.**
 
