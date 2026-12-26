@@ -25,7 +25,7 @@ impl bevm.Observer for Counts {
         o.ends += 1
         o.open -= 1
         assert o.open == call.depth
-        if o.print { o.events.push("end ${call.depth} ${call.succeeded()} ${call.gas_left} ${call.state_gas}\n") }
+        if o.print { o.events.push("end ${call.depth} ${call.succeeded()} ${call.gas_left} ${call.state_gas} ${call.ending}\n") }
     }
     fn log(mut o: Counts, log: bevm.Log) {
         o.logs += 1
@@ -33,7 +33,7 @@ impl bevm.Observer for Counts {
     }
     fn selfdestruct(mut o: Counts, address: bevm.Word, to: bevm.Word, amount: bevm.Word) {
         o.destructs += 1
-        if o.print { o.events.push("selfdestruct\n") }
+        if o.print { o.events.push("selfdestruct ${if to == address { "to itself" } else if amount == bevm.Word.of(0) { "of nothing" } else { "of value" }}\n") }
     }
 }
 

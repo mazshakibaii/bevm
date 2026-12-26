@@ -9,8 +9,9 @@ work=$(cd "$1" && pwd)
 bash "$root/standalone/build.sh" "$work/bevm-signed"
 cp -r "$root/adapters/state/revm" "$work/revm"
 python3 -B "$here/tracer.py" "$work/revm/src/main.rs"
-CARGO_TARGET_DIR="$work/target" cargo build --release --locked -j "${JOBS:-2}" --manifest-path "$work/revm/Cargo.toml"
-cp "$work/target/release/state-reference" "$work/revm-observe"
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$work/target}
+cargo build --release --locked -j "${JOBS:-2}" --manifest-path "$work/revm/Cargo.toml"
+cp "$CARGO_TARGET_DIR/release/state-reference" "$work/revm-observe"
 (
   . "$root/standalone/direct/env.sh"
   bash "$root/standalone/direct/workspace.sh" "$work/ws"

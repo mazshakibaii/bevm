@@ -64,7 +64,8 @@ impl<CTX: ContextTr> Inspector<CTX> for Counts {
     ("        let result = panic", "        COUNTS.set(Counts::new());\n        let result = panic"),
     ('''        writeln!(out, "{record}")?;''',
      '''        let c = COUNTS.replace(Counts::new());
-        writeln!(out, "{} {} {} {} {} {} {} {}", record["id"].as_str().unwrap_or("?"), c.steps, c.hash, c.state, c.starts, c.ends, c.logs, c.destructs)?;'''),
+        writeln!(out, "{} {} {} {} {} {} {} {}", record["id"].as_str().unwrap_or("?"), c.steps, c.hash, c.state, c.starts, c.ends, c.logs, c.destructs)?;
+        out.flush()?;'''),
 ]
 path = sys.argv[1]
 text = open(path).read()
