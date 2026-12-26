@@ -54,7 +54,7 @@ provide { bevm.NativeBackend.Absent, bevm.StateSource.Demo } {
 - **Each value is asked for once** and stays in the `State`, so later transactions on it don't ask again. Anything you loaded first is never asked for.
 - **Answer with the state before the first transaction on that `State`.** The engine keeps later changes itself.
 - **`.None` means the account doesn't exist.** `fail bevm.Missing {}` means that your read failed. The transaction is then `TxUnsupported` and changes nothing, so you can run it again. Note the failure yourself, because `TxUnsupported` doesn't name the cause.
-- **`SELFDESTRUCT` can delete a contract whose storage you still have**, on forks before Cancun. The engine stops asking you for that storage. When you write the result back, first remove every old slot of each address for which `state.is_wiped(address)` is true. Then write `accounts` and `storage`.
+- **A transaction can delete an account whose storage you still have.** `SELFDESTRUCT` does so before Cancun, and EIP-161 with an empty account before Paris. The engine stops asking you for that storage. When you write the result back, first remove every old slot of each address for which `state.is_wiped(address)` is true. Then write `accounts` and `storage`.
 
 <Src path="docs/adr/0013-state-on-demand.md">ADR 0013</Src> has the design and the exact order of questions.
 
@@ -66,7 +66,7 @@ provide { bevm.NativeBackend.Absent, bevm.StateSource.Demo } {
 | `set_account(address, account)` | Journaled write. `.None` deletes | `Missing` |
 | `slot(key)` | `Slot` with `original` and `current` | `Missing` |
 | `set_slot(key, value)` | Journaled write of `current` | `Missing` |
-| `is_wiped(address)` | Whether a transaction on this `State` deleted the account with `SELFDESTRUCT`. It can exist again | |
+| `is_wiped(address)` | Whether a transaction on this `State` deleted the account and its storage. It can exist again | |
 | `transient_get(key)`, `transient_set(key, value)` | EIP-1153 storage | |
 | `warm_account(address)`, `warm_slot(key)` | Marks warm. Returns a `bool` for the EIP-2929 charge | |
 | `touch(address)` | Adds to the EIP-161 set | |

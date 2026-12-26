@@ -2,7 +2,7 @@
 
 **Question.** Does BEVM pass every `state_test` that the pinned EELS release has for the 13 forks from Frontier to Prague, through both programs, and does Osaka stay as it was?
 
-**Answer.** `bevm-tx` and `bevm-signed` each pass **51,976 of 51,988**. The other 12 are `unsupported`, because the test doesn't publish a value that it reads. None fails. Osaka still passes 14,664 of 14,664 and Amsterdam 16,907 of 16,907, and Osaka runs fewer instructions than before. This is a result on frozen single transactions. It is not a claim about blocks.
+**Answer.** `bevm-tx` and `bevm-signed` each pass **51,976 of 51,988**. The other 12 are `unsupported`, because the test doesn't publish a value that it reads. None fails. Osaka still passes 14,664 of 14,664 and Amsterdam 16,907 of 16,907, and Osaka runs at most 0.2% more instructions than before. This is a result on frozen single transactions. It is not a claim about blocks.
 
 ## Results
 
@@ -31,16 +31,16 @@ Of the cases that pass, 49,456 are accepted transactions and 2,520 are refused f
 
 **REVM passes 51,971.** The five more here are two gas prices above 128 bits, and three transactions without a recipient whose refusal the REVM adapter can't name. None of them is a wrong result from REVM.
 
-## Osaka pays nothing
+## Osaka pays almost nothing
 
-Instructions for each iteration, counted with callgrind on the same four workloads. The limit is the count before this work.
+Instructions for each iteration, counted with callgrind on the same four workloads. Before is `fe2926a`, which this work starts from.
 
-| Workload | Limit | Now |
+| Workload | Before | Now |
 |---|---:|---:|
-| eth | 12,124 | 12,051 |
-| transfer | 40,469 | 40,256 |
-| swap | 177,094 | 176,437 |
-| block | 12,987,209 | 12,946,013 |
+| eth | 11,999 | 12,017 |
+| transfer | 40,366 | 40,290 |
+| swap | 177,384 | 177,079 |
+| block | 13,022,644 | 12,994,731 |
 
 ## Beyond the corpora
 
@@ -112,6 +112,12 @@ After the fix, a program ran a sequence for each of the 51,988 cases: its transa
 | After it | 51,988 | 42,642 | 1,880 | 0 | 0 |
 
 The four are on Berlin, London, Paris and Shanghai. The state that is loaded first is the reference here, and the corpora check only its first transaction. The program isn't in the repository, and CI doesn't repeat the run. The tests in [`state_wiped_tests.blood`](../../core/bevm/state_wiped_tests.blood) keep the case itself.
+
+### Empty accounts with storage
+
+The second review of #112 found the same fault where EIP-161 deletes an empty account. Before that EIP, a creation could leave storage at an address without nonce, balance or code. If such an account was deleted and then paid, its storage came back.
+
+After the fix, 6,000 generated worlds ran 3 to 7 transactions each on the 13 older forks, against EELS. They have such accounts, and contracts that are destroyed and created again. State was listed or from a source, each with and without records. All four gave the steps and the final state of EELS. The code before the fix, `c119dd8`, differed in 106 of the first 1,500. This program isn't in the repository either.
 
 ## Limits
 

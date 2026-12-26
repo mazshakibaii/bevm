@@ -34,7 +34,7 @@ Running again is what [ADR 0003](0003-precompiles-by-restart.md) does for precom
 - **Once for each value**, also if the frame that asked reverts. A state made with `State.new(true)` asks for nothing, because everything that it doesn't list is absent.
 - **The sender last.** The checks that need only the transaction and the block come first, so a transaction that they refuse asks for nothing. The target is asked for when it runs, not when the transaction is validated.
 - **Never before the gas is paid.** Each access is charged first on both forks. On Amsterdam, a transaction whose gas ends in its delegations doesn't ask for its target. A block access list depends on that.
-- **Not for what the engine can know.** The storage of an account created in the same transaction is zero. So is that of an account known to be absent, and of one that `SELFDESTRUCT` deleted.
+- **Not for what the engine can know.** The storage of an account created in the same transaction is zero. So is that of an account known to be absent, and of one that a transaction deleted.
 - **For a block hash, only if `Env.hashes` doesn't list it.**
 - **At the end, for the block's beneficiary**, and on Osaka for the beneficiary of a `SELFDESTRUCT` that had nothing to send. On Amsterdam the opcode asks for it, since [ADR 0016](0016-block-access-record.md).
 
@@ -44,5 +44,5 @@ Running again is what [ADR 0003](0003-precompiles-by-restart.md) does for precom
 - `tx_validate`, `execute_calls`, `execute_in` and `Frame.step_in` have no form with a source. They still report `Missing`.
 - `State` doesn't record which values a transaction read. A block access list also needs reads of values that were already loaded, so it has [its own record](0016-block-access-record.md).
 - The review of #110 changed `bevm-signed` to take all state from a source and ran the 14,664 Osaka and 16,907 Amsterdam cases. Every reply was the same as with the state loaded first, also when the source failed at each request in turn and the transaction ran again. That program isn't in the repository, and CI doesn't repeat the run.
-- Before Cancun, `SELFDESTRUCT` deletes a contract whose storage the source still has. `State` remembers those addresses, because a contract created there again would otherwise read its old slots. `State.is_wiped` tells the host, which can't see slots in `storage` that nobody read. The review of #112 found this, and [its report](../../evidence/older-forks-parity/report.md#state-from-a-source) has a run that checks it.
+- Before Cancun, `SELFDESTRUCT` deletes a contract whose storage the source still has. Before Paris, EIP-161 does the same to an empty account, which can have storage from a creation before that EIP. `State` remembers those addresses, because an account that exists there again would otherwise have its old slots. `State.is_wiped` tells the host, which can't see slots in `storage` that nobody read. The reviews of #112 found both, and [its report](../../evidence/older-forks-parity/report.md#state-from-a-source) has a run that checks it.
 - A source answers inside the transaction, so a slow one holds it up. It can't ask for several values at once.
