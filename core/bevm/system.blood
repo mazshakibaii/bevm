@@ -8,6 +8,9 @@ pub const SYSTEM_ADDRESS: Word = Word { a: 0, b: 0xffffffff, c: 0xffffffffffffff
 /// Gas of one system call. It does not count towards the block.
 pub const SYSTEM_CALL_GAS: u64 = 30000000
 
+/// EIP-8037: what an Amsterdam system call has for state on top of that, enough for 16 new slots.
+pub const SYSTEM_CALL_STATE_GAS: u64 = 16 * NEW_SLOT_STATE
+
 pub enum SystemCall {
     /// The target has no code, so nothing ran and nothing changed. EIP-2935 and EIP-4788 let the block go on.
     /// EIP-7002 and EIP-7251 make it invalid.
@@ -16,7 +19,7 @@ pub enum SystemCall {
     Ran { receipt: Receipt }
 }
 
-/// Call `target` with `data` as the system address, under the Osaka rules.
+/// Call `target` with `data` as the system address, under the rules of `env.fork`.
 ///
 /// Only the code that runs can change the accounts and storage, and a failed call changes neither. `env` is the same
 /// afterwards. A `TxUnsupported` leaves `s` as it was too. A precompile as the target is one.
@@ -41,16 +44,26 @@ pub fn system_call_direct(
     if is_precompile(env.fork, target) { fail TxUnsupported { reason: "precompile target" } }
     let code = txt_code(s, target)?
     if code.is_empty() { return .NoCode }
-    if delegation_target(code) is .Some(delegate) {
-        code = txt_code(s, delegate)?
-        // Unlike in a transaction, nothing else starts warm: not the target, the beneficiary or the precompiles.
-        let _ = s.warm_account(delegate)
+    let gas = SYSTEM_CALL_GAS
+    let reservoir: u64 = 0
+    let delegate = delegation_target(code)
+    if delegate is .Some(to) { code = txt_code(s, to)? }
+    if env.fork == .Amsterdam {
+        reservoir = SYSTEM_CALL_STATE_GAS
+        // As in a transaction, these start warm, and a delegate has its price.
+        set_warm_precompiles(mut s, true)
+        for address in [SYSTEM_ADDRESS, target, env.beneficiary] { let _ = s.warm_account(address) }
+        if delegate is .Some(to) { gas -= if s.warm_account(to) { cold_account_gas(env.fork) } else { WARM_GAS } }
+    } else if delegate is .Some(to) {
+        // On Osaka only the delegate starts warm.
+        let _ = s.warm_account(to)
     }
     let origin = std.mem.replace(mut env.origin, SYSTEM_ADDRESS)
     let gas_price = std.mem.replace(mut env.gas_price, env.base_fee)
     let blob_hashes = std.mem.take(mut env.blob_hashes)
     let ctx = CallContext { address: target, caller: SYSTEM_ADDRESS, value: Word.of(0), is_static: false }
-    let frame = Frame.with_buffers(SYSTEM_CALL_GAS, data.to_vec(), [])
+    let frame = Frame.with_buffers(gas, data.to_vec(), [])
+    frame.state_gas = StateGas.of(reservoir)
     let done = execute_owned(move frame, env.fork, move code, ctx, env, mut native, mut s)
     env.origin = origin
     env.gas_price = gas_price
@@ -61,5 +74,7 @@ pub fn system_call_direct(
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     let success = done.halt is .Stop | .Return
     let output: Vec<u8> = if done.halt is .Return | .Revert { move done.output } else { [] }
-    .Ran { receipt: Receipt { success, gas_used: SYSTEM_CALL_GAS - done.gas_left, output: move output, logs: move logs } }
+    let gas_used = SYSTEM_CALL_GAS + reservoir - done.gas_left - done.state_gas.left
+    let state_gas = (reservoir + done.state_gas.spilled).saturating_sub(done.state_gas.left)
+    .Ran { receipt: Receipt { success, gas_used, execution_gas: gas_used - state_gas, state_gas, output: move output, logs: move logs } }
 }

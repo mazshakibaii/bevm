@@ -15,9 +15,9 @@ What a call without code means depends on the contract. EIP-2935 and EIP-4788 sa
 
 | | EELS and BEVM | REVM at the pinned commit |
 |---|---|---|
-| Gas | 30,000,000 | 31,566,720 on every fork, because it adds Amsterdam's reserve for state |
+| Gas on Osaka | 30,000,000 | 31,566,720 on every fork, because it adds Amsterdam's reserve for state |
 | GASPRICE | The block's base fee | 0 |
-| Warm at the start | Only the delegate, if the target has an EIP-7702 delegation | The target too |
+| Warm at the start on Osaka | Only the delegate, if the target has an EIP-7702 delegation | The target too |
 
 - **Nothing happens at the end but the end.** EELS deletes no destroyed account after a system call, so an account that the call creates and destroys stays, with nonce 1. Warm entries, transient storage, logs and the refund are cleared, and the current values of slots become the original ones for the next transaction.
 - **`Env` is the same afterwards,** also after a success. `tx_apply` leaves its sender and gas price there, but the system address is no use to a host.
@@ -27,4 +27,4 @@ What a call without code means depends on the contract. EIP-2935 and EIP-4788 sa
 
 - A host gets `Receipt` for a call that ran, as for a transaction. Its `gas_used` has no refund taken off and does not count towards the block, and its logs do not belong in any receipt of the block.
 - A system contract that calls a precompile with more than 16,777,216 gas is unsupported, because a native request has the limit of a transaction. None of the four contracts calls one.
-- Amsterdam is refused, as [ADR 0009](0009-fork-in-the-environment.md) says. Its system calls have a separate allowance of gas for state.
+- **On Amsterdam EELS prepares a system call like a transaction.** The target, the system address, the beneficiary and the precompiles start warm, and a delegate costs 3000, or 100 if it is warm already. The call also has 1,566,720 of [state gas](0010-two-kinds-of-gas.md), enough for 16 new slots. `gas_used` is both kinds together.

@@ -301,8 +301,64 @@ test "missing data and engine limits give no result and change nothing" {
     assert sys_refusal(TXT_TARGET, mut env, mut s) == "opcode 0x54"
     assert sys_slot(s, 0)? == Word.of(5)
     assert sys_refusal(2, mut env, mut s) == "precompile target"
-    env.fork = .Amsterdam
+    env.fork = .Prague
     assert sys_refusal(TXT_TARGET, mut env, mut s) == "fork is not Osaka"
+}
+
+/// SSTORE(i, 1) for `count` new slots, then return GAS.
+priv fn sys_writer(count: u64) -> State {
+    let code: Vec<u8> = []
+    for i in 1..=count { for b in [0x60u8, 1, 0x60, i.to_u8(), 0x55] { code.push(b) } }
+    for b in sys_code("5a5f5260205ff3") { code.push(b) }
+    let s = sys_state(code)
+    for i in 1..=count { sys_load(mut s, i, Word.of(0)) }
+    s
+}
+
+test "an Amsterdam system call has state gas for 16 new slots, and takes the rest from its ordinary gas" {
+    let env = sys_env()
+    env.fork = .Amsterdam
+    // EIP-8038: 3 + 3 + 2100 + 10000 of ordinary gas for a slot, then 2 for GAS and 13 to return it.
+    // EIP-8037: 97920 of state gas for a slot.
+    let s = sys_writer(16)
+    let r = sys_run([], mut env, mut s)?
+    assert r.success && r.execution_gas == 193711 && r.state_gas == 1566720 && r.gas_used == 1760431
+    assert r.output == sys_bytes(Word.of(29806302))
+    s = sys_writer(17)
+    r = sys_run([], mut env, mut s)?
+    assert r.success && r.execution_gas == 205817 && r.state_gas == 1664640 && r.gas_used == 1870457
+    assert r.output == sys_bytes(Word.of(29696276))
+    // A failed call gives its state gas back. SSTORE(1, 1), then INVALID or REVERT(0, 0).
+    s = sys_state(sys_code("6001600155fe"))
+    sys_load(mut s, 1, Word.of(0))
+    r = sys_run([], mut env, mut s)?
+    assert !r.success && r.execution_gas == 30000000 && r.state_gas == 0 && r.gas_used == 30000000
+    s = sys_state(sys_code("60016001555f5ffd"))
+    sys_load(mut s, 1, Word.of(0))
+    r = sys_run([], mut env, mut s)?
+    assert !r.success && r.execution_gas == 12110 && r.state_gas == 0 && sys_slot(s, 1)? == Word.of(0)
+}
+
+test "an Amsterdam system call starts with the usual warm accounts and pays for its delegate" {
+    let env = sys_env()
+    env.fork = .Amsterdam
+    // BALANCE of ADDRESS, CALLER, COINBASE and the precompile at 2: 100 each when warm. 2 for each address but 3 for PUSH1.
+    let s = sys_state(sys_code("30315033315041315060023100"))
+    s.load_account(SYSTEM_ADDRESS, .None)
+    s.load_account(Word.of(TXT_BENEFICIARY), .None)
+    s.load_account(Word.of(2), .None)
+    let r = sys_run([], mut env, mut s)?
+    // 3 times 2 + 100 + 2 for POP, then 3 + 100.
+    assert r.success && r.gas_used == 415
+    // The delegation names 0xbb, whose code is one STOP: EIP-8038's 3000 for a cold account.
+    s = sys_state(sys_code("ef010000000000000000000000000000000000000000bb"))
+    s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x00])))
+    r = sys_run([], mut env, mut s)?
+    assert r.success && r.gas_used == 3000
+    // The beneficiary is warm already.
+    env.beneficiary = Word.of(0xbb)
+    r = sys_run([], mut env, mut s)?
+    assert r.success && r.gas_used == 100
 }
 
 /// SSTORE(0, 1), then return the 32 bytes that STATICCALL(4096, SHA-256, 0, 0, 0, 32) wrote.
