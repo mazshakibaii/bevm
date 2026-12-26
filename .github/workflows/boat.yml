@@ -67,8 +67,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
           DATA_KEPT: ${{ steps.data.outputs.cache-hit }}
           GH_TOKEN: ${{ github.token }}
-        # A pull request is checked out as a merge commit, and its first parent is the base. Pull requests can only read test data
-        # that a run on main kept, so main runs in full when it has none.
+        # A pull request is checked out as a merge commit, and its first parent is the base. A new pull request can only read test
+        # data that a run on main kept, so main runs in full when it has none.
         run: |
           if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
             bash tools/ci/scope.sh HEAD^1 HEAD

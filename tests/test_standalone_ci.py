@@ -324,6 +324,7 @@ class Workflow(unittest.TestCase):
 
     def test_what_decides_whether_the_native_run_is_needed(self):
         """The scripts have their own tests in test_ci.py. Here a `bash` answers false for either, and prints which one it was."""
+        self.assertIn("      native: ${{ steps.scope.outputs.native }}\n", self.jobs["scope"])
         step = next(s for s in self.jobs["scope"].split("      - name: ") if s.startswith("Decide"))
         script = textwrap.dedent(step.split("        run: |\n")[1])
         with tempfile.TemporaryDirectory() as temp:
