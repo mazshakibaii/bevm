@@ -48,7 +48,7 @@ A tag is what `blood pkg add github:mazshakibaii/bevm@vX.Y.Z --path core/bevm` i
    blood run
    ```
 
-6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides.
+6. **Update the example.** In a new pull request, copy `package.blood` and `package.lock` from there to `examples/embed` and update the install commands in the guides. In a last commit, set `sourceCommit` in [shared.ts](../apps/docs/src/lib/shared.ts) to the one before it, because the site links to the guides at that commit.
 
 If the run fails or is cancelled, check for the tag and the release as in step 5. If the tag exists, it stays, and only a missing release page is left for the owner to add. If not, nothing is published, and later merges don't publish it either. For a passing fault, such as a failed download, re-run the failed jobs, or the whole run if no job started. A cloud session isn't allowed to, so there the agent asks the owner to press **Re-run jobs** on the run's page. The owner's yes still holds, because the commit and notes are the same. Don't re-run it once a newer version is out. For anything else, start again with a pull request that fixes the cause and changes the notes.
 
