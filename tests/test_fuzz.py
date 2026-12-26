@@ -210,6 +210,22 @@ for fork in g.FORKS:
           max(int(c["env"].get("slotNumber", "0x0"), 16) for c in cases).bit_length() in range(33, 65))""")
         self.assertEqual(lines, ["Osaka False {False} False", "Amsterdam True {True} True"])
 
+    def test_no_fault_takes_a_number_below_zero(self):
+        # A transaction to its own sender costs 12000 on Amsterdam, and a fault may ask for 21000 less.
+        lines = self.script("""
+import random
+import generate as g
+own, least = g.hexed(g.address(1)), []
+for n in range(50):
+    tx = {"type": 0, "key": 1, "chainId": 1, "protected": True, "nonce": 0, "gasPrice": 0, "gasLimit": 12000, "to": own, "value": 0, "data": "0x"}
+    case, sender = {"id": "a", "fork": "Amsterdam", "env": {}, "pre": {}, "tx": tx}, {}
+    for fault in (g.fault_gas_low, g.fault_block_gas, g.fault_funds):
+        fault(random.Random(n), case, sender)
+    g.row(case)
+    least.append((tx["gasLimit"], case["env"]["currentGasLimit"], sender["balance"]))
+print(min(least))""")
+        self.assertEqual(lines, ["(0, '0x00', '0x00')"])
+
     def test_an_older_fork_needs_one_entry(self):
         # Berlin's opcodes, before BASEFEE, PUSH0, MCOPY and the rest. Every contract is compiled without them.
         lines = self.script("""

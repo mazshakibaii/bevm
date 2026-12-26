@@ -629,7 +629,7 @@ def fault_nonce_max(rng, case, sender):
 
 
 def fault_gas_low(rng, case, sender):
-    case["tx"]["gasLimit"] = max(intrinsic(case["tx"], case["fork"])) - rng.choice((1, 1, 500, 21000))
+    case["tx"]["gasLimit"] = max(0, max(intrinsic(case["tx"], case["fork"])) - rng.choice((1, 1, 500, 21000)))
 
 
 def fault_floor(rng, case, sender):
@@ -649,7 +649,7 @@ def fault_gas_cap(rng, case, sender):
 
 
 def fault_block_gas(rng, case, sender):
-    case["env"]["currentGasLimit"] = quantity(case["tx"]["gasLimit"] - 1)
+    case["env"]["currentGasLimit"] = quantity(max(0, case["tx"]["gasLimit"] - 1))
 
 
 def fault_fee(rng, case, sender):
@@ -663,7 +663,7 @@ def fault_priority(rng, case, sender):
 
 
 def fault_funds(rng, case, sender):
-    sender["balance"] = quantity(cost(case["tx"]) - 1)
+    sender["balance"] = quantity(max(0, cost(case["tx"]) - 1))
 
 
 def fault_sender_code(rng, case, sender):
