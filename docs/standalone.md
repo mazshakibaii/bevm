@@ -72,7 +72,7 @@ The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/
 If your project already depends on `bevm`, use the same tag or commit for both, because Blood refuses two versions of one package. `--allow-ffi` lets the package call its C functions. It needs no other permission:
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path standalone/bevm_native --allow-ffi
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path standalone/bevm_native --allow-ffi
 ```
 
 `package.lock` then pins the commit and a hash of every file, the archive included. Your `main` provides the libraries and runs a transaction:

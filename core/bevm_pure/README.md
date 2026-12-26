@@ -9,8 +9,8 @@ Osaka precompiles for BEVM in Blood alone: `0x02` SHA-256, `0x03` RIPEMD-160, `0
 Add `bevm` and `bevm_pure` from the same tag or commit. Blood refuses two different ones.
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm_pure
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm_pure
 ```
 
 Then, in `main` or a test:
