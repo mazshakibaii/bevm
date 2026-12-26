@@ -4,7 +4,7 @@ A case is {id, fork, env, pre, tx}. `row` turns it into the input that both engi
 toy key numbers, so that a case can be changed and signed again. Contracts come from a small compiler that tracks the
 stack height, because random bytes halt at once. Some are damaged afterwards. Needs the libraries of adapters/tx.
 """
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 import random
 import re
@@ -28,7 +28,7 @@ OP |= {f"SWAP{n}": 0x8f + n for n in range(1, 17)} | {f"LOG{n}": 0xa0 + n for n 
 # What to write on a fork that lacks an opcode. Both take and give the same number of words.
 INSTEAD = {"TLOAD": "SLOAD", "TSTORE": "SSTORE", "MCOPY": "CALLDATACOPY", "CLZ": "NOT", "BLOBHASH": "NOT", "SLOTNUM": "GAS", "BLOBBASEFEE": "GAS",
            "BASEFEE": "GAS", "CHAINID": "GAS", "SELFBALANCE": "GAS", "RETURNDATASIZE": "CALLDATASIZE", "RETURNDATACOPY": "CALLDATACOPY",
-           "EXTCODEHASH": "EXTCODESIZE", "SHL": "BYTE", "SHR": "BYTE", "SAR": "BYTE", "REVERT": "RETURN"}
+           "EXTCODEHASH": "EXTCODESIZE", "SHL": "BYTE", "SHR": "BYTE", "SAR": "BYTE", "REVERT": "RETURN", "PUSH0": "PC"}
 
 NULLARY = ("ADDRESS ORIGIN CALLER CALLVALUE CALLDATASIZE CODESIZE GASPRICE RETURNDATASIZE COINBASE TIMESTAMP NUMBER PREVRANDAO "
            "GASLIMIT CHAINID SELFBALANCE BASEFEE BLOBBASEFEE PC MSIZE GAS PUSH0 SLOTNUM").split()
@@ -233,6 +233,9 @@ class Code:
         self.push(self.rng.choice((0, 0, 0, 1, 1, 7, self.rng.randrange(2000), 1 << 90)))
 
     def gas(self):
+        if self.rules["exactGas"] and self.rng.random() < 0.75:
+            # More than there is ends the frame.
+            return self.push(self.rng.choice((0, 700, 2300, 5000, 30000, 100000, self.rng.randrange(60000))))
         pick = self.rng.random()
         if pick < 0.6:
             self.op("GAS", 0, 1)
@@ -576,6 +579,17 @@ def prague_gas(tx):
     return gas, 21000 + 10 * tokens
 
 
+def older_gas(since, tx):
+    """Before Prague, without a floor. EIP-2, 2028 and 3860 change it, and access lists come with Berlin."""
+    data = bytes.fromhex(tx["data"][2:])
+    zeros = data.count(0)
+    gas = 21000 + 4 * zeros + (16 if since("Istanbul") else 68) * (len(data) - zeros)
+    gas += sum(2400 + 1900 * len(slots) for _, slots in tx.get("accessList", ()))
+    if tx["to"] == "0x":
+        gas += 32000 * since("Homestead") + 2 * ((len(data) + 31) // 32) * since("Shanghai")
+    return gas, gas
+
+
 def amsterdam_gas(tx):
     """EIP-2780, 7976, 7981 and 8037. State gas comes later, and depends on the state."""
     data = bytes.fromhex(tx["data"][2:])
@@ -745,7 +759,7 @@ def past_the_budget(rng, case, sender):
     case["env"]["currentGasLimit"] = quantity(120_000_000)
 
 
-# Everything that depends on the fork. A new one needs an entry here, a blob schedule and a name in eels.py, and engines that accept it.
+# Everything that depends on the fork. A new one needs an entry here, a name in eels.py, and engines that accept it.
 #   lastType   the highest transaction type
 #   blobs      the most in one transaction, or in a block before that limit
 #   gasCap     the highest gas limit
@@ -753,9 +767,35 @@ def past_the_budget(rng, case, sender):
 #   stateGas   whether EIP-8037 holds: a gas limit above the budget is a reserve for state
 #   code       sizes at and around the limit for a new contract, and initCode the same for its init code
 #   lacks      the block's fields that the fork does not have
+#   exactGas   whether a call fails if it asks for more gas than there is (before EIP-150)
+#   namesChain whether a legacy signature may name its chain, and highS whether s may be over half the order
 OSAKA = {"opcodes": OP, "precompiles": [*range(1, 18), 0x100], "lastType": 4, "blobs": 6, "gasCap": 1 << 24, "budget": 1 << 24,
-         "code": (24576, 24577), "initCode": (49152, 49153), "lacks": ("slotNumber",), "intrinsic": prague_gas, "faults": FAULTS, "stateGas": False}
-FORKS = {
+         "code": (24576, 24577), "initCode": (49152, 49153), "lacks": ("slotNumber",), "intrinsic": prague_gas, "faults": FAULTS, "stateGas": False,
+         "exactGas": False, "namesChain": True, "highS": False}
+OLDER = "Frontier Homestead TangerineWhistle SpuriousDragon Byzantium ConstantinopleFix Istanbul Berlin London Paris Shanghai Cancun Prague".split()
+ARRIVED = {"Homestead": "DELEGATECALL", "Byzantium": "STATICCALL REVERT RETURNDATASIZE RETURNDATACOPY", "ConstantinopleFix": "SHL SHR SAR CREATE2 EXTCODEHASH",
+           "Istanbul": "CHAINID SELFBALANCE", "London": "BASEFEE", "Shanghai": "PUSH0", "Cancun": "TLOAD TSTORE MCOPY BLOBHASH BLOBBASEFEE"}
+
+
+def older(fork):
+    """The entry of a fork before Osaka: what came later is missing."""
+    since = lambda first: OLDER.index(fork) >= OLDER.index(first)
+    late = {"CLZ", *(name for first, names in ARRIVED.items() if not since(first) for name in names.split())}
+    fields = {"currentBaseFee": "London", "currentRandom": "Paris", "currentExcessBlobGas": "Cancun"}
+    # A fault that breaks no rule of the fork is no fault.
+    lost = {fault_gas_cap} | ({fault_floor} if not since("Prague") else set()) | ({fault_init_size} if not since("Shanghai") else set())
+    lost |= {fault_fee} if not since("London") else set()
+    return OSAKA | {
+        "opcodes": {name: byte for name, byte in OP.items() if name not in late},
+        "precompiles": [*range(1, 18 if since("Prague") else 11 if since("Cancun") else 10 if since("Istanbul") else 9 if since("Byzantium") else 5)],
+        "lastType": sum(map(since, ("Berlin", "London", "Cancun", "Prague"))), "blobs": 9 if since("Prague") else 6, "gasCap": U64,
+        # Nothing limits a contract before EIP-170.
+        "code": (24576, 24577) if since("SpuriousDragon") else (3, 24577, 30000), "lacks": ("slotNumber", *(f for f, at in fields.items() if not since(at))),
+        "intrinsic": prague_gas if since("Prague") else partial(older_gas, since), "faults": [f for f in FAULTS if f not in lost],
+        "exactGas": not since("TangerineWhistle"), "namesChain": since("SpuriousDragon"), "highS": not since("Homestead")}
+
+
+FORKS = {name: older(name) for name in OLDER} | {
     "Osaka": OSAKA,
     "Amsterdam": OSAKA | {
         "stateGas": True, "opcodes": OP | {"SLOTNUM": 0x4b, "DUPN": 0xe6, "SWAPN": 0xe7, "EXCHANGE": 0xe8}, "gasCap": (1 << 32) - 1, "lacks": (),
@@ -768,6 +808,22 @@ def world_for(rng, number):
     known = [EOA, ABSENT, MINER, *(address(n) for n in range(1, 6)), created(address(1), 0), *(created(c, 1) for c in CONTRACTS)]
     return {"recursive": recursive, "calls": 0, "natives": 0 if recursive else rng.choice((0, 1, 2, 3)), "creates": 0,
             "quiet": False, "known": known, "number": number}
+
+
+def before_osaka(rng, rules, env, pre, tx):
+    """What only an older block, state or signature can have."""
+    if "currentRandom" in rules["lacks"]:
+        env["currentDifficulty"] = quantity(rng.choice((1, 0x20000, 1 << 55)))
+        # Empty accounts, which a touch deletes since EIP-161. Mainnet has a rule for account 3 alone.
+        for at in (b"\3".rjust(20, b"\0"), b"\2".rjust(20, b"\0"), EOA, MINER, ABSENT):
+            if rng.random() < 0.15:
+                pre[hexed(at)] = account()
+    if not rules["namesChain"]:
+        tx["protected"] = rng.random() < 0.05
+    if rules["highS"] and rng.random() < 0.2:
+        tx["fault"] = "high-s"
+    if "currentBaseFee" in rules["lacks"] and rng.random() < 0.15:
+        tx["gasPrice"] = 0
 
 
 def make(seed, index, fork="Osaka", faults=0):
@@ -800,11 +856,13 @@ def make(seed, index, fork="Osaka", faults=0):
         pre[hexed(EOA)] = account(rng.randrange(2), 1)
     if rng.random() < 0.1:
         pre[hexed(MINER)] = account(0, 5)
+    # Before EIP-7702 no account has such code.
+    delegates = rules["lastType"] == 4
     for signer in range(2, 6):
         if rng.random() < 0.6:
             to = rng.choice((*CONTRACTS, address(rng.randint(2, 5)), EOA, b"\2".rjust(20, b"\0")))
             nonce = rng.choice((1, 2, U64))
-            pre[hexed(address(signer))] = account(nonce, rng.choice((0, 9)), *((b"\xef\x01\0" + to, storage(rng)) if rng.random() < 0.6 else ()))
+            pre[hexed(address(signer))] = account(nonce, rng.choice((0, 9)), *((b"\xef\x01\0" + to, storage(rng)) if rng.random() < 0.6 and delegates else ()))
     nonce = rng.choice((0, 0, 1, 127, 128, 256, 70000))
     if rng.random() < 0.08:
         # Something already sits where a contract would be created: a balance alone does not collide.
@@ -857,8 +915,10 @@ def make(seed, index, fork="Osaka", faults=0):
             # Only the largest contract that this can pay for: PUSH3 size, PUSH0, RETURN.
             tx |= {"data": "0x62" + rng.choice(rules["code"]).to_bytes(3, "big").hex() + "5ff3", "gasLimit": rules["budget"] + rng.choice((0, 5_000_000, 110_000_000))}
         env["currentGasLimit"] = quantity(max(int(env["currentGasLimit"], 16), tx["gasLimit"]))
+    if fork in OLDER:
+        before_osaka(rng, rules, env, pre, tx)
     sender = account(nonce, rng.choice((10 ** 20, 10 ** 20, 10 ** 20, cost(tx))))
-    if rng.random() < 0.08:
+    if rng.random() < 0.08 and delegates:
         sender["code"] = hexed(b"\xef\x01\0" + rng.choice(CONTRACTS))
     pre[hexed(address(1))] = sender
     case = {"id": f"{seed}:{index}", "fork": fork, "env": env, "pre": pre, "tx": tx}
