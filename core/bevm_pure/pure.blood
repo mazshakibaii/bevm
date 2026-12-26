@@ -1,4 +1,4 @@
-/// Osaka precompiles in Blood alone, without a linked library. See docs/adr/0008-pure-blood-precompiles.md.
+/// Precompiles in Blood alone, without a linked library. See docs/adr/0008-pure-blood-precompiles.md.
 ///
 /// From a `main` or a test, with `native` from `bevm_pure.native()`:
 /// `provide { bevm_pure.Pure } { bevm.tx_apply_direct(tx, mut env, mut native, mut state)? }`
@@ -25,6 +25,10 @@ pub layer Pure: bevm.NativeBackend {
                 out
             }
             4 => pure_priced(gas, 15 + 3 * words) { input.to_vec() }
+            5 if gas == bevm.NATIVE_UNPRICED => match eth_modexp.unpriced(input, bevm.NATIVE_MODEXP_LIMIT) {
+                .Some(output) => .Some(.Done { gas_used: 0, output })
+                .None => .Some(.Halted)
+            }
             5 => match eth_modexp.precompile(gas, input) {
                 .Done { gas_used, output } => .Some(.Done { gas_used, output })
                 .Halted => .Some(.Halted)

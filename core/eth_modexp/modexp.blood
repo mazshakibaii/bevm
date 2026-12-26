@@ -1,43 +1,56 @@
 /// The MODEXP precompile (0x05) under Osaka rules: EIP-198 with the length limits of EIP-7823 and the prices of
-/// EIP-7883. `std.bigint` multiplies and divides, so odd and even moduli share one path. Not constant-time.
+/// EIP-7883, and its result without either. `std.bigint` multiplies and divides, so odd and even moduli share one path. Not constant-time.
 namespace eth_modexp
 
 /// What one call did. On `Halted` the caller loses all its gas and there is no output.
 @derive(Eq, Show)
 pub enum ModexpResult {
     Done { gas_used: u64, output: Vec<u8> }
-    /// Out of gas, or a length over 1024 bytes.
+    /// Out of gas, or a length over the limit.
     Halted
 }
 
 /// One call to address 5. Before `gas` covers the cost, this reads the lengths and at most 32 bytes of the exponent.
 pub fn precompile(gas: u64, input: [u8]) -> ModexpResult {
-    let sizes: [u64; 3] = [0, 0, 0]
-    for i in 0..96 {
-        // The size so far is at most 1024, so this cannot overflow.
-        let size = sizes[i / 32] << 8 | mx_byte(input, i).to_u64()
-        if size > 1024 { return .Halted }
-        sizes[i / 32] = size
-    }
+    let .Some(sizes) = mx_sizes(input, 1024) else { return .Halted }
     let base_size = sizes[0]
     let exponent_size = sizes[1]
     let modulus_size = sizes[2]
-    let exponent_at = 96 + base_size
-
     let longest = std.num.max(base_size, modulus_size)
     let words = (longest + 7) / 8
     let each: u64 = if longest <= 32 { 16 } else { 2 * words * words }
     // The first 32 bytes of the exponent count up to their highest bit, as in EIP-198, and later bytes in full.
     let head_size = std.num.min(exponent_size, 32)
-    let head_bits = mx_number(mx_read(input, exponent_at, head_size)).bit_len()
+    let head_bits = mx_number(mx_read(input, 96 + base_size, head_size)).bit_len()
     let rounds = 16 * (exponent_size - head_size) + (if head_bits > 0 { head_bits - 1 } else { 0 })
     let cost = std.num.max(500, each * std.num.max(rounds, 1))
     if gas < cost { return .Halted }
+    .Done { gas_used: cost, output: mx_result(input, sizes) }
+}
 
-    let base = mx_read(input, 96, base_size)
-    let exponent = mx_read(input, exponent_at, exponent_size)
-    let modulus = mx_read(input, exponent_at + exponent_size, modulus_size)
-    .Done { gas_used: cost, output: modexp(base, exponent, modulus) }
+/// The output of one call to address 5 before Osaka, which had no limit on the lengths. The caller has checked the price of its
+/// fork. `.None` if a length is over `longest` bytes, which only bounds the work.
+pub fn unpriced(input: [u8], longest: u32) -> Option<Vec<u8>> {
+    let .Some(sizes) = mx_sizes(input, longest.to_u64()) else { return .None }
+    .Some(mx_result(input, sizes))
+}
+
+/// The lengths of the base, exponent and modulus, or `.None` if one is over `limit`, which has at most 32 bits.
+priv fn mx_sizes(input: [u8], limit: u64) -> Option<[u64; 3]> {
+    let sizes: [u64; 3] = [0, 0, 0]
+    for i in 0..96 {
+        // The size so far has at most 32 bits, so this cannot overflow.
+        let size = sizes[i / 32] << 8 | mx_byte(input, i).to_u64()
+        if size > limit { return .None }
+        sizes[i / 32] = size
+    }
+    .Some(sizes)
+}
+
+priv fn mx_result(input: [u8], sizes: [u64; 3]) -> Vec<u8> {
+    let exponent_at = 96 + sizes[0]
+    let modulus_at = exponent_at + sizes[1]
+    modexp(mx_read(input, 96, sizes[0]), mx_read(input, exponent_at, sizes[1]), mx_read(input, modulus_at, sizes[2]))
 }
 
 /// `base ^ exponent mod modulus` on big-endian numbers, as long as `modulus`. 0 to the power 0 is 1, and a zero or

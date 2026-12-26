@@ -22,7 +22,7 @@ ANSWERS = 1024
 # One round is one engine run. The last one only uses answers.
 ROUNDS = ANSWERS + 1
 MAX_INPUT = 4 << 20
-MAX_GAS = 1 << 24
+MAX_GAS = (1 << 64) - 1  # NATIVE_UNPRICED in core/bevm/native_prices.blood
 MAX_CASE = 64 << 20
 
 

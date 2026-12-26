@@ -44,7 +44,7 @@ def reply(row):
         want = dict(call, input=last if call["input"] is None else call["input"])
         found = known.get((want["address"], want["gas"], want["input"]))
         if not found or mode == "stuck":
-            bad = {"fields": {"extra": 1}, "gas": {"gas": 16777217}, "bool": {"gas": True}, "hex": {"input": "0x0"}, "address": {"address": "0x04"}}
+            bad = {"fields": {"extra": 1}, "gas": {"gas": 1 << 64}, "bool": {"gas": True}, "hex": {"input": "0x0"}, "address": {"address": "0x04"}}
             return {"id": row["id"], "status": "pending", "request": {**want, **bad.get(mode, {})}}
         last = found.get("output", "0x")
     return {"id": row["id"], "status": "accepted", "output": last, "gasUsed": 21000, "success": True, "logs": [], "post": {}}
