@@ -8,11 +8,11 @@ description: Which fork, transaction types, opcodes and platforms BEVM supports,
 | Fork | Transaction engine | Frame interpreter | Scored corpus |
 |---|---|---|---|
 | Osaka | Yes | Yes | 14,664 state tests, 94 decoding tests, 235 frames |
-| Frontier to Prague, 13 forks, newer than v0.1.1 | Yes | Yes | 51,976 of 51,988 state tests |
-| Amsterdam, newer than v0.1.1 | Yes | Yes | 16,907 state tests |
+| Frontier to Prague, 13 forks, from v0.2.0 | Yes | Yes | 51,976 of 51,988 state tests |
+| Amsterdam, from v0.2.0 | Yes | Yes | 16,907 state tests |
 | Blob parameter forks | As Osaka, with your own [blob price](/transactions) | Yes | None |
 
-`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. `Env.fork` is newer than v0.1.1.
+`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. `Env.fork` needs v0.2.0.
 
 The state test folders have fork names such as `cancun` and `berlin`. Those name the fixture folder, usually the fork that introduced the feature. Every case in them ran under Osaka rules. [Verification](/verification#the-same-rules-across-folders) explains.
 
@@ -29,7 +29,7 @@ The 12 state tests that don't pass are one test on 12 forks. It reads the hash o
 
 ### Amsterdam
 
-Amsterdam is Ethereum's next fork, and its rules can still change. BEVM follows them as they were in EELS `tests@v21.0.3`. Set `Env.fork` to `.Amsterdam`, `Env.slot_number` to the block's slot, and the blob price from `blob_price_with(excess, 11684671)`.
+Amsterdam is Ethereum's next fork, and its rules can still change. BEVM follows them as they were in EELS `tests@v21.0.3`. Set `Env.fork` to `.Amsterdam`, `Env.slot_number` to the block's slot, and the blob price from `blob_price_with(excess, AMSTERDAM_BLOB_FRACTION)`.
 
 - **Two kinds of gas.** New accounts, slots, delegations and code cost state gas. A gas limit above 16,777,216 is a reserve that pays only for state. `Receipt.gas_used` is what the sender pays. `Receipt.execution_gas` and `Receipt.state_gas` are what the transaction adds to its block's two totals.
 - **Your own frames** take ordinary gas for state unless you grant some: `f.state_gas = StateGas.of(amount)`.
@@ -49,21 +49,23 @@ Amsterdam is Ethereum's next fork, and its rules can still change. BEVM follows 
 | 4 | Set code | Yes | The library takes recovered authorities. The [standalone program](/standalone) recovers them |
 | Above 4 | | No | `unsupported` |
 
-The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain_id` in the library or `--chain-id` in the standalone program. The rules stay those of Osaka. The scored corpus uses chain 1 only, and other chain IDs rest on smaller tests.
+The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain_id` in the library or `--chain-id` in the standalone program. The rules stay those of the fork that you set. The scored corpus uses chain 1 only, and other chain IDs rest on smaller tests.
 
-Mainnet has raised the blob update fraction twice since Osaka, in [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) and [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135). `blob_price` and the programs use Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671: in the library, pass it to `blob_price_with` and put the result in `Env.blob_base_fee`, or pass it as `--blob-fraction` to the standalone program. `blob_price_with` needs v0.1.1. With v0.1.0, work out the price yourself and set `Env.blob_base_fee`. The scored corpus uses the original value only.
+`blob_price` doesn't look at the fork. It uses 5007716, the fraction that Prague and Osaka started with. On Cancun, use `blob_price_with(excess, CANCUN_BLOB_FRACTION)`, and on Amsterdam `AMSTERDAM_BLOB_FRACTION`. Another fraction gives a wrong fee without an error. The programs choose the fork's own.
+
+Mainnet has raised the blob update fraction twice since Osaka, in [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) and [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135). For mainnet blocks since 7 January 2026, use 11684671: in the library, pass it to `blob_price_with` and put the result in `Env.blob_base_fee`, or pass it as `--blob-fraction` to the standalone program. `blob_price_with` needs v0.1.1. With v0.1.0, work out the price yourself and set `Env.blob_base_fee`. The Osaka corpus uses the original value only.
 
 ## Execution features
 
 | Feature | Status |
 |---|---|
-| Osaka opcodes, including `CLZ` | Supported |
+| The opcodes of each fork, such as `CLZ` on Osaka | Supported |
 | Nested `CALL`, `CALLCODE`, `DELEGATECALL`, `STATICCALL` | Supported in `execute_calls` and the transaction engine |
 | `CREATE`, `CREATE2` and creation transactions | Supported |
 | Reverts, refunds, transient storage, `MCOPY` | Supported |
-| `SELFDESTRUCT` under EIP-6780 | Supported |
+| `SELFDESTRUCT`, under EIP-6780 since Cancun | Supported |
 | EIP-7702 delegation | Supported. Nested calls follow one delegation |
-| The 18 Osaka precompiles | Through a backend, either linked into the process or outside it. See [Native precompiles](/precompiles) |
+| The precompiles of each fork, 18 on Osaka | Through a backend, either linked into the process or outside it. See [Native precompiles](/precompiles) |
 | Signature recovery | Left to the host by the library. The standalone program and the optional `bevm_native` package link libsecp256k1 |
 
 ## Engine limits

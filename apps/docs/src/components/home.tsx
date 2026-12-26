@@ -14,7 +14,7 @@ export function Hero() {
         <span>written in Blood.</span>
       </h1>
       <p className="ao-lede">
-        Simulate an Osaka transaction, inspect state changes or step through bytecode one instruction at a time.
+        Simulate a transaction on any mainnet fork, inspect state changes or step through bytecode one instruction at a time.
       </p>
       <div className="ao-actions">
         <Link to="/$slug" params={{ slug: 'quickstart' }} className="ao-button">
