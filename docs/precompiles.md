@@ -21,7 +21,7 @@ The optional [standalone program](standalone.md#precompiles) answers the calls i
 
 | Backend | Blood |
 |---|---|
-| `done` | The call succeeds, `gasUsed` is charged and the output is copied |
+| `done` | The call succeeds and the output is copied. The charge is `gasUsed`, or before Osaka the engine's own price for `0x01` to `0x08` |
 | `halted`, out of gas included | The call fails and loses all its gas. Its value transfer is undone |
 | `unsupported`, or a limit below | The case is `unsupported`, never an EVM result |
 | `error` | The case is `error`, never an EVM result |
