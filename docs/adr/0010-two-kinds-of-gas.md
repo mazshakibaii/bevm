@@ -25,6 +25,6 @@ ETH transfers write their log (EIP-7708) in the function that moves the ETH, ins
 
 - **Osaka pays nothing for each instruction.** Its frames have a `state_gas` of zero, which only calls, creations and the end of a frame touch. The fast path in [run.blood](../../core/bevm/run.blood) has not changed, because no opcode in it has a new price. SLOAD costs the same in both forks.
 - `execute_in`, `execute_calls` and `execute_owned` keep their signatures. A caller that runs a frame on Amsterdam sets `f.state_gas = StateGas.of(amount)`. Without that, all state is paid from ordinary gas.
-- `Frame` has a new field without a default, so a caller that writes out a whole `Frame` has to add it. `Frame.new` and `Frame.with_buffers` start with zero.
+- `Frame.state_gas` and `Outcome.state_gas` default to zero, so code written for v0.1.1 still compiles.
 - `Frame.gas` alone no longer says whether an Amsterdam frame can pay for a slot. The GAS opcode still returns only that, as the EIP requires.
 - EIP-7610 lets an empty account with storage block a creation. The creator then pays for the account and gets it back. The executable specification does not have this case, so only the EIP's text and a unit test support it.

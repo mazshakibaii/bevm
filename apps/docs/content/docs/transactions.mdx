@@ -122,7 +122,7 @@ BEVM does not do the block-level work around them. Withdrawals, the receipts roo
 
 ### System calls
 
-A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It is newer than v0.1.1, and runs under Osaka rules only.
+A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It is newer than v0.1.1. On Amsterdam it also has 1,566,720 of state gas.
 
 | Result | What happened | What it means for the block |
 |---|---|---|

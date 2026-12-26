@@ -99,7 +99,7 @@ pub struct Frame {
     /// Where the first instruction that is not in `starts` yet begins.
     pub scanned: u64
     /// Zero in a new frame. A caller on Amsterdam sets it to grant state gas.
-    pub state_gas: StateGas
+    pub state_gas: StateGas = StateGas { left: 0, base: 0, spilled: 0 }
 }
 
 pub struct Outcome {

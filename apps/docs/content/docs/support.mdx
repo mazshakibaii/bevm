@@ -9,12 +9,23 @@ description: Which fork, transaction types, opcodes and platforms BEVM supports,
 |---|---|---|---|
 | Osaka | Yes | Yes | 14,664 state tests, 94 decoding tests, 235 frames |
 | Prague | No | Some rules, with small tests | None |
-| Amsterdam | Checks and charges only | In progress. Opcodes whose new prices are missing are `unsupported` | None |
+| Amsterdam, newer than v0.1.1 | In the library, not yet in the programs | Yes | 16,907 state tests with a test program, not yet a release check |
 | Anything else | No | No | None |
 
-`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. For Amsterdam, `tx_validate` already accepts or refuses a transaction and works out its charges, but no transaction runs yet. Every other fork is `unsupported`, and the programs take Osaka only. `Env.fork` is newer than v0.1.1.
+`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. Osaka and Amsterdam run. Every other fork is `unsupported`, and the programs take Osaka only. `Env.fork` is newer than v0.1.1.
 
 The state test folders have fork names such as `cancun` and `berlin`. Those name the fixture folder, usually the fork that introduced the feature. Every case in them ran under Osaka rules. [Verification](/verification#the-same-rules-across-folders) explains.
+
+### Amsterdam
+
+Amsterdam is Ethereum's next fork, and its rules can still change. BEVM follows them as they were in EELS `tests@v21.0.3`. Set `Env.fork` to `.Amsterdam`, `Env.slot_number` to the block's slot, and the blob price from `blob_price_with(excess, 11684671)`.
+
+- **Two kinds of gas.** New accounts, slots, delegations and code cost state gas. A gas limit above 16,777,216 is a reserve that pays only for state. `Receipt.gas_used` is what the sender pays. `Receipt.execution_gas` and `Receipt.state_gas` are what the transaction adds to its block's two totals.
+- **Your own frames** take ordinary gas for state unless you grant some: `f.state_gas = StateGas.of(amount)`.
+- **ETH transfers write a log**, and an account that destroys itself keeps its balance.
+- **Not here yet:** block access lists and the limits of a block.
+
+<Src path="docs/adr/0010-two-kinds-of-gas.md">ADR 0010</Src> explains how the engine keeps the two kinds apart.
 
 ## Transaction types
 
