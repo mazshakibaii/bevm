@@ -273,3 +273,24 @@ test "a transaction creates its target and beneficiary before EIP-161, and since
         assert txo_empties(fork, txo_touching(0xfe))? == (false, true, true, made)
     }
 }
+
+test "with two faults the refusal is the one that the specification reaches first" {
+    // EELS `validate_transaction` looks at the fees, and `check_transaction` then at the gas of the block.
+    for (kind, fork) in [(2u8, Fork.London), (2, .Shanghai), (3, .Cancun), (4, .Prague)] {
+        let tx = txo_type(kind)
+        tx.priority_fee = arith_add(tx.max_fee, Word.of(1))
+        tx.gas_limit = txo_env(fork).gas_limit + 1
+        assert txv_verdict(tx, txo_env(fork), txv_rich()) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    }
+    // A blob transaction without a target and without blobs. Cancun looks for the target first and Prague last.
+    let made = txo_type(3)
+    made.to = .None
+    made.gas_limit = 60000
+    made.blob_hashes = []
+    assert txv_verdict(made, txo_env(.Cancun), txv_rich()) == "invalid TYPE_3_TX_CONTRACT_CREATION"
+    assert txv_verdict(made, txo_env(.Prague), txv_rich()) == "invalid TYPE_3_TX_ZERO_BLOBS"
+}
+
+test "suspended frames may hold 2 GiB before Osaka" {
+    assert held_limit(.Prague) == 2147483648 && held_limit(.Frontier) == 2147483648 && held_limit(.Osaka) == 268435456
+}

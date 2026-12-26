@@ -21,6 +21,8 @@ priv fn txo_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, Tx
         fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" }
     }
     let (gas_price, tip) = txv_price(tx, if fork >= .London { env.base_fee } else { Word.of(0) })?
+    // Cancun looks for the target of a blob transaction before its blobs, and Prague after them.
+    if fork < .Prague { txv_shape(tx)? }
     txb_hashes(tx, std.u64.MAX)?
     let blob_fee = txb_fee(tx, env)?
     txv_shape(tx)?

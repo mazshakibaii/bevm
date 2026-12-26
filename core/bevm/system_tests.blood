@@ -346,6 +346,16 @@ test "a delegated target runs the delegate's code on its own storage" {
     assert r.success && r.gas_used == 5107 && sys_slot(s, 0)? == Word.of(TXT_TARGET)
 }
 
+test "a delegation is no code that a Cancun system call can run" {
+    let env = sys_env()
+    env.fork = .Cancun
+    let s = sys_state(sys_code("ef010000000000000000000000000000000000000000bb"))
+    s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x00])))
+    // 0xef takes all the gas.
+    let r = sys_run([], mut env, mut s)?
+    assert !r.success && r.gas_used == 30000000
+}
+
 /// EELS leaves the list of destroyed accounts of a system call alone, and only a transaction deletes them.
 test "an account that a system call creates and destroys stays" {
     // MSTORE8(0, 0x5f), MSTORE8(1, 0xff) and CREATE from those two bytes, which are PUSH0 SELFDESTRUCT.
