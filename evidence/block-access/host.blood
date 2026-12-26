@@ -1,0 +1,179 @@
+/// Whole blocks through BEVM's public functions, for compare.py. One command for each line on standard input.
+namespace blockhost
+
+struct Withdrawal { address: bevm.Word, amount: bevm.Word }
+
+struct Block {
+    env: bevm.Env
+    priced: bool
+    root: Vec<u8>
+    parent: Vec<u8>
+    hash: bevm.Word
+    raws: Vec<Vec<u8>>
+    withdrawals: Vec<Withdrawal>
+}
+
+struct Bad { reason: str }
+
+fn hex(text: str) -> Vec<u8> { std.enc.hex_decode_vec(text) ?? [] }
+
+fn word_of(bytes: [u8]) -> bevm.Word {
+    let limbs: [u64; 4] = [0, 0, 0, 0]
+    let at = 32 - bytes.len()
+    for byte in bytes {
+        limbs[at / 8] = limbs[at / 8] << 8 | byte.to_u64()
+        at += 1
+    }
+    bevm.Word { a: limbs[0], b: limbs[1], c: limbs[2], d: limbs[3] }
+}
+
+fn word(text: str) -> bevm.Word { word_of(hex(text)) }
+
+fn show(w: bevm.Word) -> str {
+    let out: Vec<u8> = []
+    w.push_to(mut out)
+    std.enc.hex_str(out)
+}
+
+/// A system call that must run and succeed. What it returns.
+fn request(at: str, mut env: bevm.Env, mut s: bevm.State) -> Vec<u8> needs { bevm.NativeBackend } fails { Bad, bevm.TxUnsupported } {
+    let native = bevm_native.direct()
+    match move bevm.system_call_direct(word(at), [], mut env, mut native, mut s)? {
+        .NoCode => fail Bad { reason: "SYSTEM_CONTRACT_EMPTY" }
+        .Ran { receipt } => {
+            if !receipt.success { fail Bad { reason: "SYSTEM_CONTRACT_CALL_FAILED" } }
+            receipt.output
+        }
+    }
+}
+
+fn withdraw(w: Withdrawal, mut s: bevm.State) fails { bevm.Missing } {
+    let found = provide { bevm.StateSource.Absent } { bevm.known_account(mut s, w.address)? }
+    let next = if found is .Some(old) { old.to_owned() } else { bevm.Account { nonce: 0, balance: bevm.Word.of(0), code: [] } }
+    // No account has 2^192 wei, so three limbs with carry are enough.
+    let d = next.balance.d.wrapping_add(w.amount.d)
+    let carry: u64 = if d < w.amount.d { 1 } else { 0 }
+    let c = next.balance.c.wrapping_add(w.amount.c)
+    let more: u64 = if c < w.amount.c || c == std.u64.MAX && carry == 1 { 1 } else { 0 }
+    next.balance = bevm.Word { a: next.balance.a, b: next.balance.b + more, c: c.wrapping_add(carry), d }
+    let empty = next.nonce == 0 && next.balance == bevm.Word.of(0) && next.code.is_empty()
+    s.load_account(w.address, if empty { .None } else { .Some(move next) })
+}
+
+fn run(b: Block, plain: bool, mut s: bevm.State, mut out: str) needs { bevm.NativeBackend, bevm_native.CrLib } fails {
+    Bad, bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault, bevm.Missing
+} {
+    if !b.priced { fail Bad { reason: "blob price is over 256 bits" } }
+    let env = b.env.clone()
+    let amsterdam = env.fork == .Amsterdam
+    let list = bevm.BlockAccessList.new()
+    let native = bevm_native.direct()
+    if !plain { s.start_record() }
+    let _ = bevm.system_call_direct(word("000f3df6d732807ef1319fb7b8bb8522d0beac02"), b.root, mut env, mut native, mut s)?
+    let _ = bevm.system_call_direct(word("0000f90827f1c53a10cb7a02335b175320002935"), b.parent, mut env, mut native, mut s)?
+    if !plain { list.add(s.end_record()) }
+    let gas: u64 = 0
+    let state: u64 = 0
+    for raw in b.raws {
+        let tx = bevm_native.signed_tx(raw, env.chain_id.d)?
+        if !plain { s.start_record() }
+        let r = provide { bevm.StateSource.Absent } { bevm.tx_apply_on_demand(tx, mut env, mut native, mut s)? }
+        if !plain { list.add(s.end_record()) }
+        gas += r.execution_gas
+        state += r.state_gas
+        out.push("R ${r.success} ${r.gas_used}\n")
+        for log in r.logs {
+            out.push("L ${show(log.address)} ")
+            for t in log.topics { out.push(show(t)) }
+            out.push(" ${std.enc.hex_str(log.data)}\n")
+        }
+    }
+    if !plain { s.start_record() }
+    for w in b.withdrawals { withdraw(w, mut s)? }
+    let calls = [("01", "00000961ef480eb55e80d19ad83579a64c007002"), ("02", "0000bbddc7ce488642fb579f8b00f3a590007251")
+        ("03", "0000bff46984e3725691fa540a8c7589300d8282"), ("04", "000064d678505ad48f8ccb093bc65613800e8282")]
+    for i in 0..if amsterdam { 4u64 } else { 2 } {
+        out.push("Q ${calls[i].0}${std.enc.hex_str(request(calls[i].1, mut env, mut s)?)}\n")
+    }
+    out.push("G $gas $state\n")
+    if plain { return }
+    list.add(s.end_record())
+    let bytes = list.encode()
+    out.push("A ${std.enc.hex_32(std.crypto.keccak256(bytes))} ${list.items()} ${std.enc.hex_str(bytes)}\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch { _ => return 2 }
+    let s = bevm.State.new(true)
+    let hashes: Vec<bevm.BlockHash> = []
+    let chain = bevm.Word.of(1)
+    let block: Option<Block> = .None
+    for line in text.lines() {
+        let f = line.split(" ")
+        let out = ""
+        if f[0] == "T" {
+            s = bevm.State.new(true)
+            hashes = []
+            chain = word(f[2])
+            out.push("T ${f[1]}\n")
+        } else if f[0] == "a" {
+            s.load_account(word(f[1]), .Some(bevm.Account { nonce: word(f[2]).d, balance: word(f[3]), code: hex(f[4]) }))
+        } else if f[0] == "s" {
+            s.load_slot(bevm.StorageKey { address: word(f[1]), slot: word(f[2]) }, word(f[3]))
+        } else if f[0] == "H" {
+            hashes.push(bevm.BlockHash { number: word(f[1]).d, hash: word(f[2]) })
+        } else if f[0] == "B" {
+            // fork number time coinbase limit base prevrandao excess fraction slot root parent hash
+            let price = bevm.blob_price_with(word(f[8]).d, word(f[9]).d) ?? bevm.Word { a: 1, b: 0, c: 0, d: 0 }
+            block = .Some(Block {
+                priced: price != bevm.Word { a: 1, b: 0, c: 0, d: 0 }
+                env: bevm.Env {
+                    chain_id: chain, number: word(f[2]).d, timestamp: word(f[3]).d, beneficiary: word(f[4]), gas_limit: word(f[5]).d
+                    base_fee: word(f[6]), prevrandao: word(f[7])
+                    blob_base_fee: price
+                    hashes: hashes.clone(), origin: bevm.Word.of(0), gas_price: bevm.Word.of(0), blob_hashes: []
+                    slot_number: word(f[10]).d, fork: if f[1] == "Amsterdam" { .Amsterdam } else { .Osaka }
+                }
+                root: hex(f[11]), parent: hex(f[12]), hash: word(f[13]), raws: [], withdrawals: []
+            })
+        } else if f[0] == "X" {
+            if std.mem.take(mut block) is .Some(b) {
+                b.raws.push(hex(f[1]))
+                block = .Some(move b)
+            }
+        } else if f[0] == "W" {
+            if std.mem.take(mut block) is .Some(b) {
+                b.withdrawals.push(Withdrawal { address: word(f[1]), amount: word(f[2]) })
+                block = .Some(move b)
+            }
+        } else if f[0] == "E" {
+            let .Some(b) = std.mem.take(mut block) else { return 3 }
+            let plain = f[1] == "plain" || b.env.fork != .Amsterdam
+            out.push("E\n")
+            provide { bevm_native.Linked } {
+                try { run(b, plain, mut s, mut out)? } catch {
+                    Bad { reason } => out.push("X invalid $reason\n")
+                    bevm.TxInvalid { name } => out.push("X invalid $name\n")
+                    bevm.TxUnsupported { reason } => out.push("X unsupported $reason\n")
+                    bevm.NativeFault {} => out.push("X unsupported native fault\n")
+                    bevm.Missing {} => out.push("X unsupported missing\n")
+                }
+            }
+            hashes.push(bevm.BlockHash { number: b.env.number, hash: b.hash })
+        } else if f[0] == "D" {
+            for address in s.accounts.keys_view() {
+                let .Some(account) = s.account(address) ?? .None else { continue }
+                out.push("a ${show(address)} ${account.nonce} ${show(account.balance)} ${std.enc.hex_str(account.code)}\n")
+            }
+            for key in s.storage.keys_view() {
+                let .Some(slot) = s.storage.lookup(key) else { continue }
+                if slot.current != bevm.Word.of(0) { out.push("s ${show(key.address)} ${show(key.slot)} ${show(slot.current)}\n") }
+            }
+            out.push("D\n")
+        }
+        if !out.is_empty() { std.sys.Stdio.write_out(out)? }
+    }
+    0
+}
