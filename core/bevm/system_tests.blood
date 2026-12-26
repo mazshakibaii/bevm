@@ -1,0 +1,347 @@
+/// The four contracts have their deployed code from EIPs 2935, 4788, 7002 and 7251. Expected storage, output and gas are
+/// worked by hand from those EIPs and EIP-2929.
+namespace bevm
+
+priv const SYS_HISTORY: str = "3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500"
+priv const SYS_ROOTS: str = "3373fffffffffffffffffffffffffffffffffffffffe14604d57602036146024575f5ffd5b5f35801560495762001fff810690815414603c575f5ffd5b62001fff01545f5260205ff35b5f5ffd5b62001fff42064281555f359062001fff015500"
+priv const SYS_WITHDRAWALS: str = "3373fffffffffffffffffffffffffffffffffffffffe1460cb5760115f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff146101f457600182026001905f5b5f82111560685781019083028483029004916001019190604d565b909390049250505036603814608857366101f457346101f4575f5260205ff35b34106101f457600154600101600155600354806003026004013381556001015f35815560010160203590553360601b5f5260385f601437604c5fa0600101600355005b6003546002548082038060101160df575060105b5f5b8181146101835782810160030260040181604c02815460601b8152601401816001015481526020019060020154807fffffffffffffffffffffffffffffffff00000000000000000000000000000000168252906010019060401c908160381c81600701538160301c81600601538160281c81600501538160201c81600401538160181c81600301538160101c81600201538160081c81600101535360010160e1565b910180921461019557906002556101a0565b90505f6002555f6003555b5f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff14156101cd57505f5b6001546002828201116101e25750505f6101e8565b01600290035b5f555f600155604c025ff35b5f5ffd"
+priv const SYS_CONSOLIDATIONS: str = "3373fffffffffffffffffffffffffffffffffffffffe1460d35760115f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff1461019a57600182026001905f5b5f82111560685781019083028483029004916001019190604d565b9093900492505050366060146088573661019a573461019a575f5260205ff35b341061019a57600154600101600155600354806004026004013381556001015f358155600101602035815560010160403590553360601b5f5260605f60143760745fa0600101600355005b6003546002548082038060021160e7575060025b5f5b8181146101295782810160040260040181607402815460601b815260140181600101548152602001816002015481526020019060030154905260010160e9565b910180921461013b5790600255610146565b90505f6002555f6003555b5f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff141561017357505f5b6001546001828201116101885750505f61018e565b01600190035b5f555f6001556074025ff35b5f5ffd"
+
+/// EXCESS_INHIBITOR of EIP-7002 and EIP-7251.
+priv const SYS_INHIBITOR: Word = Word {
+    a: 0xffffffffffffffff, b: 0xffffffffffffffff, c: 0xffffffffffffffff, d: 0xffffffffffffffff
+}
+priv const SYS_ROOT: Word = Word { a: 0x1122334455667788, b: 0x99aabbccddeeff00, c: 0x0102030405060708, d: 0x090a0b0c0d0e0f10 }
+
+priv fn sys_digit(c: u8) -> u8 { if c >= 0x61 { c - 0x57 } else { c - 0x30 } }
+
+/// The bytes of lower case hex.
+priv fn sys_code(hex: str) -> Vec<u8> {
+    let digits = std.bytes.of_str(hex)
+    let out: Vec<u8> = []
+    for i in 0..digits.len() / 2 { out.push(sys_digit(digits[2 * i]) << 4 | sys_digit(digits[2 * i + 1])) }
+    out
+}
+
+priv fn sys_bytes(w: Word) -> Vec<u8> {
+    let out: Vec<u8> = []
+    w.push_to(mut out)
+    out
+}
+
+/// Only the target, so anything else that the call reads is missing.
+priv fn sys_state(code: [u8]) -> State {
+    let s = State.new(false)
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, code)))
+    s
+}
+
+priv fn sys_env() -> Env {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.number = 20000
+    env.timestamp = 1710338135
+    env.blob_hashes = [Word.of(0xb10b)]
+    env
+}
+
+priv fn sys_load(mut s: State, slot: u64, value: Word) { s.load_slot(txt_key(TXT_TARGET, slot), value) }
+
+priv fn sys_slot(s: State, slot: u64) -> Word fails { Missing } { (s.slot(txt_key(TXT_TARGET, slot))?).current }
+
+/// Whether nothing of a call is left for the next transaction.
+priv fn sys_closed(s: State, env: Env) -> bool {
+    s.logs.is_empty() && s.refund == 0 && s.journal.is_empty() && s.warm_accounts.len() == 0 && s.warm_slots.len() == 0
+        && s.touched.len() == 0 && s.created.len() == 0 && s.destroyed.len() == 0 && s.transient.len() == 0
+        && env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef) && env.blob_hashes == [Word.of(0xb10b)]
+}
+
+/// The receipt of a call that ran.
+priv fn sys_run(data: [u8], mut env: Env, mut s: State) -> Receipt fails { TxUnsupported } {
+    let done = system_call(Word.of(TXT_TARGET), data, mut env, mut s)?
+    assert sys_closed(s, env)
+    match move done {
+        .NoCode => fail TxUnsupported { reason: "no code" }
+        .Ran { receipt } => receipt
+    }
+}
+
+/// Why the call gave no result. It must leave nothing behind.
+priv fn sys_refusal(target: u64, mut env: Env, mut s: State) -> str {
+    let reason = try {
+        let _ = system_call(Word.of(target), [], mut env, mut s)?
+        "a result"
+    } catch { TxUnsupported { reason } => reason }
+    assert sys_closed(s, env)
+    reason
+}
+
+test "EIP-2935 stores the parent hash, and a transaction then pays for cold access" {
+    let env = sys_env()
+    let s = txt_state(100000000, sys_code(SYS_HISTORY))
+    let r = sys_run(sys_bytes(SYS_ROOT), mut env, mut s)?
+    // 21 to the jump, 22 to SSTORE, and 22100 for a cold slot that was zero.
+    assert r.success && r.gas_used == 22143 && r.output.is_empty() && r.logs.is_empty()
+    // 19999 % 8191.
+    assert sys_slot(s, 3617)? == SYS_ROOT
+    assert txt_has(s, TXT_SENDER, 4, Word.of(100000000)) && txt_absent(s, TXT_BENEFICIARY)
+
+    let get = txt_tx(TXT_TARGET, 100000, 0)
+    get.data = sys_bytes(Word.of(19999))
+    let read = tx_apply(get, mut env, mut s)?
+    // 21000 + 30 * 4 + 2 * 16, and 2225 in the frame, of which 2100 is for the cold slot.
+    assert read.success && read.gas_used == 23377 && read.output == sys_bytes(SYS_ROOT)
+
+    // Again in the same block. The slot is cold again, and its original value is the one from the first call: 43 + 5000.
+    env = sys_env()
+    let again = sys_run(sys_bytes(Word.of(7)), mut env, mut s)?
+    assert again.success && again.gas_used == 5043 && sys_slot(s, 3617)? == Word.of(7)
+}
+
+test "EIP-4788 stores the timestamp and the beacon root" {
+    let env = sys_env()
+    let s = sys_state(sys_code(SYS_ROOTS))
+    // 1710338135 % 8191, and 8191 more.
+    sys_load(mut s, 8189, Word.of(1))
+    sys_load(mut s, 16380, Word.of(2))
+    let r = sys_run(sys_bytes(SYS_ROOT), mut env, mut s)?
+    assert r.success && r.output.is_empty()
+    assert sys_slot(s, 8189)? == Word.of(1710338135) && sys_slot(s, 16380)? == SYS_ROOT
+}
+
+/// Slot 0 is the excess, 1 the count, 2 the head and 3 the tail.
+priv fn sys_queue(mut s: State, excess: Word, count: u64, head: u64, tail: u64) {
+    sys_load(mut s, 0, excess)
+    sys_load(mut s, 1, Word.of(count))
+    sys_load(mut s, 2, Word.of(head))
+    sys_load(mut s, 3, Word.of(tail))
+}
+
+priv fn sys_has_queue(s: State, excess: u64, count: u64, head: u64, tail: u64) -> bool fails { Missing } {
+    sys_slot(s, 0)? == Word.of(excess) && sys_slot(s, 1)? == Word.of(count) && sys_slot(s, 2)? == Word.of(head)
+        && sys_slot(s, 3)? == Word.of(tail)
+}
+
+test "EIP-7002 returns at most 16 requests and moves the head" {
+    let env = sys_env()
+    let s = sys_state(sys_code(SYS_WITHDRAWALS))
+    // 18 requests wait, at 1 to 18. Only the 16 that leave the queue are in the state.
+    sys_queue(mut s, Word.of(10), 5, 1, 19)
+    let expected: Vec<u8> = []
+    for i in 1u64..17 {
+        let key = Word { a: 0xa1, b: 0xb2, c: 0xc3, d: i }
+        // The rest of the key, then the amount as a big-endian uint64.
+        let rest = Word { a: 0xd4, b: 0xe5, c: 0x0102030405060700 + i, d: 0 }
+        sys_load(mut s, 4 + 3 * i, Word.of(0x1000 + i))
+        sys_load(mut s, 5 + 3 * i, key)
+        sys_load(mut s, 6 + 3 * i, rest)
+        // Address, key and the amount in little-endian: 20 + 48 + 8 bytes.
+        for byte in sys_bytes(Word.of(0x1000 + i))[12..32] { expected.push(byte) }
+        for byte in sys_bytes(key) { expected.push(byte) }
+        for byte in sys_bytes(rest)[0..16] { expected.push(byte) }
+        for byte in [i.to_u8(), 7u8, 6, 5, 4, 3, 2, 1] { expected.push(byte) }
+    }
+    let r = sys_run([], mut env, mut s)?
+    assert r.success && r.logs.is_empty() && r.output.len() == 1216 && r.output == expected
+    // The excess is 10 + 5 - 2.
+    assert sys_has_queue(s, 13, 0, 17, 19)?
+}
+
+test "EIP-7251 returns at most 2 requests, and the first call ends the inhibitor" {
+    let env = sys_env()
+    let s = sys_state(sys_code(SYS_CONSOLIDATIONS))
+    sys_queue(mut s, SYS_INHIBITOR, 3, 5, 8)
+    let expected: Vec<u8> = []
+    for i in 5u64..7 {
+        sys_load(mut s, 4 + 4 * i, Word.of(0x2000 + i))
+        for byte in sys_bytes(Word.of(0x2000 + i))[12..32] { expected.push(byte) }
+        // The two keys have 96 bytes together.
+        for part in 1u64..4 {
+            let word = Word { a: i, b: part, c: 0xee, d: 0xff }
+            sys_load(mut s, 4 + 4 * i + part, word)
+            for byte in sys_bytes(word) { expected.push(byte) }
+        }
+    }
+    let r = sys_run([], mut env, mut s)?
+    assert r.success && r.logs.is_empty() && r.output.len() == 232 && r.output == expected
+    // The excess is 0 + 3 - 1.
+    assert sys_has_queue(s, 2, 0, 7, 8)?
+
+    // The last request leaves an empty queue, which starts again at 0. The excess is 2 + 0 - 1.
+    for part in 0u64..4 { sys_load(mut s, 32 + part, Word.of(part)) }
+    assert sys_run([], mut env, mut s)?.output.len() == 116
+    assert sys_has_queue(s, 1, 0, 0, 0)?
+}
+
+test "a withdrawal request goes from a transaction to the system call, and nothing else does" {
+    let s = txt_state(100000000, sys_code(SYS_WITHDRAWALS))
+    sys_load(mut s, 0, SYS_INHIBITOR)
+    let request = txt_tx(TXT_TARGET, 200000, 1)
+    for i in 0u8..56 { request.data.push(i) }
+    let env = sys_env()
+    // Until the first system call the contract refuses requests.
+    assert !tx_apply(request, mut env, mut s)?.success
+    env = sys_env()
+    assert sys_run([], mut env, mut s)?.output.is_empty()
+    assert sys_has_queue(s, 0, 0, 0, 0)?
+
+    request.nonce = 5
+    let r = tx_apply(request, mut env, mut s)?
+    assert r.success && r.logs.len() == 1
+    assert sys_has_queue(s, 0, 1, 0, 1)?
+    env = sys_env()
+    let r = sys_run([], mut env, mut s)?
+    let expected = sys_bytes(Word.of(TXT_SENDER))[12..32].to_vec()
+    for i in 0u8..48 { expected.push(i) }
+    for i in 0u8..8 { expected.push(55 - i) }
+    assert r.success && r.logs.is_empty() && r.output == expected
+    assert sys_has_queue(s, 0, 0, 0, 0)?
+
+    request.nonce = 6
+    assert tx_apply(request, mut env, mut s)?.success
+    // The contract has the fees, 1 wei each. The system address never becomes an account.
+    assert txt_has(s, TXT_TARGET, 1, Word.of(2))
+    assert (s.account(SYSTEM_ADDRESS)?).is_none()
+}
+
+test "the code sees the system address, its gas, no value, the base fee as the gas price and no blobs" {
+    // Returns GAS, ORIGIN, CALLER, CALLVALUE, GASPRICE and BLOBHASH(0).
+    let code = sys_code("5a5f523260205233604052346060523a6080525f4960a05260c05ff3")
+    let env = sys_env()
+    let s = sys_state(code)
+    let r = sys_run([], mut env, mut s)?
+    let seen: Vec<Word> = []
+    for i in 0u64..6 { seen.push(load_word(r.output, 32 * i)) }
+    assert seen == [Word.of(29999998), SYSTEM_ADDRESS, SYSTEM_ADDRESS, Word.of(0), Word.of(7), Word.of(0)]
+}
+
+test "a reverted call keeps its output and nothing else" {
+    // SSTORE(0, 1) over 5, LOG0, MSTORE8(0, 42) and REVERT one byte.
+    let env = sys_env()
+    let s = sys_state(sys_code("60015f555f5fa0602a5f5360015ffd"))
+    sys_load(mut s, 0, Word.of(5))
+    let r = sys_run([], mut env, mut s)?
+    // SSTORE 5005, LOG0 379, MSTORE8 with its word 11, REVERT 5.
+    assert !r.success && r.gas_used == 5400 && r.output == [42u8] && r.logs.is_empty()
+    assert sys_slot(s, 0)? == Word.of(5)
+}
+
+test "a call that runs out of gas has used all 30,000,000" {
+    // SSTORE(0, 1) over 5, then MSTORE at 2^24, which would cost 538 million.
+    let env = sys_env()
+    let s = sys_state(sys_code("60015f555f630100000052"))
+    sys_load(mut s, 0, Word.of(5))
+    let r = sys_run([], mut env, mut s)?
+    assert !r.success && r.gas_used == 30000000 && r.output.is_empty()
+    assert sys_slot(s, 0)? == Word.of(5)
+}
+
+test "the host gets the logs, and the state keeps none" {
+    // LOG0 of no bytes.
+    let env = sys_env()
+    let s = sys_state([0x5f, 0x5f, 0xa0])
+    let r = sys_run([], mut env, mut s)?
+    assert r.success && r.logs.len() == 1 && r.logs[0].address == Word.of(TXT_TARGET)
+}
+
+test "a target without code is its own result" {
+    let env = sys_env()
+    let s = State.new(false)
+    s.load_account(Word.of(1000), .None)
+    s.load_account(Word.of(1001), .Some(txt_account(3, 4, [])))
+    for target in [1000u64, 1001] {
+        assert system_call(Word.of(target), sys_bytes(SYS_ROOT), mut env, mut s)? is .NoCode
+        assert sys_closed(s, env)
+    }
+    assert txt_absent(s, 1000) && txt_has(s, 1001, 3, Word.of(4))
+}
+
+/// EELS starts a system call with no accessed address.
+test "the target, the beneficiary, the caller and a precompile are cold" {
+    // BALANCE of each: 2 + 2 + 2 + 3 for the pushes and 4 * 2600.
+    let env = sys_env()
+    let s = txt_state(0, sys_code("303141313231600131"))
+    assert sys_run([], mut env, mut s)?.gas_used == 10409
+}
+
+test "a delegated target runs the delegate's code on its own storage" {
+    // SSTORE(0, ADDRESS), then BALANCE(0xbb). The delegation names 0xbb.
+    let designator = sys_code("ef010000000000000000000000000000000000000000bb")
+    let env = sys_env()
+    let s = sys_state(designator)
+    sys_load(mut s, 0, Word.of(5))
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "missing account"
+    s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x30, 0x5f, 0x55, 0x60, 0xbb, 0x31])))
+    let r = sys_run([], mut env, mut s)?
+    // 2 + 2 + 5000, and 3 + 100, because the delegate is warm.
+    assert r.success && r.gas_used == 5107 && sys_slot(s, 0)? == Word.of(TXT_TARGET)
+}
+
+/// EELS leaves the list of destroyed accounts of a system call alone, and only a transaction deletes them.
+test "an account that a system call creates and destroys stays" {
+    // MSTORE8(0, 0x5f), MSTORE8(1, 0xff) and CREATE from those two bytes, which are PUSH0 SELFDESTRUCT.
+    let env = sys_env()
+    let s = txt_state(0, sys_code("605f5f5360ff60015360025f5ff000"))
+    assert sys_run([], mut env, mut s)?.success
+    let .Some(made) = s.account(create_address(Word.of(TXT_TARGET), 1))? else { fail TxUnsupported { reason: "no account" } }
+    assert made.nonce == 1 && made.balance == Word.of(0) && made.code.is_empty()
+}
+
+test "missing data and engine limits give no result and change nothing" {
+    let env = sys_env()
+    let s = State.new(false)
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "missing account"
+    // The deployed EIP-4788 code, with one of its two slots.
+    s = sys_state(sys_code(SYS_ROOTS))
+    sys_load(mut s, 8189, Word.of(1))
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "opcode 0x55"
+    assert sys_slot(s, 8189)? == Word.of(1)
+    // SSTORE(0, 1), LOG0 and SLOAD(9).
+    s = sys_state(sys_code("60015f555f5fa0600954"))
+    sys_load(mut s, 0, Word.of(5))
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "opcode 0x54"
+    assert sys_slot(s, 0)? == Word.of(5)
+    assert sys_refusal(2, mut env, mut s) == "precompile target"
+    env.fork = .Amsterdam
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "fork is not Osaka"
+}
+
+/// SSTORE(0, 1), then return the 32 bytes that STATICCALL(4096, SHA-256, 0, 0, 0, 32) wrote.
+priv fn sys_hasher() -> State {
+    let s = sys_state(sys_code("60015f5560205f5f5f6002611000fa5060205ff3"))
+    sys_load(mut s, 0, Word.of(5))
+    s.load_account(Word.of(2), .None)
+    s
+}
+
+test "a precompile call asks once, and its answer reaches the output" {
+    let env = sys_env()
+    let s = sys_hasher()
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "opcode 0xfa"
+    let native = Native.with_answers([])
+    let asked = try {
+        let _ = system_call_with(Word.of(TXT_TARGET), [], mut env, mut native, mut s)?
+        false
+    } catch { TxUnsupported { .. } => true }
+    assert asked && native.pending == .Some(NativeRequest { address: Word.of(2), gas: 4096, input: [] })
+    assert sys_closed(s, env) && sys_slot(s, 0)? == Word.of(5)
+
+    let answered = nc_answer(2, 4096, [], .Done { gas_used: 60, output: sys_bytes(SYS_ROOT) })
+    let done = system_call_with(Word.of(TXT_TARGET), [], mut env, mut answered, mut s)?
+    assert done is .Ran { receipt } && receipt.success && receipt.output == sys_bytes(SYS_ROOT)
+    assert sys_closed(s, env) && sys_slot(s, 0)? == Word.of(1)
+}
+
+priv layer SysBackend: NativeBackend {
+    fn answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult> {
+        .Some(.Done { gas_used: 60, output: sys_bytes(Word.of(address)) })
+    }
+}
+
+test "the backend in scope answers a precompile call at once" {
+    let env = sys_env()
+    let s = sys_hasher()
+    let native = nf_direct()
+    let done = provide { SysBackend } { system_call_direct(Word.of(TXT_TARGET), [], mut env, mut native, mut s)? }
+    assert done is .Ran { receipt } && receipt.success && receipt.output == sys_bytes(Word.of(2))
+    assert !native.fault && sys_closed(s, env)
+}
