@@ -1,0 +1,142 @@
+/// The rules that a header must meet before its block runs: `validate_header` of EELS, and the fields of each fork.
+namespace bevm_block
+
+/// 2^17 per blob.
+priv const CH_GAS_PER_BLOB: u64 = 131072
+/// keccak256 of an empty RLP list.
+priv const CH_NO_OMMERS: bevm.Word = bevm.Word { a: 0x1dcc4de8dec75d7a, b: 0xab85b567b6ccd41a, c: 0xd312451b948a7413, d: 0xf0a142fd40d49347 }
+
+/// Refuses a header that cannot follow `parent`, whose hash is `parent_hash`. The parent is taken to be valid.
+/// `fork` and `blobs` are those of the new block, also when it is the first of its fork. `blobs` is ignored before Cancun.
+/// `gas_used`, `blob_gas_used`, the roots and the other results of the block still have to be compared with a run.
+pub fn check_header(header: Header, parent: Header, parent_hash: bevm.Word, fork: bevm.Fork, blobs: BlobParams) fails { BlockInvalid, BlockUnsupported } {
+    if fork < .Paris { fail BlockUnsupported { reason: "header is from before Paris" } }
+    ch_fields(header, fork)?
+    if header.number == 0 { fail BlockInvalid { name: "INVALID_BLOCK_NUMBER" } }
+    if fork >= .Cancun {
+        // A sum over 64 bits is an error in EELS too.
+        let excess = try { Option.Some(ch_excess(parent, fork, blobs)?) } catch {
+            std.Overflow { .. } => .None
+            BlockUnsupported { reason } => fail BlockUnsupported { reason }
+        }
+        if header.excess_blob_gas != excess { fail BlockInvalid { name: "INCORRECT_EXCESS_BLOB_GAS" } }
+    }
+    if header.gas_used > header.gas_limit { fail BlockInvalid { name: "INVALID_GAS_USED_ABOVE_LIMIT" } }
+    let moved = if header.gas_limit > parent.gas_limit { header.gas_limit - parent.gas_limit } else { parent.gas_limit - header.gas_limit }
+    if moved >= parent.gas_limit / 1024 || header.gas_limit < 5000 { fail BlockInvalid { name: "INVALID_GASLIMIT" } }
+    // `parent.gas_limit` is now over 1023, so the target is not 0.
+    if ch_base_fee(parent) != .Some(header.base_fee) { fail BlockInvalid { name: "INVALID_BASEFEE_PER_GAS" } }
+    if header.timestamp <= parent.timestamp { fail BlockInvalid { name: "INVALID_BLOCK_TIMESTAMP_OLDER_THAN_PARENT" } }
+    if header.number - 1 != parent.number { fail BlockInvalid { name: "INVALID_BLOCK_NUMBER" } }
+    if header.extra_data.len() > 32 { fail BlockInvalid { name: "EXTRA_DATA_TOO_BIG" } }
+    if header.difficulty != bevm.Word.of(0) { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_DIFFICULTY_OVER_PARIS" } }
+    if header.nonce != 0 { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_PARIS_WRONG_POW" } }
+    if header.ommers_hash != CH_NO_OMMERS { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS" } }
+    if header.parent_hash != parent_hash { fail BlockInvalid { name: "UNKNOWN_PARENT" } }
+}
+
+/// Each fork has exactly its own fields.
+priv fn ch_fields(header: Header, fork: bevm.Fork) fails { BlockInvalid } {
+    let cancun = fork >= .Cancun
+    let amsterdam = fork >= .Amsterdam
+    if header.withdrawals_root.is_some() != (fork >= .Shanghai) || header.blob_gas_used.is_some() != cancun
+        || header.excess_blob_gas.is_some() != cancun || header.parent_beacon_root.is_some() != cancun
+        || header.requests_hash.is_some() != (fork >= .Prague) || header.slot_number.is_some() != amsterdam {
+        fail BlockInvalid { name: "INCORRECT_BLOCK_FORMAT" }
+    }
+    // The official tests have their own names for this field.
+    if header.block_access_list_hash.is_some() != amsterdam {
+        fail BlockInvalid { name: if amsterdam { "INVALID_BAL_HASH" } else { "INVALID_BLOCK_HASH" } }
+    }
+}
+
+/// The excess blob gas after `parent`: EIP-4844, and EIP-7918 from Osaka on.
+priv fn ch_excess(parent: Header, fork: bevm.Fork, blobs: BlobParams) -> u64 fails { std.Overflow, BlockUnsupported } {
+    if blobs.max == 0 || blobs.max > 0xffffffff || blobs.target > blobs.max || blobs.fraction == 0 || blobs.fraction > 0xffffffff {
+        fail BlockUnsupported { reason: "blob parameters are out of range" }
+    }
+    // A parent from before Cancun has neither field.
+    let excess = parent.excess_blob_gas ?? 0
+    let used = parent.blob_gas_used ?? 0
+    let total = std.u64.checked_add(excess, used)?
+    let target = blobs.target * CH_GAS_PER_BLOB
+    if total < target { return 0 }
+    if fork >= .Osaka && ch_reserved(parent.base_fee, excess, blobs.fraction)? {
+        return std.u64.checked_add(excess, std.u64.checked_mul(used, blobs.max - blobs.target)? / blobs.max)?
+    }
+    total - target
+}
+
+/// EIP-7918: whether 2^13 gas at the base fee costs more than a blob, so `base_fee > 16 * price`.
+priv fn ch_reserved(base_fee: bevm.Word, excess: u64, fraction: u64) -> bool fails { BlockUnsupported } {
+    let price = bevm.blob_price_with(excess, fraction) catch {
+        bevm.TxUnsupported { .. } => {
+            // The price times the fraction is over 256 bits and the fraction at most 32, so 16 prices are at least 2^228.
+            if base_fee.a >> 36 == 0 { return false }
+            fail BlockUnsupported { reason: "blob price is too large to compare" }
+        }
+    }
+    // Rounded up, a sixteenth of the base fee is over the price exactly when the base fee is over 16 prices.
+    let sixteenth = ch_divide([base_fee.d, base_fee.c, base_fee.b, base_fee.a, 0], 16)
+    let share = bevm.Word { a: sixteenth[3], b: sixteenth[2], c: sixteenth[1], d: sixteenth[0] }
+    ch_above(share, price) || share == price && base_fee.d % 16 != 0
+}
+
+/// The EIP-1559 base fee after `parent`. `.None` if it is over 256 bits. The parent's gas limit must be at least 2.
+priv fn ch_base_fee(parent: Header) -> Option<bevm.Word> {
+    let fee = parent.base_fee
+    let target = parent.gas_limit / 2
+    if parent.gas_used == target { return .Some(fee) }
+    let up = parent.gas_used > target
+    let distance = if up { parent.gas_used - target } else { target - parent.gas_used }
+    let change = ch_divide(ch_divide(ch_product(fee, distance), target), 8)
+    if !up {
+        // At most an eighth of the fee, so nothing is borrowed at the end.
+        let (d, b0) = std.u64.borrowing_sub(fee.d, change[0], false)
+        let (c, b1) = std.u64.borrowing_sub(fee.c, change[1], b0)
+        let (b, b2) = std.u64.borrowing_sub(fee.b, change[2], b1)
+        let (a, _) = std.u64.borrowing_sub(fee.a, change[3], b2)
+        return .Some(bevm.Word { a, b, c, d })
+    }
+    if change[0] | change[1] | change[2] | change[3] | change[4] == 0 { change[0] = 1 }
+    let (d, c0) = std.u64.carrying_add(fee.d, change[0], false)
+    let (c, c1) = std.u64.carrying_add(fee.c, change[1], c0)
+    let (b, c2) = std.u64.carrying_add(fee.b, change[2], c1)
+    let (a, c3) = std.u64.carrying_add(fee.a, change[3], c2)
+    if c3 || change[4] != 0 { .None } else { .Some(bevm.Word { a, b, c, d }) }
+}
+
+/// The exact product, least significant limb first.
+priv fn ch_product(x: bevm.Word, y: u64) -> [u64; 5] {
+    let out: [u64; 5] = [x.d, x.c, x.b, x.a, 0]
+    let carry: u64 = 0
+    for i in 0..4 {
+        let wide = std.u64.mul_wide(out[i], y)
+        let (low, over) = std.u64.carrying_add(wide.lo, carry, false)
+        out[i] = low
+        // The high half of a product is at most 2^64 - 2.
+        carry = wide.hi + (if over { 1 } else { 0 })
+    }
+    out[4] = carry
+    out
+}
+
+/// Long division, rounded down. `by` must not be 0.
+priv fn ch_divide(x: [u64; 5], by: u64) -> [u64; 5] {
+    let out = x
+    let rest: u64 = 0
+    for i in 0..5 {
+        // The remainder is below `by`, so this cannot fail.
+        let (digit, left) = std.u64.div_rem_wide(std.u64.Wide { hi: rest, lo: x[4 - i] }, by) ?? (0, 0)
+        out[4 - i] = digit
+        rest = left
+    }
+    out
+}
+
+priv fn ch_above(x: bevm.Word, y: bevm.Word) -> bool {
+    if x.a != y.a { return x.a > y.a }
+    if x.b != y.b { return x.b > y.b }
+    if x.c != y.c { return x.c > y.c }
+    x.d > y.d
+}
