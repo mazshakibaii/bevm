@@ -65,7 +65,7 @@ A receipt means Ethereum accepted the transaction. `success` is false when the t
 
 | Failure | Meaning | State afterwards |
 |---|---|---|
-| `TxInvalid { name }` | Osaka refuses the transaction. `name` is the EELS exception, such as `NONCE_MISMATCH_TOO_LOW` | Unchanged |
+| `TxInvalid { name }` | Ethereum refuses the transaction. `name` is the EELS exception, such as `NONCE_MISMATCH_TOO_LOW` | Unchanged |
 | `TxUnsupported { reason }` | The engine cannot judge it. Missing data or an engine limit | Unchanged |
 
 Keep these apart in your own code. The second one says nothing about Ethereum. [Outcomes and errors](/outcomes) lists the names and reasons.
@@ -89,6 +89,30 @@ let receipt = bevm.tx_transition(tx, plan, mut env, mut state)?
 ```
 
 <Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> changes nothing and returns a `TxPlan` with the gas price, the tip, the intrinsic gas, the EIP-7623 floor and the blob fee. <Src path="core/bevm/tx_transition.blood">`tx_transition`</Src> must then run on the same state, with no open transaction in it. That means no leftover logs, refund or warm entries.
+
+## Simulate a transaction
+
+To estimate gas or preview a call, you often want to run a transaction that Ethereum would refuse, such as one from an account with no ETH. Set the checks to skip in `Tx.skip`. It is newer than v0.1.1.
+
+```rust
+tx.skip.balance = true
+tx.skip.nonce = true
+let receipt = bevm.tx_apply(tx, mut env, mut state)?
+```
+
+| Switch | What happens without the check |
+|---|---|
+| `nonce` | The account's own nonce is used, also for the address of a creation |
+| `balance` | The sender first gets exactly the ETH that is missing |
+| `base_fee` | A maximum fee below the base fee becomes the price, and the beneficiary gets no tip |
+| `block_gas_limit` | The gas limit may be above the block's. The limit for one transaction stays |
+| `sender_code` | An account with code can send |
+
+- **The result is not Ethereum's.** The receipt doesn't say that a check was skipped, so keep track of it, and run on a copy of the state that you throw away.
+- **Skipping the balance check creates ETH** that stays in the state. `TxPlan.shortfall` from `tx_validate` is the amount. To add none for gas, set both fees to zero and skip the base fee check as well.
+- **Missing data is still `TxUnsupported`.** No switch turns it into a result.
+
+The programs have no such switches. <Src path="docs/adr/0012-simulation-switches.md">ADR 0012</Src> gives the reasons and compares REVM and Geth.
 
 ## Several transactions in one block
 

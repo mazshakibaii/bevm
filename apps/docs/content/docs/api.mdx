@@ -30,10 +30,11 @@ Defined in <Src path="core/bevm/tx.blood">`tx.blood`</Src>.
 
 | Type | Fields |
 |---|---|
-| `Tx` | `kind: u8`, `sender: Word`, `nonce: u64`, `gas_limit: u64`, `to: Option<Word>`, `value: Word`, `data: Vec<u8>`, `max_fee: Word`, `priority_fee: Word`, `access_list: Vec<TxAccess>`, `max_blob_fee: Word`, `blob_hashes: Vec<Word>`, `authorizations: Vec<TxAuthorization>` |
+| `Tx` | `kind: u8`, `sender: Word`, `nonce: u64`, `gas_limit: u64`, `to: Option<Word>`, `value: Word`, `data: Vec<u8>`, `max_fee: Word`, `priority_fee: Word`, `access_list: Vec<TxAccess>`, `max_blob_fee: Word`, `blob_hashes: Vec<Word>`, `authorizations: Vec<TxAuthorization>`, `skip: TxSkip` (newer than v0.1.1) |
+| `TxSkip`, newer than v0.1.1 | `nonce: bool`, `balance: bool`, `base_fee: bool`, `block_gas_limit: bool`, `sender_code: bool`. All false unless you set them. See [simulating](/transactions#simulate-a-transaction) |
 | `TxAccess` | `address: Word`, `slots: Vec<Word>` |
 | `TxAuthorization` | `chain_id: Word`, `address: Word`, `nonce: u64`, `authority: Option<Word>` |
-| `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word` |
+| `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word`, `shortfall: Word` (newer than v0.1.1) |
 | `Receipt` | `success: bool`, `gas_used: u64`, `output: Vec<u8>`, `logs: Vec<Log>` |
 | `SystemCall` | `NoCode`, `Ran { receipt: Receipt }`. Defined in <Src path="core/bevm/system.blood">`system.blood`</Src> |
 | `TxInvalid` | `name: str`. The EELS exception name |
@@ -61,13 +62,13 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 
 | Type | Definition | Source |
 |---|---|---|
-| `Fork` | `Prague`, `Osaka`, `Amsterdam` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Fork` | `Prague`, `Osaka`, `Amsterdam` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Halt` | `Stop`, `Return`, `Revert`, `OutOfGas`, `StackUnderflow`, `StackOverflow`, `InvalidOpcode`, `InvalidJump`, `ReturnDataOutOfBounds`, `StaticViolation`, `Unsupported { op: u8 }` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Word` | `a: u64`, `b: u64`, `c: u64`, `d: u64`. Most significant limb first | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Outcome` | `halt: Halt`, `gas_left: u64`, `output: Vec<u8>` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `CallContext` | `address: Word`, `caller: Word`, `value: Word`, `is_static: bool` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
-| `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0`, `fork: Fork = .Osaka` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0` (newer than v0.1.1), `fork: Fork = .Osaka` (newer than v0.1.1) | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `BlockHash` | `number: u64`, `hash: Word` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64` | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
 
