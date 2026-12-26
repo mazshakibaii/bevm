@@ -3,6 +3,8 @@ namespace bevm
 
 /// EIP-170.
 priv const MAX_CODE_SIZE: u64 = 0x6000
+/// EIP-7954.
+priv const AMSTERDAM_CODE_SIZE: u64 = 0x10000
 
 /// EIP-3860.
 priv const MAX_INIT_CODE_SIZE: u64 = 0xc000
@@ -45,10 +47,12 @@ priv fn push_address(mut out: Vec<u8>, address: Word) {
 ///
 /// `.None` is a collision and changes nothing. A halt also changes nothing, and is only ever `Unsupported { op }`.
 /// The caller has checked the balance and depth, raised the creator's nonce and warmed `address`.
-priv fn creation_begin(op: u8, from: Word, address: Word, value: Word, mut s: State) -> Option<Checkpoint> fails { Halt } {
+priv fn creation_begin(
+    fork: Fork, op: u8, from: Word, address: Word, value: Word, mut s: State
+) -> Option<Checkpoint> fails { Halt } {
     if creation_collides(op, address, s)? { return .None }
     let mark = s.checkpoint()
-    creation_account(op, from, address, value, mut s) catch {
+    creation_account(fork, op, from, address, value, mut s) catch {
         halt => {
             close(mark, false, mut s)
             fail halt
@@ -68,34 +72,44 @@ priv fn creation_collides(op: u8, address: Word, s: State) -> bool fails { Halt 
     false
 }
 
-priv fn creation_account(op: u8, from: Word, address: Word, value: Word, mut s: State) fails { Halt } {
+priv fn creation_account(fork: Fork, op: u8, from: Word, address: Word, value: Word, mut s: State) fails { Halt } {
     mark_created(mut s, address)
     let next = Account { nonce: 1, balance: balance_at(s, address, op)?, code: [] }
     s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
-    if value != Word.of(0) { transfer(from, address, value, op, mut s)? }
+    if value != Word.of(0) { transfer(fork, from, address, value, op, mut s)? }
 }
 
 /// Closes `mark`, which must be the newest open checkpoint, and returns the final outcome of the creation.
 ///
 /// Success stores the output as code and charges for it. Any other outcome undoes the creation.
-priv fn creation_finish(address: Word, mark: Checkpoint, move done: Outcome, mut s: State) -> Outcome {
+priv fn creation_finish(fork: Fork, address: Word, mark: Checkpoint, move done: Outcome, mut s: State) -> Outcome {
     if !(done.halt is .Stop | .Return) {
         close(mark, false, mut s)
         return done
     }
     let size = done.output.len()
     // The prefix comes before the gas.
-    if size > 0 && done.output[0] == 0xef { return creation_fail(mark, .InvalidOpcode, mut s) }
-    if size > MAX_CODE_SIZE || done.gas_left < 200 * size { return creation_fail(mark, .OutOfGas, mut s) }
+    if size > 0 && done.output[0] == 0xef { return creation_fail(mark, .InvalidOpcode, done.state_gas, mut s) }
+    creation_deposit(fork, size, mut done) catch {
+        halt => return creation_fail(mark, halt, done.state_gas, mut s)
+    }
     creation_store(address, done.output, mut s)
     close(mark, true, mut s)
-    done.gas_left -= 200 * size
     done
 }
 
-priv fn creation_fail(mark: Checkpoint, halt: Halt, mut s: State) -> Outcome {
+/// Pay for `size` bytes of new code. Under EIP-8037 the ordinary gas is only for hashing them.
+priv fn creation_deposit(fork: Fork, size: u64, mut done: Outcome) fails { Halt } {
+    let split = fork == .Amsterdam
+    let price = if split { HASH_WORD_GAS * ((size + 31) / 32) } else { 200 * size }
+    if size > (if split { AMSTERDAM_CODE_SIZE } else { MAX_CODE_SIZE }) || done.gas_left < price { fail Halt.OutOfGas }
+    done.gas_left -= price
+    if split { state_charge(mut done.gas_left, mut done.state_gas, CODE_BYTE_STATE * size)? }
+}
+
+priv fn creation_fail(mark: Checkpoint, halt: Halt, state_gas: StateGas, mut s: State) -> Outcome {
     close(mark, false, mut s)
-    Outcome { halt, gas_left: 0, output: [] }
+    Outcome { halt, gas_left: 0, output: [], state_gas: StateGas.of(state_gas.base) }
 }
 
 /// SELFDESTRUCT deletes accounts only when the transaction ends, so the account that `creation_begin` made is there.

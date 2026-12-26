@@ -17,7 +17,7 @@ def run(*command, cwd=ROOT, **env):
 
 
 class Scope(unittest.TestCase):
-    def scope(self, *paths, base="HEAD~1", head="HEAD"):
+    def scope(self, *paths, base="HEAD~1", head="HEAD", edit=None):
         with tempfile.TemporaryDirectory() as temp:
             def git(*args):
                 done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=temp,
@@ -27,12 +27,17 @@ class Scope(unittest.TestCase):
             for name in ("core/a.blood", "docs/moved.md"):
                 (Path(temp) / name).parent.mkdir(parents=True, exist_ok=True)
                 (Path(temp) / name).write_text("old\n")
+            if edit:
+                (Path(temp) / edit[0]).parent.mkdir(parents=True, exist_ok=True)
+                (Path(temp) / edit[0]).write_text(edit[1])
             git("add", ".")
             git("commit", "-qm", "one")
             for name in paths:
                 path = Path(temp) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.unlink() if path.exists() else path.write_text("new\n")
+            if edit:
+                (Path(temp) / edit[0]).write_text(edit[2])
             git("add", "-A")
             git("commit", "-q", "--allow-empty", "-m", "two")
             return run("bash", ROOT / "tools/ci/scope.sh", base, head, cwd=temp).stdout
@@ -45,6 +50,24 @@ class Scope(unittest.TestCase):
                      "evidence/sprint/replay.sh", "evidence/osaka-corpus/summary.json", "docs/evil.md/run.sh", "docs/x.md.py", "workspace.blood", "discovery/queue.json"):
             with self.subTest(path):
                 self.assertEqual(self.scope("README.md", path), "native=true\n")
+
+    def test_site_text_needs_no_native_run(self):
+        self.assertEqual(self.scope("apps/docs/content/docs/api.mdx", "README.md"), "native=false\n")
+        self.assertEqual(self.scope("apps/docs/src/page.mdx"), "native=true\n")
+
+    def test_a_new_version_needs_no_native_run(self):
+        name = "core/bevm/package.blood"
+        old = 'Package {\n    name: "bevm"\n    version: "0.1.0"\n    caps: []\n}\n'
+        new = old.replace("0.1.0", "0.1.1")
+        notes = "docs/releases/v0.1.1.md"
+        self.assertEqual(self.scope(notes, edit=(name, old, new)), "native=false\n")
+        for what, text in (("another line", new.replace("[]", "[Env]")), ("a second version", new + '    version: "9.9.9"\n'),
+                           ("not a version", old.replace("0.1.0", "$(id)")), ("no version", old.replace('    version: "0.1.0"\n', ""))):
+            with self.subTest(what):
+                self.assertEqual(self.scope(notes, edit=(name, old, text)), "native=true\n")
+        self.assertEqual(self.scope(notes, "core/a.blood", edit=(name, old, new)), "native=true\n")
+        self.assertEqual(self.scope(notes, edit=("core/eth_tx/package.blood", old, new)), "native=true\n")
+        self.assertEqual(self.scope(notes, name), "native=true\n")  # The package file is new.
 
     def test_doubt_means_a_native_run(self):
         self.assertEqual(self.scope(), "native=true\n")  # Nothing changed.

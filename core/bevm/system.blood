@@ -1,0 +1,80 @@
+/// System calls: the calls that start and end a block and that no transaction pays for.
+/// Which ones a block needs, and what a failed one means for the block, is up to the host.
+namespace bevm
+
+/// The caller and origin of every system call.
+pub const SYSTEM_ADDRESS: Word = Word { a: 0, b: 0xffffffff, c: 0xffffffffffffffff, d: 0xfffffffffffffffe }
+
+/// Gas of one system call. It does not count towards the block.
+pub const SYSTEM_CALL_GAS: u64 = 30000000
+
+/// EIP-8037: what an Amsterdam system call has for state on top of that, enough for 16 new slots.
+pub const SYSTEM_CALL_STATE_GAS: u64 = 16 * NEW_SLOT_STATE
+
+pub enum SystemCall {
+    /// The target has no code, so nothing ran and nothing changed. EIP-2935 and EIP-4788 let the block go on.
+    /// EIP-7002 and EIP-7251 make it invalid.
+    NoCode
+    /// `gas_used` is before any refund. Nobody pays for it.
+    Ran { receipt: Receipt }
+}
+
+/// Call `target` with `data` as the system address, under the rules of `env.fork`.
+///
+/// Only the code that runs can change the accounts and storage, and a failed call changes neither. `env` is the same
+/// afterwards. A `TxUnsupported` leaves `s` as it was too. A precompile as the target is one.
+/// `s` must have no open transaction: no logs, refund or warm entries.
+pub fn system_call(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported } {
+    let native = Native.off()
+    system_call_with(target, data, mut env, mut native, mut s)?
+}
+
+/// `system_call` with precompiles from `native`. After a failure, `native.pending` says whether an answer would help.
+pub fn system_call_with(
+    target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State
+) -> SystemCall fails { TxUnsupported } {
+    provide { NativeBackend.Absent } { system_call_direct(target, data, mut env, mut native, mut s)? }
+}
+
+/// `system_call` where the `NativeBackend` in scope answers precompile calls at once, as in `tx_apply_direct`.
+pub fn system_call_direct(
+    target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State
+) -> SystemCall needs { NativeBackend } fails { TxUnsupported } {
+    txv_fork(env)?
+    if is_precompile(env.fork, target) { fail TxUnsupported { reason: "precompile target" } }
+    let code = txt_code(s, target)?
+    if code.is_empty() { return .NoCode }
+    let gas = SYSTEM_CALL_GAS
+    let reservoir: u64 = 0
+    let delegate = delegation_target(code)
+    if delegate is .Some(to) { code = txt_code(s, to)? }
+    if env.fork == .Amsterdam {
+        reservoir = SYSTEM_CALL_STATE_GAS
+        // As in a transaction, these start warm, and a delegate has its price.
+        set_warm_precompiles(mut s, true)
+        for address in [SYSTEM_ADDRESS, target, env.beneficiary] { let _ = s.warm_account(address) }
+        if delegate is .Some(to) { gas -= if s.warm_account(to) { cold_account_gas(env.fork) } else { WARM_GAS } }
+    } else if delegate is .Some(to) {
+        // On Osaka only the delegate starts warm.
+        let _ = s.warm_account(to)
+    }
+    let origin = std.mem.replace(mut env.origin, SYSTEM_ADDRESS)
+    let gas_price = std.mem.replace(mut env.gas_price, env.base_fee)
+    let blob_hashes = std.mem.take(mut env.blob_hashes)
+    let ctx = CallContext { address: target, caller: SYSTEM_ADDRESS, value: Word.of(0), is_static: false }
+    let frame = Frame.with_buffers(gas, data.to_vec(), [])
+    frame.state_gas = StateGas.of(reservoir)
+    let done = execute_owned(move frame, env.fork, move code, ctx, env, mut native, mut s)
+    env.origin = origin
+    env.gas_price = gas_price
+    env.blob_hashes = move blob_hashes
+    let logs = std.mem.take(mut s.logs)
+    // Unless the code succeeded, only warm entries are left to clear. EELS deletes no destroyed or empty account here.
+    s.end_transaction()
+    if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
+    let success = done.halt is .Stop | .Return
+    let output: Vec<u8> = if done.halt is .Return | .Revert { move done.output } else { [] }
+    let gas_used = SYSTEM_CALL_GAS + reservoir - done.gas_left - done.state_gas.left
+    let state_gas = (reservoir + done.state_gas.spilled).saturating_sub(done.state_gas.left)
+    .Ran { receipt: Receipt { success, gas_used, execution_gas: gas_used - state_gas, state_gas, output: move output, logs: move logs } }
+}

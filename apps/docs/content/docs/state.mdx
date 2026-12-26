@@ -77,7 +77,7 @@ Checkpoints close once, newest first. A closed checkpoint, or one with a newer c
 | Delete empty touched accounts under EIP-161 | Engine | Host | Host |
 | Call `end_transaction` | Engine | Host | Host |
 | Compute state roots | Host | Host | Host |
-| Block validation, system calls, withdrawals | Host | Host | Host |
+| Choose a block's system calls, block validation, withdrawals | Host | Host | Host |
 
 The order at the end matters. `tx_transition` deletes destroyed accounts after the fees and before the EIP-161 pass, then removes the sender, target, beneficiary and touched accounts that are empty. A caller of `execute_in` or `execute_calls` must do the same before `end_transaction` and before computing a root.
 

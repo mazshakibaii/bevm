@@ -178,7 +178,9 @@ def judge(reply, want, found, checked, reasons):
         return ("fail" if failure else "pass"), failure, reply["reason"], want["exception"]
     if want["exception"] is not None:
         return "fail", "accepted-invalid", "accepted", want["exception"]
-    for name, actual, expected in (("success", reply["success"], want["success"]),
+    # Receipts before Byzantium have no status, so the fixtures say nothing about success.
+    success = reply["success"] if want["success"] is None else want["success"]
+    for name, actual, expected in (("success", reply["success"], success),
                                    ("gas-used", reply["gasUsed"], want["gasUsed"]),
                                    ("logs", (reply["logs"], found[1]), (log_list(want["logs"]), want["logsHash"])),
                                    ("state-root", found[0], want["stateRoot"]),

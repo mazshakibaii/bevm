@@ -11,4 +11,5 @@
 | Transaction | A signed request to change state. BEVM takes a decoded transaction and a recovered sender. |
 | Rejection | The transaction fails a validity check before execution. |
 | Revert | A valid transaction or nested call rolls back its changes. The gas spent still counts. |
+| System call | A call that a block makes itself, from the system address, and that no transaction pays for. |
 | Unsupported | The engine lacks an input or capability and cannot determine the Ethereum outcome. |

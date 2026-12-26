@@ -1,0 +1,92 @@
+{
+ "archive": {
+  "bytes": 944748649,
+  "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24"
+ },
+ "totals": {
+  "fixtures": 11578,
+  "files": 2091,
+  "variants": 11578,
+  "accepted": 10984,
+  "invalid": 594,
+  "unsupportedFixtures": 0,
+  "unsupportedVariants": 0
+ },
+ "sha256": {
+  "inputs.jsonl": "3d240cd8ff836ddc275f03929b18ea5588f8da83f93985e9a602d2ccdcf8246f",
+  "oracle.jsonl": "83d636055bb422f23e35eb8a5f2268f49e0ed5ed7c1d828105bdc51725bb38fe",
+  "manifest.jsonl": "6b490b9e6a4cc8a10a78ba6c86014bd7dcf4adcd445b2497ce5c6996266fbff8"
+ },
+ "unsupportedFixtures": [],
+ "revm": {
+  "selected": 11578,
+  "status": {
+   "pass": 11575,
+   "unsupported": 2,
+   "fail": 1
+  },
+  "class": {
+   "unsupported": 2,
+   "unclassified-rejection": 1
+  },
+  "expect": {
+   "accepted": {
+    "pass": 10983,
+    "unsupported": 1
+   },
+   "invalid": {
+    "pass": 592,
+    "fail": 1,
+    "unsupported": 1
+   }
+  },
+  "resultsSha256": "4a3e9c2492249ba5b344e4dcc14e95c353f81a0ad073e8daed812ddff7313779",
+  "nonPasses": [
+   {
+    "key": "e190feea4400fa06c81506036262a94cb71845e33a4510c0a8bdaf206d95394e",
+    "caseId": "edd12079680b6693",
+    "status": "unsupported",
+    "class": "unsupported",
+    "actual": "hash of block 0 is not in the input",
+    "expected": null
+   },
+   {
+    "key": "55de7076a18407d35ec0bba3c17a9ba2b361dd64aa36d31bb95b42f8beae8d9c",
+    "caseId": "5d36459a902fc82b",
+    "status": "fail",
+    "class": "unclassified-rejection",
+    "actual": "transaction decode: unexpected length",
+    "expected": [
+     "TYPE_3_TX_CONTRACT_CREATION"
+    ]
+   },
+   {
+    "key": "5f9ba0ed171ced8e2407d7f8d379696f51e2c2ccf6e4aface61d538453fdcb3c",
+    "caseId": "2844f230bee18eb7",
+    "status": "unsupported",
+    "class": "unsupported",
+    "actual": "transaction decode: overflow",
+    "expected": null
+   }
+  ]
+ },
+ "bevmSample": {
+  "group": "frontier/validation",
+  "selected": 24,
+  "status": {
+   "unsupported": 24
+  },
+  "class": {
+   "unsupported": 24
+  },
+  "expect": {
+   "accepted": {
+    "unsupported": 1
+   },
+   "invalid": {
+    "unsupported": 23
+   }
+  },
+  "resultsSha256": "c738469641362460e114badc90896553ffbe63f58a6b2fae3bfc4993b630aae1"
+ }
+}

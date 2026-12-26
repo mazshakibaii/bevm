@@ -174,33 +174,18 @@ test "SLOTNUM pushes the block's slot for 2 gas" {
     assert execute(.Amsterdam, [0x4b], 2).halt == Halt.Unsupported { op: 0x4b }
 }
 
-test "Amsterdam refuses the opcodes whose new prices are missing" {
-    for op in [0x31u8, 0x3b, 0x3c, 0x3f, 0x55, 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff] {
-        let ctx = env_context()
-        ctx.is_static = false
-        let code: [u8; 9] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, op, 0x00]
-        let s = State.new(true)
-        assert execute_in(Frame.new(100000), .Amsterdam, code, ctx, env_at(10, []), mut s).halt == Halt.Unsupported { op }
-        assert execute_calls(Frame.new(100000), .Amsterdam, code, ctx, env_at(10, []), mut s).halt == Halt.Unsupported { op }
-        assert execute_calls(Frame.new(100000), .Osaka, code, ctx, env_at(10, []), mut s).halt != Halt.Unsupported { op }
-    }
-    // A cold slot costs the same in both forks: 2 + 2100.
-    let s = State.new(true)
-    assert execute_in(Frame.new(2102), .Amsterdam, [0x5f, 0x54], env_context(), env_at(10, []), mut s).halt == Halt.Stop
-}
-
-test "a transaction runs on Osaka only" {
-    for fork in [Fork.Prague, Fork.Amsterdam] {
-        let env = txv_env()
-        env.fork = fork
-        assert txv_verdict(txv_tx(), env, txv_rich()) == "unsupported fork is not Osaka"
-        let block = txt_env(TXT_BENEFICIARY)
-        block.fork = fork
-        let s = txt_state(1000000, [])
-        let reason = try {
-            let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 1), txt_plan(21000, 21000), mut block, mut s)?
-            ""
-        } catch { TxUnsupported { reason } => reason }
-        assert reason == "fork is not Osaka" && txt_has(s, TXT_SENDER, 4, Word.of(1000000))
-    }
+test "no transaction runs on Prague" {
+    let env = txv_env()
+    env.fork = .Prague
+    assert txv_verdict(txv_tx(), env, txv_rich()) == "unsupported fork is not Osaka"
+    env.fork = .Amsterdam
+    assert txv_verdict(txv_tx(), env, txv_rich()) == "ok"
+    let block = txt_env(TXT_BENEFICIARY)
+    block.fork = .Prague
+    let s = txt_state(1000000, [])
+    let reason = try {
+        let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 1), txt_plan(21000, 21000), mut block, mut s)?
+        ""
+    } catch { TxUnsupported { reason } => reason }
+    assert reason == "fork is not Osaka" && txt_has(s, TXT_SENDER, 4, Word.of(1000000))
 }

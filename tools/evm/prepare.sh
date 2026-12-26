@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # Prepare the pinned EVM replay dependencies once under an absolute directory S. See docs/evm-replay.md.
-# Usage: bash tools/evm/prepare.sh S [--archive FIXTURES.tar.gz] [--blood DIR] [--offline]
+# Usage: bash tools/evm/prepare.sh S [--archive FIXTURES.tar.gz] [--blood DIR] [--offline] [--older]
+# --older also freezes the corpora of the 13 forks before Osaka under S/older. CI does not use it.
 # Installs nothing globally. Verifies and keeps finished parts, and refuses to replace anything that differs.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 die() { echo "prepare: $*" >&2; exit 2; }
-usage='Usage: prepare.sh ABSOLUTE_DIR [--archive FIXTURES.tar.gz] [--blood DIR] [--offline]'
+usage='Usage: prepare.sh ABSOLUTE_DIR [--archive FIXTURES.tar.gz] [--blood DIR] [--offline] [--older]'
 [[ ${1:-} == /* ]] || die "$usage"
 S=$(realpath -m "$1"); shift
-archive='' blood='' offline=''
+archive='' blood='' offline='' older=''
 while (($#)); do
   case $1 in
     --archive) archive=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --blood) blood=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --offline) offline=--offline; shift ;;
+    --older) older=older; shift ;;
     *) die "$usage" ;;
   esac
 done
@@ -88,7 +90,7 @@ venv() {
 venv stateenv
 venv txenv
 
-# The crates share Cargo's cache lock, so they build in turn, beside the three single-threaded extractions.
+# The crates share Cargo's cache lock, so they build in turn, beside the single-threaded extractions.
 crate() { # crate MANIFEST_DIR TARGET BINARY
   env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_TARGET -u RUSTC_WRAPPER CARGO_INCREMENTAL=0 \
     CARGO_TARGET_DIR="$S/$2" cargo build --quiet --release --locked $offline --manifest-path "$1/Cargo.toml"
@@ -118,14 +120,28 @@ corpus() { # corpus FOLDER FORK
     python3 -I -B adapters/state/corpus_freeze.py freeze "$S/fixtures.tar.gz" "$stage/$1" --fork "$2" >/dev/null
     mv -T "$stage/$1" "$S/$1"
   fi
-  jq -er '.sha256 | to_entries[] | "\(.value)  \(.key)"' "evidence/${2,,}-corpus/summary.json" > "$stage/$1.sha256"
-  (cd "$S/$1" && sha256sum --check --quiet "$stage/$1.sha256") || die "$S/$1 differs from the recorded corpus"
+  recorded "$1" "evidence/${2,,}-corpus/summary.json"
   step "$1 done"
 }
 
-step 'cargo, osaka, corpus29 and amsterdam together'
+recorded() { # recorded FOLDER PINS
+  jq -er '.sha256 | to_entries[] | "\(.value)  \(.key)"' "$2" > "$stage/${1//\//-}.sha256"
+  (cd "$S/$1" && sha256sum --check --quiet "$stage/${1//\//-}.sha256") || die "$S/$1 differs from the recorded corpus"
+}
+
+older() {
+  if [[ ! -e $S/older ]]; then
+    python3 -I -B adapters/state/corpus_freeze.py freeze "$S/fixtures.tar.gz" "$stage/older" --older >/dev/null
+    mv -T "$stage/older" "$S/older"
+  fi
+  local pins
+  for pins in evidence/older-forks-corpus/*.json; do recorded "older/$(basename "$pins" .json)" "$pins"; done
+  step 'older done'
+}
+
+step "cargo, osaka, corpus29, amsterdam${older:+ and older} together"
 pids=()
-for part in build osaka 'corpus corpus29 Osaka' 'corpus amsterdam Amsterdam'; do $part & pids+=($!); done
+for part in build osaka 'corpus corpus29 Osaka' 'corpus amsterdam Amsterdam' ${older:+"$older"}; do $part & pids+=($!); done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 ((!failed)) || die 'A part failed. Fix the cause above and rerun. Finished parts are kept'

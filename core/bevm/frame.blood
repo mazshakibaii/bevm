@@ -9,7 +9,6 @@ pub const STACK_LIMIT: u64 = 1024
 pub enum Fork {
     Prague
     Osaka
-    /// Not finished. Opcodes whose new prices are missing halt as `Unsupported`, and no transaction runs on it.
     Amsterdam
 }
 
@@ -99,12 +98,16 @@ pub struct Frame {
     pub starts: Vec<u8>
     /// Where the first instruction that is not in `starts` yet begins.
     pub scanned: u64
+    /// Zero in a new frame. A caller on Amsterdam sets it to grant state gas.
+    pub state_gas: StateGas = StateGas { left: 0, base: 0, spilled: 0 }
 }
 
 pub struct Outcome {
     pub halt: Halt
     pub gas_left: u64
     pub output: Vec<u8>
+    /// After a failure, what the frame started with.
+    pub state_gas: StateGas = StateGas { left: 0, base: 0, spilled: 0 }
 }
 
 /// Fresh, with empty stack, memory and buffers.
@@ -117,10 +120,11 @@ pub fn Frame.opcode(f: Frame, code: [u8]) -> u8 {
     if f.pc < code.len() { code[f.pc] } else { 0 }
 }
 
-/// Only RETURN, REVERT and STOP keep unspent gas.
+/// Only RETURN, REVERT and STOP keep unspent gas. A failure undoes the frame's state, so it also undoes its state gas.
 pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
-    let kept = halt is .Stop | .Return | .Revert
-    Outcome { halt, gas_left: if kept { f.gas } else { 0 }, output: f.output }
+    if halt is .Stop | .Return { return Outcome { halt, gas_left: f.gas, output: f.output, state_gas: f.state_gas } }
+    let gas_left = if halt is .Revert { f.gas + f.state_gas.spilled } else { 0 }
+    Outcome { halt, gas_left, output: f.output, state_gas: StateGas.of(f.state_gas.base) }
 }
 
 /// Run `code` in a fresh frame. No I/O, so S05 can call it directly.

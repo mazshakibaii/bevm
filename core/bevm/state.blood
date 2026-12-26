@@ -163,6 +163,12 @@ priv fn funds(s: State, address: Word) -> Funds fails { Missing } {
     }
 }
 
+/// EIP-161: absent or empty.
+priv fn is_dead(s: State, address: Word) -> bool fails { Missing } {
+    let .Some(account) = s.account(address)? else { return true }
+    account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty()
+}
+
 /// `set_account` for a change that keeps the code, with one lookup. An absent account starts without code.
 priv fn set_funds(mut s: State, address: Word, next: Funds) fails { Missing } {
     let previous: Option<Account> = .None
@@ -216,7 +222,8 @@ pub fn State.transient_set(mut s: State, key: StorageKey, value: Word) {
     s.journal.push(.Transient { key, previous })
 }
 
-/// Whether the account was cold. It is warm afterwards.
+/// Whether the account was cold. It is warm afterwards. Inline, because it is one insertion that every call makes.
+@inline(always)
 pub fn State.warm_account(mut s: State, address: Word) -> bool {
     if s.warm_precompiles && is_precompile(.Osaka, address) { return false }
     let cold = s.warm_accounts.insert(address)

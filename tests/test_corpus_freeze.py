@@ -52,7 +52,7 @@ class Freeze(unittest.TestCase):
         self.index = [{"id": i, "fork": "Osaka", "format": "state_test", "pre_hash": None, "json_path": path,
                        "fixture_hash": "0x" + sha(c)} for path, cases in self.files.items() for i, c in cases.items()]
 
-    def freeze(self, files=None, expected=2, fork="Osaka"):
+    def freeze(self, files=None, expected=2, fork="Osaka", places=None):
         path = self.dir / "fixtures.tar.gz"
         members = {".meta/index.json": {"test_count": len(self.index), "test_cases": self.index}, **(files or self.files)}
         with tarfile.open(path, "w:gz") as tar:
@@ -64,7 +64,14 @@ class Freeze(unittest.TestCase):
         pin = {**corpus.parity.PIN, "bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                "counts": {"state_test": len(self.index)}}
         with mock.patch.object(corpus.parity, "PIN", pin), contextlib.redirect_stdout(io.StringIO()):
-            return corpus.freeze(path, self.out, expected, sample=None, fork=fork)
+            places = places or {fork: "."}
+            made = corpus.freeze(path, self.out, places, dict.fromkeys(places, expected), sample=None)
+        return made if len(places) > 1 else made[fork]
+
+    def add(self, name, fork, folder, *posts):
+        path = f"state_tests/for_{folder}/x/{name}.json"
+        self.files[path] = {name: case(*posts, fork=fork)}
+        self.index.append({**self.index[0], "id": name, "fork": fork, "json_path": path, "fixture_hash": "0x" + sha(self.files[path][name])})
 
     def refuses(self, message, **kw):
         with self.assertRaisesRegex(ValueError, message):
@@ -88,16 +95,43 @@ class Freeze(unittest.TestCase):
             self.assertEqual(value, hashlib.sha256((self.out / name).read_bytes()).hexdigest())
 
     def test_another_fork_is_frozen_alone(self):
-        path = "state_tests/for_amsterdam/x/c.json"
-        self.files[path] = {"three": case(OK, fork="Amsterdam")}
-        self.index.append({**self.index[0], "id": "three", "fork": "Amsterdam", "json_path": path,
-                           "fixture_hash": "0x" + sha(self.files[path]["three"])})
+        self.add("three", "Amsterdam", "amsterdam", OK)
         summary = self.freeze(expected=1, fork="Amsterdam")
         self.assertEqual([(r["id"], r["fork"]) for r in lines(self.out / "manifest.jsonl")], [("three", "Amsterdam")])
         self.assertEqual([r["fork"] for r in lines(self.out / "inputs.jsonl")], ["Amsterdam"])
         self.assertEqual(summary["totals"]["fixtures"], 1)
         self.out = self.dir / "osaka"
         self.assertEqual(self.freeze()["totals"]["fixtures"], 2)
+
+    def test_several_forks_in_one_read_equal_one_at_a_time(self):
+        # A test that runs before a fork change sits in the transition's folder, under the earlier fork.
+        self.add("three", "Cancun", "cancun", OK)
+        self.add("four", "Cancun", "cancuntopragueattime15k", BAD)
+        self.add("five", "Prague", "prague", OK)
+        self.add("six", "Prague", "prague", OK)
+        places = {"Cancun": "cancun", "Prague": "prague"}
+        made = self.freeze(places=places)
+        self.assertEqual([r["id"] for r in lines(self.out / "cancun/manifest.jsonl")], ["three", "four"])
+        self.assertEqual({p.name for p in self.out.iterdir()}, {"cancun", "prague"})
+        together, self.out = self.out, self.dir / "alone"
+        self.assertEqual(self.freeze(fork="Cancun"), made["Cancun"])
+        for path in self.out.iterdir():
+            self.assertEqual(path.read_bytes(), (together / "cancun" / path.name).read_bytes(), path.name)
+        self.out = self.dir / "stray"
+        self.refuses("not in the index", places=places, files={**self.files, "state_tests/for_cancuntopragueattime15k/x/z.json": {}})
+
+    def test_a_receipt_before_byzantium_has_a_root_instead_of_a_status(self):
+        def old(root, **more):
+            receipt = {k: v for k, v in OK["receipt"].items() if k != "status"}
+            return {**OK, "receipt": {**receipt, "postState": root, **more}}
+        self.add("three", "Frontier", "frontier", old(OK["hash"]))
+        self.freeze(expected=1, fork="Frontier")
+        self.assertEqual([(r["success"], r["gasUsed"]) for r in lines(self.out / "oracle.jsonl")], [(None, 21000)])
+        for n, post in enumerate((old("0x" + "dd" * 32), old(OK["hash"], status=True), {**OK, "receipt": {"cumulativeGasUsed": "0x01", "logs": []}})):
+            self.files.popitem(), self.index.pop()
+            self.add("three", "Frontier", "frontier", post)
+            self.out = self.dir / str(n)
+            self.refuses("receipt", expected=1, fork="Frontier")
 
     def test_a_file_missing_from_the_index_is_refused_for_its_own_fork(self):
         stray = {**self.files, "state_tests/for_amsterdam/x/c.json": {}}

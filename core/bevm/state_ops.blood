@@ -3,10 +3,16 @@
 namespace bevm
 
 priv const COLD_ACCOUNT_GAS: u64 = 2600
+/// EIP-8038.
+priv const AMSTERDAM_COLD_ACCOUNT_GAS: u64 = 3000
 priv const COLD_SLOT_GAS: u64 = 2100
 priv const WARM_GAS: u64 = 100
 /// EIP-2200: SSTORE needs more gas than a plain transfer leaves.
 priv const SSTORE_SENTRY: u64 = 2300
+/// EIP-8038: for the first change of a slot, on top of its access.
+priv const SLOT_WRITE_GAS: u64 = 10000
+/// EIP-8038: 4800 / 5000 of a cold access and a write.
+priv const SLOT_CLEAR_REFUND: i64 = 11616
 
 /// Opcodes `state_op` handles.
 priv fn is_state_op(op: u8) -> bool {
@@ -15,14 +21,15 @@ priv fn is_state_op(op: u8) -> bool {
 }
 
 /// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
-priv fn state_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
+priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
     let changes = op == 0x55 || op == 0x5d || op >= 0xa0
     if changes && ctx.is_static { fail Halt.StaticViolation }
     if op == 0x3c {
-        ext_code_copy(mut f, op, mut s)?
+        ext_code_copy(mut f, fork, op, mut s)?
     } else if op == 0x31 || op == 0x3b || op == 0x3f {
         let address = pop_address(mut f)?
-        charge_account(mut f, address, mut s)?
+        charge_account(mut f, fork, address, mut s)?
+        if op == 0x3b { charge_code_read(mut f, fork)? }
         push(mut f, account_word(s, op, address)?)?
     } else if op == 0x47 {
         charge(mut f, 5)?
@@ -33,7 +40,7 @@ priv fn state_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) fails { H
         let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
         push(mut f, slot.current)?
     } else if op == 0x55 {
-        store(mut f, op, ctx.address, mut s)?
+        store(mut f, fork, op, ctx.address, mut s)?
     } else if op == 0x5c {
         charge(mut f, WARM_GAS)?
         let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
@@ -54,8 +61,15 @@ priv fn pop_address(mut f: Frame) -> Word fails { Halt } {
 }
 
 /// EIP-2929 account access.
-priv fn charge_account(mut f: Frame, address: Word, mut s: State) fails { Halt } {
-    charge(mut f, if s.warm_account(address) { COLD_ACCOUNT_GAS } else { WARM_GAS })?
+priv fn charge_account(mut f: Frame, fork: Fork, address: Word, mut s: State) fails { Halt } {
+    charge(mut f, if s.warm_account(address) { cold_account_gas(fork) } else { WARM_GAS })?
+}
+
+priv fn cold_account_gas(fork: Fork) -> u64 { if fork == .Amsterdam { AMSTERDAM_COLD_ACCOUNT_GAS } else { COLD_ACCOUNT_GAS } }
+
+/// EIP-8038: the size and the bytes of a contract's code are a second read behind its account.
+priv fn charge_code_read(mut f: Frame, fork: Fork) fails { Halt } {
+    if fork == .Amsterdam { charge(mut f, WARM_GAS)? }
 }
 
 /// What BALANCE, SELFBALANCE, EXTCODESIZE or EXTCODEHASH pushes. An absent account gives zero.
@@ -74,12 +88,13 @@ priv fn account_word(s: State, op: u8, address: Word) -> Word fails { Halt } {
     }
 }
 
-priv fn ext_code_copy(mut f: Frame, op: u8, mut s: State) fails { Halt } {
+priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) fails { Halt } {
     let address = pop_address(mut f)?
     let target = pop(mut f)?
     let source = pop(mut f)?
     let size = pop(mut f)?
-    charge_account(mut f, address, mut s)?
+    charge_account(mut f, fork, address, mut s)?
+    charge_code_read(mut f, fork)?
     charge_words(mut f, 3, size)?
     let at = expand(mut f, op, target, size)?
     let c = CopyArgs { target: at, source, size: size.d }
@@ -91,18 +106,31 @@ priv fn ext_code_copy(mut f: Frame, op: u8, mut s: State) fails { Halt } {
     }
 }
 
-/// SSTORE under EIP-2200, EIP-2929 and EIP-3529.
-priv fn store(mut f: Frame, op: u8, address: Word, mut s: State) fails { Halt } {
+/// SSTORE. The first change of a slot in a transaction pays for the write, and a later one can give a refund.
+priv fn store(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) fails { Halt } {
     if f.gas <= SSTORE_SENTRY { fail Halt.OutOfGas }
     let key = StorageKey { address, slot: pop(mut f)? }
     let value = pop(mut f)?
-    if s.warm_slot(key) { charge(mut f, COLD_SLOT_GAS)? }
-    let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
-    let zero = Word.of(0)
-    if slot.current == value {
+    // Amsterdam charges a cold or a warm access. The other forks charge the warm one on top.
+    let split = fork == .Amsterdam
+    if s.warm_slot(key) {
+        charge(mut f, COLD_SLOT_GAS)?
+    } else if split {
         charge(mut f, WARM_GAS)?
+    }
+    let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
+    if slot.current == value {
+        if !split { charge(mut f, WARM_GAS)? }
         return
     }
+    let refund = if split { price_split(mut f, slot, value)? } else { price_change(mut f, slot, value)? }
+    s.set_slot(key, value) catch { Missing {} => fail Halt.Unsupported { op } }
+    if refund != 0 { s.add_refund(refund) }
+}
+
+/// Pay for a change under EIP-2200, EIP-2929 and EIP-3529, and return its refund.
+priv fn price_change(mut f: Frame, slot: Slot, value: Word) -> i64 fails { Halt } {
+    let zero = Word.of(0)
     let refund: i64 = 0
     if slot.original == slot.current {
         charge(mut f, if slot.original == zero { 20000 } else { 2900 })?
@@ -118,8 +146,29 @@ priv fn store(mut f: Frame, op: u8, address: Word, mut s: State) fails { Halt } 
         }
         if slot.original == value { refund += if slot.original == zero { 19900 } else { 2800 } }
     }
-    s.set_slot(key, value) catch { Missing {} => fail Halt.Unsupported { op } }
-    if refund != 0 { s.add_refund(refund) }
+    refund
+}
+
+/// Pay for a change under EIP-8037 and EIP-8038, and return its refund. A new slot costs state gas. If the transaction empties it
+/// again, the state gas comes back at once and is no part of the refund.
+priv fn price_split(mut f: Frame, slot: Slot, value: Word) -> i64 fails { Halt } {
+    let zero = Word.of(0)
+    let fresh = slot.original == zero
+    if slot.original == slot.current {
+        charge(mut f, SLOT_WRITE_GAS)?
+        if fresh { state_charge(mut f.gas, mut f.state_gas, NEW_SLOT_STATE)? }
+    } else if fresh && value == zero {
+        state_refund(mut f.gas, mut f.state_gas, NEW_SLOT_STATE)
+    }
+    let refund: i64 = if slot.original == value { SLOT_WRITE_GAS.to_i64() } else { 0 }
+    if !fresh {
+        if slot.current == zero {
+            refund -= SLOT_CLEAR_REFUND
+        } else if value == zero {
+            refund += SLOT_CLEAR_REFUND
+        }
+    }
+    refund
 }
 
 /// LOG0 to LOG4.

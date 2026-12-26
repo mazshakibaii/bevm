@@ -1,0 +1,207 @@
+/// Amsterdam transactions with a plan written by hand. Gas is summed from EIP-2780, 7702, 7778, 8037 and 8038. A new account is
+/// 183600 state gas, a new slot 97920, a new delegation 35190 and a byte of code 1530.
+namespace bevm
+
+priv fn ta_env() -> Env {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.fork = .Amsterdam
+    env
+}
+
+/// The sender with nonce 4 and enough for any gas limit here, and the target with nonce 1 if it has code.
+priv fn ta_state(code: [u8]) -> State { txt_state(1000000000, code) }
+
+/// `gas_used`, `execution_gas` and `state_gas`. The sender pays for the first at 10 a gas and keeps its nonce.
+priv fn ta_run(tx: Tx, intrinsic: u64, success: bool, mut s: State) -> [u64; 3] fails { TxUnsupported } {
+    let env = ta_env()
+    let before = txt_funds(s, tx.sender)?
+    let r = tx_transition(tx, txt_plan(intrinsic, intrinsic), mut env, mut s)?
+    assert r.success == success
+    let after = txt_funds(s, tx.sender)?
+    let value = if success { tx.value } else { Word.of(0) }
+    assert arith_sub(before.balance, after.balance) == arith_add(Word.of(10 * r.gas_used), value)
+    assert s.warm_accounts.len() == 0 && s.journal.is_empty()
+    [r.gas_used, r.execution_gas, r.state_gas]
+}
+
+/// 2^24 of ordinary gas and 222784 of state gas.
+priv const TA_BOTH: u64 = 17000000
+
+test "a store pays from the state gas above 2^24 or from ordinary gas" {
+    // 15000 + 12105, and 97920 for the slot.
+    for limit in [TA_BOTH, 125025] {
+        let s = ta_state(SG_SET)
+        assert ta_run(txt_tx(TXT_TARGET, limit, 0), 15000, true, mut s)? == [125025, 27105, 97920]
+        assert (s.slot(txt_key(TXT_TARGET, 0))?).current == Word.of(1)
+    }
+    let s = ta_state(SG_SET)
+    assert ta_run(txt_tx(TXT_TARGET, 125024, 0), 15000, false, mut s)? == [125024, 125024, 0]
+}
+
+test "a failed frame gives its state gas back" {
+    let s = ta_state(hx_join(SG_SET, SG_REVERT))
+    assert ta_run(txt_tx(TXT_TARGET, 200000, 0), 15000, false, mut s)? == [27109, 27109, 0]
+    // A halt spends the ordinary gas, also what it lent to state, but not the state gas.
+    let t = ta_state(hx_join(SG_SET, [0xfe]))
+    assert ta_run(txt_tx(TXT_TARGET, 200000, 0), 15000, false, mut t)? == [200000, 200000, 0]
+    let u = ta_state(hx_join(SG_SET, [0xfe]))
+    assert ta_run(txt_tx(TXT_TARGET, TA_BOTH, 0), 15000, false, mut u)? == [16777216, 16777216, 0]
+}
+
+test "the block counts gas before the refund, and the floor applies to both" {
+    // 15000 + 12105 + 104, less a fifth, because 10000 is past the cap.
+    let code = hx_join(SG_SET, SG_CLEAR)
+    let s = ta_state(code)
+    assert ta_run(txt_tx(TXT_TARGET, 200000, 0), 15000, true, mut s)? == [21768, 27209, 0]
+    for case in [(25000u64, [25000u64, 27209, 0]), (30000, [30000, 30000, 0])] {
+        let (floor, expected) = case
+        let env = ta_env()
+        let t = ta_state(code)
+        let r = tx_transition(txt_tx(TXT_TARGET, 200000, 0), txt_plan(15000, floor), mut env, mut t)?
+        assert [r.gas_used, r.execution_gas, r.state_gas] == expected
+    }
+    // On Osaka a block counts what the sender pays. 21000 + 5 + 22100 + 104 is 43209, less a fifth.
+    let env = txt_env(TXT_BENEFICIARY)
+    let o = ta_state(code)
+    let r = tx_transition(txt_tx(TXT_TARGET, 200000, 0), txt_plan(21000, 21000), mut env, mut o)?
+    assert [r.gas_used, r.execution_gas, r.state_gas] == [34568, 34568, 0]
+}
+
+test "value to a new account pays for it before the first instruction" {
+    let s = ta_state([])
+    assert ta_run(txt_tx(TXT_TARGET, 204600, 100), 21000, true, mut s)? == [204600, 21000, 183600]
+    assert txt_has(s, TXT_TARGET, 0, Word.of(100))
+    let t = ta_state([])
+    assert ta_run(txt_tx(TXT_TARGET, 204599, 100), 21000, false, mut t)? == [204599, 204599, 0]
+    assert txt_absent(t, TXT_TARGET) && txt_has(t, TXT_SENDER, 5, Word.of(997954010))
+    // Without value there is no new account.
+    let u = ta_state([])
+    assert ta_run(txt_tx(TXT_TARGET, 100000, 0), 15000, true, mut u)? == [15000, 15000, 0]
+    assert txt_absent(u, TXT_TARGET)
+}
+
+test "a failed precompile gives its new account back" {
+    for halted in [true, false] {
+        let s = ta_state([])
+        let env = ta_env()
+        // 2^24 - 21000. The state gas is enough for the account.
+        let native = nc_answer(4, 16756216, [], if halted { .Halted } else { .Done { gas_used: 15, output: [] } })
+        let r = tx_transition_with(txt_tx(4, TA_BOTH, 1), txt_plan(21000, 21000), mut env, mut native, mut s)?
+        assert r.success != halted
+        assert [r.gas_used, r.execution_gas, r.state_gas] == if halted { [16777216, 16777216, 0] } else { [204615, 21015, 183600] }
+    }
+}
+
+test "a creation pays for its account and code" {
+    // Return one zero byte: 3 + 2 + 3 for memory, and 6 for its hash.
+    let init: [u8; 4] = [0x60, 1, 0x5f, 0xf3]
+    let s = ta_state([])
+    assert ta_run(txt_creation(215144, 5, init.to_vec()), 30000, true, mut s)? == [215144, 30014, 185130]
+    assert txt_deployed(s, 1, 5, [0])
+    // An account with a balance is not new.
+    let funded = ta_state([])
+    funded.load_account(crt_word(TXT_CREATED), .Some(txt_account(0, 1, [])))
+    assert ta_run(txt_creation(300000, 5, init.to_vec()), 30000, true, mut funded)? == [31544, 30014, 1530]
+    let reverts = ta_state([])
+    assert ta_run(txt_creation(300000, 5, SG_REVERT.to_vec()), 30000, false, mut reverts)? == [30004, 30004, 0]
+    // Out of gas for the account, and a collision, which leaves the state gas.
+    let short = ta_state([])
+    assert ta_run(txt_creation(213599, 5, init.to_vec()), 30000, false, mut short)? == [213599, 213599, 0]
+    let taken = ta_state([])
+    taken.load_account(crt_word(TXT_CREATED), .Some(txt_account(1, 0, [])))
+    assert ta_run(txt_creation(TA_BOTH, 5, init.to_vec()), 30000, false, mut taken)? == [16777216, 16777216, 0]
+}
+
+/// What the tuples cost on top of the intrinsic gas, as ordinary gas and state gas. The target stops at once.
+priv fn ta_tuples(
+    move list: Vec<TxAuthorization>, move authority: Option<Account>, to: u64, value: u64
+) -> [u64; 2] fails { TxUnsupported } {
+    let s = ta_state([0x00])
+    s.load_account(Word.of(DL_AUTHORITY), move authority)
+    let got = ta_run(dl_tx(to, TA_BOTH, value, move list), 25000, true, mut s)?
+    [got[1] - 25000, got[2]]
+}
+
+priv fn ta_known(code: [u8]) -> Option<Account> { .Some(txt_account(6, 0, code)) }
+
+test "a tuple pays for the write, a new account and a new delegation, each once" {
+    let who = dl_known()
+    assert ta_tuples([dl_auth(1, DL_CODE, 0, who)], .None, TXT_TARGET, 0)? == [9000, 218790]
+    assert ta_tuples([dl_auth(1, DL_CODE, 6, who)], ta_known([]), TXT_TARGET, 0)? == [9000, 35190]
+    assert ta_tuples([dl_auth(1, DL_CODE, 6, who)], ta_known(dl_code(0x11)), TXT_TARGET, 0)? == [9000, 0]
+    assert ta_tuples([dl_auth(1, 0, 6, who)], ta_known(dl_code(0x11)), TXT_TARGET, 0)? == [9000, 0]
+    assert ta_tuples([dl_auth(1, 0, 0, who)], .None, TXT_TARGET, 0)? == [9000, 183600]
+    // A tuple that does not hold pays nothing here.
+    assert ta_tuples([dl_auth(1, DL_CODE, 5, who)], ta_known([]), TXT_TARGET, 0)? == [0, 0]
+    // Set, remove and set again. Also when the delegation is from before.
+    for code in [Vec.new<u8>(), dl_code(0x11)] {
+        let list: Vec<TxAuthorization> = [dl_auth(1, DL_CODE, 6, who), dl_auth(1, 0, 7, who), dl_auth(1, DL_CODE, 8, who)]
+        assert ta_tuples(move list, ta_known(code), TXT_TARGET, 0)? == [9000, if code.is_empty() { 35190 } else { 0 }]
+        let back: Vec<TxAuthorization> = [dl_auth(1, 0, 6, who), dl_auth(1, DL_CODE, 7, who)]
+        assert ta_tuples(move back, ta_known(code), TXT_TARGET, 0)? == [9000, if code.is_empty() { 35190 } else { 0 }]
+    }
+    // The transaction already paid to write the sender, and the target if it gets value. The target then runs its new delegate,
+    // which is 3000 more to reach.
+    assert ta_tuples([dl_auth(1, DL_CODE, 5, .Some(Word.of(TXT_SENDER)))], ta_known([]), TXT_TARGET, 0)? == [0, 35190]
+    assert ta_tuples([dl_auth(1, DL_CODE, 6, who)], ta_known([]), DL_AUTHORITY, 1)? == [3000, 35190]
+    assert ta_tuples([dl_auth(1, DL_CODE, 6, who)], ta_known([]), DL_AUTHORITY, 0)? == [12000, 35190]
+}
+
+test "a failed frame keeps the delegations and what they cost" {
+    // 25000 + 9000, and 218790 of state gas that ordinary gas pays. REVERT gives nothing of it back.
+    let list: Vec<TxAuthorization> = [dl_auth(1, DL_CODE, 0, dl_known())]
+    let s = ta_state(SG_REVERT)
+    assert ta_run(dl_tx(TXT_TARGET, 300000, 0, list.clone()), 25000, false, mut s)? == [252794, 34004, 218790]
+    assert dl_has(s, DL_AUTHORITY, 1, dl_code(0xdd))
+    let t = ta_state([0xfe])
+    assert ta_run(dl_tx(TXT_TARGET, 300000, 0, list.clone()), 25000, false, mut t)? == [300000, 81210, 218790]
+    assert dl_has(t, DL_AUTHORITY, 1, dl_code(0xdd))
+}
+
+test "running out before the first instruction undoes the delegations" {
+    let list: Vec<TxAuthorization> = [dl_auth(1, DL_CODE, 0, dl_known()), dl_auth(1, DL_CODE, 5, .Some(Word.of(TXT_SENDER)))]
+    // The first tuple costs 227790 and the second 35190. One short.
+    let s = ta_state([0x00])
+    assert ta_run(dl_tx(TXT_TARGET, 287979, 0, list.clone()), 25000, false, mut s)? == [287979, 287979, 0]
+    assert txt_absent(s, DL_AUTHORITY) && dl_has(s, TXT_SENDER, 5, [])
+    let t = ta_state([0x00])
+    assert ta_run(dl_tx(TXT_TARGET, 287980, 0, list.clone()), 25000, true, mut t)? == [287980, 34000, 253980]
+    // Enough state gas for the account, but only 100 of ordinary gas for the write. The state gas comes back.
+    let u = ta_state([0x00])
+    assert ta_run(dl_tx(TXT_TARGET, TA_BOTH, 0, list.clone()), 16777116, false, mut u)? == [16777216, 16777216, 0]
+}
+
+test "a delegated target pays to reach the code" {
+    for case in [(DL_CODE, 3000u64), (TXT_BENEFICIARY, 100)] {
+        let (delegate, access) = case
+        let s = ta_state(dl_code(delegate.to_u8()))
+        assert ta_run(txt_tx(TXT_TARGET, 15000 + access, 0), 15000, true, mut s)? == [15000 + access, 15000 + access, 0]
+        let t = ta_state(dl_code(delegate.to_u8()))
+        assert ta_run(txt_tx(TXT_TARGET, 14999 + access, 0), 15000, false, mut t)? == [14999 + access, 14999 + access, 0]
+    }
+}
+
+test "an Amsterdam plan above 2^24 of ordinary gas is refused" {
+    let s = ta_state([])
+    let env = ta_env()
+    assert txt_refusal(txt_tx(TXT_TARGET, TA_BOTH, 0), txt_plan(16777217, 0), mut env, mut s) == "gas limit below the plan"
+    assert txt_has(s, TXT_SENDER, 4, Word.of(1000000000))
+}
+
+test "a transfer is validated and applied under Amsterdam's rules" {
+    // 12000 for the sender, 9000 to send value and 183600 for the new account.
+    let s = ta_state([])
+    let env = ta_env()
+    let r = tx_apply(txt_tx(TXT_TARGET, 300000, 100), mut env, mut s)?
+    assert r.success && [r.gas_used, r.execution_gas, r.state_gas] == [204600, 21000, 183600]
+    assert r.logs.len() == 1 && txt_has(s, TXT_TARGET, 0, Word.of(100))
+}
+
+test "a creation that cannot store its code gives its state gas back" {
+    // Return one zero byte for 8 gas. The hash needs 6 and only 5 are left. Then a first byte of 0xef (EIP-3541).
+    let s = ta_state([])
+    assert ta_run(txt_creation(TA_BOTH, 5, [0x60, 1, 0x5f, 0xf3]), 16777203, false, mut s)? == [16777216, 16777216, 0]
+    let t = ta_state([])
+    let init: Vec<u8> = [0x60, 0xef, 0x5f, 0x53, 0x60, 1, 0x5f, 0xf3]
+    assert ta_run(txt_creation(TA_BOTH, 5, move init), 30000, false, mut t)? == [16777216, 16777216, 0]
+}

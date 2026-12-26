@@ -95,4 +95,4 @@ You still prepare the root frame. Move its value, warm the usual addresses and c
 
 ## Forks
 
-`Fork` has three variants, `Prague`, `Osaka` and `Amsterdam`. The transaction engine accepts Osaka only. A frame uses the fork you pass and ignores `Env.fork`. The frame interpreter has some Prague rules with small tests and no scored corpus, so treat `.Prague` as a development aid. `.Amsterdam` is unfinished: it has `SLOTNUM`, `DUPN`, `SWAPN` and `EXCHANGE`, and halts as `Unsupported` at opcodes whose new prices are missing. [Fork support and limits](/support) has the detail.
+`Fork` has three variants, `Prague`, `Osaka` and `Amsterdam`. The transaction engine runs Osaka and Amsterdam. A frame uses the fork you pass and ignores `Env.fork`. The frame interpreter has some Prague rules with small tests and no scored corpus, so treat `.Prague` as a development aid. `.Amsterdam` is newer than v0.1.1, and its frames can hold a second budget that pays only for state. [Fork support and limits](/support) has the detail.

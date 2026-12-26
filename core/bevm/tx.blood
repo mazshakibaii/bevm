@@ -18,6 +18,22 @@ pub struct TxAuthorization {
     pub authority: Option<Word>
 }
 
+/// Checks to leave out when simulating a transaction that Ethereum would refuse. Every check is on by default, and
+/// no other rule changes. docs/adr/0012-simulation-switches.md says what each one means for the rest of the run.
+@derive(Copy)
+pub struct TxSkip {
+    /// Ignore `Tx.nonce`. The account's own nonce counts, also for the address of a creation.
+    pub nonce: bool = false
+    /// Give a sender who can't pay the ETH that is missing. `TxPlan.shortfall` is the amount, and it stays in the state.
+    pub balance: bool = false
+    /// Allow a maximum fee below the base fee. The sender pays that maximum and the beneficiary gets no tip.
+    pub base_fee: bool = false
+    /// Allow a gas limit above the block's. The limits for one transaction stay.
+    pub block_gas_limit: bool = false
+    /// Allow a sender with code (EIP-3607).
+    pub sender_code: bool = false
+}
+
 /// A decoded call with a recovered sender. For types 0 and 1 both fee fields are the gas price.
 pub struct Tx {
     pub kind: u8
@@ -37,6 +53,8 @@ pub struct Tx {
     pub blob_hashes: Vec<Word>
     /// In signed order. Empty unless type 4.
     pub authorizations: Vec<TxAuthorization>
+    /// For simulations only. Decoding never sets it.
+    pub skip: TxSkip = TxSkip {}
 }
 
 /// What validation worked out. Prices are per unit of gas.
@@ -51,11 +69,19 @@ pub struct TxPlan {
     pub floor: u64
     /// The whole blob charge in wei, at the block's price. It is burned and never refunded.
     pub blob_fee: Word
+    /// ETH that the sender gets out of nothing before the transaction. Zero unless `TxSkip.balance` is set.
+    pub shortfall: Word = Word { a: 0, b: 0, c: 0, d: 0 }
 }
 
 pub struct Receipt {
     pub success: bool
+    /// What the sender pays for.
     pub gas_used: u64
+    /// What the transaction adds to the ordinary gas of its block. On Osaka this is `gas_used`. Amsterdam counts it before the
+    /// refund and without the state gas (EIP-7778 and EIP-8037).
+    pub execution_gas: u64 = 0
+    /// What the transaction adds to the state gas of its block. Zero before Amsterdam.
+    pub state_gas: u64 = 0
     pub output: Vec<u8>
     pub logs: Vec<Log>
 }

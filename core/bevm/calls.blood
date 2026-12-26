@@ -8,6 +8,12 @@ pub const CALL_DEPTH_LIMIT: u64 = 1024
 /// stops the whole run as `Unsupported`.
 pub const CALL_HELD_LIMIT: u64 = 256 << 20
 
+/// The system address of EIP-4788.
+priv const TRANSFER_LOG_ADDRESS: Word = Word { a: 0, b: 0xffffffff, c: 0xffffffffffffffff, d: 0xfffffffffffffffe }
+/// keccak256("Transfer(address,address,uint256)").
+priv const TRANSFER_LOG_TOPIC: Word =
+    Word { a: 0xddf252ad1be2c89b, b: 0x69c2b068fc378daa, c: 0x952ba7f163c4a116, d: 0x28f55a4df523b3ef }
+
 /// A frame with everything it needs to run, and where its caller wants the output.
 priv struct ActiveCall {
     frame: Frame
@@ -19,6 +25,8 @@ priv struct ActiveCall {
     output_size: u64
     /// The new account if this frame runs init code.
     created: Option<Word>
+    /// Amsterdam: the caller paid state gas for this frame's account and gets it back if the frame fails.
+    refundable: bool = false
 }
 
 /// What one turn of the loop leads to.
@@ -30,7 +38,8 @@ priv enum Turn {
 
 /// Run `f` and every call and creation it makes. Only STOP and RETURN keep a frame's state changes.
 ///
-/// The arguments and the root frame behave as in `execute_in`. `Unsupported` anywhere stops the whole run: every
+/// The arguments and the root frame behave as in `execute_in`. On Amsterdam `f.state_gas` is what the run may spend on state, and
+/// the outcome has what is left. `Unsupported` anywhere stops the whole run: every
 /// state change is undone and the outcome has no gas and no output.
 pub fn execute_calls(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
@@ -86,11 +95,12 @@ priv fn run_calls(
                 let output_size = callee.output_size
                 let created = callee.created
                 let mark = callee.mark
+                let refundable = callee.refundable
                 let done = Frame.finish(move callee.frame, halt)
                 if created is .Some(address) {
-                    resume_create(mut run.frame, address, creation_finish(address, mark, move done, mut s))
+                    resume_create(mut run.frame, address, creation_finish(fork, address, mark, move done, mut s), refundable)
                 } else {
-                    resume(mut run.frame, move done, output_at, output_size)
+                    resume(mut run.frame, move done, output_at, output_size, refundable)
                 }
             }
         }
@@ -109,12 +119,11 @@ priv fn take_turn(
         if run.frame.step_in(fork, run.code, run.ctx, env, mut s) is .Some(halt) { return .Halted { halt } }
         return .Continue
     }
-    if is_repriced(op, fork) { return .Halted { halt: .Unsupported { op } } }
     run.frame.pc += 1
     try {
         if creates {
-            let request = create_op(mut run.frame, op, run.ctx, mut s)?
-            start_create(mut run, move request, depth, held, limit, mut s)?
+            let request = create_op(mut run.frame, fork, op, run.ctx, mut s)?
+            start_create(mut run, fork, move request, depth, held, limit, mut s)?
         } else {
             let request = call_op(mut run.frame, fork, op, run.ctx, native.on, mut s)?
             start(mut run, fork, request, depth, held, limit, mut native, mut s)?
@@ -136,6 +145,7 @@ priv fn start(
     run.frame.returndata = []
     if depth >= CALL_DEPTH_LIMIT || has_value && word_below(balance_at(s, run.ctx.address, op)?, value) {
         run.frame.gas += request.gas
+        if request.creates { state_refund(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE) }
         push(mut run.frame, Word.of(0))?
         return .Continue
     }
@@ -148,13 +158,15 @@ priv fn start(
     // Inside the callee's checkpoint, so its revert takes the touch back. CALLCODE and DELEGATECALL only borrow code.
     if op == 0xf1 || op == 0xfa { s.touch(request.target) }
     if op == 0xf1 && has_value {
-        transfer(run.ctx.address, request.target, value, op, mut s) catch {
+        transfer(fork, run.ctx.address, request.target, value, op, mut s) catch {
             halt => {
                 close(mark, false, mut s)
                 fail halt
             }
         }
     }
+    // All of it, unlike the ordinary gas.
+    let state_gas = StateGas.of(run.frame.state_gas.left)
     // The address called, not one that EIP-7702 delegates to: a delegation to a precompile runs empty code.
     if is_precompile(fork, request.target) {
         let asked = NativeRequest { address: request.target, gas: request.gas, input: move input }
@@ -163,18 +175,21 @@ priv fn start(
             fail Halt.Unsupported { op }
         }
         close(mark, done.halt is .Return, mut s)
-        resume(mut run.frame, move done, request.output_at, request.output_size)
+        done.state_gas = state_gas
+        resume(mut run.frame, move done, request.output_at, request.output_size, request.creates)
         return .Continue
     }
     if code.is_empty() {
         // One STOP, which needs no frame.
         close(mark, true, mut s)
-        resume(mut run.frame, Outcome { halt: .Stop, gas_left: request.gas, output: [] }, 0, 0)
+        resume(mut run.frame, Outcome { halt: .Stop, gas_left: request.gas, output: [], state_gas }, 0, 0, false)
         return .Continue
     }
+    let frame = Frame.with_buffers(request.gas, move input, [])
+    frame.state_gas = state_gas
     .Start {
         callee: ActiveCall {
-            frame: Frame.with_buffers(request.gas, move input, [])
+            frame: move frame
             jumps: new_jumps()
             code: move code
             ctx: callee_context(request, run.ctx)
@@ -182,6 +197,7 @@ priv fn start(
             output_at: request.output_at
             output_size: request.output_size
             created: .None
+            refundable: request.creates
         }
     }
 }
@@ -199,14 +215,21 @@ priv fn callee_context(request: CallRequest, ctx: CallContext) -> CallContext {
 }
 
 /// Give a caller the result of its callee. Bytes of the output range past the end of the output do not change.
-priv fn resume(mut caller: Frame, move done: Outcome, output_at: u64, output_size: u64) {
+priv fn resume(mut caller: Frame, move done: Outcome, output_at: u64, output_size: u64, refundable: bool) {
     let success = done.halt is .Stop | .Return
-    caller.gas += done.gas_left
+    reclaim(mut caller, done, !success && refundable)
     let count = std.num.min(output_size, done.output.len())
     if count > 0 { caller.memory.copy_from_slice(output_at, done.output, 0, count) }
     caller.returndata = move done.output
     // The call popped at least six words, so there is room.
     caller.stack.push(Word.of(if success { 1 } else { 0 }))
+}
+
+/// Return what a callee did not spend. `undone` also returns the state gas for its account.
+priv fn reclaim(mut caller: Frame, done: Outcome, undone: bool) {
+    caller.gas += done.gas_left
+    state_merge(mut caller.gas, mut caller.state_gas, done.state_gas)
+    if undone { state_refund(mut caller.gas, mut caller.state_gas, NEW_ACCOUNT_STATE) }
 }
 
 /// Close the newest checkpoint.
@@ -232,12 +255,21 @@ priv fn balance_at(s: State, address: Word, op: u8) -> Word fails { Halt } {
 }
 
 /// The sender can pay. A receiver balance past 2^256 cannot happen on a real chain, so it is refused.
-priv fn transfer(from: Word, to: Word, value: Word, op: u8, mut s: State) fails { Halt } {
+priv fn transfer(fork: Fork, from: Word, to: Word, value: Word, op: u8, mut s: State) fails { Halt } {
     if from == to { return }
     let sum = arith_add(balance_at(s, to, op)?, value)
     if word_below(sum, value) { fail Halt.Unsupported { op } }
     set_balance(from, arith_sub(balance_at(s, from, op)?, value), op, mut s)?
     set_balance(to, sum, op, mut s)?
+    log_transfer(fork, from, to, value, mut s)
+}
+
+/// EIP-7708: on Amsterdam, ETH that moves to another account leaves the log of a token transfer.
+priv fn log_transfer(fork: Fork, from: Word, to: Word, value: Word, mut s: State) {
+    if fork != .Amsterdam || from == to || value == Word.of(0) { return }
+    let data: Vec<u8> = []
+    value.push_to(mut data)
+    s.add_log(Log { address: TRANSFER_LOG_ADDRESS, topics: [TRANSFER_LOG_TOPIC, from, to], data })
 }
 
 /// An absent account starts with nonce 0 and no code.

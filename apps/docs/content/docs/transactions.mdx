@@ -65,7 +65,7 @@ A receipt means Ethereum accepted the transaction. `success` is false when the t
 
 | Failure | Meaning | State afterwards |
 |---|---|---|
-| `TxInvalid { name }` | Osaka refuses the transaction. `name` is the EELS exception, such as `NONCE_MISMATCH_TOO_LOW` | Unchanged |
+| `TxInvalid { name }` | Ethereum refuses the transaction. `name` is the EELS exception, such as `NONCE_MISMATCH_TOO_LOW` | Unchanged |
 | `TxUnsupported { reason }` | The engine cannot judge it. Missing data or an engine limit | Unchanged |
 
 Keep these apart in your own code. The second one says nothing about Ethereum. [Outcomes and errors](/outcomes) lists the names and reasons.
@@ -90,11 +90,47 @@ let receipt = bevm.tx_transition(tx, plan, mut env, mut state)?
 
 <Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> changes nothing and returns a `TxPlan` with the gas price, the tip, the intrinsic gas, the EIP-7623 floor and the blob fee. <Src path="core/bevm/tx_transition.blood">`tx_transition`</Src> must then run on the same state, with no open transaction in it. That means no leftover logs, refund or warm entries.
 
+## Simulate a transaction
+
+To estimate gas or preview a call, you often want to run a transaction that Ethereum would refuse, such as one from an account with no ETH. Set the checks to skip in `Tx.skip`. It is newer than v0.1.1.
+
+```rust
+tx.skip.balance = true
+tx.skip.nonce = true
+let receipt = bevm.tx_apply(tx, mut env, mut state)?
+```
+
+| Switch | What happens without the check |
+|---|---|
+| `nonce` | The account's own nonce is used, also for the address of a creation |
+| `balance` | The sender first gets exactly the ETH that is missing |
+| `base_fee` | A maximum fee below the base fee becomes the price, and the beneficiary gets no tip |
+| `block_gas_limit` | The gas limit may be above the block's. The limit for one transaction stays |
+| `sender_code` | An account with code can send |
+
+- **The result is not Ethereum's.** The receipt doesn't say that a check was skipped, so keep track of it, and run on a copy of the state that you throw away.
+- **Skipping the balance check creates ETH** that stays in the state. `TxPlan.shortfall` from `tx_validate` is the amount. To add none for gas, set both fees to zero and skip the base fee check as well.
+- **Missing data is still `TxUnsupported`.** No switch turns it into a result.
+
+The programs have no such switches. <Src path="docs/adr/0012-simulation-switches.md">ADR 0012</Src> gives the reasons and compares REVM and Geth.
+
 ## Several transactions in one block
 
 Reuse the `State` and the `Env`. A receipt ends the transaction in the state, so the next call sees the earlier changes. The benchmark's mixed block runs 256 transactions this way.
 
-BEVM does not do the block-level work around them. System calls, withdrawals, the receipts root and the block gas accounting across transactions belong to the host. So does checking that a block is valid at all.
+BEVM does not do the block-level work around them. Withdrawals, the receipts root and the block gas accounting across transactions belong to the host. So does checking that a block is valid at all.
+
+### System calls
+
+A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It is newer than v0.1.1. On Amsterdam it also has 1,566,720 of state gas.
+
+| Result | What happened | What it means for the block |
+|---|---|---|
+| `NoCode` | The target has no code, so nothing ran | Fine for EIP-2935 and EIP-4788. Invalid for EIP-7002 and EIP-7251 |
+| `Ran` with `success` false | The code failed, and the state is unchanged | The same |
+| `Ran` with `success` true | The changes are in the state | `output` holds the requests of EIP-7002 and EIP-7251 |
+
+The receipt's `gas_used` doesn't count towards the block, and its logs belong in no receipt.
 
 ## Precompiles
 

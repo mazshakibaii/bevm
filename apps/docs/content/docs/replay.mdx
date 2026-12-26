@@ -50,7 +50,7 @@ The first run downloads the EELS fixture archive, about 945 MB. Source `$S/env` 
 | `stateenv`, `txenv` | The wheels in <Src path="tools/evm/stateenv.txt">`stateenv.txt`</Src> and <Src path="tools/evm/txenv.txt">`txenv.txt`</Src>, each by SHA-256 |
 | `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked` against REVM v120 at `6b2e655b` |
 | `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against recorded digests |
-| `amsterdam` | The full Amsterdam corpus, checked against recorded digests. BEVM does not run Amsterdam yet |
+| `amsterdam` | The full Amsterdam corpus, checked against recorded digests. The release checks do not use it yet |
 
 A rerun verifies finished parts, keeps them and builds what is missing. If a part differs from its pin, the script exits 2 and leaves it alone. Inspect that part, move it away and rerun.
 

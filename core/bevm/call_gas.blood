@@ -6,6 +6,8 @@ priv const CALL_VALUE_GAS: u64 = 9000
 priv const NEW_ACCOUNT_GAS: u64 = 25000
 /// Free gas a callee gets with value. The caller does not pay it.
 priv const CALL_STIPEND: u64 = 2300
+/// EIP-8038: `ACCOUNT_WRITE`, which any new or changed account costs.
+priv const ACCOUNT_WRITE_GAS: u64 = 9000
 
 /// Opcodes `call_op` handles.
 priv fn is_call_op(op: u8) -> bool { op == 0xf1 || op == 0xf2 || op == 0xf4 || op == 0xfa }
@@ -18,7 +20,7 @@ priv fn is_precompile(fork: Fork, address: Word) -> bool {
 /// Pop, check and pay for a call. The caller has already moved the program counter past `op`.
 ///
 /// Only warming changes `s`. Balance and depth are not checked here, and the return data stays as it was.
-/// Missing prestate and, unless `native` on Osaka, precompiles halt as `Unsupported { op }`.
+/// Missing prestate and, unless `native` on Osaka or later, precompiles halt as `Unsupported { op }`.
 priv fn call_op(
     mut f: Frame, fork: Fork, op: u8, ctx: CallContext, native: bool, mut s: State
 ) -> CallRequest fails { Halt } {
@@ -34,9 +36,10 @@ priv fn call_op(
     if op == 0xf1 && pays && ctx.is_static { fail Halt.StaticViolation }
     let input_at = expand(mut f, op, input, input_size)?
     let output_at = expand(mut f, op, output, output_size)?
-    charge_account(mut f, target, mut s)?
-    if pays { charge(mut f, CALL_VALUE_GAS)? }
-    if is_precompile(fork, target) && !(native && fork == .Osaka) { fail Halt.Unsupported { op } }
+    charge_account(mut f, fork, target, mut s)?
+    let split = fork == .Amsterdam
+    if pays { charge(mut f, if split { ACCOUNT_WRITE_GAS + CALL_STIPEND } else { CALL_VALUE_GAS })? }
+    if is_precompile(fork, target) && !(native && fork != .Prague) { fail Halt.Unsupported { op } }
     let found = s.account(target) catch { Missing {} => fail Halt.Unsupported { op } }
     let empty = true
     let delegate: Option<Word> = .None
@@ -46,9 +49,12 @@ priv fn call_op(
     }
     // EIP-7702: the delegate has its own access charge. Its code is not followed further.
     let code_address = delegate ?? target
-    if delegate.is_some() { charge_account(mut f, code_address, mut s)? }
+    if delegate.is_some() { charge_account(mut f, fork, code_address, mut s)? }
     // CALLCODE leaves the value where it is, so it never creates an account.
-    if op == 0xf1 && pays && empty { charge(mut f, NEW_ACCOUNT_GAS)? }
+    let creates = op == 0xf1 && pays && empty
+    if creates {
+        if split { state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)? } else { charge(mut f, NEW_ACCOUNT_GAS)? }
+    }
     // EIP-150: one 64th stays with the caller.
     let cap = f.gas - f.gas / 64
     let child = if operand == Word.of(operand.d) { std.num.min(operand.d, cap) } else { cap }
@@ -63,5 +69,6 @@ priv fn call_op(
         input_size: input_size.d
         output_at
         output_size: output_size.d
+        creates: creates && split
     }
 }

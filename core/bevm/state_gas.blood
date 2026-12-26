@@ -1,0 +1,53 @@
+/// EIP-8037 for Amsterdam: the second budget of a frame, which pays for state that lasts. Every other fork leaves it at zero.
+/// See docs/adr/0010-two-kinds-of-gas.md.
+namespace bevm
+
+/// 120 bytes at 1530 gas each. EIP-8037 gives the bytes and the price.
+priv const NEW_ACCOUNT_STATE: u64 = 183600
+/// 64 bytes.
+priv const NEW_SLOT_STATE: u64 = 97920
+/// 23 bytes, for a delegation that was not there before.
+priv const DELEGATION_STATE: u64 = 35190
+/// For each byte of code.
+priv const CODE_BYTE_STATE: u64 = 1530
+
+/// A charge takes from `left` first and then from the frame's ordinary gas. At most one of `left` and `spilled` is not zero
+/// while a frame runs.
+@derive(Copy, Eq, Show)
+pub struct StateGas {
+    pub left: u64
+    /// What `left` returns to if the frame fails.
+    pub base: u64
+    /// Taken from ordinary gas and not given back yet.
+    pub spilled: u64
+}
+
+/// The budget of a frame that starts with `amount`.
+pub fn StateGas.of(amount: u64) -> StateGas { StateGas { left: amount, base: amount, spilled: 0 } }
+
+priv fn state_charge(mut gas: u64, mut state: StateGas, amount: u64) fails { Halt } {
+    let spill = amount - std.num.min(amount, state.left)
+    if gas < spill { fail Halt.OutOfGas }
+    gas -= spill
+    state.left -= amount - spill
+    state.spilled += spill
+}
+
+/// Undo a charge, last paid first: ordinary gas gets back what it lent before `left` gets anything.
+priv fn state_refund(mut gas: u64, mut state: StateGas, amount: u64) {
+    let back = std.num.min(amount, state.spilled)
+    gas += back
+    state.spilled -= back
+    state.left += amount - back
+}
+
+/// Take back what the callee was lent, which was all of `left`. A callee can refund a charge that its caller paid from ordinary
+/// gas. That refund is in `callee.left`, and moves on to the ordinary gas here.
+priv fn state_merge(mut gas: u64, mut state: StateGas, callee: StateGas) {
+    state.left = callee.left
+    state.spilled += callee.spilled
+    let back = std.num.min(state.left, state.spilled)
+    gas += back
+    state.left -= back
+    state.spilled -= back
+}
