@@ -83,7 +83,7 @@ So the job should take about two minutes longer than before. It took 7 to 11 min
 
 ## Inputs and environment
 
-- **BEVM** at `60a61eb`, Blood 0.0.22. Program SHA-256 `c0fb32b77af3268b752cdc258d6852a8034a83e25a8ec40433aa615406ec284e`.
+- **BEVM** at `eb367a6`, Blood 0.0.22. Program SHA-256 `735706147c6cd3c20cff59ca9f6d0af4b4b73b8526536271fe852e74f3cdfb89`. The planted faults ran on an earlier commit of the same branch.
 - **Tests** from EELS `tests@v21.0.3`, as [block-corpus](../block-corpus/report.md) froze them. SHA-256 of its `summary.json`: `b5b7aeeb6ab4f32059bb871cce2b4ecc7845c229fd6b3aa39d469fdf8a8e23d2`.
 - **Host:** Linux x86-64, 4 CPUs, 16 GB, Python 3.13.
 
@@ -111,6 +111,7 @@ It exits 1 because of the three failures.
 - The state root is computed from the whole state for each block. No time for a block is published here.
 - The test network's fork schedule and blob limits come with each test. `run_block` leaves both to the caller, so a wrong schedule in a host would not show here.
 - BEVM doesn't check blob proofs.
+- On Amsterdam, a legacy transaction inside a byte string is `unsupported`, because EELS and Geth disagree about it. No official test has one.
 
 ## Next decision
 
