@@ -488,3 +488,16 @@ test "value that a transaction sends to a precompile shows its log only if the p
         assert lines.len() == (if halted { 2 } else { 3 }) && lines.contains("log fffe topics=3") == !halted
     }
 }
+
+test "an observer does not change whether a call without a frame touched RIPEMD-160" {
+    // A CALL that asks for more than the target's 10 wei never starts. A STATICCALL without gas starts and fails.
+    for (code, left) in [(old_code([0, 0, 0, 0, 200, 3, 0], 0xf1), true), (old_code([0, 0, 0, 0, 3, 0], 0xfa), false)] {
+        let s = ob_state(code)
+        s.load_account(Word.of(3), .Some(txt_account(0, 0, [])))
+        let native = Native.with_answers([])
+        let tx = txt_tx(TXT_TARGET, 121000, 0)
+        tx.kind = 0
+        let _ = ob_run(tx, .London, mut native, mut s)
+        assert s.account(Word.of(3))?.is_some() == left
+    }
+}

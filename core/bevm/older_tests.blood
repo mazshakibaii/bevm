@@ -368,3 +368,13 @@ test "a call or SELFDESTRUCT without value creates an account before EIP-161" {
         assert t.account(Word.of(0xdd))?.is_none()
     }
 }
+
+test "PUSH0 arrives with Shanghai in every loop (EIP-3855)" {
+    let code: [u8; 2] = [0x5f, 0x00]
+    for fork in [Fork.London, .Paris, .Shanghai, .Cancun] {
+        let expected: Halt = if fork < .Shanghai { .InvalidOpcode } else { .Stop }
+        let s = old_state()
+        assert execute(fork, code, 100).halt == expected
+        assert execute_in(Frame.new(100), fork, code, host_context(), env_at(10, []), mut s).halt == expected
+    }
+}

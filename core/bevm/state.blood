@@ -99,7 +99,8 @@ pub struct State {
     priv ripemd_touched: bool
     /// EIP-6780: accounts created in this transaction.
     pub created: Set<Word>
-    /// Created accounts that ran SELFDESTRUCT. The transaction deletes them after it pays the fees.
+    /// Accounts to delete: those that ran SELFDESTRUCT, only created ones since EIP-6780. The transaction does it after it pays the
+    /// fees, and before Paris adds the empty ones.
     pub destroyed: Set<Word>
     pub logs: Vec<Log>
     /// Signed, because a nested frame can take back a refund from its caller.
@@ -386,8 +387,8 @@ pub fn State.end_transaction(mut s: State) {
     s.marks.clear()
 }
 
-/// Whether a transaction on this state deleted the account with SELFDESTRUCT. The account can exist again, but of its storage only
-/// what `storage` lists is left. A host that writes the state back removes the rest first.
+/// Whether a transaction on this state deleted the account, with SELFDESTRUCT or before Paris because it was empty (EIP-161). The
+/// account can exist again, but of its storage only what `storage` lists is left. A host that writes the state back removes the rest first.
 pub fn State.is_wiped(s: State, address: Word) -> bool { !s.rare.is_empty() && s.rare[0].wiped.contains(address) }
 
 /// Remember the accounts that a transaction has deleted, because a source still has their storage. An open record has what was

@@ -121,3 +121,57 @@ test "a record has the slots that a deletion cleared, and none that were zero" {
     let cleared = SlotAccess { key: StorageKey { address: wi_contract(), slot: Word.of(1) }, value: .Some(Word.of(0)) }
     assert s.end_record().slots == [cleared]
 }
+
+test "the storage of an empty account is gone after a touch deletes the account (EIP-161)" {
+    // Before EIP-161 a creation could leave storage at an address without nonce, balance or code.
+    let at = Word.of(0xee)
+    let key = StorageKey { address: at, slot: Word.of(1) }
+    for fork in [Fork.Homestead, .SpuriousDragon, .Byzantium, .Istanbul, .Berlin, .London] {
+        // Called by a transaction, called by its code, and the beneficiary of a transaction that pays no tip.
+        for way in 0..3 {
+            for recorded in [false, true] {
+                let code: Vec<u8> = if way == 1 { old_code([0, 0, 0, 0, 0, 0xee, 0], 0xf1) } else { [] }
+                let s = txt_state(100000000, code)
+                s.load_account(at, .Some(txt_account(0, 0, [])))
+                s.load_slot(key, Word.of(9))
+                let env = so_env(fork)
+                if way == 2 { env.beneficiary = at }
+                let tx = txt_tx(if way == 0 { 0xee } else { TXT_TARGET }, 100000, 0)
+                tx.kind = 0
+                if way == 2 {
+                    tx.max_fee = Word.of(0)
+                    env.base_fee = Word.of(0)
+                }
+                if recorded { s.start_record() }
+                provide { StateSource.Absent } { assert so_run(tx, mut env, mut s)?.success }
+                if recorded { let _ = s.end_record() }
+                let kept = fork == .Homestead
+                assert s.account(at)?.is_some() == kept && s.is_wiped(at) != kept
+                assert s.slot(key)?.current == Word.of(if kept { 9 } else { 0 })
+            }
+        }
+    }
+}
+
+test "a contract is destroyed and created again within one record" {
+    let s = wi_listed()
+    s.start_record()
+    provide { StateSource.Absent } { assert wi_is_clean(.Berlin, false, true, false, mut s)? }
+    let _ = s.end_record()
+}
+
+test "a failed transaction does not leave its touch of RIPEMD-160 behind" {
+    let code = old_code([0, 0, 0, 0, 0, 3, 0], 0xf1)
+    code.push(0xfe)
+    let s = txt_state(100000000, code)
+    s.load_account(Word.of(3), .Some(txt_account(0, 0, [])))
+    let env = so_env(.London)
+    let native = Native.with_answers([])
+    let tx = txt_tx(TXT_TARGET, 1000000, 0)
+    tx.kind = 0
+    assert !tx_apply_with(tx, mut env, mut native, mut s)?.success
+    tx = txt_tx(0xdd, 21000, 1)
+    tx.kind = 0
+    tx.nonce = 5
+    assert tx_apply_with(tx, mut env, mut native, mut s)?.success && s.account(Word.of(3))?.is_some()
+}

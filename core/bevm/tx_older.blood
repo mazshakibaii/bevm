@@ -72,16 +72,23 @@ priv fn txo_newest_type(fork: Fork) -> u8 {
 @inline(never)
 priv fn txo_clear(tx: Tx, env: Env, success: bool, mut s: State) needs { StateSource } fails { TxUnsupported } {
     let clears = env.fork >= .SpuriousDragon
-    if !clears { txt_exists(mut s, env.beneficiary)? }
-    clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
-    if !clears { return }
-    txt_clear_empty(mut s, env.beneficiary)?
-    if !success { return }
-    if tx.to is .Some(to) { txt_clear_empty(mut s, to)? }
-    // Mainnet deleted this one in block 2675119 although the call to it had failed. The specification keeps that.
-    if has_touched_ripemd(s) { txt_clear_empty(mut s, Word.of(3))? }
-    for i in 0..s.touched.len() {
-        let address = s.touched.items_view()[i]
-        txt_clear_empty(mut s, address)?
+    if clears { txo_destroy_empty(mut s, env.beneficiary)? } else { txt_exists(mut s, env.beneficiary)? }
+    if clears && success {
+        if tx.to is .Some(to) { txo_destroy_empty(mut s, to)? }
+        // Mainnet deleted this one in block 2675119 although the call to it had failed. The specification keeps that.
+        if has_touched_ripemd(s) { txo_destroy_empty(mut s, Word.of(3))? }
+        for i in 0..s.touched.len() {
+            let address = s.touched.items_view()[i]
+            txo_destroy_empty(mut s, address)?
+        }
     }
+    clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+}
+
+/// `txt_clear_empty` that also deletes storage. Before EIP-161 a creation could leave some at an address with nothing else, and no
+/// such account is left since Paris (EIP-7523).
+priv fn txo_destroy_empty(mut s: State, address: Word) needs { StateSource } fails { TxUnsupported } {
+    if !txt_dead(mut s, address)? { return }
+    let found = s.account(address) catch { Missing {} => return }
+    if found.is_some() { mark_destroyed(mut s, address) }
 }
