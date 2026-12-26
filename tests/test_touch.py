@@ -1,6 +1,6 @@
 """Issue 30: EIP-161 removes an existing empty account that a kept frame touched, and only that one.
 
-Uses the variables of tests/test_state_exec.py, plus ETH_TRIE for the binary built from eth_trie.cli.main. Gas and post states
+Uses the variables of tests/test_state_exec.py, plus ETH_TRIE for the binary built from eth_trie_cli.cli.main. Gas and post states
 are worked by hand. Pinned REVM checks each reply, and the pinned Python trie turns the hand-made state into a root.
 Mainnet has no empty accounts left. The pinned EELS Osaka code tracks no touches, so it is no reference for these cases.
 """

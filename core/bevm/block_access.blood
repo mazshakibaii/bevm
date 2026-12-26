@@ -224,7 +224,7 @@ priv fn sorted_words(words: [Word]) -> Vec<Word> {
     sorted
 }
 
-// eth_trie.rlp also encodes. Its package may use standard input, and a project that adds `bevm` would have to grant that.
+// eth_trie.rlp also encodes, but `bevm` depends on no other package.
 priv fn rlp_head(mut out: Vec<u8>, base: u8, size: u64) {
     if size < 56 {
         out.push(base + size.to_u8())

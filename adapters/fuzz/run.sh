@@ -13,7 +13,7 @@ shift 2
 mkdir -p "$build"
 [[ -n ${BEVM_TX:-} ]] || { BEVM_TX=$build/bevm-tx; blood build bevm_tx.cli.main --release -o "$BEVM_TX" >&2; }
 blood build eth_tx_cli.cli.main --release -o "$build/tx" >&2
-blood build eth_trie.cli.main --release -o "$build/eth-trie" >&2
+blood build eth_trie_cli.cli.main --release -o "$build/eth-trie" >&2
 quote() { python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$@"; }
 bridge=$(quote python3 -B adapters/precompile/bridge.py --timeout 200 --engine "$(quote "$BEVM_TX" --native)" \
   --backend "$(quote "$S/pc-target/release/native-precompile")")

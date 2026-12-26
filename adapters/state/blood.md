@@ -5,7 +5,7 @@
 ```sh
 blood build eth_tx_cli.cli.main --release -o ./tx
 blood build bevm_tx.cli.main --release -o ./bevm-tx
-blood build eth_trie.cli.main --release -o ./eth-trie
+blood build eth_trie_cli.cli.main --release -o ./eth-trie
 python3 -B adapters/state/harness.py ~/sprint/osaka \
   --engine "$HOME/sprint/txenv/bin/python -B adapters/state/blood.py --decoder ./tx --engine ./bevm-tx" \
   --roots "$HOME/sprint/stateenv/bin/python -B adapters/state/roots.py" --check-roots ./eth-trie --out results.jsonl

@@ -25,7 +25,7 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 | Path | What it is |
 |---|---|
 | `core/bevm`, `core/bevm_frame`, `core/bevm_tx` | The engine, and its frame and transaction programs. `frame.blood` defines each instruction, `run.blood` is the [fast path](docs/adr/0002-reference-step-and-fast-path.md) |
-| `core/eth_tx`, `core/eth_tx_cli`, `core/eth_trie` | Transaction decoder, its program, state roots |
+| `core/eth_tx`, `core/eth_tx_cli`, `core/eth_trie`, `core/eth_trie_cli` | Transaction decoder and its program, trie roots and their program |
 | `core/bevm_pure` | Optional [precompile backend](docs/adr/0008-pure-blood-precompiles.md) in Blood. Its arithmetic is in `core/eth_hash` and `core/eth_modexp`, a whole program in `core/bevm_pure_example` |
 | `core/transfer` | The runnable example in the README |
 | `examples/embed` | A project outside the workspace that installs `bevm` from Git. `bash tools/ci/embed.sh` proves that HEAD installs that way |

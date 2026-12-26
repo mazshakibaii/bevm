@@ -23,7 +23,7 @@ Every change carries an index: 0 for the system calls before the transactions, 1
 
 **`BlockAccessList` builds the list.** It takes the records in order and numbers them, leaves out the reads of slots that change at any index, sorts, counts the items for the size limit, and encodes. That is about 120 lines, and most of the ways to get a list wrong are in them. The host hashes the bytes. Comparing hashes is the whole check, so there is no decoder.
 
-It is in `core/bevm`, with its own 25 lines of RLP. `core/eth_trie` has an encoder, but that package may read standard input, and a project that adds `bevm` would have to grant it.
+It is in `core/bevm`, with its own 25 lines of RLP. `core/eth_trie` has an encoder too, but `bevm` depends on no other package. When this was decided, `eth_trie` could also read standard input, and a project that adds `bevm` would have had to grant that.
 
 ## Two reads that came too late
 
