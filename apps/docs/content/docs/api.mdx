@@ -18,15 +18,15 @@ The signatures below come from the `bevm` namespace in <Src path="core/bevm/">`c
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 | `blob_price_with`, from v0.1.1 | `(excess: u64, update_fraction: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
-| `tx_apply_on_demand`, newer than v0.1.1 | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [loading on demand](/state#loading-on-demand) | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
-| `tx_apply_observed`, newer than v0.1.1 | `<O: Observer>(tx: Tx, mut env: Env, mut native: Native, mut s: State, mut o: O) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [watching](/transactions#watch-a-transaction) | <Src path="core/bevm/observe.blood">`observe.blood`</Src> |
-| `State.start_record`, `State.end_record`, newer than v0.1.1 | `(mut s: State)`, `(mut s: State) -> AccessRecord`. See [block access lists](/transactions#block-access-lists) | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
-| `BlockAccessList`, newer than v0.1.1 | `new()`, `add(record)`, `items() -> u64`, `encode() -> Vec<u8>` | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
-| `known_account`, newer than v0.1.1 | `(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing }` | <Src path="core/bevm/state_source.blood">`state_source.blood`</Src> |
-| `system_call`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
-| `system_call_with`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
-| `system_call_direct`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
-| `system_call_on_demand`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend, StateSource } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `tx_apply_on_demand`, from v0.2.0 | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [loading on demand](/state#loading-on-demand) | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
+| `tx_apply_observed`, from v0.2.0 | `<O: Observer>(tx: Tx, mut env: Env, mut native: Native, mut s: State, mut o: O) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [watching](/transactions#watch-a-transaction) | <Src path="core/bevm/observe.blood">`observe.blood`</Src> |
+| `State.start_record`, `State.end_record`, from v0.2.0 | `(mut s: State)`, `(mut s: State) -> AccessRecord`. See [block access lists](/transactions#block-access-lists) | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
+| `BlockAccessList`, from v0.2.0 | `new()`, `add(record)`, `items() -> u64`, `encode() -> Vec<u8>` | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
+| `known_account`, from v0.2.0 | `(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing }` | <Src path="core/bevm/state_source.blood">`state_source.blood`</Src> |
+| `system_call`, from v0.2.0 | `(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_with`, from v0.2.0 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_direct`, from v0.2.0 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_on_demand`, from v0.2.0 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend, StateSource } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
 
 `tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. `tx_apply_direct` asks the `NativeBackend` in scope. In `tx_validate_with`, `native` also allows a precompile as the target.
 
@@ -36,12 +36,12 @@ Defined in <Src path="core/bevm/tx.blood">`tx.blood`</Src>.
 
 | Type | Fields |
 |---|---|
-| `Tx` | `kind: u8`, `sender: Word`, `nonce: u64`, `gas_limit: u64`, `to: Option<Word>`, `value: Word`, `data: Vec<u8>`, `max_fee: Word`, `priority_fee: Word`, `access_list: Vec<TxAccess>`, `max_blob_fee: Word`, `blob_hashes: Vec<Word>`, `authorizations: Vec<TxAuthorization>`, `skip: TxSkip` (newer than v0.1.1) |
-| `TxSkip`, newer than v0.1.1 | `nonce: bool`, `balance: bool`, `base_fee: bool`, `block_gas_limit: bool`, `sender_code: bool`. All false unless you set them. See [simulating](/transactions#simulate-a-transaction) |
+| `Tx` | `kind: u8`, `sender: Word`, `nonce: u64`, `gas_limit: u64`, `to: Option<Word>`, `value: Word`, `data: Vec<u8>`, `max_fee: Word`, `priority_fee: Word`, `access_list: Vec<TxAccess>`, `max_blob_fee: Word`, `blob_hashes: Vec<Word>`, `authorizations: Vec<TxAuthorization>`, `skip: TxSkip` (from v0.2.0) |
+| `TxSkip`, from v0.2.0 | `nonce: bool`, `balance: bool`, `base_fee: bool`, `block_gas_limit: bool`, `sender_code: bool`. All false unless you set them. See [simulating](/transactions#simulate-a-transaction) |
 | `TxAccess` | `address: Word`, `slots: Vec<Word>` |
 | `TxAuthorization` | `chain_id: Word`, `address: Word`, `nonce: u64`, `authority: Option<Word>` |
-| `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word`, `shortfall: Word` (newer than v0.1.1) |
-| `Receipt` | `success: bool`, `gas_used: u64`, `execution_gas: u64` (newer than v0.1.1), `state_gas: u64` (newer than v0.1.1), `output: Vec<u8>`, `logs: Vec<Log>`. The two new sums are what the transaction adds to its [block's gas](/support#amsterdam) |
+| `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word`, `shortfall: Word` (from v0.2.0) |
+| `Receipt` | `success: bool`, `gas_used: u64`, `execution_gas: u64` (from v0.2.0), `state_gas: u64` (from v0.2.0), `output: Vec<u8>`, `logs: Vec<Log>`. The two new sums are what the transaction adds to its [block's gas](/support#amsterdam) |
 | `SystemCall` | `NoCode`, `Ran { receipt: Receipt }`. Defined in <Src path="core/bevm/system.blood">`system.blood`</Src> |
 | `TxInvalid` | `name: str`. The EELS exception name |
 | `TxUnsupported` | `reason: str`. Never an Ethereum result |
@@ -68,16 +68,16 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 
 | Type | Definition | Source |
 |---|---|---|
-| `Fork` | `Frontier`, `Homestead`, `TangerineWhistle`, `SpuriousDragon`, `Byzantium`, `Petersburg`, `Istanbul`, `Berlin`, `London`, `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka`, `Amsterdam`, in that order. All but `Prague` and `Osaka` are newer than v0.1.1 | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Fork` | `Frontier`, `Homestead`, `TangerineWhistle`, `SpuriousDragon`, `Byzantium`, `Petersburg`, `Istanbul`, `Berlin`, `London`, `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka`, `Amsterdam`, in that order. All but `Prague` and `Osaka` need v0.2.0 | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Halt` | `Stop`, `Return`, `Revert`, `OutOfGas`, `StackUnderflow`, `StackOverflow`, `InvalidOpcode`, `InvalidJump`, `ReturnDataOutOfBounds`, `StaticViolation`, `Unsupported { op: u8 }` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Word` | `a: u64`, `b: u64`, `c: u64`, `d: u64`. Most significant limb first | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
-| `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64`, `state_gas: StateGas` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
-| `Outcome` | `halt: Halt`, `gas_left: u64`, `output: Vec<u8>`, `state_gas: StateGas` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
-| `StateGas`, newer than v0.1.1 | `left: u64`, `base: u64`, `spilled: u64`. Make one with `StateGas.of(amount: u64)` | <Src path="core/bevm/state_gas.blood">`state_gas.blood`</Src> |
+| `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64`, `state_gas: StateGas` (from v0.2.0) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Outcome` | `halt: Halt`, `gas_left: u64`, `output: Vec<u8>`, `state_gas: StateGas` (from v0.2.0) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `StateGas`, from v0.2.0 | `left: u64`, `base: u64`, `spilled: u64`. Make one with `StateGas.of(amount: u64)` | <Src path="core/bevm/state_gas.blood">`state_gas.blood`</Src> |
 | `CallContext` | `address: Word`, `caller: Word`, `value: Word`, `is_static: bool` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
-| `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0` (newer than v0.1.1), `fork: Fork = .Osaka` (newer than v0.1.1) | <Src path="core/bevm/env.blood">`env.blood`</Src> |
+| `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0` (from v0.2.0), `fork: Fork = .Osaka` (from v0.2.0) | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `BlockHash` | `number: u64`, `hash: Word` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
-| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64`, `creates: bool` (newer than v0.1.1) | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
+| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64`, `creates: bool` (from v0.2.0) | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
 
 `Word.of(d: u64) -> Word` makes a word from its low limb. `Word.push_to(w: Word, mut out: Vec<u8>)` appends the 32 big-endian bytes.
 
@@ -168,7 +168,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 |---|---|---|
 | `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. Accepts `CHAIN_ID`, which is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_tx` | `decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported }`. Accepts the chain you name | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
-| `eth_tx` | `decode_with(raw, chain_id, rules: Rules)`, for the types and signatures of another fork, and `read_with`, which also returns a transaction that breaks a rule, with its name. Both are newer than v0.1.1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_tx` | `decode_with(raw, chain_id, rules: Rules)`, for the types and signatures of another fork, and `read_with`, which also returns a transaction that breaks a rule, with its name. Both need v0.2.0 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
 | `eth_hash` | `ripemd160(data: [u8]) -> [u8; 20]` | `core/eth_hash/ripemd160.blood` |

@@ -8,11 +8,11 @@ description: Which fork, transaction types, opcodes and platforms BEVM supports,
 | Fork | Transaction engine | Frame interpreter | Scored corpus |
 |---|---|---|---|
 | Osaka | Yes | Yes | 14,664 state tests, 94 decoding tests, 235 frames |
-| Frontier to Prague, 13 forks, newer than v0.1.1 | Yes | Yes | 51,976 of 51,988 state tests |
-| Amsterdam, newer than v0.1.1 | Yes | Yes | 16,907 state tests |
+| Frontier to Prague, 13 forks, from v0.2.0 | Yes | Yes | 51,976 of 51,988 state tests |
+| Amsterdam, from v0.2.0 | Yes | Yes | 16,907 state tests |
 | Blob parameter forks | As Osaka, with your own [blob price](/transactions) | Yes | None |
 
-`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. `Env.fork` is newer than v0.1.1.
+`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. `Env.fork` needs v0.2.0.
 
 The state test folders have fork names such as `cancun` and `berlin`. Those name the fixture folder, usually the fork that introduced the feature. Every case in them ran under Osaka rules. [Verification](/verification#the-same-rules-across-folders) explains.
 

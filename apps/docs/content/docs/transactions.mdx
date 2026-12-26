@@ -92,7 +92,7 @@ let receipt = bevm.tx_transition(tx, plan, mut env, mut state)?
 
 ## Simulate a transaction
 
-To estimate gas or preview a call, you often want to run a transaction that Ethereum would refuse, such as one from an account with no ETH. Set the checks to skip in `Tx.skip`. It is newer than v0.1.1.
+To estimate gas or preview a call, you often want to run a transaction that Ethereum would refuse, such as one from an account with no ETH. Set the checks to skip in `Tx.skip`. It needs v0.2.0.
 
 ```rust
 tx.skip.balance = true
@@ -116,7 +116,7 @@ The programs have no such switches. <Src path="docs/adr/0012-simulation-switches
 
 ## Watch a transaction
 
-A tracer or gas profiler needs to see what a transaction does while it runs. Newer than v0.1.1, `tx_apply_observed` shows it to an `Observer` that you write. Give it only the functions you need:
+A tracer or gas profiler needs to see what a transaction does while it runs. From v0.2.0, `tx_apply_observed` shows it to an `Observer` that you write. Give it only the functions you need:
 
 ```rust
 struct CallTracer { lines: Vec<str>, steps: u64 }
@@ -155,7 +155,7 @@ BEVM does not do the block-level work around them. Withdrawals, the receipts roo
 
 ### System calls
 
-A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It is newer than v0.1.1. On Amsterdam it also has 1,566,720 of state gas.
+A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It needs v0.2.0. On Amsterdam it also has 1,566,720 of state gas.
 
 | Result | What happened | What it means for the block |
 |---|---|---|
@@ -167,7 +167,7 @@ The receipt's `gas_used` doesn't count towards the block, and its logs belong in
 
 ### Block access lists
 
-An Amsterdam block commits to a list of every account and slot that it read or changed. Newer than v0.1.1, the engine records them and builds the list:
+An Amsterdam block commits to a list of every account and slot that it read or changed. From v0.2.0, the engine records them and builds the list:
 
 ```rust
 let list = bevm.BlockAccessList.new()

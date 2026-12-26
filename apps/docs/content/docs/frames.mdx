@@ -95,4 +95,4 @@ You still prepare the root frame. Move its value, warm the usual addresses and c
 
 ## Forks
 
-`Fork` names every fork from `.Frontier` to `.Amsterdam`, and frames and transactions run on all of them. A frame uses the fork you pass and ignores `Env.fork`. Frames before Cancun run slower, because they have no fast path. `.Amsterdam` frames can hold a second budget that pays only for state. Only `.Prague` and `.Osaka` are in v0.1.1. [Fork support and limits](/support) has the detail.
+`Fork` names every fork from `.Frontier` to `.Amsterdam`, and frames and transactions run on all of them. A frame uses the fork you pass and ignores `Env.fork`. Frames before Cancun run slower, because they have no fast path. `.Amsterdam` frames can hold a second budget that pays only for state. All but `.Prague` and `.Osaka` need v0.2.0. [Fork support and limits](/support) has the detail.
