@@ -56,7 +56,16 @@ Each run first times its second program against itself. Every interval must lie 
 
 ## Method
 
-The [rule](../../experiments/workloads/RULE.md), runner, checker and inputs are byte-identical to those of the last report. Both runs, their order and their one attempt each were fixed before any timing. There is one departure. The rule names an AMD Boat VM, and this run used an Intel cloud container.
+The [rule](../../experiments/workloads/RULE.md), runner, checker and inputs are byte-identical to those of the last report. There are two departures. The rule names an AMD Boat VM, and this run used an Intel cloud container. The second run has the older BEVM engine where the rule has REVM.
+
+This plan was written before any timing, and neither run needed the repeat that it allows:
+
+```text
+2026-12-26T19:32:15Z fixed before any timed batch
+1. BEVM v0.2.0 (264d16b) against REVM, under RULE.md, CPU 3. Primary: block.
+2. BEVM v0.2.0 (A) against BEVM 8d709dc (B), the engine of evidence/benchmarks-0.0.22, same rule, same inputs, CPU 3.
+Each run once. run.py's own single repeat after a failed control is the only retry. Everything is published, valid or not.
+```
 
 | Item | Value |
 |---|---|

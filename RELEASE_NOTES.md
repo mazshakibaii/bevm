@@ -39,7 +39,7 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-These times are for v0.2.0 on Osaka. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+These times are for v0.2.0 on Osaka, measured after its release. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
 
 | Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
 |---|---:|---:|---:|
