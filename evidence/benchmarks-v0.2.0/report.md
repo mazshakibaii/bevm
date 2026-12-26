@@ -42,7 +42,8 @@ Each run first times its second program against itself. Every interval must lie 
 | `8d709dc` against itself | 0.989–1.009 | 0.997–1.003 | 0.995–1.010 | 0.992–1.002 |
 
 - The shortest timed batch was 100.7 ms, over the 50 ms floor.
-- BEVM took 0.589 of REVM's time on the block in the first 18 pairs and 0.586 in the last 18. ETH moved the most, from 0.411 to 0.426.
+- BEVM took 0.589 of REVM's time on the block in the first 18 pairs and 0.586 in the last 18. ETH moved the most, from 0.411 to 0.426. Its last 18 pairs alone give 2.35×, which is below its 95% interval, so treat that row as the least certain.
+- The run against the older engine was noisier. 33 of its 144 pairs were more than 5% away from their workload's median, against 10 of 144 in the REVM run, and single pairs ranged from 0.48 to 1.64. The medians of both halves still favour v0.2.0 on all four workloads.
 - Steal time rose by 5 ticks in the REVM run and 11 in the other. The other CPUs were at most 0.2% busy on average.
 - The intervals describe these runs on this machine. Another machine or another build can give a ratio outside them.
 

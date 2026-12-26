@@ -60,7 +60,7 @@ The protocol first times an engine against itself. Every 95% interval must lie w
 
 Three caveats come with the table.
 
-- The ETH ratio drifted the most. BEVM took 0.411 of REVM's time in the first 18 pairs and 0.426 in the last 18. The block stayed within 0.003.
+- The ETH ratio drifted the most. BEVM took 0.411 of REVM's time in the first 18 pairs and 0.426 in the last 18. The last 18 alone give 2.35×, below the interval in the table, so treat that row as the least certain. The block stayed within 0.003.
 - Absolute times move between runs. The same REVM program took 1.94 ms for the block two days earlier and 1.35 ms here. Only paired ratios within a run are comparable.
 - The intervals describe one run on one shared VM. Another machine can give a ratio outside them.
 
@@ -74,6 +74,8 @@ The same rule also timed v0.2.0 against `8d709dc`, the engine of the previous te
 | ERC-20 transfer | 1.03× | 1.02–1.03 |
 | Token swap | 1.07× | 1.06–1.07 |
 | Mixed block, 256 transactions | 1.07× | 1.06–1.08 |
+
+This run was noisier than the one against REVM. 33 of its 144 pairs were more than 5% away from their workload's median, against 10 of 144. Both halves of the run still favour v0.2.0 on all four workloads.
 
 The cause is unknown, because no single change was timed. A different layout of the machine code can also move results by a few percent.
 
