@@ -5,6 +5,7 @@ Package {
     deps: [
         Dep { name: "bevm" }
         Dep { name: "eth_tx" }
+        Dep { name: "eth_trie" }
     ]
     caps: []
 }
