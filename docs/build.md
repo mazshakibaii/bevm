@@ -67,4 +67,4 @@ The library entry `execute_in` adds state, logs and the environment. See the [ho
 
 Run the [original kit commands](../parity/README.md) from `parity/`, resolving built adapters against the repository root. Keep `fixtures.tar.gz` and benchmark runs out of Git. Validate manifests and result identities before comparing performance. The [paired benchmark](../parity/docs/Benchmark.md) needs two actual executables. The offline checks do not download or execute Ethereum's full fixture release.
 
-To reproduce the original inventory check use `(cd parity && sha256sum -c SHA256SUMS)`. Keep independent baselines and any authorised updates in separate reviewed revisions. GitHub CI packages only the committed files.
+To reproduce the original inventory check use `(cd parity && sha256sum -c SHA256SUMS)`. Keep independent baselines and any authorised updates in separate reviewed revisions.

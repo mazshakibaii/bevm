@@ -1,12 +1,7 @@
+# For pull requests only, because Vercel builds and typechecks the site again when main changes.
 name: BEVM documentation
 on:
   pull_request:
-    paths:
-      - 'apps/docs/**'
-      - 'docs/art/bevm-dark.png'
-      - '.github/workflows/docs.yml'
-  push:
-    branches: [main]
     paths:
       - 'apps/docs/**'
       - 'docs/art/bevm-dark.png'
@@ -18,7 +13,7 @@ permissions:
 
 concurrency:
   group: bevm-docs-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   docs:

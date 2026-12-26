@@ -2,7 +2,7 @@ name: BEVM verification
 on:
   pull_request:
   push:
-    branches: [main, 'integration/**']
+    branches: [main]
   workflow_dispatch:
     inputs:
       runner:
@@ -19,58 +19,91 @@ concurrency:
   group: bevm-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  # Where tools/evm/prepare.sh puts the pinned dependencies, and what of it runs share. Every script checks these files against
+  # a digest in the repository before it uses them. Programs aren't among them, because each run builds its own.
+  S: /tmp/bevm-env
+  DATA: |
+    /tmp/bevm-env/.bevm-env
+    /tmp/bevm-env/fixtures.tar.gz
+    /tmp/bevm-env/osaka
+    /tmp/bevm-env/corpus29
+    /tmp/bevm-env/amsterdam
+    /tmp/bevm-env/older
+    /tmp/bevm-env/sources
+    /tmp/bevm-env/vectors
+
 jobs:
+  # Does this change need the native job? See docs/release.md#ci.
+  scope:
+    runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      native: ${{ steps.scope.outputs.native }}
+      data: ${{ steps.data.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The key names every file that pins or makes the test data, so a change to one of them makes it again.
+      - name: Look for the kept test data
+        id: data
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ env.DATA }}
+          key: >-
+            bevm-test-data-${{ hashFiles('parity/data/release.json', 'tools/evm/prepare.sh', 'adapters/state/extract.py',
+            'adapters/state/corpus_freeze.py', 'adapters/state/harness.py', 'evidence/state-baseline/manifest.jsonl',
+            'evidence/*-corpus/*.json', 'standalone/bevm_native/native/build.sh', 'standalone/crypto/test.sh',
+            'standalone/pairing/tests/check.py') }}
+          lookup-only: true
+      - name: Decide whether the native verification must run
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          DATA_KEPT: ${{ steps.data.outputs.cache-hit }}
+          GH_TOKEN: ${{ github.token }}
+        # A pull request is checked out as a merge commit, and its first parent is the base. Pull requests can only read test data
+        # that a run on main kept, so main runs in full when it has none.
+        run: |
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            bash tools/ci/scope.sh HEAD^1 HEAD
+          elif [[ $GITHUB_EVENT_NAME == push && $DATA_KEPT == true ]]; then
+            bash tools/ci/merged.sh "$BEFORE" "$GITHUB_SHA"
+          else
+            echo native=true
+          fi | tee -a "$GITHUB_OUTPUT"
+
   # Quick checks. They do not build the engine.
   verify:
     runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
     timeout-minutes: 15
-    outputs:
-      native: ${{ steps.scope.outputs.native }}
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [tools/ci/verify.sh, tools/blood/check.sh, tools/ci/embed.sh]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Decide whether the native verification must run
-        id: scope
-        # A pull request is checked out as a merge commit, and its first parent is the base. Everything else always runs.
-        run: |
-          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-            bash tools/ci/scope.sh HEAD^1 HEAD | tee -a "$GITHUB_OUTPUT"
-          else
-            echo native=true | tee -a "$GITHUB_OUTPUT"
-          fi
-      - name: Check frozen inputs and harness
-        run: bash tools/ci/verify.sh
-      - name: Check the pinned Blood compiler
-        run: bash tools/blood/check.sh
-      - name: Install the package into a project outside the workspace
-        run: bash tools/ci/embed.sh
-      - name: Package the tested revision
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: |
-          git archive --format=tar.gz --prefix=bevm/ -o bevm.tar.gz HEAD
-          git rev-parse HEAD > REVISION
-          sha256sum bevm.tar.gz REVISION > SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        with:
-          name: bevm-source-${{ github.sha }}
-          path: |
-            bevm.tar.gz
-            REVISION
-            SHA256SUMS
-          retention-days: 14
-          if-no-files-found: error
+      - run: bash ${{ matrix.script }}
 
-  # The release binaries, every native test and the whole Osaka and Amsterdam replay, from an empty directory. See docs/release.md.
-  # Then the opt-in standalone program, in the same job because it reuses the prepared fixtures. It alone replays the 13 forks
-  # before Osaka too. See docs/standalone.md.
+  # engine: the release binaries, every native test and the whole Osaka and Amsterdam replay. See docs/release.md.
+  # standalone: the opt-in standalone program. It alone replays the 13 forks before Osaka too. See docs/standalone.md.
   native:
-    needs: verify
-    if: needs.verify.outputs.native == 'true'
+    needs: scope
+    if: needs.scope.outputs.native == 'true'
     runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [engine, standalone]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -84,52 +117,66 @@ jobs:
           rustup toolchain install 1.97.1 --profile minimal
           echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
           python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
-      - name: Build, test and replay the release binaries
+      - name: Fetch the kept test data
+        id: data
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ env.DATA }}
+          key: ${{ needs.scope.outputs.data }}
+      - name: Verify the ${{ matrix.part }}
+        env:
+          PART: ${{ matrix.part }}
+          LINKER: ${{ runner.environment == 'github-hosted' && '--pin-linker' || '' }}
         # A change to the engine must also record its new binaries. If only the code generator differs, the message says so.
-        run: >-
-          bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$RUNNER_TEMP/bevm-env"
-          --expect evidence/release-readiness/engine.sha256
-          ${{ runner.environment == 'github-hosted' && '--pin-linker' || '' }}
+        run: |
+          case $PART in
+            engine)
+              bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$S" --expect evidence/release-readiness/engine.sha256 $LINKER ;;
+            standalone)
+              bash tools/evm/prepare.sh "$S"
+              bash tools/release/standalone.sh "$RUNNER_TEMP/verified" --prepared "$S" ;;
+            *) exit 2 ;;
+          esac
       - name: Show the summary
         run: |
           { echo '```json'; cat "$RUNNER_TEMP/verified/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Build and test the standalone program
-        run: bash tools/release/standalone.sh "$RUNNER_TEMP/standalone" --prepared "$RUNNER_TEMP/bevm-env"
-      - name: Show the standalone summary
-        run: |
-          { echo '```json'; cat "$RUNNER_TEMP/standalone/summary.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Only this part downloads all of it.
+      - name: Keep the test data
+        if: matrix.part == 'standalone' && steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ env.DATA }}
+          key: ${{ needs.scope.outputs.data }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: bevm-native-${{ github.sha }}
+          name: bevm-${{ matrix.part }}-${{ github.sha }}
           path: |
             ${{ runner.temp }}/verified/summary.json
             ${{ runner.temp }}/verified/engine.sha256
             ${{ runner.temp }}/verified/logs
             ${{ runner.temp }}/verified/replay/*.*
             ${{ runner.temp }}/verified/replay/amsterdam
-            ${{ runner.temp }}/standalone/summary.json
-            ${{ runner.temp }}/standalone/logs
-            ${{ runner.temp }}/standalone/tests/*.*
+            ${{ runner.temp }}/verified/tests/*.*
           retention-days: 14
           if-no-files-found: error
       - name: Remove the fixtures and builds
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified" "$RUNNER_TEMP/standalone"
+        if: always() && runner.environment != 'github-hosted'
+        run: rm -rf "$S" "$RUNNER_TEMP/verified"
 
   # Make this the required check. A native job that failed, was cancelled or was skipped without permission fails it.
   gate:
     name: release gate
-    needs: [verify, native]
+    needs: [scope, verify, native]
     if: always()
     runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
-      - name: Require both results
+      - name: Require every result
         env:
           QUICK: ${{ needs.verify.result }}
           NATIVE: ${{ needs.native.result }}
-          NEEDED: ${{ needs.verify.outputs.native }}
+          NEEDED: ${{ needs.scope.outputs.native }}
         run: |
           echo "quick $QUICK, native $NATIVE, native needed: $NEEDED"
           [[ $QUICK == success ]]
@@ -137,7 +184,8 @@ jobs:
 
   # Publish a version if this merge added or changed its notes. Agents ask the owner before such a merge. See docs/release.md.
   release:
-    needs: gate
+    # Both, so that GitHub skips this unless the native job ran and passed.
+    needs: [native, gate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
