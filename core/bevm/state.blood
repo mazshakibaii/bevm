@@ -200,7 +200,8 @@ priv fn swap_funds(mut entry: Option<Account>, next: Funds) -> Option<Account> {
     } else { .None }
 }
 
-/// An account known to be absent has only zero slots, even if the prestate is not complete.
+/// An account known to be absent has only zero slots, even if the prestate is not complete. Inline: see `State.account`.
+@inline(always)
 pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
     if s.storage.lookup(key) is .Some(slot) {
         return slot
@@ -245,7 +246,8 @@ pub fn State.warm_account(mut s: State, address: Word) -> bool {
     cold
 }
 
-/// Whether the slot was cold. It is warm afterwards. This does not warm its account.
+/// Whether the slot was cold. It is warm afterwards. This does not warm its account. Inline: see `State.account`.
+@inline(always)
 pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
     let cold = add_slot(mut s.warm_slots, key)
     if cold {
