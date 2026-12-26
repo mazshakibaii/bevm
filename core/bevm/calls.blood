@@ -9,7 +9,6 @@ pub const CALL_DEPTH_LIMIT: u64 = 1024
 pub const CALL_HELD_LIMIT: u64 = 256 << 20
 
 /// The system address of EIP-4788.
-priv const TRANSFER_LOG_ADDRESS: Word = Word { a: 0, b: 0xffffffff, c: 0xffffffffffffffff, d: 0xfffffffffffffffe }
 /// keccak256("Transfer(address,address,uint256)").
 priv const TRANSFER_LOG_TOPIC: Word =
     Word { a: 0xddf252ad1be2c89b, b: 0x69c2b068fc378daa, c: 0x952ba7f163c4a116, d: 0x28f55a4df523b3ef }
@@ -277,7 +276,7 @@ priv fn log_transfer(fork: Fork, from: Word, to: Word, value: Word, mut s: State
     if fork != .Amsterdam || from == to || value == Word.of(0) { return }
     let data: Vec<u8> = []
     value.push_to(mut data)
-    s.add_log(Log { address: TRANSFER_LOG_ADDRESS, topics: [TRANSFER_LOG_TOPIC, from, to], data })
+    s.add_log(Log { address: SYSTEM_ADDRESS, topics: [TRANSFER_LOG_TOPIC, from, to], data })
 }
 
 /// An absent account starts with nonce 0 and no code.

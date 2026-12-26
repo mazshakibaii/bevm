@@ -266,7 +266,7 @@ test "a skipped check never hides missing data" {
     assert sk_refusal(tx, mut env, mut s) == "accepted"
 }
 
-/// Transactions don't run on Amsterdam yet. 24000 for a creation is its cheapest gas limit.
+/// 24000 for a creation is its cheapest gas limit.
 test "Amsterdam skips the same checks" {
     let faults: Vec<(Tx, TxSkip, str)> = []
     let nonce = txc_tx()
