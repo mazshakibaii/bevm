@@ -1,6 +1,7 @@
 """What keeps the standalone checks honest: the counts CI accepts, the refusals, and the place of the steps in the workflow."""
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -193,6 +194,42 @@ class Run(unittest.TestCase):
                                   ("crypto/test.sh", "touch left-over", "checkout changed"), ("tests/run.sh", "echo ok 1 passed", "REFUSED")):
             with self.subTest(name=name, script=script):
                 self.assertIn(why, self.run_with(**{name: script}))
+
+
+class Vectors(unittest.TestCase):
+    """The pairing test keeps go-ethereum's vectors between runs. Only the pinned bytes may be used or kept."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.kept = Path(temp.name) / "kept"
+        spec = importlib.util.spec_from_file_location("pairing_check", ROOT / "standalone/pairing/tests/check.py")
+        self.check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.check)
+        self.remote = {"a": b"[1]", "b": b"[2]"}
+        self.check.FILES, self.check.DIGEST = dict.fromkeys("ab", 1), hashlib.sha256(b"[1][2]").hexdigest()
+
+    def load(self, **env):
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+                self.check.subprocess, "check_output", side_effect=lambda command: self.remote[command[-1][-6]]) as curl:
+            if not env:
+                os.environ.pop("BEVM_VECTORS", None)
+            return self.check.load(), curl.call_count
+
+    def test_only_the_pinned_vectors_are_kept_and_reused(self):
+        want, kept = {"a": [1], "b": [2]}, {"BEVM_VECTORS": str(self.kept)}
+        self.assertEqual(self.load(), (want, 2))
+        self.assertEqual(self.load(**kept), (want, 2))
+        self.assertEqual(self.load(**kept), (want, 0))
+        for spoil in (lambda path: path.write_bytes(b"[3]"), Path.unlink):
+            spoil(self.kept / "b.json")
+            self.assertEqual(self.load(**kept), (want, 2))
+            self.assertEqual(self.load(**kept), (want, 0))
+        self.remote["a"] = b"[4]"
+        (self.kept / "a.json").unlink()
+        with self.assertRaisesRegex(SystemExit, "not the pinned ones"):
+            self.load(**kept)
+        self.assertFalse((self.kept / "a.json").exists())
 
 
 class Workflow(unittest.TestCase):
