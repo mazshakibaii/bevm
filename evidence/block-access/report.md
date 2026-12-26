@@ -19,7 +19,7 @@
 
 | Blocks | Why it must be refused | What showed it |
 |---:|---|---|
-| 141 | The list or its hash is wrong | The hash differs. In 27 of them the list is also over the size limit |
+| 141 | The list or its hash is wrong | The hash differs. For 27 of them the tests also accept the size limit as the reason |
 | 1 | The header has no list hash | It is missing |
 | 9 | The list is over the size limit | `items()` |
 | 49 | The requests are wrong | The requests hash differs |
