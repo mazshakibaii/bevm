@@ -8,7 +8,8 @@ priv const CH_NO_OMMERS: bevm.Word = bevm.Word { a: 0x1dcc4de8dec75d7a, b: 0xab8
 
 /// Refuses a header that cannot follow `parent`, whose hash is `parent_hash`. The parent is taken to be valid.
 /// `fork` and `blobs` are those of the new block, also when it is the first of its fork. `blobs` is ignored before Cancun.
-/// `gas_used`, `blob_gas_used`, the roots and the other results of the block still have to be compared with a run.
+/// `gas_used`, `blob_gas_used`, the roots and the other results of the block still have to be compared with a run. EELS has no rule
+/// for a `blob_gas_used` over the maximum here: the transactions that are allowed can't add up to it.
 pub fn check_header(header: Header, parent: Header, parent_hash: bevm.Word, fork: bevm.Fork, blobs: BlobParams) fails { BlockInvalid, BlockUnsupported } {
     if fork < .Paris { fail BlockUnsupported { reason: "header is from before Paris" } }
     ch_fields(header, fork)?

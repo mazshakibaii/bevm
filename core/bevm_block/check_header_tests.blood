@@ -207,6 +207,9 @@ test "the base fee is exact for the largest values" {
     assert cht_fee(30000000, 15000000, all, all)
     assert cht_fee(30000000, 0, all, bevm.Word { a: 0xe000000000000000, b: 0, c: 0, d: 0 })
     assert cht_fee(30000000, 14999999, all, bevm.Word { a: 0xffffffdc356731af, b: 0x164a35f5cce7ec54, c: 0x99261de88fe88785, d: 0x0bb4b0bdea228fbe })
+    // The low half of a product and the carry into it pass 64 bits.
+    let carried = bevm.Word { a: 0, b: 0, c: 0x44a0e1874a2dd1bf, d: CHT_MAX }
+    assert cht_fee(30000001, 30000001, carried, bevm.Word { a: 0, b: 0, c: 0x4d34fdc1cbc24a40, d: 0xf388611b5c354365 })
     // 3^150.
     let odd = bevm.Word { a: 0x359ba2b98ca1, b: 0x1d6864a331b45ae7, c: 0x114c01ffbdcf60cc, d: 0x16e692fb63c6e219 }
     assert cht_fee(30000000, 30000000, odd, bevm.Word { a: 0x3c4f1710be35, b: 0x4115713797eae643, c: 0xf375823fb5894ce5, d: 0x99c3655ad03fbe5c })
@@ -225,7 +228,7 @@ test "no header can follow a base fee that would pass 256 bits" {
     let parent = cht_header(.Osaka, 1)
     let h = cht_header(.Osaka, 2)
     parent.base_fee = all
-    // The sum passes 256 bits, then the rise alone does. The low 256 bits of the sums are offered.
+    // The sum passes 256 bits, then the rise does too, then only the rise. The low 256 bits of the sums are offered.
     parent.gas_used = 15000001
     h.base_fee = bevm.Word { a: 0x23ca98ce50, b: 0xe9b5ca0a331813ab, c: 0x66d9e2177017787a, d: 0xf44b4f4215dd7040 }
     assert cht_osaka(h, parent) == "INVALID_BASEFEE_PER_GAS"
@@ -234,6 +237,9 @@ test "no header can follow a base fee that would pass 256 bits" {
     h.gas_limit = 6000
     h.gas_used = 0
     h.base_fee = bevm.Word { a: 0x868f5c28f5c28f5c, b: 0x28f5c28f5c28f5c2, c: 0x8f5c28f5c28f5c28, d: 0xf5bfd44f30782639 }
+    assert cht_osaka(h, parent) == "INVALID_BASEFEE_PER_GAS"
+    parent.base_fee = bevm.Word { a: 0x1000000, b: 0, c: 0, d: 0 }
+    h.base_fee = bevm.Word { a: 0xcf87d9c55868f5c, b: 0x28f5c28f5c28f5c2, c: 0x8f5c28f5c28f5c28, d: 0xf5c28f5c28f5c28f }
     assert cht_osaka(h, parent) == "INVALID_BASEFEE_PER_GAS"
 }
 
@@ -259,8 +265,8 @@ test "excess blob gas grows by what passes the target" {
     assert cht_exact(.Cancun, cancun, 0, 3 * CHT_BLOB, 1000000000, 0)
     assert cht_exact(.Cancun, cancun, 0, 4 * CHT_BLOB, 1000000000, CHT_BLOB)
     assert cht_exact(.Cancun, cancun, CHT_BLOB, CHT_BLOB, 1000000000, 0)
-    // Prague has no reserve price.
-    assert cht_exact(.Prague, CHT_OSAKA, 10 * CHT_BLOB, 9 * CHT_BLOB, 1000000000, 13 * CHT_BLOB)
+    // Prague has no reserve price, which would give 10 + 8 * 3 / 9 blobs.
+    assert cht_exact(.Prague, CHT_OSAKA, 10 * CHT_BLOB, 8 * CHT_BLOB, 1000000000, 12 * CHT_BLOB)
     assert cht_exact(.Osaka, CHT_OSAKA, 10 * CHT_BLOB, 8 * CHT_BLOB, 16, 12 * CHT_BLOB)
 }
 
@@ -279,6 +285,9 @@ test "the reserve price of EIP-7918 applies when 2^13 base fees cost more than a
     assert cht_exact(.Osaka, bpo1, 33554432, 12 * CHT_BLOB, 880, 33554432 + 2 * CHT_BLOB)
     assert cht_exact(.Osaka, bpo1, 33554432, 12 * CHT_BLOB, 881, 33554432 + 4 * CHT_BLOB)
     assert cht_exact(.Amsterdam, bpo1, 33554432, 12 * CHT_BLOB, 881, 33554432 + 4 * CHT_BLOB)
+    // The price is 0x65cb5e32e89595ea7652296f57f6608e16800b2, and only the second limb of a sixteenth of this fee is above it.
+    let fee = bevm.Word { a: 0, b: 0x65cb5e40, c: 0, d: 0 }
+    assert cht_excess(.Osaka, CHT_OSAKA, 4096 * CHT_BLOB, 8 * CHT_BLOB, fee, 4096 * CHT_BLOB + 349525) == "valid"
 }
 
 test "a fork's first block uses the new parameters on the parent's figures" {

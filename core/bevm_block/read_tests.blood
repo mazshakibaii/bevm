@@ -247,6 +247,8 @@ test "withdrawals" {
     assert rd_paid([[1], [2], to.clone(), [3], [4]]) == RD_BAD
     assert rd_paid([[1], [0], to.clone(), [3]]) == RD_BAD
     assert rd_paid([[1], [2], to.clone(), rd_fill(1, 9)]) == RD_BAD
+    assert rd_paid([rd_fill(1, 9), [2], to.clone(), [3]]) == RD_BAD
+    assert rd_paid([[1], rd_fill(1, 9), to.clone(), [3]]) == RD_BAD
     assert rd_paid([[1], [2], rd_fill(5, 19), [3]]) == RD_BAD
     assert rd_verdict(rd_body([0xc0], [0xc0], [0xc1, 1]), .Shanghai) == RD_BAD
 }

@@ -171,6 +171,10 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | `eth_tx` | `decode_with(raw, chain_id, rules: Rules)`, for the types and signatures of another fork, and `read_with`, which also returns a transaction that breaks a rule, with its name. Both need v0.2.0 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
+| `bevm_block` | `read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, BlockUnsupported }`. The hash, `Header`, transactions, withdrawals and number of uncles. Checks only the form | `core/bevm_block/read.blood` |
+| `bevm_block` | `read_header(raw: [u8]) -> Header fails { BlockInvalid, BlockUnsupported }` and `header_hash(raw: [u8]) -> bevm.Word`, for a header alone | `core/bevm_block/read.blood` |
+| `bevm_block` | `check_header(header, parent, parent_hash: bevm.Word, fork: bevm.Fork, blobs: BlobParams) fails { BlockInvalid, BlockUnsupported }`. The rules that need no run | `core/bevm_block/check_header.blood` |
+| `bevm_block` | `BlockInvalid { name }`, with the EELS name of the broken rule, and `BlockUnsupported { reason }`, which is [no Ethereum result](/outcomes) | `core/bevm_block/header.blood` |
 | `bevm_block` | `state_root(s: bevm.State) -> bevm.Word fails { BlockUnsupported }`. Refuses a state that is not `complete` | `core/bevm_block/roots.blood` |
 | `bevm_block` | `list_root(items: [Vec<u8>]) -> bevm.Word fails { BlockUnsupported }`, for encoded transactions, withdrawals or receipts | `core/bevm_block/roots.blood` |
 | `bevm_block` | `encode_receipt(kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8>`, for receipts since Byzantium | `core/bevm_block/roots.blood` |

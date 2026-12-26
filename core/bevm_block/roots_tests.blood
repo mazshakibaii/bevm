@@ -33,6 +33,15 @@ test "the state root covers accounts, code and storage" {
     assert rt_text(state_root(bevm.State.new(true))?) == RT_EMPTY_ROOT
 }
 
+test "the state root takes what a slot and an account hold now" {
+    let s = rt_state()
+    s.load_account(bevm.Word.of(0xbb), rt_account(0, 7, ""))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(2) }, bevm.Word.of(5))
+    s.set_account(bevm.Word.of(0xbb), rt_account(0, 1, ""))?
+    s.set_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(2) }, bevm.Word.of(128))?
+    assert rt_text(state_root(s)?) == RT_STATE_ROOT
+}
+
 test "absent and empty accounts and zero slots leave no trace in the state root" {
     let s = rt_state()
     s.load_account(bevm.Word.of(1), .None)

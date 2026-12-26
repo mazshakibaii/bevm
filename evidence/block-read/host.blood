@@ -1,0 +1,49 @@
+/// Read blocks and check their headers against their parents, for compare.py. Each line on standard input is
+/// `FORK TARGET MAX FRACTION PARENT BLOCK`: the fork as a number from Paris, the blob parameters, and the RLP of the parent's header
+/// and of the block in hex. Each answer is `HASH VERDICT`, where the hash is `-` if the block can't be read.
+namespace readhost
+
+struct Bad {}
+
+fn show(w: bevm.Word) -> str {
+    let out: Vec<u8> = []
+    w.push_to(mut out)
+    std.enc.hex_str(out)
+}
+
+fn number(text: str) -> u64 fails { Bad } { std.num.parse_u64(text) catch { _ => fail Bad {} } }
+
+fn answer(line: str) -> str {
+    let forks: Vec<bevm.Fork> = [.Paris, .Shanghai, .Cancun, .Prague, .Osaka, .Amsterdam]
+    let hash = "-"
+    let verdict = try {
+        let t = line.split(" ")
+        if t.len() != 6 { fail Bad {} }
+        let fork = forks[number(t[0])?]
+        let blobs = bevm_block.BlobParams { target: number(t[1])?, max: number(t[2])?, fraction: number(t[3])? }
+        let above = std.enc.hex_decode_vec(t[4])?
+        let raw = std.enc.hex_decode_vec(t[5])?
+        let block = bevm_block.read_block(raw, fork)?
+        hash = show(block.hash)
+        bevm_block.check_header(block.header, bevm_block.read_header(above)?, bevm_block.header_hash(above), fork, blobs)?
+        "valid"
+    } catch {
+        bevm_block.BlockInvalid { name } => name
+        bevm_block.BlockUnsupported { reason } => "unsupported: $reason"
+        Bad {} | std.Malformed { .. } => "malformed input"
+    }
+    "$hash $verdict"
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch { _ => return 2 }
+    let out = std.bytes.Bytes.new()
+    for line in text.lines() {
+        out.push_str(answer(line))
+        out.push_str("\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}

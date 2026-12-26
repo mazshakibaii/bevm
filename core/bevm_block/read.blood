@@ -206,6 +206,9 @@ pub fn read_header(raw: [u8]) -> Header fails { BlockInvalid, BlockUnsupported }
 /// - `INVALID_BAL_HASH` or `INVALID_BLOCK_HASH` if that part is Amsterdam's hash of the access list, missing or extra
 /// - `RLP_STRUCTURES_ENCODING` if anything else is malformed
 ///
+/// Each transaction is copied, so a block of many tiny ones can take over 60 times its size in memory. Before Osaka no rule limits the
+/// size, so the caller must.
+///
 /// A number, gas or time over 64 bits, or a difficulty or base fee over 256, is unsupported. EELS can read those.
 pub fn read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, BlockUnsupported } {
     if fork < .Paris { fail BlockUnsupported { reason: "a block before Paris" } }
