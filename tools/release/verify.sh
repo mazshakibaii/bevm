@@ -115,7 +115,10 @@ if (($(nproc) >= 8)); then
   done
   start python; finish python; finish replay
 else
-  for part in replay blood_native blood_vm cargo mutants python; do start "$part"; finish "$part"; done
+  start replay; finish replay
+  start blood_native; start blood_vm
+  finish blood_native; start cargo; finish cargo; start mutants; finish mutants; finish blood_vm
+  start python; finish python
 fi
 
 # The four Blood binaries, with what their bytes depend on. Copy the file to evidence/release-readiness/ to record them.
