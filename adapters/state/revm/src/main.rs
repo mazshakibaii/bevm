@@ -8,6 +8,7 @@ use alloy_eips::eip2718::{Decodable2718, Eip2718Error, Encodable2718};
 use revm::{
     Context, Database, DatabaseCommit, ExecuteEvm, MainBuilder, MainContext,
     context::{BlockEnv, CfgEnv, TxEnv, either::Either, result::EVMError},
+    context_interface::block::BlobExcessGasAndPrice,
     database_interface::DBErrorMarker,
     primitives::{Address, AddressMap, B256, Bytes, U256, hardfork::SpecId, hex},
     state::{Account, AccountInfo, Bytecode},
@@ -17,11 +18,26 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt, io::{BufRead, Write}, marker::PhantomData, panic};
 
 const CHAIN_ID: u64 = 1;
-const MAX_BLOBS_PER_TX: u64 = 6; // EIP-7594
-const OSAKA_BLOB_UPDATE_FRACTION: u64 = 5_007_716; // EIP-7691, unchanged in Osaka
-const AMSTERDAM_BLOB_UPDATE_FRACTION: u64 = 11_684_671; // EIP-8135, unchanged in Amsterdam
-// REVM computes the blob price in wrapping u128. Every intermediate fits below this bound.
-const MAX_EXCESS_BLOB_GAS: u64 = 250_000_000;
+
+/// The forks that the pinned EELS release names. ConstantinopleFix is Petersburg.
+const FORKS: [(&str, SpecId); 15] = [
+    ("Frontier", SpecId::FRONTIER), ("Homestead", SpecId::HOMESTEAD), ("TangerineWhistle", SpecId::TANGERINE),
+    ("SpuriousDragon", SpecId::SPURIOUS_DRAGON), ("Byzantium", SpecId::BYZANTIUM), ("ConstantinopleFix", SpecId::PETERSBURG),
+    ("Istanbul", SpecId::ISTANBUL), ("Berlin", SpecId::BERLIN), ("London", SpecId::LONDON), ("Paris", SpecId::MERGE),
+    ("Shanghai", SpecId::SHANGHAI), ("Cancun", SpecId::CANCUN), ("Prague", SpecId::PRAGUE), ("Osaka", SpecId::OSAKA),
+    ("Amsterdam", SpecId::AMSTERDAM),
+];
+
+/// Most blobs in a transaction, blob update fraction and most excess blob gas, from Cancun on.
+/// REVM computes the blob price in wrapping u128. Every intermediate fits up to that excess.
+fn blob_rules(spec: SpecId) -> (u64, u64, u64) {
+    match spec {
+        SpecId::AMSTERDAM => (6, 11_684_671, 250_000_000), // EIP-8135, unchanged in Amsterdam
+        SpecId::OSAKA => (6, 5_007_716, 250_000_000), // EIP-7594, and Prague's fraction
+        SpecId::PRAGUE => (9, 5_007_716, 250_000_000), // EIP-7691, a limit for the block
+        _ => (6, 3_338_477, 190_000_000), // EIP-4844, a limit for the block
+    }
+}
 
 /// Why a case has no accepted result.
 enum Stop { Invalid(String), Unsupported(String), Error(String) }
@@ -58,7 +74,13 @@ struct Case { #[serde(rename = "id")] _id: String, fork: String, env: Env, pre: 
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Env {
     current_coinbase: String, current_gas_limit: String, current_number: String, current_timestamp: String,
-    current_random: String, current_difficulty: String, current_base_fee: String, current_excess_blob_gas: String,
+    current_difficulty: String,
+    #[serde(default, deserialize_with = "present")]
+    current_base_fee: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    current_random: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    current_excess_blob_gas: Option<String>,
     #[serde(default, deserialize_with = "present")]
     slot_number: Option<String>,
 }
@@ -121,8 +143,9 @@ impl DatabaseCommit for Alloc {
     fn commit(&mut self, changes: AddressMap<Account>) {
         for (address, account) in changes {
             if !account.is_touched() { continue; }
-            // EIP-161 removes touched empty accounts. EIP-6780 limits self-destruction to new ones.
-            if account.is_selfdestructed() || account.is_empty() { self.0.remove(&address); continue; }
+            // EIP-161 removes touched empty accounts. Before it, REVM marks those that must stay as created or untouched.
+            // EIP-6780 limits self-destruction to new accounts.
+            if account.is_selfdestructed() || account.is_empty() && !account.is_created() { self.0.remove(&address); continue; }
             let old = self.0.remove(&address);
             let mut info = account.info.clone();
             if info.code.is_none() {
@@ -175,28 +198,44 @@ fn hexed(b: impl AsRef<[u8]>) -> String { hex::encode_prefixed(b) }
 /// Minimal whole bytes and at least one, as EELS writes quantities.
 fn number(v: U256) -> String { hexed(&v.to_be_bytes::<32>()[(32 - v.byte_len()).min(31)..]) }
 
-fn block(e: &Env, amsterdam: bool) -> Res<BlockEnv> {
-    let random = bytes("currentRandom", &e.current_random)?;
-    if random.len() != 32 { return error("currentRandom: expected 32 bytes"); }
-    if !quantity("currentDifficulty", &e.current_difficulty)?.is_zero() { return unsupported("non-zero difficulty after the merge"); }
-    let excess = quantity64("currentExcessBlobGas", &e.current_excess_blob_gas)?;
-    if excess > MAX_EXCESS_BLOB_GAS { return unsupported("currentExcessBlobGas: exceeds REVM's exact price range"); }
-    let mut block = BlockEnv {
+/// Check the form of every field, whatever the fork.
+fn block(e: &Env) -> Res<BlockEnv> {
+    let number = |name, field: &Option<String>| quantity64(name, field.as_deref().unwrap_or("0x0"));
+    let random = e.current_random.as_ref().map(|r| bytes("currentRandom", r)).transpose()?;
+    if random.as_ref().is_some_and(|r| r.len() != 32) { return error("currentRandom: expected 32 bytes"); }
+    Ok(BlockEnv {
         number: quantity("currentNumber", &e.current_number)?,
         beneficiary: address("currentCoinbase", &e.current_coinbase)?,
         timestamp: quantity("currentTimestamp", &e.current_timestamp)?,
         gas_limit: quantity64("currentGasLimit", &e.current_gas_limit)?,
-        basefee: quantity64("currentBaseFee", &e.current_base_fee)?,
-        difficulty: U256::ZERO,
-        prevrandao: Some(B256::from_slice(&random)),
-        slot_num: quantity64("slotNumber", e.slot_number.as_deref().unwrap_or("0x0"))?,
+        basefee: number("currentBaseFee", &e.current_base_fee)?,
+        difficulty: quantity("currentDifficulty", &e.current_difficulty)?,
+        prevrandao: random.map(|r| B256::from_slice(&r)),
+        blob_excess_gas_and_price: e.current_excess_blob_gas.is_some()
+            .then(|| number("currentExcessBlobGas", &e.current_excess_blob_gas)).transpose()?
+            .map(|excess_blob_gas| BlobExcessGasAndPrice { excess_blob_gas, blob_gasprice: 0 }), // priced by the fork
+        slot_num: number("slotNumber", &e.slot_number)?,
         ..Default::default()
-    };
-    block.set_blob_excess_gas_and_price(excess, if amsterdam { AMSTERDAM_BLOB_UPDATE_FRACTION } else { OSAKA_BLOB_UPDATE_FRACTION });
-    Ok(block)
+    })
 }
 
-fn transaction(raw: &[u8]) -> Res<TxEnv> {
+/// Refuse a field that the fork lacks and the absence of one that it has, then price blobs.
+fn check_fork(fork: &str, spec: SpecId, e: &Env, block: &mut BlockEnv) -> Res<()> {
+    for (name, field, since) in [("currentBaseFee", &e.current_base_fee, SpecId::LONDON), ("currentRandom", &e.current_random, SpecId::MERGE),
+        ("currentExcessBlobGas", &e.current_excess_blob_gas, SpecId::CANCUN), ("slotNumber", &e.slot_number, SpecId::AMSTERDAM)] {
+        let has = spec.is_enabled_in(since);
+        if field.is_some() != has { return error(format!("{name}: {fork} {}", if has { "needs it" } else { "has none" })); }
+    }
+    if spec.is_enabled_in(SpecId::MERGE) && !block.difficulty.is_zero() { return unsupported("non-zero difficulty after the merge"); }
+    if let Some(blob) = block.blob_excess_gas_and_price {
+        let (_, fraction, most) = blob_rules(spec);
+        if blob.excess_blob_gas > most { return unsupported("currentExcessBlobGas: exceeds REVM's exact price range"); }
+        block.set_blob_excess_gas_and_price(blob.excess_blob_gas, fraction);
+    }
+    Ok(())
+}
+
+fn transaction(raw: &[u8], spec: SpecId) -> Res<TxEnv> {
     // For legacy bytes the envelope masks every cause as an unexpected type, so decode those directly.
     let mut rest = raw;
     let decoded = if raw.first().is_some_and(|b| *b >= 0xc0) {
@@ -210,9 +249,14 @@ fn transaction(raw: &[u8]) -> Res<TxEnv> {
         _ => Stop::Invalid(format!("transaction decode: {e}")),
     })?;
     if !rest.is_empty() || tx.encoded_2718() != raw { return Err(Stop::Invalid("transaction decode: trailing or non-canonical bytes".into())); }
+    // REVM takes a recovered sender, so the fork's signature rules belong here.
+    if tx.is_legacy() && tx.chain_id().is_some() && !spec.is_enabled_in(SpecId::SPURIOUS_DRAGON) {
+        return Err(Stop::Invalid("signature: chain ID before EIP-155".into()));
+    }
+    let sender = if spec.is_enabled_in(SpecId::HOMESTEAD) { tx.recover_signer() } else { tx.recover_signer_unchecked() }; // EIP-2
     Ok(TxEnv {
         tx_type: tx.tx_type() as u8,
-        caller: tx.recover_signer().map_err(|e| Stop::Invalid(format!("signature: {e}")))?,
+        caller: sender.map_err(|e| Stop::Invalid(format!("signature: {e}")))?,
         gas_limit: tx.gas_limit(),
         gas_price: tx.max_fee_per_gas(),
         kind: tx.kind(),
@@ -233,18 +277,13 @@ fn execute(line: &str) -> Res<Value> {
     // Check the whole input first, so that a fault cannot hide behind a rejection.
     let raw = bytes("txbytes", &case.txbytes)?;
     let mut state = Alloc::parse(case.pre)?;
-    let amsterdam = case.fork == "Amsterdam";
-    let block = block(&case.env, amsterdam)?;
-    let spec = match case.fork.as_str() {
-        "Osaka" => SpecId::OSAKA,
-        "Amsterdam" => SpecId::AMSTERDAM,
-        fork => return unsupported(format!("fork {fork}")),
-    };
-    if case.env.slot_number.is_some() != amsterdam { return error("slotNumber: Amsterdam needs it and Osaka has none"); }
-    let tx = transaction(&raw)?;
+    let mut block = block(&case.env)?;
+    let Some((fork, spec)) = FORKS.into_iter().find(|f| f.0 == case.fork) else { return unsupported(format!("fork {}", case.fork)) };
+    check_fork(fork, spec, &case.env, &mut block)?;
+    let tx = transaction(&raw, spec)?;
 
     let mut cfg = CfgEnv::new_with_spec(spec).with_chain_id(CHAIN_ID);
-    cfg.set_max_blobs_per_tx(MAX_BLOBS_PER_TX);
+    cfg.set_max_blobs_per_tx(blob_rules(spec).0);
     let done = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet().transact(tx)
         .map_err(|e| match e {
             EVMError::Transaction(e) => Stop::Invalid(e.to_string()),

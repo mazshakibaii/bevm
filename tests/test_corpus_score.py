@@ -94,7 +94,7 @@ class Corpus(unittest.TestCase):
 
     def test_groups_are_named_alike_in_every_fork(self):
         for row in self.manifest:
-            row["json_path"] = row["json_path"].replace("for_osaka", "for_amsterdam")
+            row["json_path"] = row["json_path"].replace("for_osaka", "for_amsterdam" if row["caseId"] < "02" else "for_cancuntopragueattime15k")
         self.save()
         self.score("", "--group", GROUPS[0])
         self.assertEqual(self.summary["groups"], {GROUPS[0]: {"pass": 4}})
@@ -112,6 +112,16 @@ class Corpus(unittest.TestCase):
         self.only("old = reply\nreply = lambda i: dict(old(i), reason='SENDER_NOT_EOA') if i == '03' else old(i)",
                   "03", "fail", "wrong-exception")
         self.only("ids = [i for i in ids if i != '05']", "05", "error", "missing")
+
+    def test_a_missing_status_in_the_oracle_is_not_compared(self):
+        # Receipts before Byzantium have none. The rest is still checked.
+        self.oracle[2]["success"] = None
+        self.manifest[2]["oracleSha256"] = digest(self.oracle[2])
+        self.save()
+        fails = "old = reply\nreply = lambda i: dict(old(i), **({} if i == '02' else {{}}))"
+        self.assertEqual(self.score(fails.format({"success": False}))[0], 0, self.err)
+        self.only(fails.format({"success": False, "gasUsed": 1}), "02", "fail", "gas-used")
+        self.only(fails.format({"success": None}), "02", "error", "malformed")
 
     def test_a_crash_costs_one_case(self):
         rows = self.only("if '05' in ids: sys.exit(3)", "05", "crash", "engine-crash")
@@ -239,7 +249,10 @@ class Corpus(unittest.TestCase):
                  ("empty authorization list", "TYPE_4_EMPTY_AUTHORIZATION_LIST"),
                  ("signature: Failed to recover the signer", "INVALID_SIGNATURE_VRS"),
                  ("transaction decode: invalid parity value", "INVALID_SIGNATURE_VRS"),
-                 ("transaction decode: invalid bool value, must be 0 or 1", "INVALID_SIGNATURE_VRS"))
+                 ("transaction decode: invalid bool value, must be 0 or 1", "INVALID_SIGNATURE_VRS"),
+                 ("signature: chain ID before EIP-155", "INVALID_SIGNATURE_VRS"),
+                 ("Eip2930 is not supported", "TYPE_1_TX_PRE_FORK"), ("Eip1559 is not supported", "TYPE_2_TX_PRE_FORK"),
+                 ("Eip4844 is not supported", "TYPE_3_TX_PRE_FORK"), ("Eip7702 is not supported", "TYPE_4_TX_PRE_FORK"))
         self.inputs, self.manifest, self.oracle = self.inputs[:1], self.manifest[:1], self.oracle[:1]
         refused = {**ORACLE[1], "id": "00"}
         for reason, name in cases:

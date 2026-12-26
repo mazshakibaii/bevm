@@ -12,5 +12,10 @@
   "empty authorization list": "TYPE_4_EMPTY_AUTHORIZATION_LIST",
   "signature: Failed to recover the signer": "INVALID_SIGNATURE_VRS",
   "transaction decode: invalid parity value": "INVALID_SIGNATURE_VRS",
-  "transaction decode: invalid bool value, must be 0 or 1": "INVALID_SIGNATURE_VRS"
+  "transaction decode: invalid bool value, must be 0 or 1": "INVALID_SIGNATURE_VRS",
+  "signature: chain ID before EIP-155": "INVALID_SIGNATURE_VRS",
+  "Eip2930 is not supported": "TYPE_1_TX_PRE_FORK",
+  "Eip1559 is not supported": "TYPE_2_TX_PRE_FORK",
+  "Eip4844 is not supported": "TYPE_3_TX_PRE_FORK",
+  "Eip7702 is not supported": "TYPE_4_TX_PRE_FORK"
 }

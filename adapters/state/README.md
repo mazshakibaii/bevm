@@ -61,8 +61,10 @@ python3 -B adapters/state/corpus_score.py ~/sprint/corpus29 \
 ```
 
 - **Amsterdam:** `freeze --fork Amsterdam` freezes that fork's 16,907 fixtures instead. Score them with `--pins evidence/amsterdam-corpus/summary.json`. The [report](../../evidence/amsterdam-corpus/report.md) has the first scores.
+- **Forks before Osaka:** `freeze ARCHIVE FOLDER --older` reads the archive once and freezes all 13, Frontier to Prague, each into its own folder, such as `FOLDER/tangerinewhistle`. `--fork TangerineWhistle` freezes one alone, with the same bytes. Score one with `--pins evidence/older-forks-corpus/tangerinewhistle.json`. The names are those of EELS, so Petersburg is `ConstantinopleFix`. The [report](../../evidence/older-forks-corpus/report.md) has the scores, times and sizes.
 - **Outcomes:** each case is `pass`, `fail` (mismatch or wrong refusal), `unsupported`, `crash`, `timeout` or `error` (missing or malformed). Non-passes carry a class with actual and expected values. Exit 1 on any of them.
 - **Binding:** the folder must match its own `summary.json` and the recorded digests, by hash and by count, or the run exits 2. Fixtures the freeze could not convert score `unsupported`. `--pins` names another reviewed record. Only the #21 sample, `~/sprint/osaka --manifest evidence/state-baseline/manifest.jsonl`, runs without a summary.
+- **Before Byzantium** a receipt has a state root instead of a status. The oracle's `success` is then null, and the score doesn't compare the engine's `success`.
 - **Targeted runs:** add `--key KEY_OR_CASE_ID`, `--group prague/eip7702_set_code_tx` or `--rerun results.jsonl`. The output always states how many of the manifest's cases were selected.
 - **Negative controls:** [corpus_fault.py](corpus_fault.py) wraps an engine, or the `--check-roots` command, and spoils one case.
 - **Reasons:** [corpus_reasons.json](corpus_reasons.json) names exceptions for REVM's wording. It was written after seeing REVM's messages.

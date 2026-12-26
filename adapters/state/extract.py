@@ -55,15 +55,16 @@ def content_hash(case):
     return "0x" + hashlib.sha256(text.encode()).hexdigest()
 
 
-def inventory(archive, fork="Osaka"):
-    """The kit's own state_test selection for one fork, with its opaque keys."""
+def inventory(archive, *forks):
+    """The kit's own state_test selection for the forks, with its opaque keys. Osaka by default."""
+    forks = forks or ("Osaka",)
     parity.verify_archive(archive, parity.PIN)
     with tarfile.open(archive, "r|gz") as tar:
         for member in tar:
             if member.name == "fixtures/.meta/index.json":
                 index = json.load(tar.extractfile(member))
                 rows = parity.prepare(index, parity.PIN["counts"])
-                return {r["id"]: r for r in rows if r["fork"] == fork and r["format"] == "state_test"}
+                return {r["id"]: r for r in rows if r["fork"] in forks and r["format"] == "state_test"}
     raise ValueError("Archive has no index")
 
 
@@ -97,11 +98,15 @@ def split(key, case, fork="Osaka"):
         require((error is None) == (receipt is not None), "Need a receipt or an exception")
         if error:
             require(post["state"] == case["pre"], "A refused transaction changed state")
+        if receipt:
+            # Before Byzantium a receipt holds the state root and says nothing about success.
+            require(("status" in receipt) != ("postState" in receipt), "A receipt needs a status or a state root")
+            require(receipt.get("postState", post["hash"]) == post["hash"], "The receipt has another state root")
         logs = [{k: log[k] for k in ("address", "topics", "data")} for log in receipt["logs"]] if receipt else []
         yield index, {"id": case_id, "fork": fork, "env": case["env"], "pre": case["pre"], "txbytes": raw}, {
             "id": case_id, "stateRoot": post["hash"], "logsHash": post["logs"], "post": post["state"], "logs": logs,
             "gasUsed": int(receipt["cumulativeGasUsed"], 16) if receipt else None,
-            "success": receipt["status"] if receipt else None,
+            "success": receipt.get("status") if receipt else None,
             "exception": [e.removeprefix("TransactionException.") for e in error.split("|")] if error else None}
 
 
