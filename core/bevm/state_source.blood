@@ -1,0 +1,117 @@
+/// State that the engine asks for when it first needs it. See docs/adr/0013-state-on-demand.md.
+namespace bevm
+
+/// Accounts, storage and block hashes from outside, such as a database. The engine asks only for what a `State` made with
+/// `State.new(false)` does not list, and keeps every answer in it.
+///
+/// Every answer describes the state before the first transaction that ran on that `State`. `Missing` says that the source failed,
+/// which is never an EVM result. An account that does not exist is an answer.
+pub service StateSource {
+    /// The account with its code. `.None` is an account known to be absent.
+    fn account(address: Word) -> Option<Account> fails { Missing };
+    /// Zero if the account does not exist or never wrote the slot.
+    fn slot(address: Word, slot: Word) -> Word fails { Missing };
+    /// Whether the account has a slot that is not zero (EIP-7610). Asked only when a creation finds an account at its address that
+    /// has neither nonce nor code. False if the account does not exist.
+    fn has_storage(address: Word) -> bool fails { Missing };
+    /// The hash of one of the 256 blocks before this one.
+    fn block_hash(number: u64) -> Word fails { Missing };
+}
+
+/// No source: what the state does not list is missing. The functions without `needs` use this one.
+pub layer StateSource.Absent: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } { fail Missing {} }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } { fail Missing {} }
+    /// Such a state has to list the storage of an account like that.
+    fn has_storage(address: Word) -> bool fails { Missing } { false }
+    fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
+}
+
+/// Whether a source would be asked for this account.
+priv fn is_unknown(s: State, address: Word) -> bool { !s.complete && !s.accounts.contains(address) }
+
+/// Out of line, like `ask_slot`, so that a state that lists everything pays nothing for it.
+@inline(never)
+priv fn ask_account(mut s: State, address: Word) needs { StateSource } fails { Missing } {
+    s.load_account(address, recall_account(mut s, address)?)
+}
+
+@inline(never)
+priv fn ask_slot(mut s: State, key: StorageKey) needs { StateSource } fails { Missing } {
+    // A creation needs an address without storage, so what it did not write is zero.
+    s.load_slot(key, if s.created.contains(key.address) { Word.of(0) } else { recall_slot(mut s, key)? })
+}
+
+/// `State.account` that asks the source after a miss. A host uses it while a record is open, for a withdrawal for example, and then
+/// writes with `State.load_account`. `known_slot`, `known_dead` and `known_funds` follow the same pattern.
+pub fn known_account(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing } {
+    s.account(address) catch {
+        Missing {} => {
+            ask_account(mut s, address)?
+            s.account(address)?
+        }
+    }
+}
+
+/// `ask_account` for an opcode, which halts as `Unsupported { op }` if the source fails.
+priv fn op_ask(mut s: State, op: u8, address: Word) needs { StateSource } fails { Halt } {
+    ask_account(mut s, address) catch { Missing {} => fail Halt.Unsupported { op } }
+}
+
+/// `known_account` for an opcode. Blood does not let a caller pass a slice of this view on. Three opcodes do, and repeat the
+/// pattern instead.
+priv fn op_account(mut s: State, op: u8, address: Word) -> Option<view Account> needs { StateSource } fails { Halt } {
+    known_account(mut s, address) catch { Missing {} => fail Halt.Unsupported { op } }
+}
+
+priv fn known_slot(mut s: State, key: StorageKey) -> Slot needs { StateSource } fails { Missing } {
+    s.slot(key) catch {
+        Missing {} => {
+            ask_slot(mut s, key)?
+            s.slot(key)?
+        }
+    }
+}
+
+priv fn known_dead(mut s: State, address: Word) -> bool needs { StateSource } fails { Missing } {
+    is_dead(s, address) catch {
+        Missing {} => {
+            ask_account(mut s, address)?
+            is_dead(s, address)?
+        }
+    }
+}
+
+/// Inline: see `State.account`.
+@inline(always)
+priv fn known_funds(mut s: State, address: Word) -> Funds needs { StateSource } fails { Missing } {
+    funds(s, address) catch {
+        Missing {} => {
+            ask_account(mut s, address)?
+            funds(s, address)?
+        }
+    }
+}
+
+/// `StateSource.has_storage`, asked once.
+priv fn known_stored(mut s: State, address: Word) -> bool needs { StateSource } fails { Missing } {
+    if recall_stored(s, address) is .Some(answer) { return answer }
+    if !s.rare.is_empty() && s.rare[0].stored.lookup(address) is .Some(answer) { return answer }
+    let answer = StateSource.has_storage(address)?
+    make_rare(mut s)
+    s.rare[0].stored.insert(address, answer)
+    answer
+}
+
+/// The hash of an ancestor that `Env.hashes` does not list.
+priv fn known_hash_of(mut s: State, number: u64) -> Word needs { StateSource } fails { Missing } {
+    if !s.rare.is_empty() {
+        for known in s.rare[0].ancestors {
+            if known.number == number { return known.hash }
+        }
+    }
+    let hash = StateSource.block_hash(number)?
+    make_rare(mut s)
+    s.rare[0].ancestors.push(BlockHash { number, hash })
+    hash
+}

@@ -1,0 +1,123 @@
+{
+ "difference": "account with only storage: success gasUsed post",
+ "input": {
+  "id": "creation-tx",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x03e8",
+   "currentTimestamp": "0x6b49d200",
+   "currentRandom": "0xcd9f5dc21d9513c336075cf855cdcc4afe6633f224a8ec73bc9af9358b835661",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x07",
+   "currentExcessBlobGas": "0x02faf080"
+  },
+  "pre": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x00",
+    "balance": "0x056bc75e2d63100000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {
+     "0x01": "0x01"
+    }
+   }
+  },
+  "txbytes": "0xf84e808207d083030d4080808026a0e46af22aa0085dffec2064bf1ea24943b527a32c74defe8c091ddf587c78ad1ea07c52cc47fb5c58bae3c20a02bddca4f69c9acff8b79253c7e7c128cef3e86737"
+ },
+ "bevm": {
+  "id": "creation-tx",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 200000,
+  "success": false,
+  "logs": [],
+  "post": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d4b387c00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {
+     "0x01": "0x01"
+    }
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x17c22740",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "revm": {
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 53000,
+  "success": true,
+  "logs": [],
+  "post": {
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x064bc548",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d5cbe9180",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x01",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "id": "creation-tx"
+ },
+ "eels": {
+  "id": "creation-tx",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 53000,
+  "success": true,
+  "logs": [],
+  "post": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d5cbe9180",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x01",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x064bc548",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "eelsAgreesWith": [
+  "revm"
+ ]
+}

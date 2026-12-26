@@ -182,6 +182,43 @@ class Chains(unittest.TestCase):
         self.assertEqual((reply["status"], reply.get("gasUsed"), reply.get("output")), ("accepted", 43119, f"0x{1337:064x}"))
 
 
+class Amsterdam(unittest.TestCase):
+    SLOT = "0x4b5f5260205ff3"  # Return SLOTNUM (EIP-7843) for 15 gas.
+
+    def rows(self, code, **env):
+        """Each type on Osaka, then each on Amsterdam in slot 7."""
+        osaka = [dict(case(f"Osaka {kind}", tx, code), env={**ENV, **env}) for kind, tx in VECTORS["chains"]["1"].items() if kind != "type 4"]
+        return osaka, [dict(r, id=r["id"].replace("Osaka", "Amsterdam"), fork="Amsterdam", env={**r["env"], "slotNumber": "0x07"}) for r in osaka]
+
+    def test_each_line_runs_on_its_own_fork(self):
+        osaka, amsterdam = self.rows(self.SLOT)
+        mixed = [row for pair in zip(osaka, amsterdam) for row in pair]
+        replies = {r["id"]: r for r in signed(mixed)}
+        for old, new in zip(osaka, amsterdam):
+            with self.subTest(new["id"]):
+                self.assertEqual((replies[old["id"]]["status"], replies[old["id"]]["success"]), ("accepted", False))
+                # EIP-2780: 12000 for the sender and 3000 for the recipient.
+                got = replies[new["id"]]
+                self.assertEqual((got["status"], got.get("success"), got.get("gasUsed"), got.get("output")), ("accepted", True, 15015, f"0x{7:064x}"))
+        if REFERENCE:
+            self.assertEqual([plain(r) for r in replies.values()], [plain(r) for r in execution.run([REFERENCE], mixed)])
+
+    def test_the_blob_fraction_is_mainnets_without_an_option(self):
+        # As for Osaka above: this excess costs 1 at 11684671 and 2 at 5007716, and the type 3 transaction offers 1.
+        row = next(r for r in self.rows("0x4a5f5260205ff3", currentExcessBlobGas=hex(5007716))[1] if r["id"].endswith("type 3"))
+        for args in ((), ("--blob-fraction", "11684671")):
+            (reply,) = signed([row], *args)
+            self.assertEqual((reply["status"], reply.get("output")), ("accepted", f"0x{1:064x}"))
+        self.assertEqual(reason(*signed([row], "--blob-fraction", "5007716")), ("invalid", "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS"))
+
+    def test_only_amsterdam_has_a_slot_number(self):
+        osaka, amsterdam = (rows[0] for rows in self.rows(self.SLOT))
+        for row in (dict(osaka, env=amsterdam["env"]), dict(amsterdam, env=osaka["env"])):
+            self.assertEqual(reason(*signed([row])), ("error", "malformed input"))
+        for fork in ("Prague", "BPO2", "amsterdam"):
+            self.assertEqual(reason(*signed([dict(amsterdam, fork=fork)])), ("unsupported", "fork is not Osaka or Amsterdam"))
+
+
 class Precompiles(unittest.TestCase):
     def test_the_vectors_cover_all_18(self):
         self.assertEqual([{v[0] for v in SHAPES[n].values()} for n in ("valid", "edge")], [OSAKA, OSAKA])

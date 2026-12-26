@@ -56,7 +56,7 @@ priv fn crt_state(move created: Option<Account>) -> State {
 }
 
 priv fn crt_begin(mut s: State) -> Option<Checkpoint> fails { Halt } {
-    creation_begin(.Osaka, 0xf0, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+    provide { StateSource.Absent } { creation_begin(.Osaka, 0xf0, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)? }
 }
 
 /// Finish a creation at 0xad with this frame result.
@@ -105,7 +105,7 @@ test "missing data stops a creation and changes nothing" {
     let s = State.new(false)
     s.load_account(Word.of(0xc0), .Some(Account { nonce: 2, balance: Word.of(100), code: [] }))
     let halted = try {
-        let _ = creation_begin(.Osaka, 0xf5, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+        let _ = provide { StateSource.Absent } { creation_begin(.Osaka, 0xf5, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)? }
         false
     } catch { halt => halt is .Unsupported { op: 0xf5 } }
     assert halted && s.journal.is_empty()

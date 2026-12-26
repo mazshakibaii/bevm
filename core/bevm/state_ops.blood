@@ -14,14 +14,15 @@ priv const SLOT_WRITE_GAS: u64 = 10000
 /// EIP-8038: 4800 / 5000 of a cold access and a write.
 priv const SLOT_CLEAR_REFUND: i64 = 11616
 
-/// Opcodes `state_op` handles.
+/// Opcodes `state_op` handles. Inline: see `State.account`.
+@inline(always)
 priv fn is_state_op(op: u8) -> bool {
     op == 0x31 || op == 0x3b || op == 0x3c || op == 0x3f || op == 0x47 || op == 0x54 || op == 0x55 || op == 0x5c
         || op == 0x5d || op >= 0xa0 && op <= 0xa4
 }
 
 /// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
-priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
+priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) needs { StateSource } fails { Halt } {
     let changes = op == 0x55 || op == 0x5d || op >= 0xa0
     if changes && ctx.is_static { fail Halt.StaticViolation }
     if op == 0x3c {
@@ -30,14 +31,14 @@ priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: Stat
         let address = pop_address(mut f)?
         charge_account(mut f, fork, address, mut s)?
         if op == 0x3b { charge_code_read(mut f, fork)? }
-        push(mut f, account_word(s, op, address)?)?
+        push(mut f, account_word(mut s, op, address)?)?
     } else if op == 0x47 {
         charge(mut f, 5)?
-        push(mut f, account_word(s, op, ctx.address)?)?
+        push(mut f, account_word(mut s, op, ctx.address)?)?
     } else if op == 0x54 {
         let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
         charge(mut f, if s.warm_slot(key) { COLD_SLOT_GAS } else { WARM_GAS })?
-        let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
+        let slot = known_slot(mut s, key) catch { Missing {} => fail Halt.Unsupported { op } }
         push(mut f, slot.current)?
     } else if op == 0x55 {
         store(mut f, fork, op, ctx.address, mut s)?
@@ -73,8 +74,13 @@ priv fn charge_code_read(mut f: Frame, fork: Fork) fails { Halt } {
 }
 
 /// What BALANCE, SELFBALANCE, EXTCODESIZE or EXTCODEHASH pushes. An absent account gives zero.
-priv fn account_word(s: State, op: u8, address: Word) -> Word fails { Halt } {
-    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+priv fn account_word(mut s: State, op: u8, address: Word) -> Word needs { StateSource } fails { Halt } {
+    let found = s.account(address) catch {
+        Missing {} => {
+            op_ask(mut s, op, address)?
+            s.account(address) ?? .None
+        }
+    }
     let .Some(account) = found else { return Word.of(0) }
     if op == 0x3b {
         Word.of(account.code.len())
@@ -88,7 +94,7 @@ priv fn account_word(s: State, op: u8, address: Word) -> Word fails { Halt } {
     }
 }
 
-priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) fails { Halt } {
+priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) needs { StateSource } fails { Halt } {
     let address = pop_address(mut f)?
     let target = pop(mut f)?
     let source = pop(mut f)?
@@ -98,7 +104,12 @@ priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) fails { Ha
     charge_words(mut f, 3, size)?
     let at = expand(mut f, op, target, size)?
     let c = CopyArgs { target: at, source, size: size.d }
-    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let found = s.account(address) catch {
+        Missing {} => {
+            op_ask(mut s, op, address)?
+            s.account(address) ?? .None
+        }
+    }
     if found is .Some(account) {
         copy_padded(mut f.memory, c, account.code)
     } else {
@@ -107,7 +118,7 @@ priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) fails { Ha
 }
 
 /// SSTORE. The first change of a slot in a transaction pays for the write, and a later one can give a refund.
-priv fn store(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) fails { Halt } {
+priv fn store(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) needs { StateSource } fails { Halt } {
     if f.gas <= SSTORE_SENTRY { fail Halt.OutOfGas }
     let key = StorageKey { address, slot: pop(mut f)? }
     let value = pop(mut f)?
@@ -118,7 +129,7 @@ priv fn store(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) fai
     } else if split {
         charge(mut f, WARM_GAS)?
     }
-    let slot = s.slot(key) catch { Missing {} => fail Halt.Unsupported { op } }
+    let slot = known_slot(mut s, key) catch { Missing {} => fail Halt.Unsupported { op } }
     if slot.current == value {
         if !split { charge(mut f, WARM_GAS)? }
         return

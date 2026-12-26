@@ -20,5 +20,15 @@ pub fn tx_apply_direct(
     tx: Tx, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend } fails { TxInvalid, TxUnsupported } {
     let plan = tx_validate_with(tx, env, s, native.on)?
+    provide { StateSource.Absent } { txt_transition(tx, plan, mut env, mut native, mut s)? }
+}
+
+/// `tx_apply_direct` where the `StateSource` in scope supplies what `s` does not list, when the transaction first needs it.
+/// Make `s` with `State.new(false)`, because a complete state asks for nothing. For no precompiles, pass `Native.off()` and
+/// provide `NativeBackend.Absent`. What the source supplied stays in `s`, also after a failure.
+pub fn tx_apply_on_demand(
+    tx: Tx, mut env: Env, mut native: Native, mut s: State
+) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported } {
+    let plan = txv_on_demand(tx, env, mut s, native.on)?
     txt_transition(tx, plan, mut env, mut native, mut s)?
 }

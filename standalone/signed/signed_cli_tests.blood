@@ -1,11 +1,12 @@
 namespace bevm_signed.cli
 
 priv fn chain_of(args: [str]) -> Option<u64> { .Some(options_of(args)?.chain_id) }
-priv fn fraction_of(args: [str]) -> Option<u64> { .Some(options_of(args)?.blob_fraction) }
+/// 0 if the arguments leave the fraction to the fork of each line, and `.None` if they are refused.
+priv fn fraction_of(args: [str]) -> Option<u64> { .Some(options_of(args)?.blob_fraction ?? 0) }
 
-test "the blob fraction is Osaka's unless one decimal says otherwise" {
-    assert fraction_of([]) == .Some(5007716)
-    assert fraction_of(["--chain-id", "1337"]) == .Some(5007716)
+test "the fork sets the blob fraction unless one decimal does" {
+    assert fraction_of([]) == .Some(0)
+    assert fraction_of(["--chain-id", "1337"]) == .Some(0)
     assert fraction_of(["--blob-fraction", "11684671"]) == .Some(11684671)
     assert fraction_of(["--blob-fraction", "4294967295"]) == .Some(4294967295)
     for text in ["", "0", "-1", "0x1", "4294967296", "18446744073709551616"] {

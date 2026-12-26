@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the standalone Osaka executable: build.sh OUT, where OUT does not exist yet.
+# Build the standalone executable: build.sh OUT, where OUT does not exist yet.
 # Needs Linux x86-64, clang-18, libllvm20, dpkg-deb, curl, tar and binutils. Downloads pinned sources.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

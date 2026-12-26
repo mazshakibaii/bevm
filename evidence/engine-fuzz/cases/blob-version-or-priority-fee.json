@@ -1,0 +1,37 @@
+{
+ "difference": "refusal: bevm TransactionException.TYPE_N_TX_INVALID_BLOB_VERSIONED_HASH, revm priority fee is greater than max fee",
+ "input": {
+  "id": "101:10648",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x01000000",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x6b49d200",
+   "currentRandom": "0x97f4bce4b2f3c2df979cd67df97c9da760f1a9f4e6cbd9a746b3b3a4fca1c96c",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x03e8",
+   "currentExcessBlobGas": "0x02faf080"
+  },
+  "pre": {},
+  "txbytes": "0x03f891018201008203e98203e882ad0d942b5ad5c4795c026514f8317c7a215e218dccd6cf8080c086010000000000e1a0020000000000000000000000000000000000000000000000000000000000000080a009c19a596382d8506670f4b7e0b85339acd5946ff4bdd9105cdcfb57311b22fea04be2d6c810a3f519ffbc3192deed74eaca970bb1888e7ace4c63c9eb063eac6e"
+ },
+ "bevm": {
+  "id": "101:10648",
+  "status": "invalid",
+  "reason": "TransactionException.TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "priority fee is greater than max fee",
+  "id": "101:10648"
+ },
+ "eels": {
+  "id": "101:10648",
+  "status": "invalid",
+  "reason": "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+ },
+ "eelsAgreesWith": [
+  "revm"
+ ]
+}

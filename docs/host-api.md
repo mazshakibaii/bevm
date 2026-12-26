@@ -1,6 +1,6 @@
 # Frame host API
 
-For callers that supply their own state and run code directly in Blood. To run a whole transaction, use `tx_apply` or the [transaction adapter](../adapters/state/blood.md) instead. This page covers `execute_in`, which runs one frame, then `execute_calls`, which also runs nested calls and creations.
+For callers that supply their own state and run code directly in Blood. To run a whole transaction, use `tx_apply` or the [transaction adapter](../adapters/state/blood.md) instead. `tx_apply_on_demand` does the same and asks a `StateSource` in scope for each account and slot that the `State` doesn't list ([ADR 0013](adr/0013-state-on-demand.md)). `tx_apply_observed` also shows the run to an `Observer` ([ADR 0015](adr/0015-observe-transactions.md)). The functions below have neither form. This page covers `execute_in`, which runs one frame, then `execute_calls`, which also runs nested calls and creations.
 
 ```text
 let s = State.new(false)                  // false: unlisted data is Missing. true: it is absent or zero

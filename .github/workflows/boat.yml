@@ -63,7 +63,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # The release binaries, every native test and the whole Osaka replay, from an empty directory. See docs/release.md.
+  # The release binaries, every native test and the whole Osaka and Amsterdam replay, from an empty directory. See docs/release.md.
   # Then the opt-in standalone program, in the same job because it reuses the prepared fixtures. See docs/standalone.md.
   native:
     needs: verify
@@ -106,9 +106,11 @@ jobs:
             ${{ runner.temp }}/verified/engine.sha256
             ${{ runner.temp }}/verified/logs
             ${{ runner.temp }}/verified/replay/*.*
+            ${{ runner.temp }}/verified/replay/amsterdam
             ${{ runner.temp }}/standalone/summary.json
             ${{ runner.temp }}/standalone/logs
             ${{ runner.temp }}/standalone/tests/full.*
+            ${{ runner.temp }}/standalone/tests/amsterdam.*
           retention-days: 14
           if-no-files-found: error
       - name: Remove the fixtures and builds

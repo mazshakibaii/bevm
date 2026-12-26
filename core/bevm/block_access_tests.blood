@@ -1,0 +1,250 @@
+/// What belongs in a record is worked by hand from EIP-7928: every account and slot that was read, and a change only if the value
+/// at the end differs from the one at the start. The encoding is worked by hand from its RLP section.
+namespace bevm
+
+/// An account that was read, with no change unless the rest of the literal says so.
+priv fn ba_read(address: u64) -> AccountAccess { AccountAccess { address: Word.of(address), nonce: .None, balance: .None, code: .None } }
+
+priv fn ba_slot(address: u64, slot: u64, value: Option<u64>) -> SlotAccess {
+    SlotAccess { key: txt_key(address, slot), value: if value is .Some(v) { .Some(Word.of(v)) } else { .None } }
+}
+
+/// Whether the record has exactly these accounts and slots, in any order.
+priv fn ba_is(record: AccessRecord, accounts: [AccountAccess], slots: [SlotAccess]) -> bool {
+    for account in accounts { if !record.accounts.contains(account) { return false } }
+    for slot in slots { if !record.slots.contains(slot) { return false } }
+    record.accounts.len() == accounts.len() && record.slots.len() == slots.len()
+}
+
+/// SLOAD 1. SSTORE(2, 7). SSTORE(3, 5), which it has. SSTORE(4, 9) and back to 6. BALANCE 0xee. Call 0xbb with 2 wei.
+priv fn ba_main() -> Vec<u8> {
+    let code: Vec<u8> = [0x60, 1, 0x54, 0x50, 0x60, 7, 0x60, 2, 0x55, 0x60, 5, 0x60, 3, 0x55]
+    cl_then(mut code, [0x60, 9, 0x60, 4, 0x55, 0x60, 6, 0x60, 4, 0x55, 0x60, 0xee, 0x31, 0x50])
+    cl_call(mut code, 0xf1, 0xbb, 2, 0, 0, 0)
+    code
+}
+
+/// SSTORE(8, 2) over 1, BALANCE 0xef and REVERT.
+priv const BA_REVERTS: [u8; 12] = [0x60, 2, 0x60, 8, 0x55, 0x60, 0xef, 0x31, 0x50, 0x5f, 0x5f, 0xfd]
+
+/// The sender, the target with 10 wei and `ba_main`, and 0xbb. Everything else is absent.
+priv fn ba_state(complete: bool) -> State {
+    let s = State.new(complete)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 1000000000, [])))
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 10, ba_main())))
+    s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, BA_REVERTS)))
+    for (slot, value) in [(1u64, 11u64), (2, 0), (3, 5), (4, 6)] { s.load_slot(txt_key(TXT_TARGET, slot), Word.of(value)) }
+    s.load_slot(txt_key(0xbb, 8), Word.of(1))
+    s
+}
+
+/// A source where nothing exists.
+priv layer StateSource.Empty: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } { .None }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } { Word.of(0) }
+    fn has_storage(address: Word) -> bool fails { Missing } { false }
+    fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
+}
+
+/// A source that has what `ba_state` lists, and an account at `so_taken()` with only 1 wei and storage.
+priv layer StateSource.Listed: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } {
+        if address == so_taken() { return .Some(txt_account(0, 1, [])) }
+        let s = ba_state(true)
+        if s.account(address)? is .Some(account) { .Some(account.to_owned()) } else { .None }
+    }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } { (ba_state(true).slot(StorageKey { address, slot })?).current }
+    fn has_storage(address: Word) -> bool fails { Missing } { address == so_taken() }
+    fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
+}
+
+test "a record has every read and only the changes that last" {
+    // The third state lists nothing, so the source fills it during the record.
+    for (listed, complete) in [(true, true), (true, false), (false, false)] {
+        let s = if listed { ba_state(complete) } else { State.new(false) }
+        let env = so_env(.Amsterdam)
+        let tx = txt_tx(TXT_TARGET, 1000000, 3)
+        // The transaction warms these two, and that is no access.
+        tx.access_list = [TxAccess { address: Word.of(0xac), slots: [Word.of(1)] }]
+        s.start_record()
+        let r = provide { StateSource.Listed } { so_run(tx, mut env, mut s)? }
+        let record = s.end_record()
+        assert r.success
+        let paid = 10 * r.gas_used + 3
+        let sender = AccountAccess { nonce: .Some(5), balance: .Some(Word.of(1000000000 - paid)), ..ba_read(TXT_SENDER) }
+        let target = AccountAccess { balance: .Some(Word.of(13)), ..ba_read(TXT_TARGET) }
+        let tip = AccountAccess { balance: .Some(Word.of(3 * r.gas_used)), ..ba_read(TXT_BENEFICIARY) }
+        assert ba_is(record, [sender, target, tip, ba_read(0xbb), ba_read(0xee), ba_read(0xef)], [
+            ba_slot(TXT_TARGET, 1, .None), ba_slot(TXT_TARGET, 2, .Some(7)), ba_slot(TXT_TARGET, 3, .None)
+            ba_slot(TXT_TARGET, 4, .None), ba_slot(0xbb, 8, .None)
+        ])
+        // The state has everything again, with the changes.
+        assert s.complete == complete && s.rare[0].before.is_none()
+        assert txt_has(s, TXT_TARGET, 1, Word.of(13)) && (s.slot(txt_key(TXT_TARGET, 2))?).current == Word.of(7)
+        assert (s.slot(txt_key(TXT_TARGET, 1))?).current == Word.of(11)
+    }
+}
+
+test "a record gives the same result as a run without one, and the next record starts from it" {
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let plain = so_listed()
+        let s = so_listed()
+        let env = so_env(fork)
+        env.hashes = [BlockHash { number: 7, hash: Word.of(0xb10c) }, BlockHash { number: 8, hash: Word.of(0xb10c) }]
+        let next = txt_tx(TXT_TARGET, 1000000, 0)
+        next.nonce = 5
+        for tx in [so_tx(fork), next] {
+            let expected = provide { StateSource.Absent } { so_run(tx, mut env, mut plain)? }
+            s.start_record()
+            let got = provide { StateSource.Absent } { so_run(tx, mut env, mut s)? }
+            let record = s.end_record()
+            assert got.gas_used == expected.gas_used && got.state_gas == expected.state_gas && got.success == expected.success
+            let known = SlotAccess { key: txt_key(TXT_TARGET, 2), value: if tx.nonce == 4 { .Some(Word.of(0xb10c)) } else { .None } }
+            assert record.slots.contains(known) && record.slots.contains(ba_slot(0xbb, 3, .None))
+        }
+        for address in s.accounts.keys_view() { assert so_same(plain, s, address)? }
+        assert s.accounts.len() >= plain.accounts.len()
+    }
+}
+
+test "a slot of an account that the transaction creates and destroys was only read" {
+    // SSTORE(1, 1) and SELFDESTRUCT to 0xee, as init code.
+    let s = ba_state(true)
+    let env = so_env(.Amsterdam)
+    let tx = so_create_tx([0x60, 1, 0x60, 1, 0x55, 0x60, 0xee, 0xff])
+    tx.gas_limit = 1000000
+    s.start_record()
+    assert (provide { StateSource.Absent } { so_run(tx, mut env, mut s)? }).success
+    let record = s.end_record()
+    let made = SlotAccess { key: StorageKey { address: so_taken(), slot: Word.of(1) }, value: .None }
+    assert record.slots == [made] && record.accounts.len() == 4
+    assert record.accounts.contains(AccountAccess { address: so_taken(), ..ba_read(0) }) && record.accounts.contains(ba_read(0xee))
+}
+
+test "storage from before the record makes a creation collide" {
+    for complete in [true, false] {
+        let s = ba_state(complete)
+        s.load_account(so_taken(), .Some(txt_account(0, 1, [])))
+        s.load_slot(StorageKey { address: so_taken(), slot: Word.of(1) }, Word.of(1))
+        let env = so_env(.Amsterdam)
+        s.start_record()
+        assert !(provide { StateSource.Empty } { so_run(so_create_tx([]), mut env, mut s)? }).success
+        let record = s.end_record()
+        assert record.accounts.contains(AccountAccess { address: so_taken(), ..ba_read(0) }) && record.slots.is_empty()
+    }
+}
+
+test "storage that only the source knows makes a creation collide" {
+    let s = State.new(false)
+    let env = so_env(.Amsterdam)
+    s.start_record()
+    assert !(provide { StateSource.Listed } { so_run(so_create_tx([]), mut env, mut s)? }).success
+    assert s.end_record().accounts.contains(AccountAccess { address: so_taken(), ..ba_read(0) })
+}
+
+test "a refused transaction leaves a record to drop" {
+    let s = ba_state(false)
+    let env = so_env(.Amsterdam)
+    s.start_record()
+    provide { StateSource.Empty } { assert so_ends(so_create_tx([]), mut env, mut s) == "ok" }
+    let old = txt_tx(TXT_TARGET, 1000000, 0)
+    s.start_record()
+    provide { StateSource.Empty } { assert so_ends(old, mut env, mut s) == "NONCE_MISMATCH_TOO_LOW" }
+    // Only what the new record is about.
+    assert ba_is(s.end_record(), [ba_read(TXT_SENDER)], [])
+    assert txt_has(s, TXT_TARGET, 1, Word.of(10)) && s.end_record().accounts.is_empty()
+}
+
+test "withdrawals and system calls after them make one record" {
+    // The first call stores 1 in slot 0 and the second one 0 again.
+    for complete in [true, false] {
+        let s = State.new(complete)
+        // SSTORE(0, ISZERO(SLOAD(0)))
+        s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 5, [0x5f, 0x54, 0x15, 0x5f, 0x55])))
+        s.load_slot(txt_key(TXT_TARGET, 0), Word.of(0))
+        let env = so_env(.Amsterdam)
+        let native = Native.off()
+        s.start_record()
+        provide { StateSource.Empty, NativeBackend.Absent } {
+            // 7 wei to the contract, and no wei to 0xee, which stays absent.
+            let old = if known_account(mut s, Word.of(TXT_TARGET))? is .Some(account) { account.balance.d } else { 0 }
+            s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, old + 7, [0x5f, 0x54, 0x15, 0x5f, 0x55])))
+            assert known_account(mut s, Word.of(0xee))? is .None
+            for _ in 0u64..2 {
+                let done = system_call_on_demand(Word.of(TXT_TARGET), [], mut env, mut native, mut s)?
+                assert done is .Ran { receipt } && receipt.success
+            }
+        }
+        let target = AccountAccess { balance: .Some(Word.of(12)), ..ba_read(TXT_TARGET) }
+        assert ba_is(s.end_record(), [target, ba_read(0xee)], [ba_slot(TXT_TARGET, 0, .None)])
+    }
+}
+
+/// The accounts of a record of `code` at the target, which has 10 wei. 0xa1 delegates to 0xdd.
+priv fn ba_run(code: [u8]) -> AccessRecord fails { TxInvalid, TxUnsupported } {
+    let s = ba_state(true)
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 10, code)))
+    s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(1, 0, dl_code(DL_CODE.to_u8()))))
+    let env = so_env(.Amsterdam)
+    s.start_record()
+    let _ = provide { StateSource.Absent } { so_run(txt_tx(TXT_TARGET, 1000000, 0), mut env, mut s)? }
+    s.end_record()
+}
+
+test "a delegate is read before the caller turns out to be too poor" {
+    // EIP-7928: both the target and its delegate, also when the call fails its balance check.
+    for op in [0xf1u8, 0xf2] {
+        let code: Vec<u8> = []
+        cl_call(mut code, op, DL_AUTHORITY.to_u8(), 11, 0, 0, 0)
+        let record = ba_run(code)?
+        assert record.accounts.contains(ba_read(DL_AUTHORITY)) && record.accounts.contains(ba_read(DL_CODE))
+    }
+}
+
+test "a SELFDESTRUCT reads its beneficiary even if it has nothing to send and is undone" {
+    // The target calls 0xbb, which destroys itself without a balance. Then it reverts, or runs out of gas.
+    for end in [[0x5fu8, 0x5f, 0xfd], [0x5f, 0x5f, 0xfe]] {
+        let s = ba_state(true)
+        let code: Vec<u8> = []
+        cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+        cl_then(mut code, end)
+        s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, code)))
+        s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x60, 0xee, 0xff])))
+        let env = so_env(.Amsterdam)
+        s.start_record()
+        assert !(provide { StateSource.Absent } { so_run(txt_tx(TXT_TARGET, 1000000, 0), mut env, mut s)? }).success
+        assert s.end_record().accounts.contains(ba_read(0xee))
+    }
+}
+
+/// The hex of a list.
+priv fn ba_hex(list: BlockAccessList) -> str { std.enc.hex_str(list.encode()) }
+
+test "an empty list has the hash of EIP-7928" {
+    let list = BlockAccessList.new()
+    list.add(AccessRecord { accounts: [], slots: [] })
+    assert ba_hex(list) == "c0" && list.items() == 0
+    let hash = std.enc.hex_32(std.crypto.keccak256(list.encode()))
+    assert hash == "1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347"
+}
+
+test "a list is sorted, and a slot that changes at any index is no read" {
+    let list = BlockAccessList.new()
+    list.add(AccessRecord { accounts: [ba_read(0xbb)], slots: [ba_slot(0xbb, 0x100, .None), ba_slot(0xbb, 0, .None)] })
+    list.add(AccessRecord {
+        accounts: [
+            AccountAccess { nonce: .Some(1), balance: .Some(Word.of(0)), code: .Some([0x5f]), ..ba_read(0xbb) }
+            AccountAccess { code: .Some([]), ..ba_read(2) }
+        ]
+        slots: [ba_slot(0xbb, 0x80, .Some(5)), ba_slot(0xbb, 0x100, .Some(0)), ba_slot(0xbb, 1, .None)]
+    })
+    list.add(AccessRecord {
+        accounts: [ba_read(0xbb), AccountAccess { balance: .Some(Word { a: 1, b: 0, c: 0, d: 0 }), ..ba_read(2) }]
+        slots: [ba_slot(0xbb, 0x100, .Some(0x200)), ba_slot(0xbb, 0x80, .None)]
+    })
+    // Two accounts, and the slots 0, 1, 0x80 and 0x100 of 0xbb.
+    assert list.items() == 6
+    // The rlp package of Python gives this for the two accounts in order: 2 with a balance at index 2 and empty code at index 1, and
+    // 0xbb with changes of 0x80 and 0x100, reads of 0 and 1, and the balance 0, the nonce 1 and the code 5f at index 1.
+    assert ba_hex(list) == "f876f839940000000000000000000000000000000000000002c0c0dcdb029901000000000000000000000000000000000000000000000000c0c3c20180f8399400000000000000000000000000000000000000bbd4c68180c3c20105cc820100c8c20180c402820200c28001c3c20180c3c20101c3c2015f"
+}

@@ -104,7 +104,7 @@ finish() {
   say "$1 passed"
 }
 start kit; finish kit
-# The corpus has time limits, so on a small machine nothing else runs beside it.
+# The corpora have time limits, so on a small machine nothing else runs beside it.
 if (($(nproc) >= 8)); then
   start replay; start blood_native; start blood_vm
   finish blood_native; start cargo; finish cargo; start mutants; finish mutants; finish blood_vm

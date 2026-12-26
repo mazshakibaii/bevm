@@ -9,10 +9,10 @@ description: Which fork, transaction types, opcodes and platforms BEVM supports,
 |---|---|---|---|
 | Osaka | Yes | Yes | 14,664 state tests, 94 decoding tests, 235 frames |
 | Prague | No | Some rules, with small tests | None |
-| Amsterdam, newer than v0.1.1 | In the library, not yet in the programs | Yes | 16,907 state tests with a test program, not yet a release check |
+| Amsterdam, newer than v0.1.1 | Yes | Yes | 16,907 state tests |
 | Anything else | No | No | None |
 
-`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. Osaka and Amsterdam run. Every other fork is `unsupported`, and the programs take Osaka only. `Env.fork` is newer than v0.1.1.
+`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. Osaka and Amsterdam run. Every other fork is `unsupported`. `Env.fork` is newer than v0.1.1.
 
 The state test folders have fork names such as `cancun` and `berlin`. Those name the fixture folder, usually the fork that introduced the feature. Every case in them ran under Osaka rules. [Verification](/verification#the-same-rules-across-folders) explains.
 
@@ -23,7 +23,7 @@ Amsterdam is Ethereum's next fork, and its rules can still change. BEVM follows 
 - **Two kinds of gas.** New accounts, slots, delegations and code cost state gas. A gas limit above 16,777,216 is a reserve that pays only for state. `Receipt.gas_used` is what the sender pays. `Receipt.execution_gas` and `Receipt.state_gas` are what the transaction adds to its block's two totals.
 - **Your own frames** take ordinary gas for state unless you grant some: `f.state_gas = StateGas.of(amount)`.
 - **ETH transfers write a log**, and an account that destroys itself keeps its balance.
-- **Not here yet:** block access lists and the limits of a block.
+- **A host can build the [block access list](/transactions#block-access-lists).** The other limits of a block are the host's work.
 
 <Src path="docs/adr/0010-two-kinds-of-gas.md">ADR 0010</Src> explains how the engine keeps the two kinds apart.
 
@@ -90,11 +90,11 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 | Area | Absent |
 |---|---|
 | Block processing | Choosing a block's [system calls](/transactions#system-calls), withdrawals, the receipts root, block validation, gas accounting across a block |
-| Block fixtures | None of the `blockchain_test` formats run, including the engine, reorg and sync ones |
+| Block fixtures | No `blockchain_test` format is part of the release checks, including the engine, reorg and sync ones. A <Src path="evidence/block-access/report.md">test host</Src> ran the valid Amsterdam blocks once |
 | Client | Consensus, networking, RPC, a mempool and a database |
 | Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through a backend |
 | Cryptography in Blood | Signature recovery, curves, pairings and KZG. Native libraries do them. The optional `bevm_pure` package has unreviewed hashes and MODEXP in Blood |
-| Assurance | An independent security review, fuzzing against the full engine, a second machine and production workloads |
+| Assurance | An independent security review, coverage-guided fuzzing, a second machine and production workloads |
 
 ## Known sharp edges
 

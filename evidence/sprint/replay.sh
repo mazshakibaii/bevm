@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Build one unmodified checkout from empty Blood and Cargo output, run every frozen Osaka case, and accept only a whole pass.
+# Build one unmodified checkout from empty Blood and Cargo output, run every frozen Osaka and Amsterdam case, and accept only a whole pass.
 #   S=<prepared dir>; . "$S/env"; S=$S bash evidence/sprint/replay.sh NEW_DIR
-#   S=<prepared dir> bash evidence/sprint/replay.sh --check DIR      check saved full.jsonl, full.json, bridge.jsonl only
-# BASE=<earlier full.jsonl> adds a per-case comparison. Exit 0 only if every check holds. See verify.md.
+#   S=<prepared dir> bash evidence/sprint/replay.sh --check DIR              check saved full.jsonl, full.json, bridge.jsonl only
+#   S=<prepared dir> bash evidence/sprint/replay.sh --check DIR amsterdam    the same for Amsterdam's, which a replay saves in NEW_DIR/amsterdam
+# BASE=<earlier full.jsonl> adds a per-case comparison for Osaka. Exit 0 only if every check holds. See verify.md.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 S=$(realpath -m "${S:-$HOME/sprint}")
 
-check() { python3 -I -B - "$1" "$S/corpus29/manifest.jsonl" evidence/osaka-corpus/summary.json "${BASE:-}" <<'PY'
+usage() { echo 'Usage: replay.sh NEW_DIR | --check DIR [osaka|amsterdam]' >&2; exit 2; }
+declare -A folder=([osaka]=corpus29 [amsterdam]=amsterdam)
+check() { python3 -I -B - "$1" "$S/${folder[$2]}/manifest.jsonl" "evidence/$2-corpus/summary.json" "$3" "$2" <<'PY'
 from collections import Counter
 import hashlib, json, pathlib, sys
-out, manifest, pins, base = pathlib.Path(sys.argv[1]), *sys.argv[2:]
-CASES, EXPECT, ADDRESSES = 14664, {"accepted": 13849, "invalid": 815}, 18
+out, manifest, pins, base, corpus = pathlib.Path(sys.argv[1]), *sys.argv[2:]
+CASES, EXPECT, REVM = {"osaka": (14664, {"accepted": 13849, "invalid": 815}, 3),
+                       "amsterdam": (16907, {"accepted": 15872, "invalid": 1035}, 11)}[corpus]
+ADDRESSES = 18
 problems = []
 def need(ok, message):
     if not ok: problems.append(message)
@@ -45,7 +50,7 @@ try:
               "missing": [want[i].get("id", i) for i in want if i not in now], "backendRequests": sum(calls.values()),
               "revmLimitations": [{**r, "id": want[r["caseId"]]["id"], "blood": now.get(r["caseId"], {}).get("status")}
                                   for r in pinned["revm"]["nonPasses"]]}
-    need(len(report["revmLimitations"]) == 3, "pinned REVM non-passes")
+    need(len(report["revmLimitations"]) == REVM, "pinned REVM non-passes")
     if base:
         old = {r["caseId"]: r for r in rows(base)}
         need({i: r["key"] for i, r in old.items()} == {i: r["key"] for i, r in now.items()}, "BASE covers other cases")
@@ -62,14 +67,18 @@ sys.exit(1 if problems else 0)
 PY
 }
 
-if [ "${1-}" = --check ]; then check "$(realpath "$2")"; exit; fi
-[ $# = 1 ] || { echo 'Usage: replay.sh NEW_DIR | --check DIR' >&2; exit 2; }
+if [ "${1-}" = --check ]; then
+  name=${3:-osaka}
+  [[ $# -le 3 && -n ${2-} && -n ${folder[$name]-} ]] || usage
+  check "$(realpath "$2")" "$name" "${BASE:-}"; exit
+fi
+[ $# = 1 ] || usage
 out=$(realpath -m "$1")
 [ ! -e "$out" ] || { echo "$out exists" >&2; exit 2; }
 : "${REVM_FRAME:?source the prepared env first}"
-used=(core adapters parity tools workspace.blood evidence/precompiles evidence/S02 evidence/osaka-corpus evidence/state-baseline evidence/transactions)
+used=(core adapters parity tools workspace.blood evidence/S02 evidence/osaka-corpus evidence/amsterdam-corpus evidence/state-baseline evidence/transactions)
 [ -z "$(git status --porcelain -- "${used[@]}")" ] || { echo 'The code under test has local changes' >&2; exit 2; }
-mkdir -p "$out/bin"
+mkdir -p "$out/bin" "$out/amsterdam"
 began=$SECONDS
 step() { echo "[$((SECONDS - began)) s] $*" | tee -a "$out/steps.log"; }
 
@@ -88,11 +97,28 @@ cp "$out/build/cargo/release/native-precompile" "$out/bin/"
 sha256sum < "$REVM_FRAME" | sed 's/-$/revm-frame (prebuilt)/' >> "$out/binaries.sha256"
 
 export TX=$out/bin/eth-tx BEVM_TX=$out/bin/bevm-tx TRIE=$out/bin/eth-trie NATIVE_PRECOMPILE=$out/bin/native-precompile
-step 'full corpus'
-code=0; S=$S BASE='' bash evidence/precompiles/run.sh "$out" > "$out/run.log" 2>&1 || code=$?
-step "full corpus exit $code"
-check "$out" || { tail -5 "$out/run.log" >&2; exit 1; }
-[ "$code" = 0 ] || { echo "REFUSED run.sh exit $code" >&2; exit 1; }
+quote() { python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$@"; }
+driver() { # [BRIDGE OPTIONS...]
+  local bridge
+  bridge=$(quote python3 -B adapters/precompile/bridge.py --engine "$(quote "$BEVM_TX" --native)" --backend "$(quote "$NATIVE_PRECOMPILE")" --timeout 55 "$@")
+  quote "$S/txenv/bin/python" -B adapters/state/blood.py --timeout 60 --decoder "$(quote "$TX")" --engine "$bridge"
+}
+roots="$(quote "$S/stateenv/bin/python") -B adapters/state/roots.py"
+score() { # CORPUS NAME ENGINE [FILTER...]. The time limits are for each batch, whatever its size.
+  local corpus=$1 name=$2 engine=$3; shift 3
+  python3 -B adapters/state/corpus_score.py "$S/${folder[$corpus]}" --pins "evidence/$corpus-corpus/summary.json" --engine "$engine" \
+    --roots "$roots" --check-roots "$(quote "$TRIE")" --batch 512 --jobs 2 --timeout 130 --isolate 300 --out "$name.jsonl" --summary "$name.json" "$@"
+}
+# Most of the time goes to starting programs, so the batches are large. The two corpora are about as long, so each has half the jobs.
+step 'full corpus of Osaka and of Amsterdam'
+score osaka "$out/full" "$(driver --stats "$out/bridge.jsonl")" > "$out/run.log" 2>&1 & osaka=$!
+code=0; score amsterdam "$out/amsterdam/full" "$(driver --stats "$out/amsterdam/bridge.jsonl")" > "$out/amsterdam/run.log" 2>&1 || code=$?
+step "Amsterdam's corpus exit $code"
+osaka_code=0; wait "$osaka" || osaka_code=$?
+step "Osaka's corpus exit $osaka_code"
+check "$out" osaka "${BASE:-}" || { tail -5 "$out/run.log" >&2; exit 1; }
+check "$out/amsterdam" amsterdam '' || { tail -5 "$out/amsterdam/run.log" >&2; exit 1; }
+[ "$code$osaka_code" = 00 ] || { echo "REFUSED corpus_score.py exit $osaka_code and $code" >&2; exit 1; }
 
 step 'transactions, 94'
 "$S/txenv/bin/python" -B adapters/tx/oracle.py score --results "$out/transactions.jsonl" -- "$TX" > "$out/transactions.log"
@@ -110,10 +136,8 @@ for name in ("inputs.jsonl", "oracle.jsonl"):
         target.writelines(x for x in source if json.loads(x)["id"] in ids)
 PY
 # The committed sample manifest carries a digest for every row, which harness.py checks.
-quote() { python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$@"; }
-bridge=$(quote python3 -B adapters/precompile/bridge.py --engine "$(quote "$BEVM_TX" --native)" --backend "$(quote "$NATIVE_PRECOMPILE")" --timeout 55)
-driver=$(quote "$S/txenv/bin/python" -B adapters/state/blood.py --timeout 60 --decoder "$(quote "$TX")" --engine "$bridge")
-sample() { python3 -B adapters/state/harness.py "$out/sample" --engine "$1$driver" --roots "$(quote "$S/stateenv/bin/python") -B adapters/state/roots.py" \
+plain=$(driver)
+sample() { python3 -B adapters/state/harness.py "$out/sample" --engine "$1$plain" --roots "$roots" \
   --check-roots "$(quote "$TRIE")" --out "$out/$2.jsonl"; }
 sample '' sample > "$out/sample.log"
 [ "$(cat "$out/sample.log")" = '20/20 pass' ] && [ "$(wc -l < "$out/sample.jsonl")" = 20 ]
@@ -140,6 +164,25 @@ PY
 }
 control wrong-gas "$good" gas-used "python3 -B adapters/state/corpus_fault.py gas $good"
 control wrong-reason "$bad" wrong-exception "$(quote python3 -B "$out/reason.py" "$bad")"
+
+step "Amsterdam's controls"
+read -r good bad < <(python3 -I -B -c 'import json, sys
+rows = [json.loads(x) for x in open(sys.argv[1])]
+print(*(next(r["caseId"] for r in rows if r["expect"] == kind) for kind in ("accepted", "invalid")))' "$S/amsterdam/manifest.jsonl")
+amsterdam_control() { # NAME CASE CLASS WRAPPER
+  local code=0
+  score amsterdam "$out/amsterdam/$1" "$4 $plain" --key "$2" > "$out/amsterdam/$1.log" 2>&1 || code=$?
+  python3 -I -B - "$out/amsterdam/$1.jsonl" "$code" "$2" "$3" <<'PY'
+import json, sys
+got = sys.argv[2], [(r["caseId"], r["status"], r.get("class")) for r in map(json.loads, open(sys.argv[1]))]
+sys.exit(None if got == ("1", [(sys.argv[3], "fail", sys.argv[4])]) else f"REFUSED control: {got}")
+PY
+}
+amsterdam_control wrong-gas "$good" gas-used "python3 -B adapters/state/corpus_fault.py gas $good" & gas=$!
+amsterdam_control wrong-reason "$bad" wrong-exception "$(quote python3 -B "$out/reason.py" "$bad")"
+wait "$gas"
+(cd "$out/amsterdam" && sha256sum full.jsonl full.json bridge.jsonl > results.sha256)
+step 'Amsterdam holds: 16907 corpus, 2 controls'
 
 step 'frames, 235'
 mkdir "$out/frames"

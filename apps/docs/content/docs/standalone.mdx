@@ -3,7 +3,7 @@ title: Run signed transactions
 description: Build the optional standalone program and run a signed example on chain 1337, with signer recovery and precompiles in one process.
 ---
 
-`bevm-signed` takes signed Osaka transactions as bytes, with their state and block context. It recovers the signers, runs the BEVM engine and answers all 18 precompiles in one process. At run time it needs no Python, Rust, helper program or network.
+`bevm-signed` takes signed transactions as bytes, with their state and block context. It recovers the signers, runs the BEVM engine and answers all 18 precompiles in one process. At run time it needs no Python, Rust, helper program or network.
 
 It is optional and experimental. If you want to embed the library, the [quickstart](/quickstart) is the shorter road.
 
@@ -45,9 +45,9 @@ The repository includes <Src path="standalone/example.jsonl">one synthetic trans
 {"id":"example","status":"invalid","reason":"INVALID_CHAINID"}
 ```
 
-`--chain-id` takes a decimal from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. The rules are Osaka's on every chain ID, so this does not add another chain's own rules.
+`--chain-id` takes a decimal from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. The rules are those of the line's `fork` on every chain ID, so this does not add another chain's own rules. `fork` is `Osaka` or, newer than v0.1.1, `Amsterdam`, which also needs `slotNumber` in `env`.
 
-`--blob-fraction` sets the update fraction that turns the excess blob gas into a price. The default is Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671. The <Src path="docs/standalone.md">full guide</Src> lists the values in between.
+`--blob-fraction` sets the update fraction that turns the excess blob gas into a price. Without it, each line uses its fork's own fraction: Osaka's original 5007716, or 11684671 on Amsterdam. For Osaka blocks on mainnet since 7 January 2026, use 11684671. The <Src path="docs/standalone.md">full guide</Src> lists the values in between.
 
 [Programs and wire formats](/programs#bevm-signed) describes the input and the replies.
 

@@ -49,8 +49,8 @@ priv fn push_address(mut out: Vec<u8>, address: Word) {
 /// The caller has checked the balance and depth, raised the creator's nonce and warmed `address`.
 priv fn creation_begin(
     fork: Fork, op: u8, from: Word, address: Word, value: Word, mut s: State
-) -> Option<Checkpoint> fails { Halt } {
-    if creation_collides(op, address, s)? { return .None }
+) -> Option<Checkpoint> needs { StateSource } fails { Halt } {
+    if creation_collides(op, address, mut s)? { return .None }
     let mark = s.checkpoint()
     creation_account(fork, op, from, address, value, mut s) catch {
         halt => {
@@ -62,14 +62,15 @@ priv fn creation_begin(
 }
 
 /// EIP-684 and EIP-7610: a nonce, code or storage. A balance alone is no collision.
-priv fn creation_collides(op: u8, address: Word, s: State) -> bool fails { Halt } {
-    let found = s.account(address) catch { Missing {} => fail Halt.Unsupported { op } }
+priv fn creation_collides(op: u8, address: Word, mut s: State) -> bool needs { StateSource } fails { Halt } {
+    let found = op_account(mut s, op, address)?
     let .Some(account) = found else { return false }
     if account.nonce != 0 || !account.code.is_empty() { return true }
     for key in s.storage.keys_view() {
         if key.address == address && s.storage.lookup(key) is .Some(slot) && slot.current != Word.of(0) { return true }
     }
-    false
+    if s.complete { return false }
+    known_stored(mut s, address) catch { Missing {} => fail Halt.Unsupported { op } }
 }
 
 priv fn creation_account(fork: Fork, op: u8, from: Word, address: Word, value: Word, mut s: State) fails { Halt } {

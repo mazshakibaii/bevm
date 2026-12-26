@@ -8,7 +8,7 @@ priv const SELFDESTRUCT_NEW_ACCOUNT_GAS: u64 = 25000
 
 /// Send the whole balance to the beneficiary. Success means the frame halts with STOP.
 /// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
-priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
+priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) needs { StateSource } fails { Halt } {
     if ctx.is_static { fail Halt.StaticViolation }
     let zero = Word.of(0)
     let to = pop_address(mut f)?
@@ -16,7 +16,7 @@ priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut 
     charge(mut f, if s.warm_account(to) { SELFDESTRUCT_GAS + cold_account_gas(fork) } else { SELFDESTRUCT_GAS })?
     let balance = balance_at(s, ctx.address, op)?
     if balance != zero {
-        if is_dead(s, to) catch { Missing {} => fail Halt.Unsupported { op } } {
+        if known_dead(mut s, to) catch { Missing {} => fail Halt.Unsupported { op } } {
             if fork == .Amsterdam {
                 charge(mut f, ACCOUNT_WRITE_GAS)?
                 state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)?
@@ -25,6 +25,9 @@ priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut 
             }
         }
         transfer(fork, ctx.address, to, balance, op, mut s)?
+    } else if fork == .Amsterdam {
+        // EIP-7928: this reads the beneficiary, also if the frame reverts.
+        let _ = op_account(mut s, op, to)?
     }
     s.touch(to)
     if s.created.contains(ctx.address) {

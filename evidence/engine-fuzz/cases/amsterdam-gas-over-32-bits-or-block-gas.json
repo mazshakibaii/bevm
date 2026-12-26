@@ -1,0 +1,80 @@
+{
+ "case": {
+  "id": "amsterdam-gas-over-32-bits-or-block-gas",
+  "fork": "Amsterdam",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x03e8",
+   "currentRandom": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x07",
+   "currentExcessBlobGas": "0x00",
+   "slotNumber": "0x01"
+  },
+  "pre": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x00",
+    "balance": "0x056bc75e2d63100000",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "tx": {
+   "type": 0,
+   "key": 1,
+   "chainId": 1,
+   "nonce": 0,
+   "gasLimit": 4294967296,
+   "to": "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "value": 0,
+   "data": "0x",
+   "gasPrice": 10,
+   "protected": true
+  }
+ },
+ "input": {
+  "id": "amsterdam-gas-over-32-bits-or-block-gas",
+  "fork": "Amsterdam",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x03e8",
+   "currentRandom": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x07",
+   "currentExcessBlobGas": "0x00",
+   "slotNumber": "0x01"
+  },
+  "pre": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x00",
+    "balance": "0x056bc75e2d63100000",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "txbytes": "0xf862800a85010000000094c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1808025a0d21f22a83edcf5f55a4586c4d9ae6711ada2cb7030c3ffef0077dbc2467c08a9a00f527d7ed1c121be90c4b67a2c6aa2f7131a7feea1b5eb3e2541fc9a84c0bf12"
+ },
+ "difference": "refusal: bevm GAS_LIMIT_EXCEEDS_MAXIMUM, revm caller gas limit exceeds the block gas limit",
+ "bevm": {
+  "id": "amsterdam-gas-over-32-bits-or-block-gas",
+  "status": "invalid",
+  "reason": "GAS_LIMIT_EXCEEDS_MAXIMUM"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "caller gas limit exceeds the block gas limit",
+  "id": "amsterdam-gas-over-32-bits-or-block-gas"
+ },
+ "eels": {
+  "id": "amsterdam-gas-over-32-bits-or-block-gas",
+  "status": "invalid",
+  "reason": "GAS_LIMIT_EXCEEDS_MAXIMUM"
+ },
+ "eelsAgreesWith": [
+  "bevm"
+ ]
+}

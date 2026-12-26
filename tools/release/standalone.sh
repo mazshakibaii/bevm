@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the standalone executable from one clean commit, run all its tests and the whole Osaka corpus on exactly that file.
+# Build the standalone executable from one clean commit, run all its tests and the whole Osaka and Amsterdam corpora on exactly that file.
 # Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
 # It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
 set -euo pipefail
@@ -48,11 +48,11 @@ done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 ((!failed)) || die 'A library test failed'
-# The corpus has time limits, so nothing else runs beside it.
+# The corpora have time limits, so nothing else runs beside them.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
 [[ $(sha256sum < "$bin") == "$built" ]] || die 'The program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
-python3 -I -B tools/release/standalone_check.py "$out" "$S/corpus29/manifest.jsonl" "$commit" $((SECONDS - began)) > "$out/summary.part"
+python3 -I -B tools/release/standalone_check.py "$out" "$S" "$commit" $((SECONDS - began)) > "$out/summary.part"
 mv "$out/summary.part" "$out/summary.json"
 cat "$out/summary.json"
 echo "VERIFIED standalone $commit in $((SECONDS - began)) s"

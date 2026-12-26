@@ -27,6 +27,8 @@
 ## What the check refuses
 [replay.sh](replay.sh) exits nonzero unless there are exactly 14,664 unique rows, with the manifest's IDs and keys, only pass fields, 13,849 accepted and 815 invalid, no batch fault, the pinned corpus digests, a matching results digest and requests to all 18 precompile addresses. It does not rely on `score_diff.py`, which accepts cases that stay unsupported.
 
+It holds Amsterdam's 16,907 cases, 15,872 accepted and 1,035 invalid, to the same rules since [#93](../amsterdam-parity/report.md).
+
 - **Red first.** The [tests](../../tests/test_sprint_replay.py) failed without the script and pass 4/4 with it. They refuse nine faults, including a truncated, repeated, unsupported or failed row, and a wrong results digest. They skip without the corpus, so CI runs only the output-directory test. Their rows are invented to test the check and are not engine results.
 - **Real rows less one:** refused.
 - **Controls in each replay.** One gas unit too many fails as `gas-used`. A wrong rejection reason fails as `wrong-exception`. Each changes only its own case.
@@ -39,8 +41,9 @@
 . "$S/env"
 S=$S bash evidence/sprint/replay.sh NEW_DIR
 S=$S bash evidence/sprint/replay.sh --check NEW_DIR   # saved corpus files only
+S=$S bash evidence/sprint/replay.sh --check NEW_DIR/amsterdam amsterdam
 ```
-`BASE=earlier/full.jsonl` adds the per-case comparison. `S` defaults to `$HOME/sprint` and needs `corpus29`, `txenv` and `stateenv`. The env must set `REVM_FRAME`.
+`BASE=earlier/full.jsonl` adds the per-case comparison. `S` defaults to `$HOME/sprint` and needs `corpus29`, `amsterdam`, `txenv` and `stateenv`. The env must set `REVM_FRAME`.
 
 **Built fresh:** four Blood binaries and the backend, with an empty Blood store, object cache and Cargo target. **Reused:** Blood and Rust toolchains, downloaded crates, both Python environments, the corpus and `revm-frame`. This was a clean worktree with fresh output, not a new clone. The script refuses local changes to the code under test.
 

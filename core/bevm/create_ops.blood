@@ -53,21 +53,22 @@ priv fn create_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: Sta
 /// address is taken, which costs the gas for the init code. The creator halts only as `Unsupported`, or as `OutOfGas` on
 /// Amsterdam if it cannot pay for a new account.
 priv fn start_create(
-    mut run: ActiveCall, fork: Fork, move request: CreateRequest, depth: u64, held: u64, limit: u64, mut s: State
-) -> Turn fails { Halt } {
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, move request: CreateRequest, limit: u64
+    mut s: State
+) needs { StateSource } fails { Halt } {
     let op = request.op
     let creator = run.ctx.address
     run.frame.returndata = []
     let nonce = nonce_at(s, creator, op)?
     let poor = word_below(balance_at(s, creator, op)?, request.value)
-    if depth >= CALL_DEPTH_LIMIT || poor || nonce == std.u64.MAX {
+    if suspended.len() >= CALL_DEPTH_LIMIT || poor || nonce == std.u64.MAX {
         push(mut run.frame, Word.of(0))?
-        return .Continue
+        return
     }
     if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
     // Outside the child's checkpoint, so both outlive its failure.
     let _ = s.warm_account(request.address)
-    let dead = is_dead(s, request.address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let dead = known_dead(mut s, request.address) catch { Missing {} => fail Halt.Unsupported { op } }
     let creates = fork == .Amsterdam && dead
     if creates { state_charge(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE)? }
     // EIP-150: one 64th stays with the creator.
@@ -78,23 +79,21 @@ priv fn start_create(
         // Only an empty account with storage is both new and taken.
         if creates { state_refund(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE) }
         push(mut run.frame, Word.of(0))?
-        return .Continue
+        return
     }
     let frame = Frame.new(gas)
     frame.state_gas = StateGas.of(run.frame.state_gas.left)
-    .Start {
-        callee: ActiveCall {
-            frame: move frame
-            jumps: new_jumps()
-            code: request.init.clone()
-            ctx: CallContext { address: request.address, caller: creator, value: request.value, is_static: false }
-            mark
-            output_at: 0
-            output_size: 0
-            created: .Some(request.address)
-            refundable: creates
-        }
-    }
+    suspend(mut run, mut suspended, mut held, ActiveCall {
+        frame: move frame
+        jumps: new_jumps()
+        code: request.init.clone()
+        ctx: CallContext { address: request.address, caller: creator, value: request.value, is_static: false }
+        mark
+        output_at: 0
+        output_size: 0
+        created: .Some(request.address)
+        refundable: creates
+    })
 }
 
 /// Give a creator the final outcome of its creation. Only a revert leaves return data.

@@ -1,0 +1,302 @@
+"""Issue 101 checks at the command line of adapters/fuzz/fuzz.py.
+
+The fake engines answer from the input alone, so each expected count follows from what the fake was told to do.
+Needs TX_PYTHON, see adapters/tx/README.md. The real run needs TX_DECODE, BEVM_TX, ETH_TRIE, NATIVE_PRECOMPILE and STATE_REFERENCE.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from tests.test_tx import LIBRARIES, PYTHON
+
+ROOT = Path(__file__).resolve().parents[1]
+FUZZ = ROOT / "adapters/fuzz/fuzz.py"
+REAL = {n: os.environ.get(n) for n in ("TX_DECODE", "BEVM_TX", "ETH_TRIE", "NATIVE_PRECOMPILE", "STATE_REFERENCE")}
+SENDER = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+# Disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, EIP-7610 and EIP-8037's gas limit.
+KNOWN = "refusal: |account with only storage: |bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$"
+# Accepts everything and changes nothing. The mode says which cases go wrong, and how.
+ENGINE = """
+import json, sys
+mode, word = sys.argv[1:]
+for line in sys.stdin:
+    row = json.loads(line)
+    codes = [bytes.fromhex(x["code"][2:]) for x in row["pre"].values()]
+    reply = {"id": row["id"], "status": "accepted", "output": "0x", "gasUsed": 21000, "success": True, "logs": [], "post": row["pre"]}
+    if mode == "gas" and any(bytes.fromhex(word) in code for code in codes):
+        reply["gasUsed"] += 1
+    if mode == "lone" and any(x["storage"] and x["nonce"] == "0x00" and x["code"] == "0x" for x in row["pre"].values()):
+        reply["gasUsed"] += 1
+    if mode == "status" and row["id"].endswith("7"):
+        reply = {"id": row["id"], "status": word.split(":")[0], "reason": word.split(":")[1]}
+    if mode == "crash" and row["id"] == word:
+        sys.exit(70)
+    if mode == "drop" and row["id"] == word:
+        continue
+    print(json.dumps(reply))
+"""
+ROOTS = """
+import json, sys
+for line in sys.stdin:
+    print(json.dumps({"id": json.loads(line)["id"], "stateRoot": "0x" + sys.argv[1] * 32, "logsHash": "0x" + "00" * 32}))
+"""
+
+
+def quote(*words):
+    return shlex.join(map(str, words))
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+
+    def start(self, action, commands, *switches):
+        flags = [word for name, command in commands.items() for word in (f"--{name}", command)]
+        return subprocess.run([PYTHON, "-B", FUZZ, action, *flags, *map(str, switches)], text=True, capture_output=True, cwd=ROOT, timeout=600)
+
+    def summary(self, done, code):
+        self.assertEqual(done.returncode, code, done.stdout[-3000:] + done.stderr[-3000:])
+        return json.loads(done.stdout)
+
+
+@unittest.skipUnless(LIBRARIES, "TX_PYTHON lacks adapters/tx/requirements.txt")
+class Tool(Folder):
+    def setUp(self):
+        super().setUp()
+        for name, text in (("engine", ENGINE), ("roots", ROOTS)):
+            (self.temp / name).write_text(text)
+
+    def commands(self, mode="same", word="", root="00"):
+        python = [sys.executable, "-B"]
+        return {"bevm": quote(*python, self.temp / "engine", mode, word), "revm": quote(*python, self.temp / "engine", "same", ""),
+                "check-roots": quote(*python, self.temp / "roots", root), "roots": quote(*python, self.temp / "roots", "00")}
+
+    def fuzz(self, code, *switches, **mode):
+        done = self.start("run", self.commands(**mode), self.temp / "out", "--cases", 40, "--batch", 16, "--edges", 0, *switches)
+        return self.summary(done, code)
+
+    def files(self):
+        return {p.name: json.loads(p.read_text()) for p in (self.temp / "out").glob("*.json") if p.name != "summary.json"}
+
+    def script(self, text):
+        done = subprocess.run([PYTHON, "-B", "-c", text], text=True, capture_output=True, cwd=ROOT / "adapters/fuzz")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.splitlines()
+
+    def test_agreement_covers_every_case_and_saves_nothing(self):
+        report = self.fuzz(0)
+        self.assertEqual((report["transactions"], report["outcomes"]), (40, {"agrees": {"total": 40, "success": 40}}))
+        self.assertEqual(self.files(), {})
+
+    def test_an_unsupported_case_stays_in_the_total_under_its_reason(self):
+        report = self.fuzz(0, mode="status", word="unsupported:opcode 0xf1")
+        self.assertEqual(report["transactions"], 40)
+        self.assertEqual(report["outcomes"], {"agrees": {"total": 36, "success": 36}, "unsupported": {"total": 4, "bevm: opcode N": 4}})
+
+    def test_a_refusal_by_one_engine_differs(self):
+        report = self.fuzz(1, "--shrink", 0, mode="status", word="invalid:NONCE_IS_MAX")
+        self.assertEqual(report["outcomes"]["differs"], {"total": 4, "bevm invalid NONCE_IS_MAX, revm accepted": 4})
+        # Three of the four are kept, by the default of --keep.
+        self.assertEqual(len(self.files()), 3)
+
+    def test_a_known_difference_is_counted_and_not_saved(self):
+        report = self.fuzz(0, "--known", "bevm invalid", mode="status", word="invalid:NONCE_IS_MAX")
+        self.assertEqual(report["outcomes"]["known"], {"total": 4, "bevm invalid NONCE_IS_MAX, revm accepted": 4})
+        self.assertEqual(self.files(), {})
+
+    def test_a_state_root_differs_even_if_the_allocations_agree(self):
+        report = self.fuzz(1, "--shrink", 0, root="01")
+        self.assertEqual(report["outcomes"], {"differs": {"total": 40, "stateRoot": 40}})
+
+    def test_a_crash_and_a_missing_reply_name_their_case(self):
+        for mode, reason in (("crash", "crash: exit status N"), ("drop", "garbage: replies are missing or extra")):
+            with self.subTest(mode):
+                report = self.fuzz(1, "--shrink", 0, mode=mode, word="1:21")
+                self.assertEqual(report["outcomes"], {"agrees": {"total": 39, "success": 39}, "differs": {"total": 1, f"bevm broken: {reason}": 1}})
+                self.assertEqual(report["firstDifference"], "1:21")
+                shutil.rmtree(self.temp / "out")
+
+    def test_a_difference_is_cut_down_and_replays_alone(self):
+        # LOG4 in any account's code costs this engine one gas more.
+        self.fuzz(1, "--keep", 1, mode="gas", word="a4")
+        saved = self.files()
+        small = next(v for k, v in saved.items() if k.endswith("-small.json"))
+        self.assertEqual((len(saved), small["difference"]), (2, "gasUsed"))
+        self.assertEqual([x["code"] for x in small["case"]["pre"].values()], ["0xa4"])
+        self.assertEqual((small["case"]["tx"]["data"], small["case"]["tx"]["type"]), ("0x", 0))
+        paths = [self.temp / "out" / name for name in saved]
+        self.assertEqual(self.start("replay", self.commands("gas", "a4"), *paths).returncode, 1)
+        self.assertEqual(self.start("replay", self.commands(), *paths).returncode, 0)
+
+    def test_a_seed_and_a_number_name_one_case(self):
+        text = "import generate as g, hashlib, json; print(*(hashlib.sha256(json.dumps(g.row(g.make(s, n))).encode()).hexdigest() for s, n in {}), sep='\\n')"
+        first, again = self.script(text.format("(('1', 5), ('1', 6), ('2', 5))")), self.script(text.format("(('1', 6), ('1', 5))"))
+        self.assertEqual((len(set(first)), again), (3, [first[1], first[0]]))
+
+    def test_every_type_is_signed_by_the_toy_key(self):
+        lines = self.script("""
+import generate as g, oracle
+seen = {}
+for n in range(200):
+    tx = g.make("sign", n)["tx"]
+    if not {"fault", "damage"} & set(tx) and tx["chainId"] == 1:
+        raw = g.encode(tx)
+        fields = {k: g.hexed(v) for k, v in zip(oracle.LAYOUT[tx["type"]], oracle.raw_items(raw, tx["type"])) if isinstance(v, bytes)}
+        seen.setdefault(tx["type"], set()).add(oracle.recover_sender(raw, {"type": tx["type"], **fields}))
+print(sorted(seen), *set().union(*seen.values()))""")
+        self.assertEqual(lines, [f"[0, 1, 2, 3, 4] {SENDER}"])
+
+    def test_no_state_holds_more_than_256_bits(self):
+        # The transaction may ask for more. The account and the block cannot hold it.
+        lines = self.script("""
+import generate as g
+tx = {"type": 0, "gasPrice": 1 << 256, "gasLimit": 1, "value": 1 << 256}
+case, sender = {"env": {}, "tx": tx}, {}
+g.fault_funds(None, case, sender), g.fault_fee(None, case, sender)
+print(int(sender["balance"], 16) <= g.U256, int(case["env"]["currentBaseFee"], 16) <= g.U256)""")
+        self.assertEqual(lines, ["True True"])
+
+    def test_only_a_difference_that_needs_the_storage_is_put_down_to_it(self):
+        # Of the first 40 cases some have an account with only storage. This engine is wrong about the gas of all of them.
+        report = self.fuzz(1, "--shrink", 0, mode="gas", word="")
+        self.assertEqual(report["outcomes"], {"differs": {"total": 40, "gasUsed": 40}})
+        shutil.rmtree(self.temp / "out")
+        # This one is wrong only where such an account has its storage.
+        known = self.fuzz(0, "--known", KNOWN, mode="lone")["outcomes"]["known"]
+        self.assertEqual(known, {"total": known["total"], "account with only storage: gasUsed": known["total"]})
+
+    def test_intrinsic_gas(self):
+        # 21000 + 16 * 2 + 4, a creation's 32000 + 2, an address with two slots, and a tuple. The floor is 10 a token.
+        lines = self.script("""
+import generate as g
+print(g.intrinsic({"to": "0x", "data": "0x11ff00"}), g.intrinsic({"to": "0x11", "data": "0x", "accessList": [["", ["", ""]]], "authorizationList": [0]}))""")
+        self.assertEqual(lines, ["(53038, 21090) (52200, 21000)"])
+
+    def test_intrinsic_gas_on_amsterdam(self):
+        # A creation: 12000 + 12000, two bytes at 16 and one at 4, and 2 for a word. The floor is 24000 + 3 * 64.
+        # A call with ETH: 12000 + 9000, 2900 + 2 * 2000 for the list, 64 for each of its 84 bytes, and 7816 for a tuple.
+        # The sender to itself: 12000.
+        lines = self.script("""
+import generate as g
+own = g.hexed(g.address(1))
+for tx in ({"to": "0x", "data": "0x11ff00"}, {"to": "0x11", "value": 1, "data": "0x", "accessList": [["", ["", ""]]], "authorizationList": [0]},
+           {"to": own, "value": 1, "data": "0x"}):
+    print(g.intrinsic({"key": 1, "value": 0, **tx}, "Amsterdam"))""")
+        self.assertEqual(lines, ["(24038, 24192)", f"({21000 + 6900 + 5376 + 7816}, {21000 + 5376})", "(12000, 12000)"])
+
+    def test_depth_of_an_eip_8024_operand(self):
+        # The EIP's examples: DUPN 0x80 is 17 and 0x00 is 145, EXCHANGE 0x8e is (1, 2) and 0x8f is (1, 29). 0x5b is refused.
+        lines = self.script("""
+import generate as g
+print(*(g.deepest("DUPN", b) for b in (0x80, 0, 0x5b)), *(g.deepest("EXCHANGE", b) for b in (0x8e, 0x8f, 0x5b)))""")
+        self.assertEqual(lines, ["17 145 0 2 29 0"])
+
+    def test_a_fork_shapes_its_cases(self):
+        # A reserve for state gas is a gas limit over 2^24. A slot number of nine bytes would not fit.
+        lines = self.script("""
+import generate as g
+for fork in g.FORKS:
+    cases = [g.make("fork", n, fork) for n in range(150)]
+    print(fork, any(c["tx"]["gasLimit"] > 1 << 25 for c in cases), {("slotNumber" in c["env"]) for c in cases},
+          max(int(c["env"].get("slotNumber", "0x0"), 16) for c in cases).bit_length() in range(33, 65))""")
+        self.assertEqual(lines, ["Osaka False {False} False", "Amsterdam True {True} True"])
+
+    def test_every_case_can_have_faults(self):
+        report = self.fuzz(1, "--faults", 2, "--shrink", 0, mode="status", word="invalid:NONCE_IS_MAX")
+        self.assertEqual(report["faults"], 2)
+        cases = [saved["case"] for saved in self.files().values()]
+        lines = self.script("""
+import generate as g, json
+print(json.dumps([g.make("1", n, "Osaka", 2) for n in (7, 17, 27)]))
+print(sum(g.make("1", n) == g.make("1", n, "Osaka", 2) for n in range(40)))""")
+        self.assertCountEqual(cases, json.loads(lines[0]))
+        self.assertEqual(lines[1], "0")
+
+    def test_no_fault_takes_a_number_below_zero(self):
+        # A transaction to its own sender costs 12000 on Amsterdam, and a fault may ask for 21000 less.
+        lines = self.script("""
+import random
+import generate as g
+own, least = g.hexed(g.address(1)), []
+for n in range(50):
+    tx = {"type": 0, "key": 1, "chainId": 1, "protected": True, "nonce": 0, "gasPrice": 0, "gasLimit": 12000, "to": own, "value": 0, "data": "0x"}
+    case, sender = {"id": "a", "fork": "Amsterdam", "env": {}, "pre": {}, "tx": tx}, {}
+    for fault in (g.fault_gas_low, g.fault_block_gas, g.fault_funds):
+        fault(random.Random(n), case, sender)
+    g.row(case)
+    least.append((tx["gasLimit"], case["env"]["currentGasLimit"], sender["balance"]))
+print(min(least))""")
+        self.assertEqual(lines, ["(0, '0x00', '0x00')"])
+
+    def test_an_older_fork_needs_one_entry(self):
+        # Berlin's opcodes, before BASEFEE, PUSH0, MCOPY and the rest. Every contract is compiled without them.
+        lines = self.script("""
+import generate as g
+later = "BASEFEE PUSH0 TLOAD TSTORE MCOPY BLOBHASH BLOBBASEFEE CLZ".split()
+g.FORKS["Berlin"] = g.OSAKA | {"opcodes": {k: v for k, v in g.OP.items() if k not in later}, "precompiles": [*range(1, 10)], "lastType": 1,
+                               "lacks": ("slotNumber", "currentBaseFee", "currentRandom", "currentExcessBlobGas")}
+used, op = set(), g.Code.op
+def watched(self, name, *rest):
+    at = len(self.bytes)
+    op(self, name, *rest)
+    used.add(self.bytes[at])
+g.Code.op = watched
+cases = [g.make("old", n, "Berlin") for n in range(150)]
+print(sorted(n for n, b in g.OP.items() if b in used and n in later), len(used) > 100, {c["tx"]["type"] for c in cases}, sorted(cases[0]["env"]))""")
+        self.assertEqual(lines, ["[] True {0, 1} ['currentCoinbase', 'currentDifficulty', 'currentGasLimit', 'currentNumber', 'currentTimestamp']"])
+
+
+class Sources(unittest.TestCase):
+    """What run.sh and faults.sh change in a copy of the current sources still fits them."""
+
+    def test_the_coverage_patch_fits_the_reference_adapter(self):
+        done = subprocess.run(["patch", "--dry-run", "--force", "-p1", "-d", ROOT / "adapters/state/revm", "-i", ROOT / "adapters/fuzz/coverage.patch"],
+                              text=True, capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_each_planted_fault_changes_one_line_of_the_engine(self):
+        faults = re.findall(r"^ *fault (\S+) (\S+) '(.*)'$", (ROOT / "adapters/fuzz/faults.sh").read_text(), re.M)
+        self.assertGreaterEqual(len(faults), 12)
+        for name, file, expression in faults:
+            with self.subTest(name):
+                path = ROOT / "core/bevm" / file
+                done = subprocess.run(["sed", expression, path], text=True, capture_output=True, check=True)
+                before, after = path.read_text().splitlines(), done.stdout.splitlines()
+                self.assertEqual((len(after), sum(a != b for a, b in zip(before, after))), (len(before), 1))
+
+
+@unittest.skipUnless(LIBRARIES and all(REAL.values()), "Set TX_DECODE, BEVM_TX, ETH_TRIE, NATIVE_PRECOMPILE and STATE_REFERENCE")
+class Real(Folder):
+    def commands(self, spoil=()):
+        programs = {n: quote(Path(p).resolve()) for n, p in REAL.items()}
+        bridge = quote("python3", "-B", ROOT / "adapters/precompile/bridge.py", "--engine", programs["BEVM_TX"] + " --native",
+                       "--backend", programs["NATIVE_PRECOMPILE"])
+        return {"bevm": quote(*spoil, PYTHON, "-B", ROOT / "adapters/state/blood.py", "--timeout", 60, "--decoder", programs["TX_DECODE"], "--engine", bridge),
+                "revm": programs["STATE_REFERENCE"], "check-roots": programs["ETH_TRIE"], "roots": programs["ETH_TRIE"]}
+
+    def test_execution_agrees_on_generated_transactions(self):
+        for fork in ("Osaka", "Amsterdam"):
+            with self.subTest(fork):
+                done = self.start("run", self.commands(), self.temp / fork, "--fork", fork, "--cases", 400, "--seed", "test", "--shrink", 0, "--known", KNOWN)
+                report = self.summary(done, 0)
+                self.assertGreater(report["transactions"], 400)
+                self.assertGreater(min(report["accepted"].values()), 10)
+
+    def test_one_spoiled_reply_is_found(self):
+        spoil = ["python3", "-B", ROOT / "adapters/state/corpus_fault.py", "gas", "test:1"]
+        done = self.start("run", self.commands(spoil), self.temp / "out", "--cases", 20, "--seed", "test", "--shrink", 0, "--edges", 0, "--known", KNOWN)
+        report = self.summary(done, 1)
+        self.assertEqual((report["outcomes"]["differs"], report["firstDifference"]), ({"total": 1, "gasUsed": 1}, "test:1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

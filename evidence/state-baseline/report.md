@@ -72,7 +72,7 @@ ETH_TRIE=$S/bin21/eth-trie $S/stateenv/bin/python -B -m unittest tests.test_trie
 
 - The sample is hand-picked: types 0 and 2 only. Blob, access-list and set-code transactions appear only in the full REVM run.
 - `output` is checked for form only, as state fixtures publish no return data. Chain ID is fixed at 1.
-- REVM allows creation at an address that holds only storage, unlike EIP-7610. The reference lane reproduced this. It is unpatched and no Osaka state case exposed it.
+- REVM allows creation at an address that holds only storage, unlike EIP-7610. The reference lane reproduced this. It is unpatched and no Osaka state case exposed it. The pinned EELS turned out to do the same ([#101](../engine-fuzz/report.md)).
 - `BLOCKHASH` lookups that need history are `unsupported`. There are no system calls, withdrawals or block-level checks.
 - The Blood trie is a full rebuild with no proofs, persistence or performance claim. The executor must remove empty accounts. Blood's Keccak is unaudited.
 - One machine, x86-64 only. Next: connect a Blood stateful executor to the same inputs.

@@ -1,0 +1,69 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -6,10 +6,11 @@
+ };
+ use alloy_eips::eip2718::{Decodable2718, Eip2718Error, Encodable2718};
+ use revm::{
+-    Context, Database, DatabaseCommit, ExecuteEvm, MainBuilder, MainContext,
++    Context, Database, DatabaseCommit, InspectEvm, Inspector, MainBuilder, MainContext,
+     context::{BlockEnv, CfgEnv, TxEnv, either::Either, result::EVMError},
+     context_interface::block::BlobExcessGasAndPrice,
+     database_interface::DBErrorMarker,
++    interpreter::{CallInputs, CallOutcome, CreateInputs, CreateOutcome, Interpreter, InstructionResult, interpreter_types::Jumps},
+     primitives::{Address, AddressMap, B256, Bytes, U256, hardfork::SpecId, hex},
+     state::{Account, AccountInfo, Bytecode},
+ };
+@@ -272,6 +273,30 @@
+     })
+ }
+ 
++/// What one transaction reached: opcodes fetched, how frames ended, precompile calls and the deepest frame.
++#[derive(Default)]
++struct Seen { opcodes: BTreeMap<u8, u64>, ends: BTreeMap<String, u64>, precompiles: BTreeMap<String, u64>, depth: u64, deepest: u64 }
++impl Seen {
++    fn enter(&mut self) { self.depth += 1; self.deepest = self.deepest.max(self.depth); }
++    fn leave(&mut self, kind: &str, how: InstructionResult) {
++        self.depth -= 1;
++        *self.ends.entry(format!("{kind} {how:?}")).or_default() += 1;
++    }
++}
++impl<C> Inspector<C> for Seen {
++    fn step(&mut self, interp: &mut Interpreter, _: &mut C) { *self.opcodes.entry(interp.bytecode.opcode()).or_default() += 1; }
++    fn call(&mut self, _: &mut C, inputs: &mut CallInputs) -> Option<CallOutcome> {
++        self.enter();
++        if inputs.target_address.0[..18].iter().all(|b| *b == 0) || inputs.bytecode_address.0[..18].iter().all(|b| *b == 0) {
++            *self.precompiles.entry(hexed(&inputs.bytecode_address.0[18..])).or_default() += 1;
++        }
++        None
++    }
++    fn call_end(&mut self, _: &mut C, _: &CallInputs, outcome: &mut CallOutcome) { self.leave("call", outcome.result.result); }
++    fn create(&mut self, _: &mut C, _: &mut CreateInputs) -> Option<CreateOutcome> { self.enter(); None }
++    fn create_end(&mut self, _: &mut C, _: &CreateInputs, outcome: &mut CreateOutcome) { self.leave("create", outcome.result.result); }
++}
++
+ fn execute(line: &str) -> Res<Value> {
+     let case: Case = serde_json::from_str(line).or_else(|e| error(format!("input: {e}")))?;
+     // Check the whole input first, so that a fault cannot hide behind a rejection.
+@@ -284,17 +309,20 @@
+ 
+     let mut cfg = CfgEnv::new_with_spec(spec).with_chain_id(CHAIN_ID);
+     cfg.set_max_blobs_per_tx(blob_rules(spec).0);
+-    let done = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet().transact(tx)
++    let mut evm = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet_with_inspector(Seen::default());
++    let done = evm.inspect_tx(tx)
+         .map_err(|e| match e {
+             EVMError::Transaction(e) => Stop::Invalid(e.to_string()),
+             EVMError::Database(e) => Stop::Unsupported(e.to_string()),
+             e => Stop::Error(e.to_string()),
+         })?;
++    let seen = evm.inspector;
+     state.commit(done.state);
+     let logs: Vec<Value> = done.result.logs().iter().map(|l| json!({"address": hexed(l.address),
+         "topics": l.data.topics().iter().map(hexed).collect::<Vec<_>>(), "data": hexed(&l.data.data)})).collect();
+     Ok(json!({"status": "accepted", "output": hexed(done.result.output().cloned().unwrap_or_default()),
+-        "gasUsed": done.result.tx_gas_used(), "success": done.result.is_success(), "logs": logs, "post": state.json()}))
++        "gasUsed": done.result.tx_gas_used(), "success": done.result.is_success(), "logs": logs, "post": state.json(),
++        "seen": {"opcodes": seen.opcodes, "ends": seen.ends, "precompiles": seen.precompiles, "depth": seen.deepest}}))
+ }
+ 
+ fn main() -> std::io::Result<()> {

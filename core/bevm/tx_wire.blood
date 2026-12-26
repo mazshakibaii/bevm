@@ -1,6 +1,9 @@
 /// The JSONL shapes the transaction engine reads and writes. Input is strict, so an expected value cannot reach the engine.
 namespace bevm
 
+/// The fraction of Amsterdam's blob price in EELS. EIP-8135 set it, so mainnet already has it on Osaka.
+pub const AMSTERDAM_BLOB_FRACTION: u64 = 11684671
+
 pub struct TxCase {
     pub id: str
     pub tx: Tx
@@ -80,11 +83,23 @@ priv fn txw_field_integer(c: std.json.Cursor, name: str) -> Word fails { TxUnsup
 
 priv fn txw_key(f: std.json.Field) -> str fails { std.Malformed } { std.text.from_utf8_slice(f.key_raw)? }
 
-priv fn txw_env(c: std.json.Cursor, blob_fraction: u64) -> Env fails { TxUnsupported, std.json.Bad, std.Malformed } {
-    txw_exact(c, [
+/// The fork that a line names, among those whose transactions run.
+priv fn txw_fork(row: std.json.Cursor) -> Fork fails { TxUnsupported, std.json.Bad } {
+    let name = row.field("fork")?.as_str()?
+    if name == "Osaka" { return .Osaka }
+    if name == "Amsterdam" { return .Amsterdam }
+    fail TxUnsupported { reason: "fork is not Osaka or Amsterdam" }
+}
+
+/// Eight fields on Osaka. Amsterdam needs `slotNumber` as well. Without a `blob_fraction` the fork's own sets the blob price.
+priv fn txw_env(c: std.json.Cursor, fork: Fork, blob_fraction: Option<u64>) -> Env fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let amsterdam = fork == .Amsterdam
+    let names: Vec<str> = [
         "currentCoinbase", "currentGasLimit", "currentNumber", "currentTimestamp"
         "currentRandom", "currentDifficulty", "currentBaseFee", "currentExcessBlobGas"
-    ])?
+    ]
+    if amsterdam { names.push("slotNumber") }
+    txw_exact(c, names)?
     if txw_field_quantity(c, "currentDifficulty")? != Word.of(0) {
         fail TxUnsupported { reason: "currentDifficulty is not zero" }
     }
@@ -97,11 +112,13 @@ priv fn txw_env(c: std.json.Cursor, blob_fraction: u64) -> Env fails { TxUnsuppo
         gas_limit: txw_u64(txw_field_quantity(c, "currentGasLimit")?, "currentGasLimit")?
         base_fee: txw_field_quantity(c, "currentBaseFee")?
         prevrandao: txw_field_quantity(c, "currentRandom")?
-        blob_base_fee: blob_price_with(excess, blob_fraction)?
+        blob_base_fee: blob_price_with(excess, blob_fraction ?? (if amsterdam { AMSTERDAM_BLOB_FRACTION } else { OSAKA_BLOB_FRACTION }))?
         hashes: []
         origin: Word.of(0)
         gas_price: Word.of(0)
         blob_hashes: []
+        slot_number: if amsterdam { txw_u64(txw_field_quantity(c, "slotNumber")?, "slotNumber")? } else { 0 }
+        fork
     }
 }
 
@@ -214,8 +231,8 @@ priv fn txw_doc(line: str) -> std.json.Cursor fails { std.json.Bad, std.Malforme
 priv fn txw_case(row: std.json.Cursor) -> TxCase fails { TxUnsupported, std.json.Bad, std.Malformed } {
     txw_exact(row, ["id", "fork", "env", "pre", "tx"])?
     let id = row.field("id")?.as_str()?
-    if row.field("fork")?.as_str()? != "Osaka" { fail TxUnsupported { reason: "fork is not Osaka" } }
-    TxCase { id, tx: txw_tx(row.field("tx")?)?, env: txw_env(row.field("env")?, OSAKA_BLOB_FRACTION)?, state: txw_pre(row.field("pre")?)? }
+    let fork = txw_fork(row)?
+    TxCase { id, tx: txw_tx(row.field("tx")?)?, env: txw_env(row.field("env")?, fork, .None)?, state: txw_pre(row.field("pre")?)? }
 }
 
 /// The id of a line `tx_parse` may refuse. `.None` if there is no single string id before any JSON error.

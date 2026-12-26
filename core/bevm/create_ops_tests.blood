@@ -206,33 +206,49 @@ test "an unsupported halt in init code stops the run and undoes everything" {
     assert co_account(s, CO_ME) == [1, 10, 0] && s.journal.is_empty()
 }
 
-/// Start an empty creation from a frame with 1050 gas, stale return data and `held` bytes already suspended.
-priv fn co_start(mut run: ActiveCall, depth: u64, held: u64, mut s: State) -> Result<Turn, Halt> {
-    let request = CreateRequest { op: 0xf0, value: Word.of(0), address: CO_SECOND, init: [] }
-    try start_create(mut run, .Osaka, move request, depth, held, 100, mut s)
-}
-
-test "a creation obeys the depth and held limits and keeps one 64th" {
-    let s = co_state(CO_ME)
-    let run = ActiveCall {
+/// A frame with 1050 gas and stale return data.
+priv fn co_frame(mark: Checkpoint) -> ActiveCall {
+    ActiveCall {
         frame: Frame.with_buffers(1050, [], [1, 2])
         jumps: new_jumps()
         code: []
         ctx: co_ctx(CO_ME, false)
-        mark: s.checkpoint()
+        mark
         output_at: 0
         output_size: 0
         created: .None
     }
+}
+
+/// Start an empty creation while `suspended` hold `held` of at most 100 bytes.
+priv fn co_start(mut run: ActiveCall, mut suspended: Vec<ActiveCall>, held: u64, mut s: State) -> Option<Halt> {
+    let request = CreateRequest { op: 0xf0, value: Word.of(0), address: CO_SECOND, init: [] }
+    let bytes = held
+    provide { StateSource.Absent } {
+        try {
+            start_create(mut run, mut suspended, mut bytes, .Osaka, move request, 100, mut s)?
+            .None
+        } catch { halt => .Some(halt) }
+    }
+}
+
+test "a creation obeys the depth and held limits and keeps one 64th" {
+    let s = co_state(CO_ME)
+    let mark = s.checkpoint()
+    let run = co_frame(mark)
+    let suspended: Vec<ActiveCall> = []
+    for _ in 0..1024 { suspended.push(co_frame(mark)) }
     // Depth comes before the held limit.
-    assert co_start(mut run, 1024, 101, mut s) is .Ok(.Continue)
+    assert co_start(mut run, mut suspended, 101, mut s) is .None
+    assert suspended.len() == 1024
     assert run.frame.gas == 1050 && run.frame.returndata.is_empty()
     assert run.frame.stack.len() == 1 && run.frame.stack[0] == Word.of(0)
-    assert co_start(mut run, 1023, 101, mut s) is .Err(.Unsupported { op: 0xf0 })
-    assert s.journal.is_empty()
-    let started = co_start(mut run, 1023, 100, mut s)
+    let _ = suspended.try_pop()
+    assert co_start(mut run, mut suspended, 101, mut s) is .Some(.Unsupported { op: 0xf0 })
+    assert suspended.len() == 1023 && s.journal.is_empty()
+    assert co_start(mut run, mut suspended, 100, mut s) is .None
     // 1050 / 64 is 16.
-    let .Ok(.Start { callee }) = started else { assert false; return }
-    assert callee.frame.gas == 1034 && run.frame.gas == 16
+    let .Some(creator) = suspended.try_pop() else { assert false; return }
+    assert suspended.len() == 1023 && run.frame.gas == 1034 && creator.frame.gas == 16
     assert co_account(s, CO_ME) == [2, 10, 0]
 }

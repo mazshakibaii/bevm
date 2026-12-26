@@ -70,6 +70,16 @@ pub enum Change {
     Log
 }
 
+/// What only a `StateSource` or a record needs.
+priv struct Rare {
+    /// Hashes that a source gave. `Env.hashes` comes first.
+    ancestors: Vec<BlockHash>
+    /// Whether accounts without nonce and code have storage, as a source said.
+    stored: Map<Word, bool>
+    /// `.None` unless a record is open. See `State.start_record`.
+    before: Option<Before>
+}
+
 pub struct State {
     /// Whether an unlisted account is absent and an unlisted slot is zero. Otherwise both are `Missing`.
     pub complete: bool
@@ -93,6 +103,8 @@ pub struct State {
     pub journal: Vec<Change>
     /// Open checkpoints, newest last.
     priv marks: Vec<Mark>
+    /// Empty, or one entry. An `Option` would make every `State` larger, and each copy of one slower.
+    priv rare: Vec<Rare>
     /// Not state: what KECCAK256 gave before.
     priv hashes: Hashes
     /// Never reused, not even after `end_transaction`.
@@ -116,9 +128,15 @@ pub fn State.new(complete: bool) -> State {
         refund: 0
         journal: []
         marks: []
+        rare: []
         hashes: new_hashes()
         next_id: 0
     }
+}
+
+/// The entry of `State.rare`, made at its first use.
+priv fn make_rare(mut s: State) {
+    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), before: .None }) }
 }
 
 /// Prestate. Not journaled, so no rollback removes it.
@@ -131,6 +149,9 @@ pub fn State.load_slot(mut s: State, key: StorageKey, value: Word) {
     s.storage.insert(key, Slot { original: value, current: value })
 }
 
+/// The account, or `.None` if it is absent. Inline, like the other small steps that point here. The compiler builds the code that
+/// takes a `StateSource` apart from them, and would call them there.
+@inline(always)
 pub fn State.account(s: State, address: Word) -> Option<view Account> fails { Missing } {
     match s.accounts.get_view(address) {
         .Some(known) => match known {
@@ -188,7 +209,8 @@ priv fn swap_funds(mut entry: Option<Account>, next: Funds) -> Option<Account> {
     } else { .None }
 }
 
-/// An account known to be absent has only zero slots, even if the prestate is not complete.
+/// An account known to be absent has only zero slots, even if the prestate is not complete. Inline: see `State.account`.
+@inline(always)
 pub fn State.slot(s: State, key: StorageKey) -> Slot fails { Missing } {
     if s.storage.lookup(key) is .Some(slot) {
         return slot
@@ -233,14 +255,19 @@ pub fn State.warm_account(mut s: State, address: Word) -> bool {
     cold
 }
 
-/// Whether the slot was cold. It is warm afterwards. This does not warm its account.
+/// Whether the slot was cold. It is warm afterwards. This does not warm its account. Inline: see `State.account`.
+@inline(always)
 pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
-    let cold = s.warm_slots.insert(key)
+    let cold = add_slot(mut s.warm_slots, key)
     if cold {
         s.journal.push(.WarmSlot { key })
     }
     cold
 }
+
+/// `slots.insert(key)`. Out of line, because the frame loop warms slots and has no registers to spare for this.
+@inline(never)
+priv fn add_slot(mut slots: Set<StorageKey>, key: StorageKey) -> bool { slots.insert(key) }
 
 /// Marks the account for the EIP-161 check at the end of the transaction. This does not warm it.
 pub fn State.touch(mut s: State, address: Word) {
@@ -276,7 +303,8 @@ pub fn State.checkpoint(mut s: State) -> Checkpoint {
     Checkpoint { id }
 }
 
-/// Closes the newest checkpoint and returns its journal length.
+/// Closes the newest checkpoint and returns its journal length. Inline: see `State.account`.
+@inline(always)
 priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint } {
     let open = s.marks.len()
     if open == 0 || s.marks[open - 1].id != c.id { fail StaleCheckpoint {} }
@@ -286,6 +314,8 @@ priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint }
 }
 
 /// Keeps the changes since `c` and closes it. An enclosing checkpoint can still undo them.
+/// Inline: see `State.account`.
+@inline(always)
 pub fn State.release(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
     let _ = close_mark(mut s, c)?
 }

@@ -1,0 +1,106 @@
+/// A call tracer: every call, creation and log of one transaction, indented by depth. Synthetic accounts.
+namespace call_tracer
+
+struct CallTracer {
+    lines: Vec<str>
+    steps: u64
+    open: u64
+}
+
+impl bevm.Observer for CallTracer {
+    fn step(mut o: CallTracer, at: bevm.Step) { o.steps += 1 }
+
+    fn start(mut o: CallTracer, call: bevm.CallStart, input: [u8]) {
+        let kind = match call.op {
+            0xf0 => "CREATE"
+            0xf1 => "CALL"
+            0xf2 => "CALLCODE"
+            0xf4 => "DELEGATECALL"
+            0xf5 => "CREATE2"
+            _ => "STATICCALL"
+        }
+        o.lines.push("${indent(call.depth)}$kind to ${name(call.to)}, ${call.gas} gas, ${input.len()} bytes in")
+        o.open = call.depth + 1
+    }
+
+    fn end(mut o: CallTracer, call: bevm.CallEnd, output: [u8]) {
+        let how = if call.succeeded() { "ok" } else { "failed (${call.ending})" }
+        o.lines.push("${indent(call.depth)}$how, ${call.gas_left} gas left, ${output.len()} bytes out")
+        o.open = call.depth
+    }
+
+    fn log(mut o: CallTracer, log: bevm.Log) {
+        o.lines.push("${indent(o.open)}LOG from ${name(log.address)}, ${log.topics.len()} topics")
+    }
+}
+
+fn indent(depth: u64) -> str {
+    let out = ""
+    for _ in 0..depth { out.push("  ") }
+    out
+}
+
+/// The accounts here fit in the low 64 bits.
+fn name(address: bevm.Word) -> str { "${address.d}" }
+
+pub fn main() needs { std.sys.Stdio } fails { bevm.TxInvalid, bevm.TxUnsupported, std.sys.IoError } {
+    let state = bevm.State.new(true)
+    state.load_account(bevm.Word.of(1001), .Some(account(0, [])))
+    // Call 1003 with 10000 gas, then write an empty log: PUSH0 five times, PUSH2 1003, PUSH2 10000, CALL, PUSH0, PUSH0, LOG0.
+    state.load_account(bevm.Word.of(1002), .Some(account(1, [
+        0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x61, 0x03, 0xeb, 0x61, 0x27, 0x10, 0xf1, 0x5f, 0x5f, 0xa0
+    ])))
+    // PUSH1 32, PUSH0, REVERT.
+    state.load_account(bevm.Word.of(1003), .Some(account(1, [0x60, 0x20, 0x5f, 0xfd])))
+
+    let env = block()
+    let native = bevm.Native.off()
+    let tracer = CallTracer { lines: [], steps: 0, open: 0 }
+    let receipt = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+        bevm.tx_apply_observed(transaction(), mut env, mut native, mut state, mut tracer)?
+    }
+
+    for line in tracer.lines { std.sys.Stdio.write_out("$line\n")? }
+    std.sys.Stdio.write_out("${tracer.steps} instructions, ${receipt.gas_used} gas used\n")?
+}
+
+fn account(nonce: u64, move code: Vec<u8>) -> bevm.Account { bevm.Account { nonce, balance: bevm.Word.of(0), code } }
+
+/// A call from 1001 to 1002. Fees are zero.
+fn transaction() -> bevm.Tx {
+    let zero = bevm.Word.of(0)
+    bevm.Tx {
+        kind: 2
+        sender: bevm.Word.of(1001)
+        nonce: 0
+        gas_limit: 100000
+        to: .Some(bevm.Word.of(1002))
+        value: zero
+        data: []
+        max_fee: zero
+        priority_fee: zero
+        access_list: []
+        max_blob_fee: zero
+        blob_hashes: []
+        authorizations: []
+    }
+}
+
+/// Block 1 on chain 1.
+fn block() -> bevm.Env {
+    let zero = bevm.Word.of(0)
+    bevm.Env {
+        chain_id: bevm.Word.of(1)
+        number: 1
+        timestamp: 0
+        beneficiary: zero
+        gas_limit: 30000000
+        base_fee: zero
+        prevrandao: zero
+        blob_base_fee: bevm.Word.of(1)
+        hashes: []
+        origin: zero
+        gas_price: zero
+        blob_hashes: []
+    }
+}

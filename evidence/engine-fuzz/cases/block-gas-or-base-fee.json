@@ -1,0 +1,37 @@
+{
+ "difference": "refusal: bevm GAS_ALLOWANCE_EXCEEDED, revm gas price is less than basefee",
+ "input": {
+  "id": "101:584",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+   "currentGasLimit": "0x021b2c",
+   "currentNumber": "0x03e8",
+   "currentTimestamp": "0x6b49d200",
+   "currentRandom": "0x8c6d30e431bd940174f10462ee450afcea528bf2aa6d0474649e6aa735e855bb",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x03e9",
+   "currentExcessBlobGas": "0x00"
+  },
+  "pre": {},
+  "txbytes": "0xf862018203e883021b2d94c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2808025a0117a1a8d7fd6f2c9e984ecc2aa170af50b47c93548197dd0341556e9806a244aa0038873cfab1cc3839feab565c025a6a061280d741754dc074e2a7f5b1e48da98"
+ },
+ "bevm": {
+  "id": "101:584",
+  "status": "invalid",
+  "reason": "GAS_ALLOWANCE_EXCEEDED"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "gas price is less than basefee",
+  "id": "101:584"
+ },
+ "eels": {
+  "id": "101:584",
+  "status": "invalid",
+  "reason": "GAS_ALLOWANCE_EXCEEDED"
+ },
+ "eelsAgreesWith": [
+  "bevm"
+ ]
+}

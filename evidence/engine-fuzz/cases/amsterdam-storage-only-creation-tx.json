@@ -1,0 +1,167 @@
+{
+ "case": {
+  "id": "amsterdam-storage-only-creation-tx",
+  "fork": "Amsterdam",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x03e8",
+   "currentRandom": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x07",
+   "currentExcessBlobGas": "0x00",
+   "slotNumber": "0x01"
+  },
+  "pre": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x00",
+    "balance": "0x056bc75e2d63100000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {
+     "0x01": "0x01"
+    }
+   }
+  },
+  "tx": {
+   "type": 0,
+   "key": 1,
+   "chainId": 1,
+   "nonce": 0,
+   "gasLimit": 500000,
+   "to": "0x",
+   "value": 0,
+   "data": "0x",
+   "gasPrice": 10,
+   "protected": true
+  }
+ },
+ "input": {
+  "id": "amsterdam-storage-only-creation-tx",
+  "fork": "Amsterdam",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x03e8",
+   "currentRandom": "0x0000000000000000000000000000000000000000000000000000000000000000",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x07",
+   "currentExcessBlobGas": "0x00",
+   "slotNumber": "0x01"
+  },
+  "pre": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x00",
+    "balance": "0x056bc75e2d63100000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {
+     "0x01": "0x01"
+    }
+   }
+  },
+  "txbytes": "0xf84c800a8307a12080808026a0645219836cff230050efbb4bb85d8786bf25a082431c852265f5f97defac3e4da05a05a176d74df206101b0c135c795c3d2036e21ed7ce15c2b503b0d6df8b4db2"
+ },
+ "difference": "account with only storage: success gasUsed post",
+ "bevm": {
+  "id": "amsterdam-storage-only-creation-tx",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 500000,
+  "success": false,
+  "logs": [],
+  "post": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d62c3b4c0",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {
+     "0x01": "0x01"
+    }
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x16e360",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "revm": {
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 207600,
+  "success": true,
+  "logs": [],
+  "post": {
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x0980d0",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d62f052a0",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x01",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "id": "amsterdam-storage-only-creation-tx"
+ },
+ "eels": {
+  "id": "amsterdam-storage-only-creation-tx",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 207600,
+  "success": true,
+  "logs": [],
+  "post": {
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x056bc75e2d62f052a0",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xf2e246bb76df876cef8b38ae84130f4f55de395b": {
+    "nonce": "0x01",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x0980d0",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "eelsAgreesWith": [
+  "revm"
+ ]
+}

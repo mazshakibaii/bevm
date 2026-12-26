@@ -40,14 +40,21 @@ pub fn system_call_with(
 pub fn system_call_direct(
     target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State
 ) -> SystemCall needs { NativeBackend } fails { TxUnsupported } {
+    provide { StateSource.Absent } { system_call_on_demand(target, data, mut env, mut native, mut s)? }
+}
+
+/// `system_call_direct` where the `StateSource` in scope supplies what `s` does not list, as in `tx_apply_on_demand`.
+pub fn system_call_on_demand(
+    target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State
+) -> SystemCall needs { NativeBackend, StateSource } fails { TxUnsupported } {
     txv_fork(env)?
     if is_precompile(env.fork, target) { fail TxUnsupported { reason: "precompile target" } }
-    let code = txt_code(s, target)?
+    let code = txt_code(mut s, target)?
     if code.is_empty() { return .NoCode }
     let gas = SYSTEM_CALL_GAS
     let reservoir: u64 = 0
     let delegate = delegation_target(code)
-    if delegate is .Some(to) { code = txt_code(s, to)? }
+    if delegate is .Some(to) { code = txt_code(mut s, to)? }
     if env.fork == .Amsterdam {
         reservoir = SYSTEM_CALL_STATE_GAS
         // As in a transaction, these start warm, and a delegate has its price.

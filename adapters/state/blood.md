@@ -15,7 +15,7 @@ python3 -B adapters/state/harness.py ~/sprint/osaka \
 - Type 3 adds `maxFeePerBlobGas` and `blobVersionedHashes`. Type 4 adds `authorizationList`, whose entries hold `chainId`, `address`, `nonce` and `authority`. The engine requires these fields for their type and refuses them for any other.
 - `authority` is the signer that `oracle.recover_authority` finds, or `0x` if the signature names none. Execution skips such a tuple and still charges for it. The signature itself is not sent.
 - CALL, CALLCODE, DELEGATECALL and STATICCALL run and follow one EIP-7702 delegation. Creation transactions, CREATE, CREATE2 and SELFDESTRUCT run too. Calls to precompiles are `unsupported` unless `--engine` is the [native bridge](../../docs/precompiles.md).
-- Decoder refusals and bad signatures are `invalid`. An empty authorization list is reported only once the sender recovers, as in EELS. The type 3 network wrapper and forks other than Osaka are `unsupported`. Decoded fields that differ from the bytes, or have a wrong width, are `error`.
+- Decoder refusals and bad signatures are `invalid`. An empty authorization list is reported only once the sender recovers, as in EELS. The type 3 network wrapper and forks other than Osaka and Amsterdam are `unsupported`. Decoded fields that differ from the bytes, or have a wrong width, are `error`.
 - Unknown input fields, a crash, a timeout, or a missing, extra or reordered reply exit 2 with no output. The [harness](README.md) scores that as `crash` for every case.
 - `--timeout` (25 s) applies to each program. Keep twice that under the harness timeout.
 - The decoder's replies carry no id. A swap of two decoded replies is an `error`, because they are checked against the bytes. A swap of two refusals would not be noticed.

@@ -2,6 +2,7 @@
 Expected digests are computed here from literals, not with the adapter's functions."""
 import contextlib
 import copy
+import gzip
 import hashlib
 import io
 import json
@@ -55,7 +56,8 @@ class Freeze(unittest.TestCase):
     def freeze(self, files=None, expected=2, fork="Osaka", places=None):
         path = self.dir / "fixtures.tar.gz"
         members = {".meta/index.json": {"test_count": len(self.index), "test_cases": self.index}, **(files or self.files)}
-        with tarfile.open(path, "w:gz") as tar:
+        # Without a fixed time, the same files give another archive hash a second later.
+        with gzip.GzipFile(path, "wb", mtime=0) as packed, tarfile.open(fileobj=packed, mode="w") as tar:
             for name, value in members.items():
                 raw = json.dumps(value).encode()
                 info = tarfile.TarInfo("fixtures/" + name)

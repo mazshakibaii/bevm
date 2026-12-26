@@ -5,7 +5,7 @@ namespace bevm
 pub fn signed_row(line: str) -> (std.json.Cursor, Vec<u8>) fails { TxUnsupported, std.json.Bad, std.Malformed } {
     let row = txw_doc(line)?
     txw_exact(row, ["id", "fork", "env", "pre", "txbytes"])?
-    if row.field("fork")?.as_str()? != "Osaka" { fail TxUnsupported { reason: "fork is not Osaka" } }
+    let _ = txw_fork(row)?
     (row, txw_data(row.field("txbytes")?.as_str()?)?)
 }
 
@@ -14,8 +14,8 @@ pub struct SignedWorld {
     pub state: State
 }
 
-pub fn signed_world(row: std.json.Cursor, chain_id: u64, blob_fraction: u64) -> SignedWorld fails { TxUnsupported, std.json.Bad, std.Malformed } {
-    let env = txw_env(row.field("env")?, blob_fraction)?
+pub fn signed_world(row: std.json.Cursor, chain_id: u64, blob_fraction: Option<u64>) -> SignedWorld fails { TxUnsupported, std.json.Bad, std.Malformed } {
+    let env = txw_env(row.field("env")?, txw_fork(row)?, blob_fraction)?
     env.chain_id = Word.of(chain_id)
     SignedWorld { env: move env, state: txw_pre(row.field("pre")?)? }
 }

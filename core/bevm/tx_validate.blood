@@ -13,7 +13,30 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
 
 /// `tx_validate`, where `native` also allows a precompile as the target.
 pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported } {
-    txv_supported(tx, env, s, native)?
+    txv_supported(tx, env, native)?
+    // A complete state knows every account.
+    if !s.complete {
+        txv_known(s, tx.sender, "sender")?
+        if tx.to is .Some(to) { txv_known(s, to, "target")? }
+    }
+    txv_plan(tx, env, s)?
+}
+
+/// `tx_validate_with` that asks the source for the sender, but only once nothing else is wrong. It does not ask for the target.
+priv fn txv_on_demand(tx: Tx, env: Env, mut s: State, native: bool) -> TxPlan needs { StateSource } fails { TxInvalid, TxUnsupported } {
+    txv_supported(tx, env, native)?
+    try { return txv_plan(tx, env, s)? } catch {
+        TxInvalid { name } => fail TxInvalid { name }
+        TxUnsupported { reason } => if !is_unknown(s, tx.sender) || reason != "missing sender account" { fail TxUnsupported { reason } }
+    }
+    ask_account(mut s, tx.sender) catch { Missing {} => fail TxUnsupported { reason: "missing sender account" } }
+    txv_plan(tx, env, s)?
+}
+
+/// Every check after the first ones. The sender is the only part of the state that it reads, and the last thing that it checks.
+/// Inline: see `State.account`.
+@inline(always)
+priv fn txv_plan(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
     if env.fork == .Amsterdam { return txc_validate(tx, env, s)? }
     let zeros = std.bytes.count_byte(tx.data, 0)
     let others = tx.data.len() - zeros
@@ -52,14 +75,12 @@ priv fn txv_shape(tx: Tx) fails { TxInvalid } {
     if tx.kind == 4 && tx.authorizations.is_empty() { fail TxInvalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
 }
 
-priv fn txv_supported(tx: Tx, env: Env, s: State, native: bool) fails { TxUnsupported } {
+priv fn txv_supported(tx: Tx, env: Env, native: bool) fails { TxUnsupported } {
     txv_fork(env)?
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
     if tx.to is .Some(to) {
         if !native && is_precompile(env.fork, to) { fail TxUnsupported { reason: "precompile target" } }
     }
-    txv_known(s, tx.sender, "sender")?
-    if tx.to is .Some(to) { txv_known(s, to, "target")? }
 }
 
 /// Transactions run on Osaka and Amsterdam. A half-built fork must not look like a result.
@@ -145,7 +166,8 @@ priv fn txv_cost(tx: Tx, gas_price: Word, blob_price: Word) -> Option<Word> {
     if cost[4] != 0 { .None } else { .Some(arith_low(cost)) }
 }
 
-/// Unsigned x > y. `Word.above` in memory.blood is private to its file.
+/// Unsigned x > y. `Word.above` in memory.blood is private to its file. Inline: see `State.account`.
+@inline(always)
 priv fn txv_above(x: Word, y: Word) -> bool {
     if x.a != y.a { return x.a > y.a }
     if x.b != y.b { return x.b > y.b }

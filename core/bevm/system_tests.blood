@@ -1,4 +1,5 @@
-/// The four contracts have their deployed code from EIPs 2935, 4788, 7002 and 7251. Expected storage, output and gas are
+/// The contracts have their deployed code from EIPs 2935, 4788, 7002, 7251 and 7997, and those of EIP-8282 from the prestate of the
+/// official Amsterdam tests. Expected storage, output and gas are
 /// worked by hand from those EIPs and EIP-2929.
 namespace bevm
 
@@ -6,8 +7,11 @@ priv const SYS_HISTORY: str = "3373fffffffffffffffffffffffffffffffffffffffe14604
 priv const SYS_ROOTS: str = "3373fffffffffffffffffffffffffffffffffffffffe14604d57602036146024575f5ffd5b5f35801560495762001fff810690815414603c575f5ffd5b62001fff01545f5260205ff35b5f5ffd5b62001fff42064281555f359062001fff015500"
 priv const SYS_WITHDRAWALS: str = "3373fffffffffffffffffffffffffffffffffffffffe1460cb5760115f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff146101f457600182026001905f5b5f82111560685781019083028483029004916001019190604d565b909390049250505036603814608857366101f457346101f4575f5260205ff35b34106101f457600154600101600155600354806003026004013381556001015f35815560010160203590553360601b5f5260385f601437604c5fa0600101600355005b6003546002548082038060101160df575060105b5f5b8181146101835782810160030260040181604c02815460601b8152601401816001015481526020019060020154807fffffffffffffffffffffffffffffffff00000000000000000000000000000000168252906010019060401c908160381c81600701538160301c81600601538160281c81600501538160201c81600401538160181c81600301538160101c81600201538160081c81600101535360010160e1565b910180921461019557906002556101a0565b90505f6002555f6003555b5f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff14156101cd57505f5b6001546002828201116101e25750505f6101e8565b01600290035b5f555f600155604c025ff35b5f5ffd"
 priv const SYS_CONSOLIDATIONS: str = "3373fffffffffffffffffffffffffffffffffffffffe1460d35760115f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff1461019a57600182026001905f5b5f82111560685781019083028483029004916001019190604d565b9093900492505050366060146088573661019a573461019a575f5260205ff35b341061019a57600154600101600155600354806004026004013381556001015f358155600101602035815560010160403590553360601b5f5260605f60143760745fa0600101600355005b6003546002548082038060021160e7575060025b5f5b8181146101295782810160040260040181607402815460601b815260140181600101548152602001816002015481526020019060030154905260010160e9565b910180921461013b5790600255610146565b90505f6002555f6003555b5f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff141561017357505f5b6001546001828201116101885750505f61018e565b01600190035b5f555f6001556074025ff35b5f5ffd"
+priv const SYS_DEPOSITS: str = "3373fffffffffffffffffffffffffffffffffffffffe1461011c575f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff146102705760015460088111605257506058565b60089003015b601190600182026001905f5b5f821115607f57810190830284830290049160010191906064565b90939004925050503660b814609f57366102705734610270575f5260205ff35b8034106102705760383567ffffffffffffffff1680633b9aca001161027057633b9aca00029034031061027057600154600101600155600354806006026004015f358155600101602035815560010160403581556001016060358155600101608035815560010160a035905560b85f5f3760b85fa0600101600355005b60035460025480820380604011610131575060405b5f5b8181146101d7578281016006026004018160b8028154815260200181600101548152602001816002015480825260401c67ffffffffffffffff16816010018160381c81600701538160301c81600601538160281c81600501538160201c81600401538160181c81600301538160101c81600201538160081c816001015353602001816003015481526020018160040154815260200190600501549052600101610133565b91018092146101e957906002556101f4565b90505f6002555f6003555b36610242575f54600154817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff1461023057600882820111610238575b50505f610264565b0160089003610264565b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f60015560b8025ff35b5f5ffd"
+priv const SYS_EXITS: str = "3373fffffffffffffffffffffffffffffffffffffffe1460e1575f54807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff146101c65760015460028111605157506057565b60029003015b601190600182026001905f5b5f821115607e57810190830284830290049160010191906063565b909390049250505036603014609e57366101c657346101c6575f5260205ff35b34106101c657600154600101600155600354806003026004013381556001015f35815560010160203590553360601b5f5260305f60143760445fa0600101600355005b6003546002548082038060101160f5575060105b5f5b81811461012d5782810160030260040181604402815460601b8152601401816001015481526020019060020154905260010160f7565b910180921461013f579060025561014a565b90505f6002555f6003555b36610198575f54600154817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff146101865760028282011161018e575b50505f6101ba565b01600290036101ba565b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff5b5f555f6001556044025ff35b5f5ffd"
+priv const SYS_FACTORY: str = "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3"
 
-/// EXCESS_INHIBITOR of EIP-7002 and EIP-7251.
+/// EXCESS_INHIBITOR of EIP-7002 and EIP-7251, and INHIBITOR of EIP-8282.
 priv const SYS_INHIBITOR: Word = Word {
     a: 0xffffffffffffffff, b: 0xffffffffffffffff, c: 0xffffffffffffffff, d: 0xffffffffffffffff
 }
@@ -201,6 +205,72 @@ test "a withdrawal request goes from a transaction to the system call, and nothi
     // The contract has the fees, 1 wei each. The system address never becomes an account.
     assert txt_has(s, TXT_TARGET, 1, Word.of(2))
     assert (s.account(SYSTEM_ADDRESS)?).is_none()
+}
+
+test "EIP-8282: a builder deposit goes from a transaction to the output that a host puts after type 0x03" {
+    let s = txt_state(2000000000000000000, sys_code(SYS_DEPOSITS))
+    let deposit = txt_tx(TXT_TARGET, 2000000, 0)
+    for i in 0u8..184 { deposit.data.push(i) }
+    // 10^9 gwei in big-endian, which is 1 ether, and a fee of 1 wei.
+    let amount = sys_bytes(Word.of(1000000000))[24..32].to_vec()
+    for i in 0u64..8 { deposit.data[80 + i] = amount[i] }
+    deposit.value = Word.of(1000000000000000001)
+    let env = sys_env()
+    env.fork = .Amsterdam
+    let r = tx_apply(deposit, mut env, mut s)?
+    // The log of the contract follows the one of EIP-7708 for the value.
+    assert r.success && r.logs.len() == 2 && r.logs[1].topics.is_empty() && r.logs[1].data == deposit.data
+    assert sys_has_queue(s, 0, 1, 0, 1)?
+    env = sys_env()
+    env.fork = .Amsterdam
+    let done = sys_run([], mut env, mut s)?
+    let expected = deposit.data.clone()
+    for i in 0u64..8 { expected[80 + i] = amount[7 - i] }
+    assert done.success && done.output == expected && sys_has_queue(s, 0, 0, 0, 0)?
+    env = sys_env()
+    env.fork = .Amsterdam
+    assert sys_run([], mut env, mut s)?.output.is_empty()
+}
+
+test "EIP-8282: the first system call opens the exit contract, and a later one returns the exit" {
+    let s = txt_state(100000000, sys_code(SYS_EXITS))
+    // Its constructor leaves the inhibitor, which a host has in its prestate like any other slot.
+    sys_load(mut s, 0, SYS_INHIBITOR)
+    let exit = txt_tx(TXT_TARGET, 2000000, 1)
+    for i in 0u8..48 { exit.data.push(i) }
+    let env = sys_env()
+    env.fork = .Amsterdam
+    assert !tx_apply(exit, mut env, mut s)?.success
+    env = sys_env()
+    env.fork = .Amsterdam
+    assert sys_run([], mut env, mut s)?.output.is_empty() && sys_has_queue(s, 0, 0, 0, 0)?
+    exit.nonce = 5
+    assert tx_apply(exit, mut env, mut s)?.success
+    env = sys_env()
+    env.fork = .Amsterdam
+    let expected = sys_bytes(Word.of(TXT_SENDER))[12..32].to_vec()
+    expected.push_bytes(exit.data)
+    assert sys_run([], mut env, mut s)?.output == expected
+}
+
+test "EIP-7997: a host installs the factory at activation, and it deploys with CREATE2" {
+    let s = txt_state(100000000, [])
+    // A chain without the factory gets this account at activation. Nothing else depends on it.
+    let factory = Word { a: 0, b: 0x4e59b448, c: 0x47b379578588920c, d: 0xa78fbf26c0b4956c }
+    s.load_account(factory, .Some(txt_account(1, 0, sys_code(SYS_FACTORY))))
+    let env = sys_env()
+    env.fork = .Amsterdam
+    let deploy = txt_tx(0, 2000000, 0)
+    deploy.to = .Some(factory)
+    // The salt 7, then init code that returns one byte, 0x5f.
+    deploy.data = sys_bytes(Word.of(7))
+    deploy.data.push_bytes(sys_code("605f5f5360015ff3"))
+    let r = tx_apply(deploy, mut env, mut s)?
+    // keccak256(0xff ++ factory ++ salt ++ keccak256(init code))[12:]
+    let at = Word { a: 0, b: 0x5029d0e2, c: 0xebab03fe1eebfad6, d: 0xcd5ba9f2c9c2a406 }
+    assert r.success && r.output == sys_bytes(at)[12..32]
+    let .Some(made) = s.account(at)? else { fail TxUnsupported { reason: "no account" } }
+    assert made.nonce == 1 && made.code == [0x5fu8]
 }
 
 test "the code sees the system address, its gas, no value, the base fee as the gas price and no blobs" {

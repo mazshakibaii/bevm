@@ -12,7 +12,7 @@ description: How State holds accounts and storage, how checkpoints undo changes,
 | Flag | An unlisted account | An unlisted slot | Use it when |
 |---|---|---|---|
 | `true` | Absent | Zero | You loaded the whole world, as in a test or a synthetic block |
-| `false` | `Missing` | `Missing` | You loaded only what you expect the transaction to read |
+| `false` | `Missing` | `Missing` | You loaded only what you expect the transaction to read, or a [source](#loading-on-demand) supplies the rest |
 
 `Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
 
@@ -30,6 +30,32 @@ Addresses are `Word`s with the top 96 bits zero. Opcode operands are masked for 
 ```rust
 Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
 ```
+
+## Loading on demand
+
+You often can't know what a transaction will read before it runs. Newer than v0.1.1, `tx_apply_on_demand` and `system_call_on_demand` ask you for each account and slot when they first need it. Make the state with `State.new(false)` and provide a `StateSource`:
+
+```rust
+layer bevm.StateSource.Demo: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } {
+        if address != bevm.Word.of(0xa11ce) { return .None }
+        .Some(bevm.Account { nonce: 0, balance: bevm.Word.of(1000000), code: [] })
+    }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { bevm.Word.of(0) }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { false }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+provide { bevm.NativeBackend.Absent, bevm.StateSource.Demo } {
+    bevm.tx_apply_on_demand(tx, mut env, mut native, mut state)?
+}
+```
+
+- **Each value is asked for once** and stays in the `State`, so later transactions on it don't ask again. Anything you loaded first is never asked for.
+- **Answer with the state before the first transaction on that `State`.** The engine keeps later changes itself.
+- **`.None` means the account doesn't exist.** `fail bevm.Missing {}` means that your read failed. The transaction is then `TxUnsupported` and changes nothing, so you can run it again. Note the failure yourself, because `TxUnsupported` doesn't name the cause.
+
+<Src path="docs/adr/0013-state-on-demand.md">ADR 0013</Src> has the design and the exact order of questions.
 
 ## Reading and writing
 

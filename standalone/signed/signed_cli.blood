@@ -6,7 +6,7 @@ priv const USAGE: str = "usage: bevm-signed [--chain-id DECIMAL] [--blob-fractio
 @derive(Copy)
 pub struct Options {
     pub chain_id: u64
-    pub blob_fraction: u64
+    pub blob_fraction: Option<u64>
 }
 
 /// A decimal from 1 to `max`.
@@ -19,7 +19,7 @@ priv fn decimal(text: str, max: u64) -> Option<u64> {
     if n == 0 || n > max { .None } else { .Some(n) }
 }
 
-/// Chain 1 and Osaka's fraction unless an option says otherwise. `.None` for any other arguments.
+/// Chain 1, and for each line the blob fraction of its fork, unless an option says otherwise. `.None` for any other arguments.
 /// Zero is no chain: in an authorization it means every chain.
 priv fn options_of(args: [str]) -> Option<Options> {
     let chain: Option<u64> = .None
@@ -35,7 +35,7 @@ priv fn options_of(args: [str]) -> Option<Options> {
             return .None
         }
     }
-    .Some(Options { chain_id: chain.unwrap_or(1), blob_fraction: fraction.unwrap_or(bevm.OSAKA_BLOB_FRACTION) })
+    .Some(Options { chain_id: chain.unwrap_or(1), blob_fraction: fraction })
 }
 
 /// Exit status 2 and no replies if the arguments are wrong or a line has no readable id, because a reply could not name its case.

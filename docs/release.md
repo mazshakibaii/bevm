@@ -11,7 +11,7 @@ S=/tmp/bevm-env
 bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/release-readiness/engine.sha256
 ```
 
-[verify.sh](../tools/release/verify.sh) prepares the pinned dependencies in `$S`, builds the release binaries and runs every required test and the whole Osaka replay on those files. It writes `summary.json` only if all of it ran and passed. [tests.json](../tools/release/tests.json) lists the Python tests that must run and the few historical ones that may be absent. The logs are in `../verified/logs`.
+[verify.sh](../tools/release/verify.sh) prepares the pinned dependencies in `$S`, builds the release binaries and runs every required test and the whole Osaka and Amsterdam replay on those files. It writes `summary.json` only if all of it ran and passed. [tests.json](../tools/release/tests.json) lists the Python tests that must run and the few historical ones that may be absent. The logs are in `../verified/logs`.
 
 `--expect` also requires the four Blood binaries to match the [recorded digests](../evidence/release-readiness/engine.sha256). If they differ, the message says whether `core/`, libLLVM or neither changed. After an intended engine change, run without `--expect`, copy `engine.sha256` from the output to `evidence/release-readiness/` and commit it. Then verify the new commit.
 

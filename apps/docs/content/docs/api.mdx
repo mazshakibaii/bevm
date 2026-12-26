@@ -18,9 +18,15 @@ The signatures below come from the `bevm` namespace in <Src path="core/bevm/">`c
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 | `blob_price_with`, from v0.1.1 | `(excess: u64, update_fraction: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
+| `tx_apply_on_demand`, newer than v0.1.1 | `(tx: Tx, mut env: Env, mut native: Native, mut s: State) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [loading on demand](/state#loading-on-demand) | <Src path="core/bevm/tx_apply.blood">`tx_apply.blood`</Src> |
+| `tx_apply_observed`, newer than v0.1.1 | `<O: Observer>(tx: Tx, mut env: Env, mut native: Native, mut s: State, mut o: O) -> Receipt needs { NativeBackend, StateSource } fails { TxInvalid, TxUnsupported }`. See [watching](/transactions#watch-a-transaction) | <Src path="core/bevm/observe.blood">`observe.blood`</Src> |
+| `State.start_record`, `State.end_record`, newer than v0.1.1 | `(mut s: State)`, `(mut s: State) -> AccessRecord`. See [block access lists](/transactions#block-access-lists) | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
+| `BlockAccessList`, newer than v0.1.1 | `new()`, `add(record)`, `items() -> u64`, `encode() -> Vec<u8>` | <Src path="core/bevm/block_access.blood">`block_access.blood`</Src> |
+| `known_account`, newer than v0.1.1 | `(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing }` | <Src path="core/bevm/state_source.blood">`state_source.blood`</Src> |
 | `system_call`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
 | `system_call_with`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
 | `system_call_direct`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_on_demand`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend, StateSource } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
 
 `tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. `tx_apply_direct` asks the `NativeBackend` in scope. In `tx_validate_with`, `native` also allows a precompile as the target.
 
@@ -71,7 +77,7 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 | `CallContext` | `address: Word`, `caller: Word`, `value: Word`, `is_static: bool` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0` (newer than v0.1.1), `fork: Fork = .Osaka` (newer than v0.1.1) | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `BlockHash` | `number: u64`, `hash: Word` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
-| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64` | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
+| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64`, `creates: bool` (newer than v0.1.1) | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
 
 `Word.of(d: u64) -> Word` makes a word from its low limb. `Word.push_to(w: Word, mut out: Vec<u8>)` appends the 32 big-endian bytes.
 

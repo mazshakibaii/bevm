@@ -32,7 +32,7 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 | `core/hosted`, `core/probe` | A test harness for the host API, a compiler check |
 | `standalone/` | The optional [standalone program](docs/standalone.md) and its tests |
 | `standalone/bevm_native` | The installable [package](docs/adr/0007-native-backend-package.md) of linked precompiles and signer recovery. `native/libbevm_native.a` is a prebuilt binary for x86-64 Linux. Whoever changes `native/`, or a library in it, must [rebuild it](standalone/bevm_native/README.md#the-archive) in the same commit. The release check stops if it does not match its sources |
-| `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring |
+| `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring, [generated transactions](adapters/fuzz/README.md) |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |
 | `docs/adr/` | Why it is built this way. `unsupported` has [its own rule](docs/adr/0004-unsupported-is-not-a-result.md) |

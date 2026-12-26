@@ -12,7 +12,7 @@ priv fn ops_key(slot: u64) -> StorageKey { StorageKey { address: Word.of(OPS_SEL
 
 priv fn ops_try(mut f: Frame, op: u8, is_static: bool, mut s: State) -> Option<Halt> {
     try {
-        state_op(mut f, .Osaka, op, ops_ctx(is_static), mut s)?
+        provide { StateSource.Absent } { state_op(mut f, .Osaka, op, ops_ctx(is_static), mut s)? }
         .None
     } catch {
         halt => .Some(halt)

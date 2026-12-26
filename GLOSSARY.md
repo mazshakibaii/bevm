@@ -12,4 +12,7 @@
 | Rejection | The transaction fails a validity check before execution. |
 | Revert | A valid transaction or nested call rolls back its changes. The gas spent still counts. |
 | System call | A call that a block makes itself, from the system address, and that no transaction pays for. |
+| Observer | What a caller writes to watch a transaction as it runs. It cannot change the result. |
+| Access record | Every account and slot that one transaction, or one group of system calls, read, with the new values of those it changed. |
+| State source | What a host provides so that the engine can ask for an account or slot when it first needs it. |
 | Unsupported | The engine lacks an input or capability and cannot determine the Ethereum outcome. |
