@@ -1,0 +1,14 @@
+/// The example of the guide to whole blocks. tools/ci/embed.sh installs its packages in an outside project and runs it there.
+Package {
+    name: "block_example"
+    version: "0.0.1"
+    entry: "block_example.main"
+    deps: [
+        Dep { name: "bevm" }
+        Dep { name: "bevm_block" }
+        Dep { name: "bevm_native", allow_ffi: true }
+    ]
+    caps: [.Stdio]
+    // Blood asks for this from a package with a layer that needs native code, which `Reader` is.
+    ffi: Ffi { symbols: [] }
+}

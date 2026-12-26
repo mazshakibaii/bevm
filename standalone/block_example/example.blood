@@ -1,0 +1,46 @@
+/// Run one block and refuse a spoiled copy of it. The block is synthetic, from the official test
+/// tests/shanghai/eip4895_withdrawals/test_withdrawals.py::test_newly_created_contract[fork_Shanghai-blockchain_test-with_tx_value].
+/// Its transaction creates a contract with 1 gwei, and its withdrawal adds 1 more.
+namespace block_example
+
+priv const PARENT: str = "f90213a00000000000000000000000000000000000000000000000000000000000000000a01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347940000000000000000000000000000000000000000a0f2c6670166ba433ca20ad7c359ccb69510bd1d2a4b979d8e4da913cb283f2cd5a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421b901000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080808407270e00808000a0000000000000000000000000000000000000000000000000000000000000000088000000000000000007a056e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
+priv const BLOCK: str = "f9028cf90215a0c366e78bb27dbb6a3c7a2256ddaf14c3c12b5d5ab1236cb35fa6ce129a8d2ba6a01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347942adc25665018aa1fe0e6bc666dac8fc2697ff9baa0b01d40088060e0d1ae29be2fdb0cc39ffb46b70c0d79054917ac5d3f6e542cdba011994ca4407638933d756822df23e173efbc854d09509c61b9ff683c25681544a06363485005a5cae5b903c3085b077d8b668552fb8aa354458f3966fe5aaf87dab901000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080018407270e0082d01f0c80a0000000000000000000000000000000000000000000000000000000000000000088000000000000000007a0512b9020737ea6860d4b491ed2da6080c9fb37e9d9cb6c10c6f2b2a2777a8438f857f855800a830f424080843b9aca008560016000f325a09425819d97c4711b987424f7d6866c8df9f77d8623d5152dbab8308bb323d8bda00cae22d734edd3fb916c53e4dd12a851683dc9db1ce78c1e8bd506e88d7f988ec0d9d8808094081f85bbb63f960f83724898686620b3e01a554201"
+
+/// Recovers signers with the linked library. `bevm_block` itself has no native code.
+layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        bevm_native.read_tx(raw, chain_id, fork)?
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, bevm.Missing, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+    // Everything that exists after the parent: one account, with 10^27 wei.
+    let sender = bevm.Word { a: 0, b: 0xf6c3a9ed, c: 0xc1afa0ad5b720e4d, d: 0x42e1437c43d3b3ff }
+    let contract = bevm.Word { a: 0, b: 0x081f85bb, c: 0xb63f960f83724898, d: 0x686620b3e01a5542 }
+    let state = bevm.State.new(true)
+    state.load_account(sender, .Some(bevm.Account { nonce: 0, balance: bevm.Word { a: 0, b: 0, c: 0x33b2e3c, d: 0x9fd0803ce8000000 }, code: [] }))
+
+    let chain = bevm_block.ChainContext { chain_id: 1, parent: std.enc.hex_decode_vec(PARENT)?, hashes: [] }
+    let blobs = bevm_block.BlobParams { target: 0, max: 0, fraction: 0 } // Shanghai has none.
+    let raw = std.enc.hex_decode_vec(BLOCK)?
+
+    provide { bevm_native.Linked, Reader, bevm.StateSource.Absent } {
+        let spoiled = raw.clone()
+        spoiled[100] ^= 1 // In the state root, which is compared last.
+        try {
+            let _ = bevm_block.run_block(spoiled, chain, .Shanghai, blobs, mut state)?
+        } catch {
+            bevm_block.BlockInvalid { name } => std.sys.Stdio.write_out("Spoiled block: $name, and the contract has ${balance(state, contract)?} wei\n")?
+            e => fail e
+        }
+
+        let done = bevm_block.run_block(raw, chain, .Shanghai, blobs, mut state)?
+        std.sys.Stdio.write_out("Block ${done.block.header.number}: valid, ${done.block.header.gas_used} gas, and the contract has ${balance(state, contract)?} wei\n")?
+        // For the next block: `chain.parent` becomes `done.block.header_bytes`, and `chain.hashes` gains the parent of this one.
+    }
+}
+
+/// Every balance here fits in the low 64 bits.
+priv fn balance(state: bevm.State, address: bevm.Word) -> u64 fails { bevm.Missing } {
+    if state.account(address)? is .Some(account) { account.balance.d } else { 0 }
+}

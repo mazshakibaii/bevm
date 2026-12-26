@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Install the committed `bevm` into a copy of examples/embed, as an outside project would, and compare what it prints.
+# Install the committed packages into a copy of examples/embed and of standalone/block_example, as an outside project would, and
+# compare what they print.
 # It clones HEAD and gives only that clone the release tag, so it needs neither the published tag nor GitHub.
 # Usage: bash tools/ci/embed.sh. Needs Clang 16+. The compiler's installer downloads the pinned release.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ -z $(git status --porcelain core examples/embed) ]] || { echo 'Commit core and examples/embed first. This checks HEAD' >&2; exit 2; }
+[[ -z $(git status --porcelain core standalone examples/embed) ]] || { echo 'Commit core, standalone and examples/embed first. This checks HEAD' >&2; exit 2; }
 bin=$(bash tools/blood/install.sh)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
@@ -55,4 +56,24 @@ test "the trie answers" {
 }
 X
 "$bin/blood" test
-echo "ok: bevm $tag, eth_tx, eth_trie and bevm_pure install and run outside the workspace"
+
+# Whole blocks, with the linked library for signers. The example's own package file takes them from the workspace.
+mkdir "$temp/block"
+cp "$temp/bevm/standalone/block_example/example.blood" "$temp/block/"
+cd "$temp/block"
+export BLOOD_DB="$temp/block-store" # A store belongs to one project.
+cat > package.blood <<'X'
+Package {
+    name: "block_example"
+    entry: "block_example.main"
+    toolchain: "0.0.22"
+    ffi: Ffi { symbols: [] }
+}
+X
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_block
+"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path standalone/bevm_native --allow-ffi
+got=$("$bin/blood" run)
+[[ $got == $'Spoiled block: INVALID_STATE_ROOT, and the contract has 0 wei\nBlock 1: valid, 53279 gas, and the contract has 2000000000 wei' ]] ||
+  { echo "Unexpected output: $got" >&2; exit 1; }
+echo "ok: bevm $tag, eth_tx, eth_trie, bevm_pure, bevm_block and bevm_native install and run outside the workspace"
