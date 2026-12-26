@@ -27,20 +27,21 @@ class Corpus(unittest.TestCase):
         self.manifest = [{"caseId": c, "key": "k" + c, "expect": e} for c, e in (("a", "accepted"), ("b", "accepted"), ("c", "invalid"))]
         self.rows = [{"caseId": r["caseId"], "key": r["key"], "status": "pass"} for r in self.manifest]
 
-    def problems(self, rows=None, **summary):
+    def problems(self, rows=None, name="full", **summary):
         def dump(name, values):
             (self.dir / name).write_text("".join(json.dumps(v) + "\n" for v in values))
             return hashlib.sha256((self.dir / name).read_bytes()).hexdigest()
         digests = {"manifest": dump("manifest.jsonl", self.manifest), "inputs": "1", "oracle": "2"}
-        results = dump("full.jsonl", self.rows if rows is None else rows)
+        results = dump(f"{name}.jsonl", self.rows if rows is None else rows)
         whole = {"manifestCases": 3, "selected": 3, "status": {"pass": 3}, "class": {}, "faults": [], "unreproducedFaults": 0,
                  "expect": {"accepted": {"pass": 2}, "invalid": {"pass": 1}}, "sha256": {**digests, "results": results}}
-        (self.dir / "full.json").write_text(json.dumps({**whole, **summary}))
+        (self.dir / f"{name}.json").write_text(json.dumps({**whole, **summary}))
         pins = {"totals": {"accepted": 2, "invalid": 1}, "sha256": {k + ".jsonl": v for k, v in digests.items()}}
-        return check.corpus(self.dir, self.dir / "manifest.jsonl", pins)
+        return check.corpus(self.dir, name, self.dir / "manifest.jsonl", pins)
 
     def test_a_whole_pass_is_accepted(self):
         self.assertEqual(self.problems(), [])
+        self.assertEqual(self.problems(name="amsterdam"), [])
 
     def test_every_other_result_is_refused(self):
         a, b, c = self.rows
@@ -57,8 +58,9 @@ class Corpus(unittest.TestCase):
                 self.assertTrue(self.problems(**change))
 
     def test_the_committed_totals_are_the_whole_corpus(self):
-        self.assertEqual(json.loads(check.PINS.read_text())["totals"]["accepted"], 13849)
-        self.assertEqual(json.loads(check.PINS.read_text())["totals"]["invalid"], 815)
+        totals = {fork: json.loads((ROOT / f"evidence/{fork}-corpus/summary.json").read_text())["totals"] for fork in check.CORPORA}
+        self.assertEqual({fork: (t["accepted"], t["invalid"]) for fork, t in totals.items()},
+                         {"osaka": (13849, 815), "amsterdam": (15872, 1035)})
 
 
 class Counts(unittest.TestCase):
@@ -98,8 +100,9 @@ class Run(unittest.TestCase):
         (root / "tools/release").mkdir(parents=True)
         for name in ("standalone.sh", "standalone_check.py", "clean-env.sh"):
             (root / "tools/release" / name).write_bytes((ROOT / "tools/release" / name).read_bytes())
-        (root / "evidence/osaka-corpus").mkdir(parents=True)
-        (root / "evidence/osaka-corpus/summary.json").write_bytes(check.PINS.read_bytes())
+        for fork in check.CORPORA:
+            (root / f"evidence/{fork}-corpus").mkdir(parents=True)
+            (root / f"evidence/{fork}-corpus/summary.json").write_bytes((ROOT / f"evidence/{fork}-corpus/summary.json").read_bytes())
         prepared.mkdir()
         (prepared / "env").write_text("")
         git = ["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]

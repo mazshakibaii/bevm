@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "evidence/sprint/replay.sh"
-CORPUS = Path(os.environ.get("S", Path.home() / "sprint")) / "corpus29"
+PREPARED = Path(os.environ.get("S", Path.home() / "sprint"))
 BACKEND = {"cases": 64, "rounds": 2, "requests": {f"0x{n:040x}": 1 for n in [*range(1, 18), 256]}}
 
 
@@ -31,12 +31,20 @@ class Usage(unittest.TestCase):
             self.assertEqual(os.listdir(out), [])
 
 
-@unittest.skipUnless((CORPUS / "manifest.jsonl").is_file(), "needs the frozen corpus in $S/corpus29")
+    def test_check_names_a_known_corpus(self):
+        done = subprocess.run(["bash", SCRIPT, "--check", "/absent", "prague"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("Usage", done.stderr)
+
+
+@unittest.skipUnless((PREPARED / "corpus29/manifest.jsonl").is_file(), "needs the frozen corpus in $S/corpus29")
 class Check(unittest.TestCase):
+    FOLDER, PINS, CASES, ARGS = "corpus29", "osaka", 14664, ()
+
     @classmethod
     def setUpClass(cls):
-        cls.manifest = [json.loads(x) for x in (CORPUS / "manifest.jsonl").read_text().splitlines()]
-        cls.pins = json.loads((ROOT / "evidence/osaka-corpus/summary.json").read_text())["sha256"]
+        cls.manifest = [json.loads(x) for x in (PREPARED / cls.FOLDER / "manifest.jsonl").read_text().splitlines()]
+        cls.pins = json.loads((ROOT / f"evidence/{cls.PINS}-corpus/summary.json").read_text())["sha256"]
 
     def check(self, change=lambda rows, summary, bridge: None, reseal=True):
         """Exit status and output of the check on an invented run after `change`. Reseal recomputes totals and digest."""
@@ -51,12 +59,12 @@ class Check(unittest.TestCase):
         for r in rows:
             totals.setdefault(expect.get(r["caseId"], "?"), Counter())[r["status"]] += 1
         digest = hashlib.sha256((out / "full.jsonl").read_bytes()).hexdigest() if reseal else "0" * 64
-        summary = {"manifestCases": 14664, "selected": len(rows), "status": Counter(r["status"] for r in rows),
+        summary = {"manifestCases": self.CASES, "selected": len(rows), "status": Counter(r["status"] for r in rows),
                    "expect": totals, "sha256": {**{k.split(".")[0]: v for k, v in self.pins.items()}, "results": digest},
                    **summary}
         (out / "full.json").write_text(json.dumps(summary))
         (out / "bridge.jsonl").write_text(lines(bridge))
-        done = subprocess.run(["bash", SCRIPT, "--check", out], capture_output=True, text=True)
+        done = subprocess.run(["bash", SCRIPT, "--check", out, *self.ARGS], capture_output=True, text=True)
         return done.returncode, done.stdout + done.stderr
 
     def test_whole_run_passes(self):
@@ -87,6 +95,15 @@ class Check(unittest.TestCase):
         code, text = self.check(reseal=False)
         self.assertEqual(code, 1, text)
         self.assertIn("digest", text)
+
+
+@unittest.skipUnless((PREPARED / "amsterdam/manifest.jsonl").is_file(), "needs the frozen corpus in $S/amsterdam")
+class CheckAmsterdam(Check):
+    FOLDER, PINS, CASES, ARGS = "amsterdam", "amsterdam", 16907, ("amsterdam",)
+
+    def test_a_whole_osaka_run_is_not_an_amsterdam_run(self):
+        self.ARGS = ()
+        self.assertEqual(self.check()[0], 1)
 
 
 if __name__ == "__main__":

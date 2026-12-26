@@ -8,6 +8,7 @@
   "test_precompile_bridge.RealEngine",
   "test_rejection_order.RejectionOrder",
   "test_sprint_replay.Check",
+  "test_sprint_replay.CheckAmsterdam",
   "test_state_baseline.Roots",
   "test_state_blood.Driver",
   "test_state_exec.SignedTransactions",

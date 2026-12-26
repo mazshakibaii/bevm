@@ -38,6 +38,7 @@ def main():
         "binaries": digests("replay/binaries.sha256"),
         "expectedBinaries": "match" if expected else "not given",
         "results": digests("replay/results.sha256"),
+        "amsterdam": digests("replay/amsterdam/results.sha256"),
         "replay": (out / "replay/steps.log").read_text().splitlines()[-1].split("] ", 1)[1],
         "bloodTests": {name: blood(name) for name in ("vm", "native", "release")},
         "cargoTests": sum(map(int, cargo)),

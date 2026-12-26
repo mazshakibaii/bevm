@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the results of the standalone tests and print their summary as JSON. Only standalone.sh calls this.
 
-Usage: standalone_check.py DIR MANIFEST COMMIT SECONDS
+Usage: standalone_check.py DIR S COMMIT SECONDS, where S has the frozen corpora
 It counts the corpus rows itself, so a runner that skipped a case or changed a total cannot look like a pass.
 """
 from collections import Counter
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-PINS = ROOT / "evidence/osaka-corpus/summary.json"
+CORPORA = {"osaka": ("corpus29", "full"), "amsterdam": ("amsterdam", "amsterdam")}  # The folder in S and the name of the results.
 
 
 def digest(path):
@@ -33,7 +33,7 @@ def passed(log):
     return int(match[1])
 
 
-def corpus(out, manifest, pins):
+def corpus(out, name, manifest, pins):
     """Every reason why the scored rows are not a pass of the whole pinned corpus."""
     problems = []
 
@@ -41,7 +41,7 @@ def corpus(out, manifest, pins):
         if not ok:
             problems.append(message)
 
-    want, got, summary = rows(manifest), rows(out / "full.jsonl"), json.loads((out / "full.json").read_text())
+    want, got, summary = rows(manifest), rows(out / f"{name}.jsonl"), json.loads((out / f"{name}.json").read_text())
     totals = {kind: pins["totals"][kind] for kind in ("accepted", "invalid")}
     cases = sum(totals.values())
     expect = {kind: {"pass": count} for kind, count in totals.items()}
@@ -54,16 +54,17 @@ def corpus(out, manifest, pins):
     need(summary.get("manifestCases") == summary.get("selected") == cases, "the summary covers other cases")
     need(summary.get("status") == {"pass": cases} and summary.get("expect") == expect, "the summary has other outcomes")
     need(summary.get("class") == {} and summary.get("faults") == [] and summary.get("unreproducedFaults") == 0, "the run had faults")
-    need(summary.get("sha256") == {**{k.split(".")[0]: v for k, v in pins["sha256"].items()}, "results": digest(out / "full.jsonl")},
+    need(summary.get("sha256") == {**{k.split(".")[0]: v for k, v in pins["sha256"].items()}, "results": digest(out / f"{name}.jsonl")},
          "the summary names other files")
     return problems
 
 
 def main():
-    out, manifest, commit, seconds = Path(sys.argv[1]), *sys.argv[2:]
-    pins = json.loads(PINS.read_text())
+    out, prepared, commit, seconds = Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]
+    pins = {fork: json.loads((ROOT / f"evidence/{fork}-corpus/summary.json").read_text()) for fork in CORPORA}
     try:
-        problems = corpus(out / "tests", manifest, pins)
+        problems = [f"{fork}: {p}" for fork, (folder, name) in CORPORA.items()
+                    for p in corpus(out / "tests", name, prepared / folder / "manifest.jsonl", pins[fork])]
         tests = {log.stem.removeprefix("test-"): passed(log.read_text()) for log in sorted((out / "logs").glob("test-*.log"))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         problems = [f"unreadable: {error!r}"]
@@ -76,7 +77,8 @@ def main():
         "trees": {path: subprocess.run(["git", "rev-parse", f"{commit}:{path}"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
                   for path in ("core", "standalone")},
         "binary": {"sha256": digest(binary), "bytes": binary.stat().st_size, "sharedLibraries": re.findall(r"\(NEEDED\).*\[(.+)\]", dynamic)},
-        "corpus": {**{kind: pins["totals"][kind] for kind in ("accepted", "invalid")}, "results": digest(out / "tests/full.jsonl")},
+        "corpora": {fork: {**{kind: pins[fork]["totals"][kind] for kind in ("accepted", "invalid")}, "results": digest(out / f"tests/{name}.jsonl")}
+                    for fork, (_, name) in CORPORA.items()},
         "tests": tests,
         "seconds": int(seconds),
     }, indent=1))
