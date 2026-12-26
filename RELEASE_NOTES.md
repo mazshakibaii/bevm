@@ -39,16 +39,16 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-These times are for Osaka and an earlier engine, and v0.2.0 was not timed again. BEVM ran a mixed block of 256 synthetic transactions in **1.20 ms**. REVM took **1.94 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+These times are for v0.2.0 on Osaka. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
 
 | Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
 |---|---:|---:|---:|
-| ETH transfer | 0.57 µs | 1.39 µs | 2.34× |
-| ERC-20 transfer | 2.91 µs | 4.24 µs | 1.43× |
-| Token swap | 15.09 µs | 19.70 µs | 1.30× |
-| Mixed block | 1.20 ms | 1.94 ms | 1.60× |
+| ETH transfer | 0.38 µs | 0.91 µs | 2.41× |
+| ERC-20 transfer | 1.94 µs | 2.91 µs | 1.50× |
+| Token swap | 9.88 µs | 13.69 µs | 1.38× |
+| Mixed block | 0.80 ms | 1.35 ms | 1.70× |
 
-Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer covered transaction checks, execution and in-memory commits. It excluded signature recovery, block validation and trie roots. [Reproduce the benchmarks](evidence/benchmarks-0.0.22/report.md).
+Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer covered transaction checks, execution and in-memory commits. It excluded signature recovery, block validation and trie roots. [Reproduce the benchmarks](evidence/benchmarks-v0.2.0/report.md).
 
 ## Test coverage
 
