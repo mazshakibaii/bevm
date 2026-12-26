@@ -1,0 +1,181 @@
+{
+ "archive": {
+  "bytes": 944748649,
+  "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24"
+ },
+ "tests": 83611,
+ "blocks": 103098,
+ "networks": {
+  "Paris": {
+   "tests": 4383,
+   "blocks": 5881,
+   "invalidBlocks": 299,
+   "sha256": {
+    "inputs.jsonl": "89057b5dab9fb5045aaf01cc7e400a62256a36aaf21de05917ec18975c04de62",
+    "answers.jsonl": "9a4064db30e12dd706c358675f1d023cc5e25459df453f7ee352151b4ba4d69b"
+   }
+  },
+  "ParisToShanghaiAtTime15k": {
+   "tests": 40,
+   "blocks": 80,
+   "invalidBlocks": 0,
+   "sha256": {
+    "inputs.jsonl": "7ee6350efe977c1c76d94e059a52117e84b7f182a3f191ecb2835cf184f45d47",
+    "answers.jsonl": "e4ac3d057e7c84c2655e61003da90d391b88f935acebf28d088db2f86611427f"
+   }
+  },
+  "Shanghai": {
+   "tests": 4628,
+   "blocks": 6157,
+   "invalidBlocks": 313,
+   "sha256": {
+    "inputs.jsonl": "2405d31cea2e93b7afd4f2c5b48c9f72eb58687791f173d80b45574e44be71fd",
+    "answers.jsonl": "d1cc57e14770778571c16a6207211fa1dad0de6387ff740c94eacb27d57b0333"
+   }
+  },
+  "ShanghaiToCancunAtTime15k": {
+   "tests": 60,
+   "blocks": 296,
+   "invalidBlocks": 8,
+   "sha256": {
+    "inputs.jsonl": "1b2a63b4356904fcaaa8458b1dc470bd77e2a32dcc143efd1fe7e01d7969222a",
+    "answers.jsonl": "a0ebac5e9d9bc32f51c537e0196295409a76917849aa9eeadc7ac6c7d6bd298c"
+   }
+  },
+  "Cancun": {
+   "tests": 12875,
+   "blocks": 14610,
+   "invalidBlocks": 857,
+   "sha256": {
+    "inputs.jsonl": "976f2e960c673fbfb7c79fd15567cb544389dca8bc03e92c283198456add1ea3",
+    "answers.jsonl": "83c882acb1198dec31c5b8cce106a132081139c5d9599e5a6803ca4477611489"
+   }
+  },
+  "CancunToPragueAtTime15k": {
+   "tests": 87,
+   "blocks": 846,
+   "invalidBlocks": 7,
+   "sha256": {
+    "inputs.jsonl": "f7b467c023e5cc140121c4002ad06840db007f621c16466ecee9e44e6d6cd04d",
+    "answers.jsonl": "17f024f1a5710d8d4381709a22703d2176de3fda730eb37d545a60984bec8309"
+   }
+  },
+  "Prague": {
+   "tests": 16540,
+   "blocks": 18931,
+   "invalidBlocks": 1692,
+   "sha256": {
+    "inputs.jsonl": "5f9ca63d7da9e387cea5265a20f00d7e51bc02564ac8379d4ccd21b7cc59369c",
+    "answers.jsonl": "dd93761359693d7d546a741432c0b89dac1f250d6e4b729b9ef1b7cdf37bd213"
+   }
+  },
+  "PragueToOsakaAtTime15k": {
+   "tests": 66,
+   "blocks": 132,
+   "invalidBlocks": 9,
+   "sha256": {
+    "inputs.jsonl": "5824ea05bdba20bcbfac7f3f556271c6c9e6149757843b251a2e15e65620f37b",
+    "answers.jsonl": "9f844cf9e0412876a16a2e7dfd25ec53c2b3b272ea142c62ff982ab0d3d4e1cb"
+   }
+  },
+  "Osaka": {
+   "tests": 17463,
+   "blocks": 19905,
+   "invalidBlocks": 1693,
+   "sha256": {
+    "inputs.jsonl": "f4a23b1fd85bfe60311c4d7c54541c7b95d2454f29c390f9fe2b5a585343cb83",
+    "answers.jsonl": "25a07c4339d2c29eacba451bc1ccbd0643b58562351b35f114f05606e095d55e"
+   }
+  },
+  "OsakaToBPO1AtTime15k": {
+   "tests": 25,
+   "blocks": 453,
+   "invalidBlocks": 1,
+   "sha256": {
+    "inputs.jsonl": "54341f845268594b7b202c78d22d0a956715cedaa2b056932a3c8bcdb31c14c4",
+    "answers.jsonl": "84363247af60d5b94c311246955f892d658ffd131d408ec62d122b3f25bafe71"
+   }
+  },
+  "BPO1": {
+   "tests": 190,
+   "blocks": 298,
+   "invalidBlocks": 88,
+   "sha256": {
+    "inputs.jsonl": "a3c87b57a3db61da3abf096e82b6c9ba16ce790abdce26e72b33fb524f403da6",
+    "answers.jsonl": "cca40f88b6ffd953948d431f65e1260844f6e12b7e055a32e8c70df51032d846"
+   }
+  },
+  "BPO1ToBPO2AtTime15k": {
+   "tests": 24,
+   "blocks": 455,
+   "invalidBlocks": 1,
+   "sha256": {
+    "inputs.jsonl": "6b5b61a3934bc496bb1ba161b1c8ca1b49be710de1d9a92684b5f8f92b966096",
+    "answers.jsonl": "dfbc174d8c016d87ae8278aac1756868ef5e8ab701f991aaf3d9caf86a45c6ba"
+   }
+  },
+  "BPO2": {
+   "tests": 190,
+   "blocks": 298,
+   "invalidBlocks": 88,
+   "sha256": {
+    "inputs.jsonl": "d932d1df005653d7543514dc1434cc8f984b572cfb7ac2d9f1ba6de65e3ca252",
+    "answers.jsonl": "ce9748cfe3656738734d68629b0701eba55fea3142c5169e32b9409ed4c0510c"
+   }
+  },
+  "BPO2ToAmsterdamAtTime15k": {
+   "tests": 193,
+   "blocks": 409,
+   "invalidBlocks": 39,
+   "sha256": {
+    "inputs.jsonl": "917ff3cae46c04fc5482204be6310d78350d4ffa1f2b5d8bd4a9691325626b22",
+    "answers.jsonl": "951813a05428bb50d0c486225e574fbbc5067c8bd0271d71012cf8f3b159bf95"
+   }
+  },
+  "Amsterdam": {
+   "tests": 26417,
+   "blocks": 32821,
+   "invalidBlocks": 5755,
+   "sha256": {
+    "inputs.jsonl": "8be2e1351e1c48d09dfff214fe41562e330e37b89982fc3884a7dcd805a6dd40",
+    "answers.jsonl": "adab7ae9d7071d0db41498c483b33dff5ade92d0edbb606966941562f310cf40"
+   }
+  },
+  "AmsterdamToBPOIncreaseAtTime15k": {
+   "tests": 26,
+   "blocks": 456,
+   "invalidBlocks": 1,
+   "sha256": {
+    "inputs.jsonl": "254d0ed6cd496264e99ebb89674661a9f9e6dd18128430be70237563af202bc1",
+    "answers.jsonl": "0139ebfba0ae5c10db1f65aac0c1e44dc8e26765db71b8460ec6d1cfaef762ac"
+   }
+  },
+  "AmsterdamBPOIncrease": {
+   "tests": 190,
+   "blocks": 298,
+   "invalidBlocks": 88,
+   "sha256": {
+    "inputs.jsonl": "4cbd07dcc810b4f5887c7924a7e2011d75bd430e3786d1ef7a78ccebfb8af028",
+    "answers.jsonl": "8c6d4c556a72359c3b9e6cd489fc1939e2ad99d39d19edc37b326eeb329b887f"
+   }
+  },
+  "AmsterdamToBPODecreaseAtTime15k": {
+   "tests": 24,
+   "blocks": 474,
+   "invalidBlocks": 1,
+   "sha256": {
+    "inputs.jsonl": "a1d97be2e07f94811afec5c4c92aa58eb78a03c7502c59349d47c9c95fab10b0",
+    "answers.jsonl": "f0e3e0f3b39f1572a306255b6f9058b9a705f9a56d089c13fd4a959aa846ebf4"
+   }
+  },
+  "AmsterdamBPODecrease": {
+   "tests": 190,
+   "blocks": 298,
+   "invalidBlocks": 88,
+   "sha256": {
+    "inputs.jsonl": "3a89a9db598ee7b069211c2935407a4543f664c00c67e10cdf09a679ad026097",
+    "answers.jsonl": "726ec660652422bf747d3efead7c41810f425ecf14b1f43b731d0dee4b583067"
+   }
+  }
+ }
+}
