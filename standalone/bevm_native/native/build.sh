@@ -15,7 +15,7 @@ sources=$(cd "$sources" && pwd)
 
 fetch() { # SHA256 URL FILE
   local file=$sources/$3
-  if [[ ! -f $file ]]; then
+  if ! echo "$1  $file" | sha256sum --check --status 2> /dev/null; then # Missing, or kept from another version of this list.
     curl -fsSL --retry 3 "$2" -o "$file.part"
     mv "$file.part" "$file"
   fi

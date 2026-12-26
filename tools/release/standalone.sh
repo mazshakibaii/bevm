@@ -34,8 +34,8 @@ part() { # NAME COMMAND... in a subshell with an empty Blood store of its own, s
 }
 
 bin=$out/bevm-signed
-# The first part downloads the pinned sources, and the others check and reuse them.
-export BEVM_NATIVE_SOURCES=$out/sources
+# S keeps the pinned downloads. Every part checks their digests, whoever put them there.
+export BEVM_NATIVE_SOURCES=$S/sources BEVM_VECTORS=$S/vectors
 part build bash standalone/build.sh "$bin"
 [[ -f $bin && -x $bin ]] || die 'The build made no program'
 built=$(sha256sum < "$bin")

@@ -25,16 +25,20 @@ MSM = {12: (160, 12000, 519), 14: (288, 22500, 524)}
 
 
 def load():
-    cache = os.environ.get("BEVM_VECTORS")
+    """The pinned vectors, from the directory BEVM_VECTORS if it has them. Otherwise download them, and keep them there."""
+    kept = {name: pathlib.Path(os.environ.get("BEVM_VECTORS", ""), name + ".json") for name in FILES}
     raw = {}
-    for name in FILES:
-        if cache:
-            raw[name] = pathlib.Path(cache, name + ".json").read_bytes()
-        else:
-            raw[name] = subprocess.check_output(["curl", "-fsSL", "--retry", "3", URL + name + ".json"])
-    digest = hashlib.sha256(b"".join(raw.values())).hexdigest()
-    if digest != DIGEST:
-        sys.exit(f"vectors are not the pinned ones: {digest}")
+    if "BEVM_VECTORS" in os.environ and all(path.is_file() for path in kept.values()):
+        raw = {name: path.read_bytes() for name, path in kept.items()}
+    if hashlib.sha256(b"".join(raw.values())).hexdigest() != DIGEST:
+        raw = {name: subprocess.check_output(["curl", "-fsSL", "--retry", "3", URL + name + ".json"]) for name in FILES}
+        digest = hashlib.sha256(b"".join(raw.values())).hexdigest()
+        if digest != DIGEST:
+            sys.exit(f"vectors are not the pinned ones: {digest}")
+        if "BEVM_VECTORS" in os.environ:
+            for name, path in kept.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(raw[name])
     return {name: json.loads(data) for name, data in raw.items()}
 
 
