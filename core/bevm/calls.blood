@@ -149,6 +149,8 @@ priv fn start(
         run.frame.gas += request.gas
         if request.creates { state_refund(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE) }
         push(mut run.frame, Word.of(0))?
+        // EIP-7928 lists a delegate as read here too. Without one, the target is already known.
+        if fork == .Amsterdam { let _ = op_account(mut s, op, request.code_address)? }
         return
     }
     if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
