@@ -1,0 +1,181 @@
+/// Each check that a simulation can skip: refused with it on, and the whole result with it off.
+/// Unless a test says otherwise the base fee is 7, the gas price 10, the tip 3 and the sender's nonce 4.
+namespace bevm
+
+/// Logs and returns the sender's balance and the gas price.
+/// CALLER BALANCE and MSTORE at 0 cost 110, GASPRICE and MSTORE at 32 cost 11, LOG0 of 64 bytes 892 and RETURN 5.
+priv const SK_PROBE: [u8; 16] = [0x33, 0x31, 0x5f, 0x52, 0x3a, 0x60, 32, 0x52, 0x60, 64, 0x5f, 0xa0, 0x60, 64, 0x5f, 0xf3]
+/// 21000 + 1018.
+priv const SK_USED: u64 = 22018
+
+/// A call to the probe with value 100. It can cost 300100 and does cost 220280.
+priv fn sk_tx() -> Tx { txt_tx(TXT_TARGET, 30000, 100) }
+
+priv fn sk_all() -> TxSkip {
+    TxSkip { nonce: true, balance: true, base_fee: true, block_gas_limit: true, sender_code: true }
+}
+
+/// How `tx_apply` refuses, after checking that the sender and the environment are as before.
+priv fn sk_refusal(tx: Tx, mut env: Env, mut s: State) -> str {
+    let before = txt_funds(s, tx.sender) catch { TxUnsupported { .. } => Funds { nonce: 0, balance: Word.of(0) } }
+    let reason = try {
+        let _ = tx_apply(tx, mut env, mut s)?
+        "accepted"
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+    if reason == "accepted" { return reason }
+    let after = txt_funds(s, tx.sender) catch { TxUnsupported { .. } => Funds { nonce: 0, balance: Word.of(0) } }
+    assert after.nonce == before.nonce && after.balance == before.balance
+    assert env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef)
+    assert s.logs.is_empty() && s.journal.is_empty() && s.warm_accounts.len() == 0
+    reason
+}
+
+/// Runs the probe and checks the gas, the log, and the balance and gas price that the code saw.
+priv fn sk_probe(tx: Tx, mut env: Env, mut s: State, balance: u64, price: u64) fails { TxInvalid, TxUnsupported } {
+    let r = tx_apply(tx, mut env, mut s)?
+    assert r.success && r.gas_used == SK_USED && r.output.len() == 64
+    assert immediate(r.output, 0, 32) == Word.of(balance) && immediate(r.output, 32, 32) == Word.of(price)
+    assert r.logs.len() == 1 && r.logs[0].address == Word.of(TXT_TARGET) && r.logs[0].data == r.output
+    assert txt_has(s, TXT_TARGET, 1, Word.of(100))
+}
+
+/// 1000000 - 300100 while the code runs, 1000000 - 220280 afterwards. The transaction's nonce changes nothing.
+test "without the nonce check the account's own nonce counts" {
+    for nonce in [0u64, 3, 5, std.u64.MAX] {
+        let tx = sk_tx()
+        tx.nonce = nonce
+        let env = txt_env(TXT_BENEFICIARY)
+        let s = txt_state(1000000, SK_PROBE)
+        let name = if nonce < 4 { "NONCE_MISMATCH_TOO_LOW" } else if nonce == 5 { "NONCE_MISMATCH_TOO_HIGH" } else { "NONCE_IS_MAX" }
+        assert sk_refusal(tx, mut env, mut s) == name
+        tx.skip.nonce = true
+        sk_probe(tx, mut env, mut s, 699900, 10)?
+        assert txt_has(s, TXT_SENDER, 5, Word.of(779720)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
+    }
+}
+
+/// 53066 + 208 gas at 10, and value 5. `TXT_CREATED` is the address for nonce 4.
+test "without the nonce check a creation gets the address of the account's nonce" {
+    let tx = txt_creation(60000, 5, [0x60, 1, 0x5f, 0xf3])
+    tx.nonce = 9
+    tx.skip.nonce = true
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(1000000, [])
+    let r = tx_apply(tx, mut env, mut s)?
+    assert r.success && r.gas_used == 53274 && txt_deployed(s, 1, 5, [0])
+    assert txt_has(s, TXT_SENDER, 5, Word.of(467255)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(159822))
+}
+
+test "an account whose nonce is spent stays refused" {
+    for fork in [Fork.Osaka, Fork.Amsterdam] {
+        let env = txt_env(TXT_BENEFICIARY)
+        env.fork = fork
+        let s = State.new(true)
+        s.load_account(Word.of(TXT_SENDER), .Some(txt_account(std.u64.MAX, 1000000, [])))
+        let tx = sk_tx()
+        tx.skip = sk_all()
+        assert sk_refusal(tx, mut env, mut s) == "NONCE_IS_MAX"
+    }
+}
+
+/// At 5 a gas: 1000000 - 150100 while the code runs, 1000000 - 110190 afterwards. All of it is burnt.
+test "without the base fee check the sender pays its maximum and the beneficiary gets nothing" {
+    for kind in [0u8, 2] {
+        let tx = sk_tx()
+        tx.kind = kind
+        tx.max_fee = Word.of(5)
+        let env = txt_env(TXT_BENEFICIARY)
+        let s = txt_state(1000000, SK_PROBE)
+        assert sk_refusal(tx, mut env, mut s) == "INSUFFICIENT_MAX_FEE_PER_GAS"
+        tx.skip.base_fee = true
+        sk_probe(tx, mut env, mut s, 849900, 5)?
+        assert txt_has(s, TXT_SENDER, 5, Word.of(889810)) && txt_absent(s, TXT_BENEFICIARY)
+    }
+    // No fee at all needs only the value.
+    let free = sk_tx()
+    free.max_fee = Word.of(0)
+    free.priority_fee = Word.of(0)
+    free.skip.base_fee = true
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(100, SK_PROBE)
+    sk_probe(free, mut env, mut s, 0, 0)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(0)) && txt_absent(s, TXT_BENEFICIARY)
+    // A fee that covers the base fee is priced as always.
+    let normal = sk_tx()
+    normal.skip.base_fee = true
+    let again = txt_state(1000000, SK_PROBE)
+    sk_probe(normal, mut env, mut again, 699900, 10)?
+    assert txt_has(again, TXT_BENEFICIARY, 0, Word.of(66054))
+}
+
+test "without the block gas limit check only the limit for one transaction is left" {
+    let tx = sk_tx()
+    let env = txt_env(TXT_BENEFICIARY)
+    env.gas_limit = 29999
+    let s = txt_state(1000000, SK_PROBE)
+    assert sk_refusal(tx, mut env, mut s) == "GAS_ALLOWANCE_EXCEEDED"
+    tx.skip.block_gas_limit = true
+    sk_probe(tx, mut env, mut s, 699900, 10)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(779720)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
+    tx.gas_limit = 16777217
+    tx.skip = sk_all()
+    env = txt_env(TXT_BENEFICIARY)
+    assert sk_refusal(tx, mut env, mut txt_state(0, SK_PROBE)) == "GAS_LIMIT_EXCEEDS_MAXIMUM"
+}
+
+test "without the sender code check a contract sends like any other account" {
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(0, SK_PROBE)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 1000000, [0xfe])))
+    let tx = sk_tx()
+    assert sk_refusal(tx, mut env, mut s) == "SENDER_NOT_EOA"
+    tx.skip.sender_code = true
+    sk_probe(tx, mut env, mut s, 699900, 10)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(779720)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
+    assert txt_code(s, Word.of(TXT_SENDER))? == [0xfe]
+}
+
+/// Transactions don't run on Amsterdam yet. 24000 for a creation is its cheapest gas limit.
+test "Amsterdam skips the same checks" {
+    let faults: Vec<(Tx, TxSkip, str)> = []
+    let nonce = txc_tx()
+    nonce.nonce = std.u64.MAX
+    faults.push((move nonce, TxSkip { nonce: true }, "invalid NONCE_IS_MAX"))
+    let low = txc_tx()
+    low.nonce = 4
+    faults.push((move low, TxSkip { nonce: true }, "invalid NONCE_MISMATCH_TOO_LOW"))
+    let fee = txc_tx()
+    fee.max_fee = Word.of(6)
+    faults.push((move fee, TxSkip { base_fee: true }, "invalid INSUFFICIENT_MAX_FEE_PER_GAS"))
+    let large = txc_tx()
+    large.gas_limit += 1
+    faults.push((move large, TxSkip { block_gas_limit: true }, "invalid GAS_ALLOWANCE_EXCEEDED"))
+    let env = txc_env()
+    env.gas_limit = 268435456
+    for (tx, skip, verdict) in faults {
+        let changed = tx.clone()
+        assert txv_verdict(changed, env, txv_rich()) == verdict
+        changed.skip = skip
+        assert txv_verdict(changed, env, txv_rich()) == "ok"
+    }
+    let tx = txc_tx()
+    tx.gas_limit = 21000
+    let coded = txv_state(Word.of(210001), [0xfe])
+    assert txv_verdict(tx, env, coded) == "invalid SENDER_NOT_EOA"
+    tx.skip.sender_code = true
+    assert txv_verdict(tx, env, coded) == "ok"
+    let poor = txv_state(Word.of(9), [])
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    tx.skip = sk_all()
+    tx.max_fee = Word.of(5)
+    // 21000 * 5 + 1 - 9.
+    assert tx_validate(tx, env, poor)? == TxPlan { gas_price: Word.of(5), tip: Word.of(0), intrinsic: 21000, floor: 21000, blob_fee: Word.of(0), shortfall: Word.of(104992) }
+    tx.to = .None
+    tx.gas_limit = 23999
+    assert txv_verdict(tx, env, poor) == "invalid INTRINSIC_GAS_TOO_LOW"
+    tx.gas_limit = 4294967296
+    assert txv_verdict(tx, env, poor) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
+}

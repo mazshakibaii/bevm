@@ -16,17 +16,17 @@ priv const TXC_AUTHORIZATION_GAS: u64 = 7816
 priv fn txc_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
     let (intrinsic, floor) = txc_check(tx)?
     // A block has this limit for ordinary gas and again for state gas. The one for state gas counts the whole gas limit.
-    if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
+    if tx.gas_limit > env.gas_limit && !tx.skip.block_gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     // The block's limit of 21 blobs needs no check, because a transaction has at most six.
-    let tip = txv_tip(tx, env.base_fee)?
+    let (gas_price, tip) = txv_price(tx, env.base_fee)?
     let blob_fee = txb_fee(tx, env)?
-    txv_sender(tx, s)?
-    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee }
+    let shortfall = txv_sender(tx, s, gas_price, env.blob_base_fee)?
+    TxPlan { gas_price, tip, intrinsic, floor, blob_fee, shortfall }
 }
 
 /// EELS `validate_transaction` for Amsterdam, in its order. Returns the intrinsic gas and the floor.
 priv fn txc_check(tx: Tx) -> (u64, u64) fails { TxInvalid } {
-    if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    if tx.nonce == std.u64.MAX && !tx.skip.nonce { fail TxInvalid { name: "NONCE_IS_MAX" } }
     if tx.to.is_none() && tx.data.len() > TXC_MAX_INIT_CODE { fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" } }
     if tx.gas_limit > TXC_MAX_TOTAL_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
     txv_priority(tx)?

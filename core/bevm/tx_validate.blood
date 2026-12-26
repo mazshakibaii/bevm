@@ -28,16 +28,16 @@ pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fail
     if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
     if tx.to.is_none() && tx.data.len() > MAX_INIT_CODE_SIZE { fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" } }
     if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
-    if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    if tx.nonce == std.u64.MAX && !tx.skip.nonce { fail TxInvalid { name: "NONCE_IS_MAX" } }
     txv_priority(tx)?
-    if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
+    if tx.gas_limit > env.gas_limit && !tx.skip.block_gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     if txb_gas(tx) > TXB_MAX_BLOCK_GAS { fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" } }
-    let tip = txv_tip(tx, env.base_fee)?
+    let (gas_price, tip) = txv_price(tx, env.base_fee)?
     txb_hashes(tx)?
     let blob_fee = txb_fee(tx, env)?
     txv_shape(tx)?
-    txv_sender(tx, s)?
-    TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee }
+    let shortfall = txv_sender(tx, s, gas_price, env.blob_base_fee)?
+    TxPlan { gas_price, tip, intrinsic, floor, blob_fee, shortfall }
 }
 
 priv fn txv_priority(tx: Tx) fails { TxInvalid } {
@@ -78,15 +78,19 @@ priv fn txv_known(s: State, address: Word, role: str) fails { TxUnsupported } {
     }
 }
 
-/// The beneficiary's price per gas. Adding the base fee gives the sender's price.
-priv fn txv_tip(tx: Tx, base_fee: Word) -> Word fails { TxInvalid } {
-    if txv_above(base_fee, tx.max_fee) { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
+/// What the sender pays per gas, and the part of it that the beneficiary gets.
+priv fn txv_price(tx: Tx, base_fee: Word) -> (Word, Word) fails { TxInvalid } {
+    if txv_above(base_fee, tx.max_fee) {
+        if !tx.skip.base_fee { fail TxInvalid { name: "INSUFFICIENT_MAX_FEE_PER_GAS" } }
+        return (tx.max_fee, Word.of(0))
+    }
     let spare = arith_sub(tx.max_fee, base_fee)
-    if tx.kind >= 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }
+    let tip = if tx.kind >= 2 && txv_above(spare, tx.priority_fee) { tx.priority_fee } else { spare }
+    (arith_add(base_fee, tip), tip)
 }
 
-/// An absent sender has nonce 0 and balance 0.
-priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
+/// Checks the sender's nonce, balance and code, and returns `TxPlan.shortfall`. An absent sender has nonce 0 and balance 0.
+priv fn txv_sender(tx: Tx, s: State, gas_price: Word, blob_price: Word) -> Word fails { TxInvalid, TxUnsupported } {
     let nonce: u64 = 0
     let balance = Word.of(0)
     let has_code = false
@@ -100,22 +104,45 @@ priv fn txv_sender(tx: Tx, s: State) fails { TxInvalid, TxUnsupported } {
     } catch {
         Missing { .. } => fail TxUnsupported { reason: "missing sender account" }
     }
-    if tx.nonce < nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_LOW" } }
-    if tx.nonce > nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_HIGH" } }
-    if txv_cost_above(tx, balance) { fail TxInvalid { name: "INSUFFICIENT_ACCOUNT_FUNDS" } }
-    if has_code { fail TxInvalid { name: "SENDER_NOT_EOA" } }
+    if tx.skip.nonce {
+        // The account's nonce stands in for the transaction's, so it must not be spent either (EIP-2681).
+        if nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    } else {
+        if tx.nonce < nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_LOW" } }
+        if tx.nonce > nonce { fail TxInvalid { name: "NONCE_MISMATCH_TOO_HIGH" } }
+    }
+    let shortfall = Word.of(0)
+    if tx.skip.balance {
+        shortfall = txv_shortfall(tx, gas_price, blob_price, balance)?
+    } else if txv_cost_above(tx, balance) {
+        fail TxInvalid { name: "INSUFFICIENT_ACCOUNT_FUNDS" }
+    }
+    if has_code && !tx.skip.sender_code { fail TxInvalid { name: "SENDER_NOT_EOA" } }
+    shortfall
 }
 
-/// Compares gas_limit * max_fee + blob gas * max_blob_fee + value at full width, so a cost over 256 bits cannot wrap.
+/// What the balance lacks for the real prices and the value. Inside `txv_sender` it costs every transaction 30 instructions.
+priv fn txv_shortfall(tx: Tx, gas_price: Word, blob_price: Word, balance: Word) -> Word fails { TxInvalid } {
+    let .Some(cost) = txv_cost(tx, gas_price, blob_price) else { fail TxInvalid { name: "INSUFFICIENT_ACCOUNT_FUNDS" } }
+    if txv_above(cost, balance) { arith_sub(cost, balance) } else { Word.of(0) }
+}
+
+/// Whether the balance is too small for the maximum fees and the value.
 priv fn txv_cost_above(tx: Tx, balance: Word) -> bool {
+    let .Some(cost) = txv_cost(tx, tx.max_fee, tx.max_blob_fee) else { return true }
+    txv_above(cost, balance)
+}
+
+/// gas_limit * gas_price + blob gas * blob_price + value. `.None` if that is over 256 bits, which no balance covers.
+priv fn txv_cost(tx: Tx, gas_price: Word, blob_price: Word) -> Option<Word> {
     // Each gas amount is one limb, so a product has at most five.
-    let fee = arith_product(Word.of(tx.gas_limit), tx.max_fee)
-    let blob = arith_product(Word.of(txb_gas(tx)), tx.max_blob_fee)
-    if fee[4] != 0 || blob[4] != 0 { return true }
+    let fee = arith_product(Word.of(tx.gas_limit), gas_price)
+    let blob = arith_product(Word.of(txb_gas(tx)), blob_price)
+    if fee[4] != 0 || blob[4] != 0 { return .None }
     let fees = arith_sum(arith_low(fee), arith_low(blob))
-    if fees[4] != 0 { return true }
+    if fees[4] != 0 { return .None }
     let cost = arith_sum(arith_low(fees), tx.value)
-    cost[4] != 0 || txv_above(arith_low(cost), balance)
+    if cost[4] != 0 { .None } else { .Some(arith_low(cost)) }
 }
 
 /// Unsigned x > y. `Word.above` in memory.blood is private to its file.
