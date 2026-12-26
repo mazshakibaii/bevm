@@ -89,7 +89,7 @@ bash tools/release/standalone.sh OTHER_NEW_DIR --prepared "$S"    # both forks, 
 ## Limits
 
 - **`standalone.sh` did not finish in one run.** GitHub answered a download of its pairing test vectors with 429. That test then passed on its own, and the corpora and tests of the signed program ran on the same binary with `standalone/tests/run.sh`. `tools/release/verify.sh` was not run.
-- Generated transactions were not compared with REVM under Amsterdam. #93 asks for that too. Only four hand-written lines were, one for each transaction type but type 4.
+- Generated Amsterdam transactions are in [their own report](../engine-fuzz/report.md#amsterdam), and not in the counts above.
 - Each case is one transaction on chain 1. Block access lists, block gas totals and builder requests are not covered.
 - The fixtures publish no return data, and no split between ordinary gas and state gas.
 - If a transaction breaks several rules at once, the reason can differ from EELS. The decoder looks for a missing blob or authorization before the engine compares fees and gas. No case in either corpus shows it.
