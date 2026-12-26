@@ -165,3 +165,73 @@ test "a transaction deletes the empty accounts it touched, and RIPEMD-160 even a
     // A failed transaction touches nothing, but its beneficiary still gets the fee, which is zero.
     assert txo_empties(.London, txo_touching(0xfe))? == (false, true, true, false)
 }
+
+test "a byte of data costs 68 before EIP-2028, and a creation 32000 more since EIP-2" {
+    let tx = txv_tx()
+    tx.kind = 0
+    tx.data = [0, 1, 1]
+    tx.gas_limit = 60000
+    for fork in OLD_FORKS {
+        let data: u64 = if fork < .Istanbul { 4 + 2 * 68 } else { 4 + 2 * 16 }
+        let plan = tx_validate(tx, txo_env(fork), txv_rich())?
+        assert plan.intrinsic == 21000 + data && plan.floor == 0
+        let made = txv_tx()
+        made.kind = 0
+        made.to = .None
+        made.data = [0, 1, 1]
+        made.gas_limit = 60000
+        let price: u64 = if fork == .Frontier { 0 } else if fork < .Shanghai { 32000 } else { 32002 }
+        assert tx_validate(made, txo_env(fork), txv_rich())?.intrinsic == 21000 + data + price
+    }
+}
+
+test "each transaction type needs its fork" {
+    let first: [Fork; 4] = [.Berlin, .London, .Cancun, .Prague]
+    for kind in 1u8..=4 {
+        for fork in OLD_FORKS {
+            let expected = if fork < first[(kind - 1).to_u64()] { "invalid TYPE_${kind}_TX_PRE_FORK" } else { "ok" }
+            assert txv_verdict(txo_type(kind), txo_env(fork), txv_rich()) == expected
+        }
+    }
+}
+
+test "there is no base fee before London (EIP-1559)" {
+    let tx = txv_tx()
+    tx.kind = 0
+    // Below the 7 of the environment.
+    tx.max_fee = Word.of(5)
+    let berlin = tx_validate(tx, txo_env(.Berlin), txv_rich())?
+    assert berlin.gas_price == Word.of(5) && berlin.tip == Word.of(5)
+    assert txv_verdict(tx, txo_env(.London), txv_rich()) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
+}
+
+test "the refund is at most half of the gas before EIP-3529 and a fifth since" {
+    // SSTORE(0, 0) where 1 was.
+    let code: [u8; 5] = [0x60, 0, 0x60, 0, 0x55]
+    for fork in OLD_FORKS {
+        let env = txt_env(TXT_BENEFICIARY)
+        env.fork = fork
+        let s = txt_state(100000000, code)
+        s.load_slot(txt_key(TXT_TARGET, 0), Word.of(1))
+        let used = tx_transition(txt_tx(TXT_TARGET, 1000000, 0), txt_plan(21000, 0), mut env, mut s)?.gas_used
+        // 5006 and 15000 back, capped at 13003. Since London 4800 back is under the cap.
+        assert used == (if fork < .London { 26006 - 13003 } else { 26006 - 4800 })
+    }
+}
+
+test "a transaction creates its target and beneficiary before EIP-161, and since then deletes them if they are empty" {
+    for fork in [Fork.Frontier, .Homestead, .TangerineWhistle, .SpuriousDragon, .Byzantium, .Petersburg, .Istanbul, .Berlin, .London] {
+        let made = fork < .SpuriousDragon
+        // Neither exists, and the transaction moves nothing to them.
+        let env = txt_env(TXT_BENEFICIARY)
+        env.fork = fork
+        let s = txt_state(100000000, [])
+        let plan = txt_plan(21000, 0)
+        plan.tip = Word.of(0)
+        let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 0), plan, mut env, mut s)?
+        assert s.account(Word.of(TXT_TARGET))?.is_some() == made && s.account(Word.of(TXT_BENEFICIARY))?.is_some() == made
+        assert txo_empties(fork, txo_touching(0))? == (true, made, made, made)
+        // A failed one leaves accounts that were there before, except for the beneficiary.
+        assert txo_empties(fork, txo_touching(0xfe))? == (false, true, true, made)
+    }
+}

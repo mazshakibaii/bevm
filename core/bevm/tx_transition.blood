@@ -29,7 +29,6 @@ priv fn txt_transition(
 priv fn txt_observed<O: Observer>(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
-    txv_fork(env)?
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender

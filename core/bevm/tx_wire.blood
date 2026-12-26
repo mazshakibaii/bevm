@@ -83,10 +83,11 @@ priv fn txw_field_integer(c: std.json.Cursor, name: str) -> Word fails { TxUnsup
 
 priv fn txw_key(f: std.json.Field) -> str fails { std.Malformed } { std.text.from_utf8_slice(f.key_raw)? }
 
-/// The forks whose transactions run, by the names in the fixtures.
-priv const TXW_FORKS: [(str, Fork); 7] = [
+/// The names of the forks in the fixtures.
+priv const TXW_FORKS: [(str, Fork); 15] = [
     ("Osaka", .Osaka), ("Amsterdam", .Amsterdam), ("Prague", .Prague), ("Cancun", .Cancun), ("Shanghai", .Shanghai), ("Paris", .Paris)
-    ("London", .London)
+    ("London", .London), ("Berlin", .Berlin), ("Istanbul", .Istanbul), ("ConstantinopleFix", .Petersburg), ("Byzantium", .Byzantium)
+    ("SpuriousDragon", .SpuriousDragon), ("TangerineWhistle", .TangerineWhistle), ("Homestead", .Homestead), ("Frontier", .Frontier)
 ]
 
 /// The fork that a line names.

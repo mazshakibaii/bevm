@@ -77,16 +77,10 @@ priv fn txv_shape(tx: Tx) fails { TxInvalid } {
 }
 
 priv fn txv_supported(tx: Tx, env: Env, native: bool) fails { TxUnsupported } {
-    txv_fork(env)?
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
     if tx.to is .Some(to) {
         if !native && is_precompile(env.fork, to) { fail TxUnsupported { reason: "precompile target" } }
     }
-}
-
-/// Transactions run from London on. A half-built fork must not look like a result.
-priv fn txv_fork(env: Env) fails { TxUnsupported } {
-    if env.fork < .London { fail TxUnsupported { reason: "fork is before London" } }
 }
 
 /// EIP-3860: 2 gas for each word. The floor has no such part.

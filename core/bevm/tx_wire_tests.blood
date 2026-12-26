@@ -301,4 +301,12 @@ test "a block has only the fields of its fork, and 0x44 reads the difficulty bef
     let london = tx_parse(txw_older("London", "0x020000", [blob.clone(), random.clone()]))?.env
     assert london.fork == .London && london.prevrandao == Word.of(0x20000) && london.base_fee == Word.of(7)
     assert txw_refusal(txw_older("London", "0x020000", [blob.clone()])) == "shape"
+    let fee = "\"currentBaseFee\":\"0x07\""
+    let berlin = txw_older("Berlin", "0x020000", [blob.clone(), random.clone(), "$fee,"]).replace(",$fee", "")
+    for (name, fork) in TXW_FORKS {
+        if fork >= .London { continue }
+        let env = tx_parse(berlin.replace("Berlin", name))?.env
+        assert env.fork == fork && env.prevrandao == Word.of(0x20000) && env.base_fee == Word.of(0)
+    }
+    assert txw_refusal(txw_older("Berlin", "0x020000", [blob.clone(), random.clone()])) == "shape"
 }
