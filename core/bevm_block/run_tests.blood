@@ -489,10 +489,19 @@ test "a block can look up its ancestors" {
     assert rbt_verdict(c) == "INVALID_GAS_USED"
 }
 
+/// A legacy transaction with nothing in it but one field of `size` bytes.
+priv fn rbt_wide(field: u64, size: u64) -> Vec<u8> {
+    let items: Vec<Vec<u8>> = []
+    for i in 0..9u64 { items.push(if i == field { rd_fill(1, size) } else { [0x80] }) }
+    rd_join(items)
+}
+
 test "a legacy transaction of the wrong shape is refused before the header" {
-    // A nonce of 9 bytes, which EELS can hold: 0xc0 + 10 + 8 bytes of other fields.
-    let wide: Vec<u8> = [0xd2, 0x89, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80]
-    for (tx, name) in [([0xc1u8, 0x80].to_vec(), RD_BAD), (wide, "INVALID_BLOCK_NUMBER")] {
+    // EELS can hold these numbers, but not a value of 33 bytes.
+    for (tx, name) in [
+        ([0xc1u8, 0x80].to_vec(), RD_BAD), (rbt_wide(0, 9), "INVALID_BLOCK_NUMBER"), (rbt_wide(1, 33), "INVALID_BLOCK_NUMBER")
+        (rbt_wide(2, 9), "INVALID_BLOCK_NUMBER"), (rbt_wide(4, 33), RD_BAD)
+    ] {
         let c = rbt_with(.Osaka, [tx.clone()])?
         c.header.number = 3
         assert rbt_verdict(c) == name

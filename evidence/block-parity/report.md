@@ -62,7 +62,7 @@ Each fault was planted alone in a copy of the checkout. The changed engine then 
 - `IMPORT_IMPOSSIBLE_DIFFICULTY_OVER_PARIS`, `IMPORT_IMPOSSIBLE_PARIS_WRONG_POW`, `IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS`
 - `NONCE_OVERFLOW`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`
 
-So the check for each was taken out in turn, and `blood test` ran. CI runs that too, in `native (engine)`. It fails for the first 13, and for the gas limit. **It doesn't fail for `GASLIMIT_OVERFLOW` and `GASPRICE_OVERFLOW`.** Those only decide which name a block gets if one of its old-style transactions has such a value and the block breaks an earlier rule too. The block is refused either way.
+So the check for each was taken out in turn, and `blood test` ran. CI runs that too, in `native (engine)`. It fails for all of them, and for the gas limit. The last two had no test at first, so one was added.
 
 ## Expected and observed
 
@@ -114,4 +114,4 @@ It exits 1 because of the three failures.
 
 ## Next decision
 
-Whether `run_block` should take the access list that comes beside an Amsterdam block. That would give the three their names. Until then they stay as known failures. Separately, a Blood test for the two overflow names would close the last gap.
+Whether `run_block` should take the access list that comes beside an Amsterdam block. That would give the three their names. Until then they stay as known failures.
