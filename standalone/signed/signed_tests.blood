@@ -9,6 +9,8 @@ priv const SG_PRE: str = r#"{"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf":{"nonc
 
 priv const SG_LEGACY: str = "0xf862050a830186a09400000000000000000000000000000000000000dd8080820a95a0bc6205f9e5bae6a8c027aa5a04fa5bf703f136e4d1f874895d2963c0fda64364a047dc967983271fec5e3fb575eb87992afe03dac4a58f9ee5a1eba0c5ace8399f"
 priv const SG_PLAIN: str = "0xf860050a830186a09400000000000000000000000000000000000000dd80801ca0dc80c8ba1560b53da9c2ac2a2276c0fba39b79a774b5bc9ce1cadb366129ad31a0545a96086344f20396384fbc95bd824705fb3b33e60bba2e2cc6936b8e09ec71"
+/// `SG_PLAIN` with the other of the two signatures of its message: n - s and the other parity.
+priv const SG_HIGH: str = "0xf860050a830186a09400000000000000000000000000000000000000dd80801ba0dc80c8ba1560b53da9c2ac2a2276c0fba39b79a774b5bc9ce1cadb366129ad31a0aba569f79cbb0dfc69c7b0436a427db7b4b3a1b2c93ce60d930bcb21422c54d0"
 priv const SG_ACCESS: str = "0x01f864820539050a830186a09400000000000000000000000000000000000000dd8080c080a0e2c4e83aa9b6b43ea31910270055a1f0b2b4ab842d42f9ff8db8ec6b0d387300a02c8a952524fcf0c893f77ea23263de92a82bc836231d5e320a5ade5dd5bc2d41"
 priv const SG_FEES: str = "0x02f86582053905030a830186a09400000000000000000000000000000000000000dd8080c080a07cc30a1952a45f1091c9b427810a8c20f91af3aead44febc3cff413eda118a51a0256c231eea3e7254a5108318295d6cf8ac180f8a090e7a48d76229ee5b5d8c59"
 priv const SG_BLOB: str = "0x03f88882053905030a830186a09400000000000000000000000000000000000000dd8080c005e1a0010000000000000000000000000000000000000000000000000000000000000001a0aad9531552aa93b78253a3cf1489d21878f47386a7e5c6d78c59f21f3ef9a1a1a00f18c95c701c00ecf1470c29873357bb904b463626db48b4efb06da7c5308df4"
@@ -196,5 +198,25 @@ test "a precompile that the host cannot answer is an error and never an Ethereum
     provide { bevm_native.Linked } { assert signed_answer("c1", line, 1337, .None).contains("\"status\":\"accepted\"") }
     provide { bevm_native.CrLib, bevm.NativeBackend.Absent } {
         assert signed_answer("c1", line, 1337, .None) == sg_stopped("error", "opcode 0xf1")
+    }
+}
+
+/// `txbytes` on a fork before London, with code that stops.
+priv fn sg_older(fork: str, txbytes: str) -> str needs { bevm.NativeBackend, bevm_native.CrLib } {
+    let line = sg_line(txbytes).replace("Osaka", fork).replace("\"currentRandom\":\"0x00\",", "").replace("0x465f5260205ff3", "0x00")
+    signed_answer("c1", line.replace(",\"currentBaseFee\":\"0x07\",\"currentExcessBlobGas\":\"0x00\"", ""), 1337, .None)
+}
+
+test "the fork decides which signatures hold (EIP-2, EIP-155, EIP-2718)" {
+    let vrs = sg_stopped("invalid", "INVALID_SIGNATURE_VRS")
+    let ran = "{\"id\":\"c1\",\"status\":\"accepted\",\"output\":\"0x\",\"gasUsed\":21000,\"success\":true"
+    provide { bevm_native.Linked } {
+        let frontier = sg_older("Frontier", SG_HIGH)
+        // The sender that the vector was signed for paid.
+        assert frontier.starts_with(ran) && frontier.contains("\"0x7e5f4552091a69125d5dfcb7b8c2659029395bdf\":{\"nonce\":\"0x06\"")
+        assert sg_older("Homestead", SG_HIGH) == vrs && sg_older("Homestead", SG_PLAIN).starts_with(ran)
+        assert sg_older("TangerineWhistle", SG_LEGACY) == vrs && sg_older("SpuriousDragon", SG_LEGACY).starts_with(ran)
+        assert sg_older("Istanbul", SG_ACCESS) == sg_stopped("invalid", "TYPE_1_TX_PRE_FORK")
+        assert sg_older("Berlin", SG_ACCESS).starts_with(ran)
     }
 }

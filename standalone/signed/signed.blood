@@ -8,15 +8,16 @@ pub fn signed_answer(id: str, line: str, chain_id: u64, blob_fraction: Option<u6
     let native = bevm_native.direct()
     try {
         let (row, raw) = bevm.signed_row(line)?
+        let fork = bevm.signed_fork(row)?
         let world = bevm.signed_world(row, chain_id, blob_fraction) catch {
             // Bytes that are invalid on any state stay invalid on one that the engine cannot hold.
             bevm.TxUnsupported { reason } => {
-                let _ = bevm_native.signed_tx(raw, chain_id)?
+                let _ = bevm_native.signed_tx_on(raw, chain_id, fork)?
                 fail bevm.TxUnsupported { reason }
             }
             e => fail e
         }
-        let tx = bevm_native.signed_tx(raw, chain_id)?
+        let tx = bevm_native.signed_tx_on(raw, chain_id, fork)?
         let r = bevm.tx_apply_direct(tx, mut world.env, mut native, mut world.state)?
         bevm.tx_accepted(id, r, world.state)
     } catch {

@@ -122,7 +122,7 @@ class Driver(unittest.TestCase):
     def test_engine_gets_explicit_fields_and_the_recovered_sender(self):
         self.check_fields()
         self.assertEqual([json.loads(x) for x in (self.dir / "seen").read_text().splitlines()],
-                         [{"txbytes": VECTORS[name]["txbytes"]} for name in WANT])
+                         [{"txbytes": VECTORS[name]["txbytes"], "fork": "Osaka"} for name in WANT])
 
     @unittest.skipUnless(NATIVE, "Set TX_DECODE to a decoder binary")
     def test_real_decoder_gives_the_same_fields(self):
@@ -157,6 +157,23 @@ class Driver(unittest.TestCase):
         self.assertEqual([(r["id"], r["fork"], r["env"], r["tx"]) for r in self.sent()],
                          [("a", "Osaka", ENV, WANT["dynamic fee"]), ("b", "Amsterdam", env, WANT["dynamic fee"]),
                           ("c", "Prague", ENV, WANT["dynamic fee"])])
+
+    def test_frontier_takes_the_other_signature_of_a_message(self):
+        # EIP-2: n - s with the other parity has the same signer. Every later fork refuses it.
+        vector, order = VECTORS["legacy pre-155 create"], 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
+        old = {k: vector["decoded"][k][2:] for k in ("v", "s")}
+        new = {"v": f"{55 - int(old['v'], 16):x}", "s": f"{order - int(old['s'], 16):064x}"}
+        tail = f"a0{vector['decoded']['r'][2:]}a0"
+        self.assertEqual(vector["txbytes"].count(old["v"] + tail + old["s"]), 1)
+        txbytes = vector["txbytes"].replace(old["v"] + tail + old["s"], new["v"] + tail + new["s"])
+        table = {txbytes: vector["decoded"] | {k: "0x" + x for k, x in new.items()}}
+        done, rows = self.drive([case("a", txbytes, fork="Frontier"), case("b", txbytes, fork="Homestead")], table=table)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(rows[1], {"id": "b", "status": "invalid", "reason": "TransactionException.INVALID_SIGNATURE_VRS"})
+        self.assertEqual([r["tx"] for r in self.sent()], [WANT["legacy pre-155 create"]])
+        table = {txbytes: table[txbytes] | {"s": "0x" + "ee" * 32}}
+        done, rows = self.drive([case("a", txbytes, fork="Frontier")], table=table)
+        self.assertEqual(rows[0]["status"], "error")
 
     def test_bad_signature_is_an_ethereum_rejection(self):
         # EIP-155 allows v = 37 or 38 on chain 1. Here v = 39, chain 2, in both the bytes and the decoded fields.

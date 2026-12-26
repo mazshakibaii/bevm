@@ -9,6 +9,9 @@ pub fn signed_row(line: str) -> (std.json.Cursor, Vec<u8>) fails { TxUnsupported
     (row, txw_data(row.field("txbytes")?.as_str()?)?)
 }
 
+/// The fork of a line that `signed_row` accepted.
+pub fn signed_fork(row: std.json.Cursor) -> Fork fails { TxUnsupported, std.json.Bad } { txw_fork(row)? }
+
 pub struct SignedWorld {
     pub env: Env
     pub state: State

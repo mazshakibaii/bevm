@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tx"))
 import oracle
 
 INPUT = {"id", "fork", "env", "pre", "txbytes"}
+FORKS = {"Frontier", "Homestead", "TangerineWhistle", "SpuriousDragon", "Byzantium", "ConstantinopleFix", "Istanbul", "Berlin",
+         "London", "Paris", "Shanghai", "Cancun", "Prague", "Osaka", "Amsterdam"}
 WIDTHS = {"nonce": 8, "gasLimit": 8, "value": 32, "maxFeePerGas": 32, "maxPriorityFeePerGas": 32,
           "maxFeePerBlobGas": 32}
 TUPLE_WIDTHS = {"chainId": 32, "nonce": 8}
@@ -39,7 +41,7 @@ def read_cases(text):
 
 
 def decode(command, cases, timeout):
-    lines = child("decoder", command, [{"txbytes": c["txbytes"]} for c in cases], timeout).splitlines()
+    lines = child("decoder", command, [{"txbytes": c["txbytes"], "fork": c["fork"]} for c in cases], timeout).splitlines()
     harness.require(len(lines) == len(cases), f"decoder gave {len(lines)} replies for {len(cases)} cases")
     return [oracle.parse(line) for line in lines]
 
@@ -94,6 +96,20 @@ def refusal(txbytes, error):
     return error
 
 
+def sender(fork, txbytes, decoded):
+    """Frontier takes an `s` over half the order. Its low twin with the other parity has the same signer, and inspect() takes that."""
+    s = oracle.number(oracle.unhex(decoded["s"]))
+    if fork == "Frontier" and s > oracle.N // 2:
+        items = oracle.raw_items(txbytes, 0)
+        if [decoded[k] for k in oracle.SIGNATURE] != ["0x" + x.hex() for x in items[-3:]]:
+            raise oracle.Disagree("Signature differs from the bytes")
+        items[-3] = bytes([55 - items[-3][0]])
+        items[-1] = (oracle.N - s).to_bytes(32, "big").lstrip(b"\0")
+        txbytes = oracle.rlp.encode(items)
+        decoded = decoded | {"v": "0x" + items[-3].hex(), "s": "0x" + items[-1].hex()}
+    return oracle.inspect(txbytes, decoded)["sender"]
+
+
 def prepare(case, decoded):
     """Return (reply, None) when the case ends here, or (None, engine input)."""
     stop = lambda status, reason: ({"id": case["id"], "status": status, "reason": reason}, None)
@@ -108,7 +124,7 @@ def prepare(case, decoded):
         return stop("unsupported", decoded["reason"])
     try:
         txbytes = oracle.unhex(case["txbytes"])
-        tx = engine_tx(decoded, oracle.inspect(txbytes, decoded)["sender"], txbytes)
+        tx = engine_tx(decoded, sender(case["fork"], txbytes, decoded), txbytes)
     except oracle.Invalid as exc:
         return stop("invalid", str(exc))
     except (oracle.Disagree, oracle.Protocol) as exc:
@@ -119,8 +135,7 @@ def prepare(case, decoded):
 def run(args):
     cases = read_cases(sys.stdin.buffer.read().decode())
     replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not supported"} for c in cases}
-    # The decoder has the same rules on these forks. Another one must not reach it.
-    known = [c for c in cases if c["fork"] in ("London", "Paris", "Shanghai", "Cancun", "Prague", "Osaka", "Amsterdam")]
+    known = [c for c in cases if c["fork"] in FORKS]
     requests = []
     for case, decoded in zip(known, decode(args.decoder, known, args.timeout), strict=True):
         reply, request = prepare(case, decoded)
