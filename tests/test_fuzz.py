@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "adapters/fuzz/fuzz.py"
 REAL = {n: os.environ.get(n) for n in ("TX_DECODE", "BEVM_TX", "ETH_TRIE", "NATIVE_PRECOMPILE", "STATE_REFERENCE")}
 SENDER = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
-# Two disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, and EIP-7610.
-KNOWN = "refusal: |account with only storage: "
+# Disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, EIP-7610 and EIP-8037's gas limit.
+KNOWN = "refusal: |account with only storage: |bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$"
 # Accepts everything and changes nothing. The mode says which cases go wrong, and how.
 ENGINE = """
 import json, sys
@@ -181,6 +181,52 @@ import generate as g
 print(g.intrinsic({"to": "0x", "data": "0x11ff00"}), g.intrinsic({"to": "0x11", "data": "0x", "accessList": [["", ["", ""]]], "authorizationList": [0]}))""")
         self.assertEqual(lines, ["(53038, 21090) (52200, 21000)"])
 
+    def test_intrinsic_gas_on_amsterdam(self):
+        # A creation: 12000 + 12000, two bytes at 16 and one at 4, and 2 for a word. The floor is 24000 + 3 * 64.
+        # A call with ETH: 12000 + 9000, 2900 + 2 * 2000 for the list, 64 for each of its 84 bytes, and 7816 for a tuple.
+        # The sender to itself: 12000.
+        lines = self.script("""
+import generate as g
+own = g.hexed(g.address(1))
+for tx in ({"to": "0x", "data": "0x11ff00"}, {"to": "0x11", "value": 1, "data": "0x", "accessList": [["", ["", ""]]], "authorizationList": [0]},
+           {"to": own, "value": 1, "data": "0x"}):
+    print(g.intrinsic({"key": 1, "value": 0, **tx}, "Amsterdam"))""")
+        self.assertEqual(lines, ["(24038, 24192)", f"({21000 + 6900 + 5376 + 7816}, {21000 + 5376})", "(12000, 12000)"])
+
+    def test_depth_of_an_eip_8024_operand(self):
+        # The EIP's examples: DUPN 0x80 is 17 and 0x00 is 145, EXCHANGE 0x8e is (1, 2) and 0x8f is (1, 29). 0x5b is refused.
+        lines = self.script("""
+import generate as g
+print(*(g.deepest("DUPN", b) for b in (0x80, 0, 0x5b)), *(g.deepest("EXCHANGE", b) for b in (0x8e, 0x8f, 0x5b)))""")
+        self.assertEqual(lines, ["17 145 0 2 29 0"])
+
+    def test_a_fork_shapes_its_cases(self):
+        # A reserve for state gas is a gas limit over 2^24. A slot number of nine bytes would not fit.
+        lines = self.script("""
+import generate as g
+for fork in g.FORKS:
+    cases = [g.make("fork", n, fork) for n in range(150)]
+    print(fork, any(c["tx"]["gasLimit"] > 1 << 25 for c in cases), {("slotNumber" in c["env"]) for c in cases},
+          max(int(c["env"].get("slotNumber", "0x0"), 16) for c in cases).bit_length() in range(33, 65))""")
+        self.assertEqual(lines, ["Osaka False {False} False", "Amsterdam True {True} True"])
+
+    def test_an_older_fork_needs_one_entry(self):
+        # Berlin's opcodes, before BASEFEE, PUSH0, MCOPY and the rest. Every contract is compiled without them.
+        lines = self.script("""
+import generate as g
+later = "BASEFEE PUSH0 TLOAD TSTORE MCOPY BLOBHASH BLOBBASEFEE CLZ".split()
+g.FORKS["Berlin"] = g.OSAKA | {"opcodes": {k: v for k, v in g.OP.items() if k not in later}, "precompiles": [*range(1, 10)], "lastType": 1,
+                               "lacks": ("slotNumber", "currentBaseFee", "currentRandom", "currentExcessBlobGas")}
+used, op = set(), g.Code.op
+def watched(self, name, *rest):
+    at = len(self.bytes)
+    op(self, name, *rest)
+    used.add(self.bytes[at])
+g.Code.op = watched
+cases = [g.make("old", n, "Berlin") for n in range(150)]
+print(sorted(n for n, b in g.OP.items() if b in used and n in later), len(used) > 100, {c["tx"]["type"] for c in cases}, sorted(cases[0]["env"]))""")
+        self.assertEqual(lines, ["[] True {0, 1} ['currentCoinbase', 'currentDifficulty', 'currentGasLimit', 'currentNumber', 'currentTimestamp']"])
+
 
 class Sources(unittest.TestCase):
     """What run.sh and faults.sh change in a copy of the current sources still fits them."""
@@ -211,10 +257,12 @@ class Real(Folder):
                 "revm": programs["STATE_REFERENCE"], "check-roots": programs["ETH_TRIE"], "roots": programs["ETH_TRIE"]}
 
     def test_execution_agrees_on_generated_transactions(self):
-        done = self.start("run", self.commands(), self.temp / "out", "--cases", 400, "--seed", "test", "--shrink", 0, "--known", KNOWN)
-        report = self.summary(done, 0)
-        self.assertGreater(report["transactions"], 400)
-        self.assertGreater(min(report["accepted"].values()), 10)
+        for fork in ("Osaka", "Amsterdam"):
+            with self.subTest(fork):
+                done = self.start("run", self.commands(), self.temp / fork, "--fork", fork, "--cases", 400, "--seed", "test", "--shrink", 0, "--known", KNOWN)
+                report = self.summary(done, 0)
+                self.assertGreater(report["transactions"], 400)
+                self.assertGreater(min(report["accepted"].values()), 10)
 
     def test_one_spoiled_reply_is_found(self):
         spoil = ["python3", "-B", ROOT / "adapters/state/corpus_fault.py", "gas", "test:1"]

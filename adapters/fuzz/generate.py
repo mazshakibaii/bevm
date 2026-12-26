@@ -25,13 +25,15 @@ OP = {name: int(code, 16) for code, name in zip(NAMES[::2], NAMES[1::2])}
 OP |= {f"PUSH{n}": 0x5f + n for n in range(1, 33)} | {f"DUP{n}": 0x7f + n for n in range(1, 17)}
 OP |= {f"SWAP{n}": 0x8f + n for n in range(1, 17)} | {f"LOG{n}": 0xa0 + n for n in range(5)}
 
-# Everything that depends on the fork. A new fork needs an entry here and engines that accept its name.
-FORKS = {"Osaka": {"opcodes": OP, "precompiles": [*range(1, 18), 0x100], "gasCap": 1 << 24, "blobs": 6, "env": {}}}
+# What to write on a fork that lacks an opcode. Both take and give the same number of words.
+INSTEAD = {"TLOAD": "SLOAD", "TSTORE": "SSTORE", "MCOPY": "CALLDATACOPY", "CLZ": "NOT", "BLOBHASH": "NOT", "SLOTNUM": "GAS", "BLOBBASEFEE": "GAS",
+           "BASEFEE": "GAS", "CHAINID": "GAS", "SELFBALANCE": "GAS", "RETURNDATASIZE": "CALLDATASIZE", "RETURNDATACOPY": "CALLDATACOPY",
+           "EXTCODEHASH": "EXTCODESIZE", "SHL": "BYTE", "SHR": "BYTE", "SAR": "BYTE", "REVERT": "RETURN"}
 
 NULLARY = ("ADDRESS ORIGIN CALLER CALLVALUE CALLDATASIZE CODESIZE GASPRICE RETURNDATASIZE COINBASE TIMESTAMP NUMBER PREVRANDAO "
-           "GASLIMIT CHAINID SELFBALANCE BASEFEE BLOBBASEFEE PC MSIZE GAS PUSH0").split()
+           "GASLIMIT CHAINID SELFBALANCE BASEFEE BLOBBASEFEE PC MSIZE GAS PUSH0 SLOTNUM").split()
 BINARY = "ADD MUL SUB DIV SDIV MOD SMOD EXP SIGNEXTEND LT GT SLT SGT EQ AND OR XOR BYTE SHL SHR SAR".split()
-BLOB_GAS, MAX_INIT = 131072, 49152
+BLOB_GAS = 131072
 U64, U256 = (1 << 64) - 1, (1 << 256) - 1
 MINER, EOA, ABSENT = (bytes([b]) * 20 for b in (0x2a, 0xe1, 0xab))
 CONTRACTS = [bytes([0xc1 + n]) * 20 for n in range(4)]
@@ -74,22 +76,34 @@ def created(sender, nonce):
     return keccak(rlp.encode([sender, small(nonce)]))[12:]
 
 
+def deepest(name, byte):
+    """How deep an EIP-8024 operand reaches below the top, or 0 if it is not allowed."""
+    if name != "EXCHANGE":
+        return 0 if 90 < byte < 128 else (byte + 145) % 256
+    q, r = divmod(byte ^ 143, 16)
+    return 0 if 81 < byte < 128 else r + 1 if q < r else 29 - q
+
+
 class Code:
     """A program under construction. `height` is the number of stack words that belong to it at this point."""
 
     def __init__(self, rng, world, level, size):
-        self.rng, self.world, self.level, self.left = rng, world, level, size
+        self.rng, self.world, self.level, self.left, self.rules = rng, world, level, size, world["rules"]
         self.bytes, self.height, self.loops, self.labels, self.uses, self.blobs = bytearray(), 0, 0, {}, [], []
 
     def op(self, name, takes=0, gives=0):
         assert self.height >= takes, name
-        self.bytes.append(OP[name])
+        while name not in self.rules["opcodes"]:
+            name = INSTEAD[name]
+        self.bytes.append(self.rules["opcodes"][name])
         self.height += gives - takes
 
     def push(self, value):
         data = small(value)
         if self.rng.random() < 0.05:
             data = data.rjust(self.rng.randint(max(len(data), 1), 32), b"\0")
+        elif not data and "PUSH0" not in self.rules["opcodes"]:
+            data = b"\0"
         self.op(f"PUSH{len(data)}", 0, 1)
         self.bytes += data
 
@@ -162,7 +176,7 @@ class Code:
         if depth > 2 or pick < 0.25:
             self.push(self.number())
         elif pick < 0.4:
-            self.op(self.rng.choice(NULLARY), 0, 1)
+            self.op(self.rng.choice([name for name in NULLARY if name in self.rules["opcodes"]]), 0, 1)
         elif pick < 0.45 and self.height:
             n = self.rng.randint(1, min(16, self.height))
             self.op(f"DUP{n}", n, n + 1)
@@ -230,6 +244,7 @@ class Code:
     def call(self, name=None, target=None, data=None, gas=None):
         """Push the success of a call."""
         name = name or self.rng.choice(("CALL", "CALL", "CALLCODE", "DELEGATECALL", "STATICCALL"))
+        name = name if name in self.rules["opcodes"] else "CALLCODE"
         self.length()
         self.offset()
         if data:
@@ -270,18 +285,20 @@ class Code:
         """Push the address of a new contract, or 0."""
         init = initcode(self.rng, self.world, self.level + 1)
         at = self.blob(init)
-        two = self.rng.random() < 0.5
+        two = self.rng.random() < 0.5 and "CREATE2" in self.rules["opcodes"]
         if two:
             self.push(self.rng.choice((0, 0, 1, self.number())))
-        self.push(len(init) if self.rng.random() < 0.98 else MAX_INIT + self.rng.randrange(2))
+        self.push(len(init) if self.rng.random() < 0.98 else self.rng.choice(self.rules["initCode"]))
         self.push(at)
         self.value()
         self.op("CREATE2" if two else "CREATE", 4 if two else 3, 1)
 
     def statement(self, depth=0):
         """Something that leaves the stack as it was."""
-        pick = self.rng.random()
         self.left -= 1
+        if self.rules["stateGas"] and self.rng.random() < 0.12:
+            return self.deep() if self.rng.random() < 0.4 or self.world["quiet"] else self.borrow()
+        pick = self.rng.random()
         if pick < 0.14 and not self.world["quiet"]:
             self.push(self.rng.choice((0, 0, 1, 2, self.number()))) if self.rng.random() < 0.7 else self.word()
             self.slot()
@@ -409,6 +426,38 @@ class Code:
                 self.op("POP", 1)
                 count -= 1
 
+    def deep(self):
+        """The EIP-8024 opcodes on more words than SWAP16 reaches, mostly with an operand that is allowed and in reach."""
+        count = self.rng.choice((17, 18, 20, 31, 40, self.rng.randint(18, 236)))
+        for n in range(count):
+            self.push(n + 1)
+        for _ in range(self.rng.randint(1, 4)):
+            name, pick = self.rng.choice(("DUPN", "SWAPN", "EXCHANGE")), self.rng.random()
+            self.op(name)
+            self.height += name == "DUPN"
+            allowed = [byte for byte in range(256) if 0 < deepest(name, byte) < count]
+            self.bytes.append(self.rng.choice(allowed) if allowed and pick < 0.97 else self.rng.randrange(256))
+            count += name == "DUPN"
+        # The order of the words shows in the result.
+        for _ in range(count - 1):
+            self.op("SUB", 2, 1)
+        self.keep()
+
+    def borrow(self):
+        """Pay for a slot, let another contract that shares the storage run, and empty the slot, so that a refill crosses frames."""
+        slot, later = self.rng.choice(SLOTS), CONTRACTS[self.level + 1:]
+        self.push(1)
+        self.push(slot)
+        self.op("SSTORE", 2)
+        if later and self.world["calls"] > 0:
+            self.world["calls"] -= 1
+            self.call("DELEGATECALL", int.from_bytes(self.rng.choice(later), "big"))
+            self.keep()
+        if self.rng.random() < 0.6:
+            self.push(0)
+            self.push(slot)
+            self.op("SSTORE", 2)
+
     def block(self, depth):
         for _ in range(self.rng.randint(0, 3)):
             if self.left > 0:
@@ -473,10 +522,16 @@ def initcode(rng, world, level):
         code.statement()
     if pick < 0.12:
         # The largest runtime code, or one byte more.
-        code.push(24576 + rng.randrange(2))
+        code.push(rng.choice(world["rules"]["code"]))
         code.push(0)
     else:
         runtime = rng.choice((b"", b"\xef", b"\0", None, None, None, None, None))
+        if world["rules"]["stateGas"] and rng.random() < 0.3:
+            # A contract that ends in the transaction that made it.
+            gone = Code(rng, world, level + 1, 0)
+            gone.account()
+            gone.op("SELFDESTRUCT", 1)
+            runtime = gone.finish()
         if runtime is None:
             runtime = program(rng, world, level + 1, rng.randint(1, 5))
         at = code.blob(runtime)
@@ -486,12 +541,12 @@ def initcode(rng, world, level):
     return code.finish()
 
 
-def damage(rng, code):
+def damage(rng, code, opcodes):
     """Replace, insert, remove or repeat a few bytes."""
     code = bytearray(code)
     for _ in range(rng.randint(1, 3)):
         at, pick = rng.randrange(len(code) + 1), rng.randrange(4)
-        code[at:at + (pick != 1)] = b"" if pick == 2 else code[at:at + 1] * 2 if pick == 3 else bytes([rng.choice(list(OP.values()))])
+        code[at:at + (pick != 1)] = b"" if pick == 2 else code[at:at + 1] * 2 if pick == 3 else bytes([rng.choice(list(opcodes.values()))])
     return bytes(code)
 
 
@@ -504,8 +559,13 @@ def storage(rng):
     return {slot: rng.choice((1, 2, 5, rng.getrandbits(256) | 1)) for slot in SLOTS if rng.random() < 0.35}
 
 
-def intrinsic(tx):
-    """Osaka intrinsic gas and the EIP-7623 floor."""
+def intrinsic(tx, fork="Osaka"):
+    """The gas before the first instruction, and the least that a transaction pays."""
+    return FORKS[fork]["intrinsic"](tx)
+
+
+def prague_gas(tx):
+    """From Prague on, with the EIP-7623 floor."""
     data = bytes.fromhex(tx["data"][2:])
     zeros = data.count(0)
     tokens = zeros + 4 * (len(data) - zeros)
@@ -514,6 +574,18 @@ def intrinsic(tx):
     if tx["to"] == "0x":
         gas += 32000 + 2 * ((len(data) + 31) // 32)
     return gas, 21000 + 10 * tokens
+
+
+def amsterdam_gas(tx):
+    """EIP-2780, 7976, 7981 and 8037. State gas comes later, and depends on the state."""
+    data = bytes.fromhex(tx["data"][2:])
+    zeros, lists = data.count(0), [len(slots) for _, slots in tx.get("accessList", ())]
+    creates, own = tx["to"] == "0x", tx["to"] == hexed(address(tx["key"]))
+    base = 12000 + (12000 if creates else 0 if own else 9000 if tx["value"] else 3000)
+    listed = 64 * sum(20 + 32 * n for n in lists)
+    gas = base + 4 * zeros + 16 * (len(data) - zeros) + 7816 * len(tx.get("authorizationList", ()))
+    gas += listed + sum(2900 + 2000 * n for n in lists) + (2 * ((len(data) + 31) // 32) if creates else 0)
+    return gas, base + 64 * len(data) + listed
 
 
 def cost(tx):
@@ -557,20 +629,23 @@ def fault_nonce_max(rng, case, sender):
 
 
 def fault_gas_low(rng, case, sender):
-    case["tx"]["gasLimit"] = max(intrinsic(case["tx"])) - rng.choice((1, 1, 500, 21000))
+    case["tx"]["gasLimit"] = max(intrinsic(case["tx"], case["fork"])) - rng.choice((1, 1, 500, 21000))
 
 
 def fault_floor(rng, case, sender):
     tx = case["tx"]
     tx["data"] = "0x" + "11" * 1500
-    low, floor = intrinsic(tx)
+    low, floor = intrinsic(tx, case["fork"])
     if low >= floor:
         return False
     tx["gasLimit"] = rng.choice((low, floor - 1))
 
 
 def fault_gas_cap(rng, case, sender):
-    case["tx"]["gasLimit"] = FORKS[case["fork"]]["gasCap"] + 1
+    rules = FORKS[case["fork"]]
+    case["tx"]["gasLimit"] = rules["gasCap"] + 1
+    if rules["stateGas"]:
+        case["env"]["currentGasLimit"] = quantity(rules["gasCap"] + rng.choice((0, 1)))
 
 
 def fault_block_gas(rng, case, sender):
@@ -618,7 +693,8 @@ def fault_init_size(rng, case, sender):
     tx = case["tx"]
     if tx["type"] > 2:
         return False
-    tx |= {"to": "0x", "data": "0x" + "00" * (MAX_INIT + 1), "gasLimit": 1 << 20}
+    tx |= {"to": "0x", "data": "0x" + "00" * max(FORKS[case["fork"]]["initCode"])}
+    tx["gasLimit"] = max(1 << 20, *intrinsic(tx, case["fork"]))
 
 
 def fault_target(rng, case, sender):
@@ -659,6 +735,34 @@ def fault_bytes(rng, case, sender):
 FAULTS = [f for name, f in list(globals().items()) if name.startswith("fault_")]
 
 
+def past_the_budget(rng, case, sender):
+    """Calldata that costs more ordinary gas than one transaction may spend, although the gas limit allows it."""
+    tx, rules = case["tx"], FORKS[case["fork"]]
+    if tx["to"] == "0x" or rng.random() < 0.7:
+        return False
+    tx["data"] = "0x" + "00" * (rules["budget"] // 64)
+    tx["gasLimit"] = max(intrinsic(tx, case["fork"])) + rng.choice((0, 10 ** 6))
+    case["env"]["currentGasLimit"] = quantity(120_000_000)
+
+
+# Everything that depends on the fork. A new one needs an entry here, a blob schedule and a name in eels.py, and engines that accept it.
+#   lastType   the highest transaction type
+#   blobs      the most in one transaction, or in a block before that limit
+#   gasCap     the highest gas limit
+#   budget     the most ordinary gas in a transaction
+#   stateGas   whether EIP-8037 holds: a gas limit above the budget is a reserve for state
+#   code       sizes at and around the limit for a new contract, and initCode the same for its init code
+#   lacks      the block's fields that the fork does not have
+OSAKA = {"opcodes": OP, "precompiles": [*range(1, 18), 0x100], "lastType": 4, "blobs": 6, "gasCap": 1 << 24, "budget": 1 << 24,
+         "code": (24576, 24577), "initCode": (49152, 49153), "lacks": ("slotNumber",), "intrinsic": prague_gas, "faults": FAULTS, "stateGas": False}
+FORKS = {
+    "Osaka": OSAKA,
+    "Amsterdam": OSAKA | {
+        "stateGas": True, "opcodes": OP | {"SLOTNUM": 0x4b, "DUPN": 0xe6, "SWAPN": 0xe7, "EXCHANGE": 0xe8}, "gasCap": (1 << 32) - 1, "lacks": (),
+        "code": (300, 5000, 24577, 65536, 65537), "initCode": (49153, 131072, 131073), "intrinsic": amsterdam_gas, "faults": [*FAULTS, past_the_budget]},
+}
+
+
 def world_for(rng, number):
     recursive = rng.random() < 0.12
     known = [EOA, ABSENT, MINER, *(address(n) for n in range(1, 6)), created(address(1), 0), *(created(c, 1) for c in CONTRACTS)]
@@ -669,7 +773,7 @@ def world_for(rng, number):
 def make(seed, index, fork="Osaka"):
     rng, rules = random.Random(f"{seed}:{index}"), FORKS[fork]
     number = rng.choice((1, 300, 1000))
-    world = world_for(rng, number)
+    world = world_for(rng, number) | {"rules": rules}
     # A recursive or repeated call to a precompile costs the bridge one engine run each.
     world["precompiles"] = [4] if world["recursive"] else rules["precompiles"]
     base = rng.choice((7, 7, 1000, 1))
@@ -677,14 +781,18 @@ def make(seed, index, fork="Osaka"):
            "currentGasLimit": quantity(rng.choice((60_000_000, 1 << 24, 120_000_000))), "currentNumber": quantity(number),
            "currentTimestamp": quantity(rng.choice((1000, 1_800_000_000))), "currentRandom": hexed(rng.randbytes(32)),
            "currentDifficulty": "0x00", "currentBaseFee": quantity(base),
-           "currentExcessBlobGas": quantity(rng.choice((0, 0, BLOB_GAS, 10_000_000, 50_000_000))), **rules["env"]}
+           "currentExcessBlobGas": quantity(rng.choice((0, 0, BLOB_GAS, 10_000_000, 50_000_000)))}
+    # Zero to eight bytes.
+    seen = bytes.fromhex(env["currentRandom"][2:])
+    env["slotNumber"] = quantity(int.from_bytes(seen[1:1 + seen[0] % 9], "big"))
+    env = {name: value for name, value in env.items() if name not in rules["lacks"]}
     pre = {}
     for level, at in enumerate(CONTRACTS):
         # The first contract is the usual target, so it does the most.
         world |= {"calls": rng.randint(1, 3) + 2 * (not level), "creates": rng.choice((0, 0, 1, 2)), "quiet": rng.random() < (0.2 if level else 0.05)}
         code = program(rng, world, level, rng.randint(2, 12) if level else rng.randint(4, 24))
         if rng.random() < 0.12:
-            code = damage(rng, code)
+            code = damage(rng, code, rules["opcodes"])
         elif rng.random() < 0.02:
             code = rng.randbytes(rng.randint(1, 60))
         pre[hexed(at)] = account(rng.choice((1, 1, 1, 2, 127, 128, U64 - 1, U64)), rng.choice((0, 5, 10 ** 6)), code, storage(rng))
@@ -703,7 +811,7 @@ def make(seed, index, fork="Osaka"):
         at = rng.choice((created(address(1), nonce), created(CONTRACTS[0], int(pre[hexed(CONTRACTS[0])]["nonce"], 16))))
         pre[hexed(at)] = rng.choice((account(0, 3), account(1, 0), account(1, 0, b"\0"), account(0, 1, b"", {1: 1})))
 
-    kind = rng.choice((0, 1, 2, 2, 3, 4, 4))
+    kind = rng.choice([n for n in (0, 1, 2, 2, 3, 4, 4) if n <= rules["lastType"]])
     pick = rng.random()
     to = rng.choice((CONTRACTS[0],) * 8 + (CONTRACTS[1],) * 2) if pick < 0.75 else rng.choice(
         (EOA, ABSENT, MINER, address(1), address(2), address(2), address(3), rng.choice(rules["precompiles"]).to_bytes(20, "big")))
@@ -712,6 +820,8 @@ def make(seed, index, fork="Osaka"):
         to = b""
         world |= {"calls": 2, "creates": 1, "quiet": False}
         data = initcode(rng, world, 0)
+        if rules["stateGas"] and rng.random() < 0.02:
+            data = data.ljust(rng.choice((49153, 131072)), b"\0")
     elif int.from_bytes(to, "big") in rules["precompiles"]:
         data = rng.choice([v[2] for v in vectors() if v[0] == int.from_bytes(to, "big")])
     tx = {"type": kind, "key": 1, "chainId": 1, "nonce": nonce, "gasLimit": 0, "to": hexed(to),
@@ -731,10 +841,22 @@ def make(seed, index, fork="Osaka"):
         tx["authorizationList"] = []
         for _ in range(rng.choice((1, 1, 2, 3, 5))):
             tx["authorizationList"].append(authorization(rng, pre, tx))
-    least = max(intrinsic(tx))
+    least = max(intrinsic(tx, fork))
     # Mostly enough. `edges` in fuzz.py runs a share of the cases again with less.
-    tx["gasLimit"] = min(rules["gasCap"], least + rng.choice((rng.choice((0, 1, 2300, 2301)), rng.randrange(3000), rng.randrange(100_000), 500_000, 1_000_000, 1_000_000,
-                                                              2_000_000, 2_000_000, 3_000_000, 5_000_000, rules["gasCap"])))
+    tx["gasLimit"] = min(rules["budget"], least + rng.choice((rng.choice((0, 1, 2300, 2301)), rng.randrange(3000), rng.randrange(100_000), 500_000, 1_000_000, 1_000_000,
+                                                              2_000_000, 2_000_000, 3_000_000, 5_000_000, rules["budget"])))
+    if rules["stateGas"] and kind == 4 and rng.random() < 0.3:
+        # Around the end of the delegations. One costs 227,790 for a new account and 44,190 for an old one that had none.
+        tx["gasLimit"] = least + sum(rng.choice((0, 44_190, 227_790)) for _ in tx["authorizationList"]) + rng.choice((0, 183_600)) + rng.randrange(6000)
+    elif rules["stateGas"] and rng.random() < 0.35:
+        # A reserve, around the price of a slot, an account and a delegation, for a few of them, or for the largest contract.
+        price = rng.choice((97920, 183600, 218790))
+        tx["gasLimit"] = rules["budget"] + rng.choice((0, 1, price - 1, price, price + 1, rng.randrange(400_000), rng.randrange(2_000_000),
+                                                       2_000_000, 110_000_000, rules["gasCap"] - rules["budget"]))
+        if to == b"" and rng.random() < 0.2:
+            # Only the largest contract that this can pay for: PUSH3 size, PUSH0, RETURN.
+            tx |= {"data": "0x62" + rng.choice(rules["code"]).to_bytes(3, "big").hex() + "5ff3", "gasLimit": rules["budget"] + rng.choice((0, 5_000_000, 110_000_000))}
+        env["currentGasLimit"] = quantity(max(int(env["currentGasLimit"], 16), tx["gasLimit"]))
     sender = account(nonce, rng.choice((10 ** 20, 10 ** 20, 10 ** 20, cost(tx))))
     if rng.random() < 0.08:
         sender["code"] = hexed(b"\xef\x01\0" + rng.choice(CONTRACTS))
@@ -742,7 +864,7 @@ def make(seed, index, fork="Osaka"):
     case = {"id": f"{seed}:{index}", "fork": fork, "env": env, "pre": pre, "tx": tx}
     if rng.random() < 0.13:
         for _ in range(rng.choice((1, 1, 1, 1, 2))):
-            while rng.choice(FAULTS)(rng, case, sender) is False:
+            while rng.choice(rules["faults"])(rng, case, sender) is False:
                 pass
     return case
 

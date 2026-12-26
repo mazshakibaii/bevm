@@ -118,8 +118,12 @@ def cause(engines, case, detail):
 
 def edges(rng, case, reply):
     """The same transaction with a gas limit around or below what it used."""
-    used, least = reply["gasUsed"], max(generate.intrinsic(case["tx"]))
+    used, least = reply["gasUsed"], max(generate.intrinsic(case["tx"], case["fork"]))
     limit = rng.choice((used, used - 1, used + 1, rng.randint(least, max(used, least)), rng.randint(least, max(used, least))))
+    budget = generate.FORKS[case["fork"]]["budget"]
+    if case["tx"]["gasLimit"] > budget and rng.random() < 0.5:
+        # Keep a reserve, but a smaller one.
+        limit = rng.randint(budget, min(case["tx"]["gasLimit"], budget + used))
     return {**case, "id": case["id"] + ":gas", "tx": {**case["tx"], "gasLimit": max(limit, least)}}
 
 
