@@ -1,6 +1,6 @@
 # ADR 0010 · A frame carries two gas budgets
 
-26 December 2026, for #91. It builds on [ADR 0009](0009-fork-in-the-environment.md) and is part of Amsterdam (#84).
+26 December 2026, for #91 and #92. It builds on [ADR 0009](0009-fork-in-the-environment.md) and is part of Amsterdam (#84).
 
 ## Context
 
@@ -18,6 +18,8 @@ The hard part is what comes back. A slot that is emptied again returns its state
 - **What a transaction pays before its first instruction has its own checkpoint** in [tx_transition.blood](../../core/bevm/tx_transition.blood): delegations, the account of the target, and access to a delegate. Running out there undoes the delegations. A frame that fails later keeps them and their price.
 - **`Receipt` reports three sums.** `gas_used` is what the sender pays. `execution_gas` and `state_gas` are what the transaction adds to each budget of its block, before refunds (EIP-7778).
 - **Prices are chosen where they are charged**, by the frame's `fork`, as ADR 0009 decided. The refund counter for ordinary gas is still the one in `State`.
+
+ETH transfers write their log (EIP-7708) in the function that moves the ETH, inside the callee's checkpoint, so a failure takes both back.
 
 ## Consequences
 

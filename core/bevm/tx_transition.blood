@@ -101,7 +101,7 @@ priv fn txt_run(
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
-    clear_destroyed(mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+    clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
     txt_clear_empty(mut s, tx.sender)?
     txt_clear_empty(mut s, env.beneficiary)?
     // A created account has nonce 1. A collision or a failure leaves the account as it was.
@@ -194,6 +194,7 @@ priv fn txt_frame(
 ) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
+    log_transfer(env.fork, tx.sender, to, tx.value, mut s)
     // The address in the transaction, not one that EIP-7702 delegates to.
     if is_precompile(env.fork, to) {
         let state_gas = f.state_gas

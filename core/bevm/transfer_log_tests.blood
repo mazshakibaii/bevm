@@ -1,0 +1,151 @@
+/// EIP-7708 and EIP-8246 on Amsterdam: a log for each transfer of ETH, and accounts that keep their balance when they are deleted.
+namespace bevm
+
+/// The topic is keccak256("Transfer(address,address,uint256)"), as every ERC-20 token publishes it.
+priv fn tl_is(log: Log, from: Word, to: Word, value: u8) -> bool {
+    let topic = crt_word("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
+    log.address == crt_word("fffffffffffffffffffffffffffffffffffffffe")
+        && log.topics == [topic, from, to] && log.data == nc_word(value)
+}
+
+/// 0xaa has 10 and runs `code`, with state gas for a few accounts.
+priv fn tl_run(code: [u8], mut s: State) -> Outcome { sg_run(code, 300000, 1000000, mut s) }
+
+/// LOG0 without data.
+priv const TL_MARK: [u8; 3] = [0x5f, 0x5f, 0xa0]
+
+test "a call with value logs the transfer before anything the callee logs" {
+    let s = sd_state([])
+    cl_account(mut s, 0xbb, 0, TL_MARK)
+    assert tl_run(hx_join(sg_call(0xf1, 0xbb, 3), TL_MARK), mut s).halt == Halt.Stop
+    assert s.logs.len() == 3 && tl_is(s.logs[0], Word.of(0xaa), Word.of(0xbb), 3)
+    assert s.logs[1].address == Word.of(0xbb) && s.logs[2].address == Word.of(0xaa)
+}
+
+test "only ETH that reaches another account is logged" {
+    // To itself, nothing, more than the balance, and borrowed code.
+    for case in [(0xf1u8, 0xaau8, 3u8), (0xf1, 0xbb, 0), (0xf1, 0xbb, 11), (0xf2, 0xbb, 3), (0xf4, 0xbb, 0), (0xfa, 0xbb, 0)] {
+        let (op, to, value) = case
+        let s = sd_state([])
+        cl_account(mut s, 0xbb, 1, [])
+        assert tl_run(sg_call(op, to, value), mut s).halt == Halt.Stop
+        assert s.logs.is_empty()
+    }
+}
+
+test "a failed callee leaves no log" {
+    for code in [SG_REVERT.to_vec(), [0xfe]] {
+        let s = sd_state([])
+        cl_account(mut s, 0xbb, 0, code)
+        cl_account(mut s, 0xcc, 0, [0x00])
+        // The first call works and the second fails.
+        assert tl_run(hx_join(sg_call(0xf1, 0xcc, 4), sg_call(0xf1, 0xbb, 3)), mut s).halt == Halt.Stop
+        assert s.logs.len() == 1 && tl_is(s.logs[0], Word.of(0xaa), Word.of(0xcc), 4) && cl_balance(s, 0xaa) == 6
+    }
+    // The caller's own failure takes back the log of a callee that worked.
+    let s = sd_state([])
+    cl_account(mut s, 0xbb, 1, [])
+    cl_account(mut s, 0xcc, 5, hx_join(sg_call(0xf1, 0xbb, 3), SG_REVERT))
+    assert tl_run(sg_call(0xf1, 0xcc, 0), mut s).halt == Halt.Stop && s.logs.is_empty()
+}
+
+test "a creation logs the value it starts with" {
+    for case in [(CO_DEPLOY, 1u64), (CO_REVERT, 0)] {
+        let (init, count) = case
+        let s = co_state(CO_ME)
+        assert sg_create(init, 4, 200000, mut s).halt == Halt.Return
+        assert s.logs.len() == count
+        for log in s.logs { assert tl_is(log, CO_ME, CO_SECOND, 4) }
+    }
+}
+
+test "selfdestruct logs what it sends to another account" {
+    let s = sd_state([])
+    assert tl_run(SD_TO_BB, mut s).halt == Halt.Stop
+    assert s.logs.len() == 1 && tl_is(s.logs[0], Word.of(0xaa), Word.of(0xbb), 10)
+    let own = sd_state([])
+    assert tl_run(SD_TO_SELF, mut own).halt == Halt.Stop && own.logs.is_empty() && cl_balance(own, 0xaa) == 10
+}
+
+/// The logs of a transaction to `to` with `value`. The target runs `code`.
+priv fn tl_logs(to: u64, value: u64, code: [u8], success: bool, fork: Fork) -> Vec<Log> fails { TxUnsupported } {
+    let s = ta_state(code)
+    let env = ta_env()
+    env.fork = fork
+    let r = tx_transition(txt_tx(to, 300000, value), txt_plan(21000, 21000), mut env, mut s)?
+    assert r.success == success
+    move r.logs
+}
+
+test "a transaction logs its value first" {
+    let logs = tl_logs(TXT_TARGET, 3, TL_MARK, true, .Amsterdam)?
+    assert logs.len() == 2 && tl_is(logs[0], Word.of(TXT_SENDER), Word.of(TXT_TARGET), 3) && logs[1].topics.is_empty()
+    assert tl_logs(TXT_TARGET, 3, TL_MARK, true, .Osaka)?.len() == 1
+    assert tl_logs(TXT_TARGET, 0, TL_MARK, true, .Amsterdam)?.len() == 1
+    assert tl_logs(TXT_TARGET, 3, SG_REVERT, false, .Amsterdam)?.is_empty()
+    assert tl_logs(TXT_SENDER, 3, [], true, .Amsterdam)?.is_empty()
+    // No code, and a creation.
+    let plain = tl_logs(0xdd, 3, [], true, .Amsterdam)?
+    assert plain.len() == 1 && tl_is(plain[0], Word.of(TXT_SENDER), Word.of(0xdd), 3)
+    let s = ta_state([])
+    let env = ta_env()
+    let r = tx_transition(txt_creation(300000, 5, [0x00]), txt_plan(30000, 30000), mut env, mut s)?
+    assert r.logs.len() == 1 && tl_is(r.logs[0], Word.of(TXT_SENDER), crt_word(TXT_CREATED), 5)
+}
+
+test "value to a precompile is logged" {
+    // From a transaction. Its new account leaves 95400 of the 279000.
+    let s = ta_state([])
+    let env = ta_env()
+    let native = nc_answer(4, 95400, [], .Done { gas_used: 15, output: [] })
+    let r = tx_transition_with(txt_tx(4, 300000, 3), txt_plan(21000, 21000), mut env, mut native, mut s)?
+    assert r.success && r.logs.len() == 1 && tl_is(r.logs[0], Word.of(TXT_SENDER), Word.of(4), 3)
+    // From a contract, once for a precompile that works and not at all for one that fails.
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 4, 1, 0, 0, 0)
+    for halted in [true, false] {
+        let t = sd_state([])
+        let answers = nc_answer(4, 67835, [], if halted { .Halted } else { .Done { gas_used: 15, output: [] } })
+        let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+        assert execute_calls_with(Frame.new(300000), .Amsterdam, code, ctx, env_at(10, []), mut answers, mut t).halt == Halt.Stop
+        assert t.logs.len() == (if halted { 0 } else { 1 })
+        for log in t.logs { assert tl_is(log, Word.of(0xaa), Word.of(4), 1) }
+    }
+}
+
+test "an account that is created and destroyed keeps its balance and nothing else" {
+    // Store 1 in slot 0 and destroy itself in favour of itself. 12105 + 2 + 5000 and 97920.
+    let init = hx_join(SG_SET, SD_TO_SELF)
+    let s = ta_state([])
+    let before = ta_run(txt_creation(400000, 5, init.clone()), 30000, true, mut s)?
+    assert before == [328627, 47107, 281520]
+    assert txt_deployed(s, 0, 5, [])
+    assert (s.slot(StorageKey { address: crt_word(TXT_CREATED), slot: Word.of(0) })?).current == Word.of(0)
+    // Without a balance nothing is left of it.
+    let t = ta_state([])
+    assert ta_run(txt_creation(400000, 0, init.clone()), 30000, true, mut t)? == before
+    assert (t.account(crt_word(TXT_CREATED))?).is_none()
+    // Osaka burns it.
+    let env = txt_env(TXT_BENEFICIARY)
+    let o = ta_state([])
+    assert (tx_transition(txt_creation(400000, 5, move init), txt_plan(53000, 21000), mut env, mut o)?).success
+    assert (o.account(crt_word(TXT_CREATED))?).is_none()
+}
+
+test "a destroyed account keeps what arrives after its selfdestruct" {
+    // The creator makes an account that sends its 4 to 0xbb, and then calls it with 2 more.
+    let s = co_state(CO_ME)
+    let code = co_code(0xf0, SD_TO_BB, 4)
+    code.truncate(code.len() - 10)
+    // Keep the address, then CALL it: 4 empty ranges, value 2, the address and all gas.
+    cl_then(mut code, [0x5f, 0x5f, 0x5f, 0x5f, 0x60, 2, 0x85, 0x5a, 0xf1])
+    let f = Frame.new(300000)
+    f.state_gas = StateGas.of(1000000)
+    assert execute_calls(move f, .Amsterdam, code, co_ctx(CO_ME, false), hx_env(1000), mut s).halt == Halt.Stop
+    assert s.logs.len() == 3 && tl_is(s.logs[0], CO_ME, CO_SECOND, 4)
+    assert tl_is(s.logs[1], CO_SECOND, Word.of(0xbb), 4) && tl_is(s.logs[2], CO_ME, CO_SECOND, 2)
+    clear_destroyed(.Amsterdam, mut s)?
+    assert co_account(s, CO_SECOND) == [0, 2, 0]
+    clear_destroyed(.Osaka, mut s)?
+    assert co_account(s, CO_SECOND) == [999, 999, 999]
+}

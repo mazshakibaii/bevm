@@ -75,7 +75,7 @@ test "an account from before the transaction survives selfdestruct" {
     s.load_slot(key, Word.of(9))
     // 2 + 5000 + 2600. A beneficiary with code is not empty.
     assert cl_run(SD_TO_SELF, 7602, mut s).halt == Halt.Stop
-    clear_destroyed(mut s)?
+    clear_destroyed(.Osaka, mut s)?
     let found = s.account(Word.of(0xaa))?
     assert found is .Some(account) && account.balance == Word.of(10) && account.code == SD_TO_SELF
     assert (s.slot(key)?).current == Word.of(9)
@@ -104,7 +104,7 @@ test "deletion clears a created account and all its slots and can be undone" {
     let mark = s.checkpoint()
     // Value that arrives after SELFDESTRUCT is lost too.
     cl_account(mut s, 0xaa, 3, SD_TO_BB)
-    clear_destroyed(mut s)?
+    clear_destroyed(.Osaka, mut s)?
     assert (s.account(Word.of(0xaa))?).is_none()
     assert (s.slot(first)?).current == Word.of(0) && (s.slot(second)?).current == Word.of(0)
     assert cl_balance(s, 0xbb) == 11 && (s.slot(other)?).current == Word.of(7)
