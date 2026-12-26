@@ -163,7 +163,7 @@ A block starts and ends with calls that no transaction pays for, such as storing
 | `Ran` with `success` false | The code failed, and the state is unchanged | The same |
 | `Ran` with `success` true | The changes are in the state | `output` holds the requests of EIP-7002 and EIP-7251 |
 
-The receipt's `gas_used` doesn't count towards the block, and its logs belong in no receipt.
+The receipt's `gas_used` doesn't count towards the block, and its logs belong in no receipt. A system contract that passes more than 16,777,216 gas to a precompile gives `TxUnsupported`. The contracts that Ethereum uses today call none.
 
 ### Block access lists
 

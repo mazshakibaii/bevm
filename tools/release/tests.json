@@ -4,6 +4,8 @@
   "test_deployment.SignedCreations",
   "test_execution_gate.ExecutionGate",
   "test_frames.Engines",
+  "test_fuzz.Real",
+  "test_fuzz.Tool",
   "test_precompile_bridge.Real",
   "test_precompile_bridge.RealEngine",
   "test_rejection_order.RejectionOrder",

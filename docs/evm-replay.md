@@ -48,4 +48,4 @@ A rerun verifies finished parts, keeps them and builds what is missing. If a par
 - A `stateenv` or `txenv` from before the hashes is refused. Move both away and rerun. With a filled uv cache that takes seconds.
 - `txenv` leaves out `coincurve`, which only the vector generators need.
 - Rust binaries embed build paths. Their hashes can differ between directories.
-- Preparing proves the inputs, not the engine. The replay and the [corpus scoring](../adapters/state/README.md) do that.
+- Preparing proves the inputs, not the engine. The replay and the [corpus scoring](../adapters/state/README.md) do that. To compare BEVM and REVM on transactions that no fixture holds, see [generated transactions](../adapters/fuzz/README.md).

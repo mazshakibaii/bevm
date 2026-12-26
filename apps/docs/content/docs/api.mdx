@@ -77,7 +77,7 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 | `CallContext` | `address: Word`, `caller: Word`, `value: Word`, `is_static: bool` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `Env` | `chain_id: Word`, `number: u64`, `timestamp: u64`, `beneficiary: Word`, `gas_limit: u64`, `base_fee: Word`, `prevrandao: Word`, `blob_base_fee: Word`, `hashes: Vec<BlockHash>`, `origin: Word`, `gas_price: Word`, `blob_hashes: Vec<Word>`, `slot_number: u64 = 0` (newer than v0.1.1), `fork: Fork = .Osaka` (newer than v0.1.1) | <Src path="core/bevm/env.blood">`env.blood`</Src> |
 | `BlockHash` | `number: u64`, `hash: Word` | <Src path="core/bevm/env.blood">`env.blood`</Src> |
-| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64` | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
+| `CallRequest` | `op: u8`, `gas: u64`, `target: Word`, `code_address: Word`, `value: Word`, `input_at: u64`, `input_size: u64`, `output_at: u64`, `output_size: u64`, `creates: bool` (newer than v0.1.1) | <Src path="core/bevm/call_request.blood">`call_request.blood`</Src> |
 
 `Word.of(d: u64) -> Word` makes a word from its low limb. `Word.push_to(w: Word, mut out: Vec<u8>)` appends the 32 big-endian bytes.
 

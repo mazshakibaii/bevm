@@ -46,7 +46,7 @@ The unsupported case is `test_high_gas_price_paris`: its gas price exceeds alloy
 
 ## Limits
 
-- REVM's collision check reads nonce and code but not storage (EIP-7610). Creating at an address that has only storage succeeds here and clears that storage. The adapter leaves this alone. Treat a difference there as a REVM divergence.
+- REVM's collision check reads nonce and code but not storage (EIP-7610). Creating at an address that has only storage succeeds here and clears that storage. The adapter leaves this alone. The pinned EELS does the same, so a difference there is one between the EIP and both of them. See the [generated transactions](../../../evidence/engine-fuzz/report.md).
 - There are no system calls, withdrawals, requests or block-level checks. One line is one transaction in isolation.
 - The blob limits and fee fraction are the fork's own. The blob-parameter forks between Osaka and Amsterdam are not modelled.
 - REVM v120 has no limit of 4,294,967,295 on an Amsterdam transaction's gas (EIP-8037). The [Amsterdam score](../../../evidence/amsterdam-corpus/report.md) lists the 5 cases it accepts wrongly.
