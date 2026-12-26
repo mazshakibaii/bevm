@@ -45,6 +45,8 @@ The optional [standalone program](/standalone) has its own check, `bash tools/re
 | Blood tests of the joined package | 391 passed |
 | Planted faults | 4 of 4 caught |
 
+Since then the check also replays Amsterdam and the 13 forks before Osaka. See [what isn't covered](#not-covered) for their totals.
+
 The corpus and control runs used an empty environment. A system call trace showed no child process and no network call. Python and Rust served only the tests.
 
 The state tests use chain 1 only. Other chain IDs rest on worked values, with no second engine. The EELS fixtures and published vectors check the linked libraries.

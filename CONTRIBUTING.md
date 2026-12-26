@@ -12,7 +12,7 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 | `core/`, `adapters/`, `tools/` or `tests/`, before a review | `bash tools/release/verify.sh NEW_DIR` on a clean commit | About 3 minutes once prepared |
 | `standalone/` or the engine, before a review | Also `bash tools/release/standalone.sh NEW_DIR --prepared "$S"` on a clean commit | See the [guide](docs/standalone.md#test) |
 
-`bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes about two minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
+`bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes four to five minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
 `blood lint` warns about a public function that only tests use if its package has an `entry`. Libraries such as `core/bevm` and `core/eth_tx` have none, so look for those functions yourself.
 

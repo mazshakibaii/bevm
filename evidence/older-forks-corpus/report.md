@@ -80,7 +80,7 @@ Measured with other jobs running on 4 CPUs, so the wall times are upper bounds.
 | Disk | 562 MB: Prague 236, Cancun 191, the other 11 together 135 |
 | Score REVM, `--jobs 2` | Prague 308 s, Cancun 180 s, the other 11 together 383 s |
 
-`tools/evm/prepare.sh` freezes them only with `--older`. CI doesn't use it.
+`tools/evm/prepare.sh` freezes them. It needed the option `--older` until BEVM ran these forks ([#102](../older-forks-parity/report.md)).
 
 ## Inputs and pins
 
@@ -91,7 +91,7 @@ Measured with other jobs running on 4 CPUs, so the wall times are upper bounds.
 
 ## Replay
 
-[EVM replay](../../docs/evm-replay.md) prepares `$S`. Add `--older` to `prepare.sh` for these corpora, under `$S/older`.
+[EVM replay](../../docs/evm-replay.md) prepares `$S`. These corpora are under `$S/older`.
 
 ```sh
 ROOTS="$S/stateenv/bin/python -B adapters/state/roots.py"

@@ -14,7 +14,7 @@ Linux x86-64 with an x86-64-v3 CPU, and these tools.
 | uv | Installs the pinned Python wheels |
 | rustc and Cargo | 1.97.1. With rustup, `export RUSTUP_TOOLCHAIN=1.97.1` |
 | Clang and LLVM | `clang-18` and libLLVM 20.1. Ubuntu 24.04 packages `clang-18` and `libllvm20` |
-| Disk | About 4 GB |
+| Disk | About 5 GB |
 
 No credentials are needed and nothing is installed globally. arm64 is not supported here.
 
@@ -51,6 +51,7 @@ The first run downloads the EELS fixture archive, about 945 MB. Source `$S/env` 
 | `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked` against REVM v120 at `6b2e655b` |
 | `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against recorded digests |
 | `amsterdam` | The full Amsterdam corpus, checked against recorded digests |
+| `older` | The corpora of the 13 forks from Frontier to Prague, checked against recorded digests. Only the [standalone program](/standalone) replays them |
 
 A rerun verifies finished parts, keeps them and builds what is missing. If a part differs from its pin, the script exits 2 and leaves it alone. Inspect that part, move it away and rerun.
 

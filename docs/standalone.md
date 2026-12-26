@@ -105,7 +105,7 @@ On a clean commit, with the [prepared environment](evm-replay.md) in `$S` and `s
 bash tools/release/standalone.sh ../standalone-verified --prepared "$S"
 ```
 
-It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores all 14,664 Osaka and 16,907 Amsterdam state cases with it. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
+It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores every state case of the 15 forks from Frontier to Amsterdam with it, 83,559 in all. Only the 12 cases in [unsupported.json](../standalone/tests/unsupported.json) may be `unsupported`, and they must be. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
 
 ## Limits
 

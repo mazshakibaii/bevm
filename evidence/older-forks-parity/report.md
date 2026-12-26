@@ -90,7 +90,7 @@ The release has few tests before Cancun, so two more checks look at combinations
 
 ## Replay
 
-`prepare.sh --older` freezes the corpora, see [EVM replay](../../docs/evm-replay.md). For one fork, with a built `bevm-signed`:
+`prepare.sh` freezes the corpora, see [EVM replay](../../docs/evm-replay.md). For one fork, with a built `bevm-signed`:
 
 ```sh
 python3 -B adapters/state/corpus_score.py CORPORA/berlin --pins evidence/older-forks-corpus/berlin.json --engine ./bevm-signed \
@@ -108,4 +108,4 @@ It exits 1 where the unpublished block hash leaves one case `unsupported`. For `
 - The older `GeneralStateTests` in `ethereum/legacytests` were not run.
 - `tools/release/verify.sh` was not run.
 
-**Next decision.** Which of these corpora the release checks should run.
+**Release checks.** `standalone.sh` now replays all 13 with `bevm-signed`. `bevm-tx` shares the engine and stays out, because it takes three times as long.
