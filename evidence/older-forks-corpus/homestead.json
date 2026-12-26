@@ -1,0 +1,70 @@
+{
+ "archive": {
+  "bytes": 944748649,
+  "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24"
+ },
+ "totals": {
+  "fixtures": 883,
+  "files": 51,
+  "variants": 883,
+  "accepted": 872,
+  "invalid": 11,
+  "unsupportedFixtures": 0,
+  "unsupportedVariants": 0
+ },
+ "sha256": {
+  "inputs.jsonl": "368c5f3479660bd34fafd702f062182e08fd7f8462d884e4093f01ddc065eb32",
+  "oracle.jsonl": "251b55038d385170612e3250128e282c9d763f884b88a78db6dac98dd5ebb4f1",
+  "manifest.jsonl": "06ff98dc83a59d3bd53aa1dc16a87cb787e2b978902d7b0de7d3acdc60a8f66a"
+ },
+ "unsupportedFixtures": [],
+ "revm": {
+  "selected": 883,
+  "status": {
+   "pass": 882,
+   "unsupported": 1
+  },
+  "class": {
+   "unsupported": 1
+  },
+  "expect": {
+   "accepted": {
+    "pass": 871,
+    "unsupported": 1
+   },
+   "invalid": {
+    "pass": 11
+   }
+  },
+  "resultsSha256": "b1b02235152262eb78db92050abb01efbc1f24a345755070efe09cf9b483525e",
+  "nonPasses": [
+   {
+    "key": "07ea95b223c94c7b6d956722a5c9323c6f4160975bca5e4a24d33621085e4d4d",
+    "caseId": "ba84bbf30d2cf091",
+    "status": "unsupported",
+    "class": "unsupported",
+    "actual": "hash of block 0 is not in the input",
+    "expected": null
+   }
+  ]
+ },
+ "bevmSample": {
+  "group": "frontier/validation",
+  "selected": 10,
+  "status": {
+   "unsupported": 10
+  },
+  "class": {
+   "unsupported": 10
+  },
+  "expect": {
+   "accepted": {
+    "unsupported": 1
+   },
+   "invalid": {
+    "unsupported": 9
+   }
+  },
+  "resultsSha256": "abc969508db76b4bf3ea51e1eba7024949873aad453082577b76d73de188a662"
+ }
+}
