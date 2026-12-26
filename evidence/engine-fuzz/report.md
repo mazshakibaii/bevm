@@ -1,10 +1,12 @@
-# Generated transactions through BEVM and REVM (#101)
+# Generated transactions through BEVM and REVM (#101, #109)
 
 26 December 2026 · issue #101 · base 9ab3340 · tested code aee0ae0 · seed `101`, cases 0 to 99,999
 
 **Question.** Do BEVM and pinned REVM agree on whole Osaka transactions that no fixture contains?
 
-**Answer.** On 121,495 generated transactions, **execution differs in one way only**: a creation at an address that has storage but no nonce and no code. There BEVM follows EIP-7610, and REVM and the pinned specification do not. The engines also give different reasons for refusing some transactions that have two faults. The specification sides with BEVM in 327 of those and with REVM in 58. This is a comparison on generated input, not proof of Osaka parity. [Amsterdam](#amsterdam) has 55,115 transactions of its own, with one more way: REVM accepts a gas limit that Amsterdam forbids.
+**Answer.** On 121,495 generated transactions, **execution differs in one way only**: a creation at an address that has storage but no nonce and no code. There BEVM follows EIP-7610, and REVM and the pinned specification do not. The engines also give different reasons for refusing some transactions that have two faults. The specification sides with BEVM in 327 of those and with REVM in 58. This is a comparison on generated input, not proof of Osaka parity. [Amsterdam](#amsterdam) has 55,115 transactions of its own, with one more way: REVM accepts a gas limit that Amsterdam forbids. The [older forks](#the-forks-before-osaka) have 15,662, with one more on Spurious Dragon.
+
+The counts of Osaka and Amsterdam are from before issue 109. Since its fix, [BEVM names the fault that the specification reaches first](#two-faults-after-issue-109), unless an integer is too wide for its type.
 
 ## Results
 
@@ -142,6 +144,59 @@ EELS also ran every 20th case, 2,734 transactions: 2,411 agree with BEVM, 274 re
 | Osaka's limit on code size | 2,619 | gas | 1,164 |
 | SELFDESTRUCT to itself burns the balance | 4,914 | state | 208 |
 
+## The forks before Osaka
+
+Tested code c38cdb3 · seed `110`, 1,000 cases for each fork, and 2,662 of all 13,000 again with a gas limit around or below what they used · `bevm-tx`
+
+**Answer.** No difference in an accepted transaction is against BEVM, except where it keeps EIP-7610 on purpose ([ADR 0014](../../docs/adr/0014-forks-before-osaka.md)). EELS ran **every** transaction, not only the differences.
+
+| Fork | Transactions | `agrees` | `refused` | `unnamed` | `unsupported` | Storage-only creation | Account 3 | Two names |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frontier | 1,192 | 1,015 | 146 | 8 | 17 | 0 | 0 | 6 |
+| Homestead | 1,180 | 976 | 158 | 11 | 23 | 2 | 0 | 10 |
+| TangerineWhistle | 1,201 | 1,024 | 138 | 12 | 19 | 0 | 0 | 8 |
+| SpuriousDragon | 1,203 | 1,063 | 106 | 6 | 23 | 0 | 2 | 3 |
+| Byzantium | 1,206 | 1,069 | 99 | 10 | 24 | 2 | 0 | 2 |
+| ConstantinopleFix | 1,199 | 1,080 | 89 | 6 | 24 | 0 | 0 | 0 |
+| Istanbul | 1,221 | 1,096 | 97 | 7 | 16 | 1 | 0 | 4 |
+| Berlin | 1,209 | 1,072 | 107 | 7 | 20 | 1 | 0 | 2 |
+| London | 1,195 | 1,038 | 112 | 12 | 27 | 0 | 0 | 6 |
+| Paris | 1,225 | 1,087 | 108 | 4 | 21 | 0 | 0 | 5 |
+| Shanghai | 1,222 | 1,082 | 109 | 5 | 18 | 1 | 0 | 7 |
+| Cancun | 1,194 | 1,034 | 119 | 8 | 22 | 3 | 0 | 8 |
+| Prague | 1,215 | 1,066 | 106 | 9 | 27 | 3 | 0 | 4 |
+| **All** | **15,662** | **13,702** | **1,494** | **105** | **281** | **13** | **2** | **65** |
+
+The last three columns are the 80 differences from REVM. EELS sides with REVM in the 13 creations and with BEVM in the other 67. Beyond those 13, EELS and BEVM differ in 52 names, all for an integer wider than its type.
+
+**Account 3** ([small case](cases/empty-account-3.json)). A transaction calls the empty account 3 and then fails. From Spurious Dragon an empty account is deleted once a transaction touches it. REVM deletes this one, and BEVM and EELS keep it, because `process_message_call` forgets every touched account when the transaction fails. The specification's exception for account 3 covers only a failed inner call. The generator also met this once on Berlin. No published test shows it.
+
+## Two faults, after issue 109
+
+Tested code b5deb6f · seed `109`, two faults in every transaction, EELS on every one
+
+**Answer.** BEVM names the fault that EELS reaches first on all 15 forks. The only other names are for integers wider than their type: a gas limit or nonce over 64 bits, or a gas price over 256. The decoder can't hold them, so it always names them first.
+
+| Fork | Transactions | Same name | EELS gives no name | Accepted by both | Integer too wide | Any other name |
+|---|---:|---:|---:|---:|---:|---:|
+| Osaka | 10,004 | 7,921 | 1,666 | 19 | 398 | **0** |
+| Amsterdam | 10,028 | 8,018 | 1,600 | 54 | 356 | **0** |
+| The 13 before Osaka, 1,000 cases each | 13,012 | 10,335 | 1,864 | 87 | 726 | **0** |
+
+On Osaka and Amsterdam `bevm-tx` and `bevm-signed` gave the same results. The older forks ran through `bevm-signed`. EELS gives no name when the bytes can't be decoded.
+
+**Control.** The programs from before the fix (f389512) gave another name than EELS, wide integers aside, in 108 of the first 1,000 Osaka cases, 29 on Amsterdam and 111 on Berlin. The [26 chosen transactions](../../tests/rejection_vectors.json) on 15 forks make 390 expected names. The old programs miss 98 and the new ones none. `bevm-tx` itself has the same bytes before and after, because only the decoder and what calls it changed.
+
+**The frozen corpora**, through both programs:
+
+| Corpus | Pass | SHA-256 of the rows, the same for both programs |
+|---|---:|---|
+| Osaka | 14,664 of 14,664 | `33667809a75d705a306d8e0e54021c0385088a2cfac0e00d9a2b156112642f64` |
+| Amsterdam | 16,907 of 16,907 | `38b5732792f372a356eed3b69c0183bfa426eac88b2c0c1ff64250dea80dd17d` |
+| The 13 before Osaka | 51,976 of 51,988 | Those in the [older forks' report](../older-forks-parity/report.md) |
+
+The other 12 are the `unsupported` ones of that report. The decoder also passes all 94 transaction tests with the same rows as before.
+
 ## Failures on the way
 
 - Two earlier generators ran against the same faults. Both runs were stopped at the transient storage fault, still not found after several minutes. Programs now call one contract twice and read a slot before they change it. The faults guided that change, so the table flatters the generator for these twelve.
@@ -150,6 +205,9 @@ EELS also ran every 20th case, 2,734 transactions: 2,411 agree with BEVM, 274 re
 - Cutting down the cases of cases 20,000 to 39,999 was stopped by hand, after the counts were written.
 - The first Amsterdam run crashed on a negative gas limit that the generator had made. It was fixed and started again from case 0.
 - The coverage patch and the fault for creation gas had stopped fitting the engine. Both are repaired, and tests now check that every fault changes one line.
+- Three planted faults stopped fitting again when the older forks came. All 12 Osaka faults were then found once more, at the same first cases.
+- The first trial on the older forks showed three mistakes of the tool: sender code that no older fork can have, the output of a failed frame that EELS leaves in its trace, and no name for the account 3 difference.
+- Prague's corpus through `bevm-tx` twice passed every case but exited 1, because one batch passed 130 seconds on a busy machine. With the limits of 250 and 260 seconds from the older forks' report it exits 0.
 
 ## Checks
 
@@ -163,7 +221,8 @@ EELS also ran every 20th case, 2,734 transactions: 2,411 agree with BEVM, 274 re
 ## Limits
 
 - Both engines use `revm-precompile`, so agreement on a precompile's result proves little.
-- Python recovers BEVM's senders and authorities. The in-process and standalone engines were not run.
+- Python recovers BEVM's senders and authorities, except in the two-fault runs of `bevm-signed`.
+- 1,000 cases for each older fork are few, and no fault was planted there.
 - One transaction to a block, no system calls, no block hashes. Depth 1,024 is out of reach under the 16,777,216 gas cap.
 - The 1,867 unsupported transactions have no comparison at all.
 - 121,495 transactions are few for faults that need three or more conditions. One planted fault took 1,836 cases.
@@ -171,7 +230,7 @@ EELS also ran every 20th case, 2,734 transactions: 2,411 agree with BEVM, 274 re
 ## Next decision
 
 - **For the owners:** keep EIP-7610 or follow the pinned specification at storage-only addresses. Osaka's fixtures do not decide it.
-- Move BEVM's four decoder checks behind the gas rules (issue 109).
+- **For the owners:** whether an integer too wide for its type should still get its own name when another fault comes first.
 
 ## Replay
 
@@ -187,7 +246,14 @@ for start in $(seq 0 3500 42000); do
   COVERAGE=1 EELS=DIR bash adapters/fuzz/run.sh BUILD run OUT-A-$start --fork Amsterdam --seed 109 --start $start --cases 3500 --judge-every 20 --shrink 8
 done
 bash adapters/fuzz/faults.sh BUILD FAULTS-A 10000 faults Amsterdam
+for fork in Frontier Homestead TangerineWhistle SpuriousDragon Byzantium ConstantinopleFix Istanbul Berlin London Paris Shanghai Cancun Prague; do
+  EELS=DIR bash adapters/fuzz/run.sh BUILD run OUT-$fork --fork $fork --seed 110 --cases 1000 --judge-every 1 --shrink 0 --batch 125
+  EELS=DIR bash adapters/fuzz/run.sh BUILD run OUT-2-$fork --fork $fork --seed 109 --cases 1000 --faults 2 --judge-every 1 --shrink 0 --batch 125
+done
+for fork in Osaka Amsterdam; do
+  EELS=DIR bash adapters/fuzz/run.sh BUILD run OUT-2-$fork --fork $fork --seed 109 --cases 10000 --faults 2 --judge-every 1 --shrink 0 --batch 125
+done
 EELS=DIR bash adapters/fuzz/run.sh BUILD replay evidence/engine-fuzz/cases/*.json
 ```
 
-Ubuntu 24.04, Linux 6.18.44, x86-64. Blood 0.0.22 (`22a8a91f`), Clang 18.1.3, Python 3.12.3, REVM v120 `6b2e655b`. SHA-256: `bevm-tx` e71d30e32373c1ac4d37d8f61f715ec9b3187f4d48a568090dd621e398fcd899, `state-reference` 4d0da89e77dc353896ddf9649e8d2685dd0b9acc3846d3d90ddde9b576329bf1. The Amsterdam runs used `bevm-tx` 168a4a7f79e22b17c44722289a9a17ba806273ca104fba27bc994f30ed37197f. Each run exits 1, because it finds the differences above.
+Ubuntu 24.04, Linux 6.18.44, x86-64. Blood 0.0.22 (`22a8a91f`), Clang 18.1.3, Python 3.12.3, REVM v120 `6b2e655b`. SHA-256: `bevm-tx` e71d30e32373c1ac4d37d8f61f715ec9b3187f4d48a568090dd621e398fcd899, `state-reference` 4d0da89e77dc353896ddf9649e8d2685dd0b9acc3846d3d90ddde9b576329bf1. The Amsterdam runs used `bevm-tx` 168a4a7f79e22b17c44722289a9a17ba806273ca104fba27bc994f30ed37197f. The older forks and the two-fault runs used `bevm-tx` d7006d8e1e4fcf22a7c5f3d752439329c6136b058517090946c6fc78a44655fc, the decoder `tx` 07d6fe3dd857768f1879071bf5933472da8d29f7d0bddf033f1834ddcc8aa360 and `bevm-signed` 3bfcae485d673b6b8ae5c9b481ec93173f703596e416a880798ce015fa20c3e8, which took the place of the `--bevm` command that `run.sh` writes. Each run exits 1, because it finds the differences above.
