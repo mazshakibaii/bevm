@@ -51,9 +51,11 @@ priv fn txd_authorize(tx: Tx, env: Env, mut s: State) -> u64 fails { TxUnsupport
     refund
 }
 
-/// `txd_authorize` under EIP-2780 and EIP-8037. The intrinsic gas has a part for every tuple. `f` pays for what a tuple that holds
-/// adds to the state. Nothing is given back later, not even for a delegation that a later tuple removes.
-priv fn txd_apply(tx: Tx, to: Word, env: Env, mut f: Frame, mut s: State) fails { Halt, TxUnsupported } {
+/// `txd_authorize` under EIP-2780 and EIP-8037. The intrinsic gas has a part for every tuple. The budgets pay for what a tuple that
+/// holds adds to the state. Nothing is given back later, not even for a delegation that a later tuple removes.
+priv fn txd_apply(
+    tx: Tx, to: Word, env: Env, mut gas: u64, mut state_gas: StateGas, mut s: State
+) fails { Halt, TxUnsupported } {
     // Accounts whose write the transaction has paid for. Its own price covers the sender, and the target that gets value.
     let written: Set<Word> = Set.new()
     written.insert(tx.sender)
@@ -62,11 +64,11 @@ priv fn txd_apply(tx: Tx, to: Word, env: Env, mut f: Frame, mut s: State) fails 
     let delegated: Set<Word> = Set.new()
     for auth in tx.authorizations {
         let .Some((authority, account)) = txd_check(auth, env, mut s)? else { continue }
-        if txt_dead(s, authority)? { state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)? }
-        if written.insert(authority) { charge(mut f, ACCOUNT_WRITE_GAS)? }
+        if txt_dead(s, authority)? { state_charge(mut gas, mut state_gas, NEW_ACCOUNT_STATE)? }
+        if written.insert(authority) { txt_spend(mut gas, ACCOUNT_WRITE_GAS)? }
         if !account.code.is_empty() { delegated.insert(authority) }
         if auth.address != Word.of(0) && delegated.insert(authority) {
-            state_charge(mut f.gas, mut f.state_gas, DELEGATION_STATE)?
+            state_charge(mut gas, mut state_gas, DELEGATION_STATE)?
         }
         txd_store(auth, authority, move account, mut s)?
     }
