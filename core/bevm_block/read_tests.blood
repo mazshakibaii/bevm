@@ -266,26 +266,37 @@ test "cut and longer bytes never crash" {
     assert rd_verdict(raw, .Amsterdam) == RD_BAD
 }
 
-/// Put each value at each place of the official block. A trap would end the test.
-priv fn rd_spoil(values: [u8]) -> bool {
+/// Where the reader decides something: the bytes in front of each item of the official block, and its first own byte. It only
+/// copies the others.
+priv fn rd_places(raw: [u8]) -> Vec<u64> fails { eth_tx.rlp.Fault } {
+    let places: Vec<u64> = []
+    let at: u64 = 0
+    while at < raw.len() {
+        let item = eth_tx.rlp.next(raw, at, raw.len())?
+        for place in at..item.start { places.push(place) }
+        if !item.list && item.len() > 0 { places.push(item.start) }
+        at = if item.list { item.start } else { item.end }
+    }
+    places
+}
+
+/// Put each value at each of these places. A trap would end the test.
+priv fn rd_spoil(values: [u8]) fails { eth_tx.rlp.Fault } {
     let raw = rd_hex(RD_OFFICIAL)
-    for at in 0..raw.len() {
+    for at in rd_places(raw)? {
         for value in values {
             let old = raw[at]
             raw[at] = value
             let said = rd_verdict(raw, .Amsterdam)
-            if said != "read" && said != "unsupported" && said != RD_BAD && said != RD_SHAPE && said != "INVALID_BAL_HASH" { return false }
+            assert said == "read" || said == "unsupported" || said == RD_BAD || said == RD_SHAPE || said == "INVALID_BAL_HASH"
             raw[at] = old
         }
     }
-    true
 }
 
 // In parts, because the interpreter gives each test 64 MiB.
-test "0 and 1 in every place never crash" { assert rd_spoil([0, 1]) }
-test "0x7f and 0x80 in every place never crash" { assert rd_spoil([0x7f, 0x80]) }
-test "0x81 and 0xb7 in every place never crash" { assert rd_spoil([0x81, 0xb7]) }
-test "0xb8 and 0xbf in every place never crash" { assert rd_spoil([0xb8, 0xbf]) }
-test "0xc0 and 0xc1 in every place never crash" { assert rd_spoil([0xc0, 0xc1]) }
-test "0xf7 and 0xf8 in every place never crash" { assert rd_spoil([0xf7, 0xf8]) }
-test "0xff in every place never crashes" { assert rd_spoil([0xff]) }
+test "small bytes never crash" { rd_spoil([0, 1, 0x7f])? }
+test "bytes that start a string never crash" { rd_spoil([0x80, 0x81, 0xb7])? }
+test "bytes that start a long string never crash" { rd_spoil([0xb8, 0xbf, 0xc0])? }
+test "bytes that start a list never crash" { rd_spoil([0xc1, 0xf7, 0xf8, 0xff])? }
+test "the places to spoil" { assert rd_places(rd_hex(RD_OFFICIAL))?.len() == 59 }
