@@ -87,6 +87,8 @@ test "legacy signature ranges and chain" {
         ("80$R$S", "INVALID_SIGNATURE_VRS"), ("1d$R$S", "INVALID_SIGNATURE_VRS"),
         ("23$R$S", "INVALID_CHAINID"), ("27$R$S", "INVALID_CHAINID"), ("820125$R$S", "INVALID_CHAINID"),
         ("2580$S", "INVALID_SIGNATURE_VRS"), ("25${R}80", "INVALID_SIGNATURE_VRS"),
+        // EELS reads the chain from v before it looks at r and s.
+        ("2780$S", "INVALID_CHAINID"), ("27$R$over", "INVALID_CHAINID"), ("1d80$S", "INVALID_SIGNATURE_VRS"),
         ("25$R$half", "ok"), ("25$R$over", "INVALID_SIGNATURE_VRS"),
         ("25$below$S", "ok"), ("25$order$S", "INVALID_SIGNATURE_VRS"),
         ("8125$R$S", "RLP_ERROR_SIZE_LEADING_ZEROS"), ("820025$R$S", "RLP_LEADING_ZEROS_V"),
@@ -121,10 +123,12 @@ test "a legacy signature belongs to the chain it is decoded on" {
         ("88ffffffffffffffff", 0x7fffffffffffffee, "ok"), ("89010000000000000000", 0x7fffffffffffffee, "ok"), ("89010000000000000001", 0x7fffffffffffffee, "INVALID_CHAINID"),
         ("89010000000000000001", 0x7fffffffffffffef, "ok"), ("89010000000000000000", 0x7fffffffffffffef, "INVALID_CHAINID"),
         ("89020000000000000021", top, "ok"), ("89020000000000000022", top, "ok"),
-        ("89020000000000000020", top, "INVALID_CHAINID"), ("89020000000000000023", top, "INVALID_CHAINID"),
+        ("89020000000000000020", top, "INVALID_CHAINID"),
+        // EELS calls a chain over 64 bits a bad v.
+        ("89020000000000000023", top, "INVALID_SIGNATURE_VRS"),
         // These agree with chain 1 only in their low 64 bits.
-        ("89010000000000000025", 1, "INVALID_CHAINID"), ("89020000000000000025", 1, "INVALID_CHAINID"),
-        ("8a01000000000000000025", 1, "INVALID_CHAINID")
+        ("89010000000000000025", 1, "INVALID_CHAINID"), ("89020000000000000025", 1, "INVALID_SIGNATURE_VRS"),
+        ("8a01000000000000000025", 1, "INVALID_SIGNATURE_VRS")
     ]
     for c in cases { assert verdict_on(legacy("09", "01", "825208", TO, "80", "80", "${c.0}$R$S"), c.1) == c.2 }
 }

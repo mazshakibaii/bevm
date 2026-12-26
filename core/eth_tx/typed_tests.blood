@@ -108,6 +108,34 @@ test "chain and signature faults come before an empty authorization list" {
     assert verdict("04${sized("02${HEAD[2..]}80c0c0220607")}") == "INVALID_CHAINID"
 }
 
+/// The rule that the bytes break, if their shape is right, and the nonce of the transaction.
+priv fn broken(hex: str) -> str {
+    try {
+        let (tx, fault) = eth_tx.read_with(std.enc.hex_decode_vec(hex)?, 1, eth_tx.LATEST)?
+        "${fault ?? "ok"} ${std.enc.hex_str(tx.nonce)}"
+    } catch {
+        eth_tx.Invalid { name } => name
+        eth_tx.Unsupported { reason } => reason
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+test "a transaction that breaks a rule can still be read" {
+    let max = "0188ffffffffffffffff${HEAD[4..]}80c0"
+    let cases: Vec<(str, str)> = [
+        (FEES, "ok 02"), ("02${sized("${max}010607")}", "NONCE_IS_MAX ffffffffffffffff"),
+        ("02${sized("02${max[2..]}010607")}", "INVALID_CHAINID ffffffffffffffff"),
+        ("02${sized("${max}020607")}", "INVALID_SIGNATURE_VRS ffffffffffffffff"),
+        ("03${sized("${max}08c0010607")}", "NONCE_IS_MAX ffffffffffffffff"),
+        ("03${sized("${HEAD}80c008c0010607")}", "TYPE_3_TX_ZERO_BLOBS 02"),
+        (BLOBS.replace("a0013333", "a0023333"), "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH 02"),
+        ("04${sized("${HEAD}80c0c0010607")}", "TYPE_4_EMPTY_AUTHORIZATION_LIST 02"),
+        // The shape is wrong, so there is no transaction.
+        ("02${sized("${max}0106")}", "RLP_TOO_FEW_ELEMENTS"), ("03${sized("01020304825208800580c008c0010607")}", "TYPE_3_TX_CONTRACT_CREATION")
+    ]
+    for c in cases { assert broken(c.0) == c.1 }
+}
+
 test "typed envelopes and shared fields" {
     assert verdict("${CODE}00") == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"
     assert verdict(CODE[0..CODE.len() - 2]) == "TYPE_4_INVALID_AUTHORIZATION_FORMAT"

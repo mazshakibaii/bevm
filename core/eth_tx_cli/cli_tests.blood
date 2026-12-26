@@ -16,6 +16,14 @@ test "a rejection names the exception" {
     assert answer("{\"txbytes\":\"0x\"}") == "{\"status\":\"invalid\",\"error\":\"TransactionException.RLP_ERROR_EOF\"}"
 }
 
+test "a rejection for a rule also gives the transaction" {
+    // Type 2 without a target, whose nonce is 2^64 - 1. The same with a nonce of 2 decodes.
+    let good = answer("{\"txbytes\":\"0x02d001020304825208800582abcdc0800607\"}")
+    let bad = answer("{\"txbytes\":\"0x02d80188ffffffffffffffff0304825208800582abcdc0800607\"}")
+    assert good.starts_with("{\"status\":\"decoded\"")
+    assert bad == "{\"status\":\"invalid\",\"error\":\"TransactionException.NONCE_IS_MAX\",\"tx\":${good.replace("\"0x02\"", "\"0xffffffffffffffff\"")}}"
+}
+
 test "a bad host line is never an ethereum rejection" {
     let bad = "{\"status\":\"unsupported\",\"reason\":\"input line is not {\\\"txbytes\\\":\\\"0x<hex>\\\"}, with or without a known fork\"}"
     for line in ["", "{}", "[]", "{\"txbytes\":1}", "{\"txbytes\":\"c0\"}", "{\"txbytes\":\"0xc\"}", "{\"txbytes\":\"0xzz\"}", "{\"txbytes\":\"0xc0\",\"id\":\"x\"}", "{\"txbytes\":\"0xc0\"} x"] {

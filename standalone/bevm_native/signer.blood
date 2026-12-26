@@ -9,6 +9,7 @@ priv const SGN_HALF_ORDER: [u8; 32] = [
 
 /// Decode the bytes of a signed transaction for `chain_id` and recover its signers. Run it with that chain in `Env`.
 ///
+/// It refuses a wrong shape, chain or signature. Every other rule is left to the engine, which checks them in the order of EELS.
 /// `bevm.NativeFault` means that the library failed, which says nothing about the transaction.
 pub fn signed_tx(raw: [u8], chain_id: u64) -> bevm.Tx needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
     signed_tx_on(raw, chain_id, .Osaka)?
@@ -18,13 +19,27 @@ pub fn signed_tx(raw: [u8], chain_id: u64) -> bevm.Tx needs { CrLib } fails { be
 pub fn signed_tx_on(
     raw: [u8], chain_id: u64, fork: bevm.Fork
 ) -> bevm.Tx needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
-    let t = eth_tx.decode_with(raw, chain_id, sgn_rules(fork)) catch {
-        eth_tx.Invalid { name } => {
-            // EELS recovers the sender before it looks for an empty list. The decoder does no curve arithmetic.
-            if name == "TYPE_4_EMPTY_AUTHORIZATION_LIST" { let _ = sgn_sender(raw, chain_id)? }
-            fail bevm.TxInvalid { name }
-        }
+    let (tx, fault) = read_tx(raw, chain_id, fork)?
+    if tx.sender == bevm.Word.of(0) { fail bevm.TxInvalid { name: fault ?? "INVALID_SIGNATURE_VRS" } }
+    tx
+}
+
+/// `signed_tx_on` that also gives a transaction that breaks a rule, with the name of that rule.
+/// If the rule is the chain or the signature, the sender is zero.
+pub fn read_tx(
+    raw: [u8], chain_id: u64, fork: bevm.Fork
+) -> (bevm.Tx, Option<str>) needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let (t, fault) = eth_tx.read_with(raw, chain_id, sgn_rules(fork)) catch {
+        eth_tx.Invalid { name } => fail bevm.TxInvalid { name }
         eth_tx.Unsupported { reason } => fail bevm.TxUnsupported { reason }
+    }
+    let sender = bevm.Word.of(0)
+    if fault != .Some("INVALID_CHAINID") && fault != .Some("INVALID_SIGNATURE_VRS") {
+        try { sender = sgn_sender(raw, chain_id)? } catch {
+            // The decoder does no curve arithmetic.
+            bevm.TxInvalid { name } => fault = .Some(name)
+            e => fail e
+        }
     }
     let access: Vec<bevm.TxAccess> = []
     for entry in t.access_list {
@@ -39,9 +54,9 @@ pub fn signed_tx_on(
             authority: sgn_authority(a)?
         })
     }
-    bevm.Tx {
+    let tx = bevm.Tx {
         kind: t.kind
-        sender: sgn_sender(raw, chain_id)?
+        sender
         nonce: sgn_word(t.nonce)?.d
         gas_limit: sgn_word(t.gas_limit)?.d
         to: if t.to.is_empty() { .None } else { .Some(sgn_word(t.to)?) }
@@ -54,6 +69,7 @@ pub fn signed_tx_on(
         blob_hashes: sgn_words(t.blob_hashes)?
         authorizations: move authorizations
     }
+    (move tx, fault)
 }
 
 priv fn sgn_rules(fork: bevm.Fork) -> eth_tx.Rules {

@@ -80,16 +80,17 @@ def signing_payload(txbytes, decoded):
     """Return (message, parity). Legacy uses the decoder's fields, typed uses the original encoded items."""
     v = number(unhex(decoded["v"]))
     if decoded["type"]:
-        if v > 1:
-            raise Invalid("TransactionException.INVALID_SIGNATURE_VRS")
         items = raw_items(txbytes, decoded["type"])
         if number(items[0]) != CHAIN_ID:
             raise Invalid("TransactionException.INVALID_CHAINID")
+        if v > 1:
+            raise Invalid("TransactionException.INVALID_SIGNATURE_VRS")
         return txbytes[:1] + rlp.encode(items[:-3]), v
     fields = [unhex(decoded[k]) for k in LAYOUT[0][:-3]]
     if v in (27, 28):
         return rlp.encode(fields), v - 27
-    if v < 35:
+    # The specification has no chain above 64 bits.
+    if not 35 <= v < 35 + 2**65:
         raise Invalid("TransactionException.INVALID_SIGNATURE_VRS")
     chain, parity = divmod(v - 35, 2)
     if chain != CHAIN_ID:

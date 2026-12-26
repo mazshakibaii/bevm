@@ -164,6 +164,10 @@ class Chains(unittest.TestCase):
         want |= {"chain 2": ("invalid", order.EMPTY), "chain 2 and parity 34": ("invalid", order.VRS)}
         self.assertEqual({r["id"]: reason(r) for r in signed(rows, "--chain-id", "2")}, want)
 
+    def test_the_first_of_two_faults_on_each_fork(self):
+        for fork, rows, names in order.first_faults():
+            with self.subTest(fork):
+                self.assertEqual({r["id"]: reason(r) for r in signed(rows)}, {name: ("invalid", want) for name, want in names.items()})
 
     def test_the_94_frozen_decoding_fixtures(self):
         fixtures = list(frozen())

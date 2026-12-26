@@ -21,6 +21,10 @@ priv const SG_EMPTY: str = "0x04f86682053905030a83030d40940000000000000000000000
 priv const SG_EMPTY_NO_SIGNER: str = "0x04f84682053905030a83030d409400000000000000000000000000000000000000dd8080c0c00105a07270779ea55fd9e286800eaacb237336244f5f52c305e5b96a356090a51ed31d"
 priv const SG_CODE: str = "0x04f9025782053905030a83030d409400000000000000000000000000000000000000dd8080c0f901eff85c8205399400000000000000000000000000000000000000ee8001a047f1b7e2f9b1ff49bef60236a36dd5f199534871d6d30797285a28383df40d97a06d2d778a3a47192e23c1b5dfed4d83876a46a4d372cb4c7364cb2cf706472120f85a809400000000000000000000000000000000000000ee8001a0ddef5d5f18a4637f33c1a06cb1746430a98239c813469d20d7321880ab21fa47a04bd59b25a7a110b5d5a15b15bf8df19f84029d51354ab3172a5ae25141388923f85a019400000000000000000000000000000000000000ee8001a0dfe46e8dc2d437ca6107eddbaafbc5791bfcf0f26f8ff72efce1cdfb5e1a2b72a00cef6cba9cda531c95876b800c78bea74e5c5a80193e1532ae67cb0439cd0299f85c8205399400000000000000000000000000000000000000ee8001a0f87d3d90625b9d6879c5da3a3a1791d4bd125172b93694fedd9bab2847f72065a0b7ec41daf4382f6a6d4d7bccfa79630a4965ec16f411a370a1fe111def91ac0ff85c8205399400000000000000000000000000000000000000ee8002a08173cb5cb4bdd8cf2b770fac0c18a6d1745352046d69dc3d16dce2a76991a3f9a062e85c4c807f5e34e81eea0e9668cce66c118f6fabe792e08fc134ba798af879dc8205399400000000000000000000000000000000000000ee8080050501a0b39cffd3c00b6861d550dfd0b514e5b69333c91982bea6d125c04caabc9b941ea01349b69af269f0dc7f4c0b643fbebe289d7e04a82c4338056eb112c9f4bdbc9b"
 
+/// For chain 1: nonce 2^64 - 1 and 10000 gas. Then chain 2 and a priority fee over the fee.
+priv const SG_MAX_NONCE: str = "0x02f86a0188ffffffffffffffff030a8227109400000000000000000000000000000000000000dd8080c001a0d138261a9f728ef0c7014146e9e4f31d2f31df05b21984846b673da2e1a2e9c9a035e40f35597abee80f6cf88c9b990f13587f2b78d417fcbc62a6e54639dbb47b"
+priv const SG_CHAIN_PRIORITY: str = "0x02f86302050b0a830186a09400000000000000000000000000000000000000dd8080c080a0294ae66ea0e16ec55828e09e3f95f338d0343a9cb3c134fc5d0cc2361604ed17a0567a1fcfec370bcbadbcd84b2df9da56cf37366d841777961626e7d562d71062"
+
 priv fn sg_line(txbytes: str) -> str {
     "{\"id\":\"c1\",\"fork\":\"Osaka\",\"env\":$SG_ENV,\"pre\":$SG_PRE,\"txbytes\":\"$txbytes\"}"
 }
@@ -149,6 +153,19 @@ test "a signature that names no key is refused before an empty authorization lis
         assert sg_on(1337, SG_NO_SIGNER) == unsigned
         assert sg_on(1337, SG_EMPTY_NO_SIGNER) == unsigned
         assert sg_on(1337, SG_EMPTY) == sg_stopped("invalid", "TYPE_4_EMPTY_AUTHORIZATION_LIST")
+    }
+}
+
+/// tests/rejection_vectors.json has more, for the program.
+test "the first fault is the one that the specification reaches first" {
+    provide { bevm_native.Linked } {
+        for c in [(SG_MAX_NONCE, "INTRINSIC_GAS_TOO_LOW", "NONCE_IS_MAX"), (SG_CHAIN_PRIORITY, "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS", "INVALID_CHAINID")] {
+            assert sg_on(1, c.0) == sg_stopped("invalid", c.1)
+            assert signed_answer("c1", sg_amsterdam(sg_line(c.0)), 1, .None) == sg_stopped("invalid", c.2)
+        }
+        // The engine never sees this world, so the rule that the bytes break is all there is.
+        let other = sg_line(SG_MAX_NONCE).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
+        assert signed_answer("c1", other, 1, .None) == sg_stopped("invalid", "NONCE_IS_MAX")
     }
 }
 

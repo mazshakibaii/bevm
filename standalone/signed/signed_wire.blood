@@ -22,3 +22,25 @@ pub fn signed_world(row: std.json.Cursor, chain_id: u64, blob_fraction: Option<u
     env.chain_id = Word.of(chain_id)
     SignedWorld { env: move env, state: txw_pre(row.field("pre")?)? }
 }
+
+/// What EELS checks before the chain and the signature, on every fork before Amsterdam.
+priv const SIGNED_BEFORE_SENDER: [str; 8] = [
+    "INTRINSIC_GAS_TOO_LOW", "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST", "INITCODE_SIZE_EXCEEDED", "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    "NONCE_IS_MAX", "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS", "GAS_ALLOWANCE_EXCEEDED", "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
+]
+
+/// The fault that EELS names first in a transaction that already has `fault`. A zero sender means that nobody signed it.
+pub fn signed_fault(tx: Tx, env: Env, s: State, fault: str) -> str {
+    let unsigned = tx.sender == Word.of(0)
+    if unsigned && env.fork == .Amsterdam { return fault.clone() }
+    let name = try {
+        let _ = tx_validate_with(tx, env, s, true)?
+        fault.clone()
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { .. } => fault.clone()
+    }
+    if !unsigned { return name }
+    for early in SIGNED_BEFORE_SENDER { if name == early { return name } }
+    fault.clone()
+}

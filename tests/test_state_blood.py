@@ -75,7 +75,7 @@ if mode == "hang":
 ids = [json.loads(line)["id"] for line in text.splitlines()]
 ids = {"short": ids[1:], "swap": ids[::-1], "extra": ids + ["zz"], "twice": ids + ids[:1], "other": ["zz"] + ids[1:]}.get(mode, ids)
 for i in ids:
-    print("garbage" if mode == "garbage" else json.dumps({"id": i, "status": "invalid", "reason": "ENGINE_" + i.upper()}))
+    print("garbage" if mode == "garbage" else json.dumps({"id": i, "status": "invalid", "reason": mode if "_" in mode else "ENGINE_" + i.upper()}))
 sys.exit(3 if mode == "crash" else 0)
 """
 
@@ -170,7 +170,8 @@ class Driver(unittest.TestCase):
         done, rows = self.drive([case("a", txbytes, fork="Frontier"), case("b", txbytes, fork="Homestead")], table=table)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(rows[1], {"id": "b", "status": "invalid", "reason": "TransactionException.INVALID_SIGNATURE_VRS"})
-        self.assertEqual([r["tx"] for r in self.sent()], [WANT["legacy pre-155 create"]])
+        # On Homestead nobody signed it. The engine may still name a fault that comes before the signature.
+        self.assertEqual([r["tx"] for r in self.sent()], [WANT["legacy pre-155 create"], WANT["legacy pre-155 create"] | {"sender": "0x" + "00" * 20}])
         table = {txbytes: table[txbytes] | {"s": "0x" + "ee" * 32}}
         done, rows = self.drive([case("a", txbytes, fork="Frontier")], table=table)
         self.assertEqual(rows[0]["status"], "error")
@@ -183,7 +184,24 @@ class Driver(unittest.TestCase):
         done, rows = self.drive([case("a", txbytes)], table={txbytes: dict(vector["decoded"], v="0x27")})
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(rows, [{"id": "a", "status": "invalid", "reason": "TransactionException.INVALID_CHAINID"}])
-        self.assertEqual(self.sent(), [])
+        # Osaka checks gas, nonce and priority fee before the chain. The engine gets no signer and speaks only for those.
+        self.assertEqual([r["tx"]["sender"] for r in self.sent()], ["0x" + "00" * 20])
+        for fork, said, want in (("Osaka", "NONCE_IS_MAX", "NONCE_IS_MAX"), ("Osaka", "INSUFFICIENT_MAX_FEE_PER_GAS", "TransactionException.INVALID_CHAINID"),
+                                 ("Amsterdam", "NONCE_IS_MAX", "TransactionException.INVALID_CHAINID")):
+            with self.subTest(fork=fork, said=said):
+                done, rows = self.drive([case("a", txbytes, fork=fork)], engine=said, table={txbytes: dict(vector["decoded"], v="0x27")})
+                self.assertEqual((done.returncode, [r["reason"] for r in rows]), (0, [want]), done.stderr)
+        self.assertEqual([r["fork"] for r in self.sent()], ["Osaka"])
+
+    def test_a_refusal_with_a_transaction_leaves_the_name_to_the_engine(self):
+        vector = VECTORS["dynamic fee"]
+        refused = {"status": "invalid", "error": "TransactionException.NONCE_IS_MAX", "tx": vector["decoded"]}
+        done, rows = self.drive([case("a", vector["txbytes"])], table={vector["txbytes"]: refused})
+        self.assertEqual((done.returncode, [r["reason"] for r in rows]), (0, ["ENGINE_A"]), done.stderr)
+        # Fields that are not those of the bytes are still an error.
+        refused["tx"] = dict(vector["decoded"], value="0x06")
+        done, rows = self.drive([case("a", vector["txbytes"])], table={vector["txbytes"]: refused})
+        self.assertEqual((done.returncode, [r["status"] for r in rows]), (0, ["error"]), done.stderr)
 
     def test_integer_with_a_leading_zero_is_a_decoder_error(self):
         # The same transaction with value 0x0007: two more bytes, in the item and in the list length.

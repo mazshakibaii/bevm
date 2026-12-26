@@ -104,7 +104,8 @@ priv fn show(tx: eth_tx.Tx) -> str {
 pub fn answer(line: str) -> str {
     try {
         let (raw, rules) = parse(line)?
-        show(eth_tx.decode_with(raw, eth_tx.CHAIN_ID, rules)?)
+        let (tx, fault) = eth_tx.read_with(raw, eth_tx.CHAIN_ID, rules)?
+        if fault is .Some(name) { "{\"status\":\"invalid\",\"error\":\"TransactionException.$name\",\"tx\":${show(tx)}}" } else { show(tx) }
     } catch {
         eth_tx.Invalid { name } => "{\"status\":\"invalid\",\"error\":\"TransactionException.$name\"}"
         eth_tx.Unsupported { reason } => "{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}"
