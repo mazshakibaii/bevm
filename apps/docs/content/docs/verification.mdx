@@ -150,7 +150,7 @@ There has been no independent security review. Passing this selection does not s
 
 | Gap | Detail |
 |---|---|
-| Block fixtures | None of the `blockchain_test` formats run, including the engine, reorg and sync ones. There is no block parity claim of any kind |
+| Block fixtures | No `blockchain_test` format is part of these checks, including the engine, reorg and sync ones. A <Src path="evidence/block-access/report.md">test host</Src> ran the valid Amsterdam blocks once and compared their access lists. That is no claim that BEVM validates blocks |
 | Other forks | Amsterdam passes <Src path="evidence/amsterdam-parity/report.md">16,907 of 16,907 state tests</Src> in both programs, after the runs above. BEVM runs no fork before Osaka |
 | Fuzzing | None against the full engine |
 | A second machine | Everything ran on one x86-64 VM |

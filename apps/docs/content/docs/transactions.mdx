@@ -114,6 +114,39 @@ let receipt = bevm.tx_apply(tx, mut env, mut state)?
 
 The programs have no such switches. <Src path="docs/adr/0012-simulation-switches.md">ADR 0012</Src> gives the reasons and compares REVM and Geth.
 
+## Watch a transaction
+
+A tracer or gas profiler needs to see what a transaction does while it runs. Newer than v0.1.1, `tx_apply_observed` shows it to an `Observer` that you write. Give it only the functions you need:
+
+```rust
+struct CallTracer { lines: Vec<str>, steps: u64 }
+
+impl bevm.Observer for CallTracer {
+    fn step(mut o: CallTracer, at: bevm.Step) { o.steps += 1 }
+    fn end(mut o: CallTracer, call: bevm.CallEnd, output: [u8]) {
+        o.lines.push("depth ${call.depth}: ${call.gas_left} gas left")
+    }
+}
+
+let tracer = CallTracer { lines: [], steps: 0 }
+let receipt = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+    bevm.tx_apply_observed(tx, mut env, mut native, mut state, mut tracer)?
+}
+```
+
+| Function | When it is called |
+|---|---|
+| `step` | Before each instruction, with the program counter, gas, stack, memory, code and state |
+| `start`, `end` | Around each call and creation, including the transaction's own at depth 0. Each start has one end, also if nothing ran, and `ending` says why |
+| `log` | When a log is made. If a caller fails later, that log is undone, so take the final ones from the receipt |
+| `selfdestruct` | After a `SELFDESTRUCT` that succeeded |
+
+- **Watching never changes the result.** It is slower than `tx_apply`, because every instruction takes the plain path. How much slower was not measured.
+- **A refused transaction shows nothing.** After `TxUnsupported`, throw away what you saw.
+- **System calls can't be watched.**
+
+A <Src path="evidence/observed-transactions/call_tracer.blood">complete call tracer</Src> is in the repository. The <Src path="evidence/observed-transactions/report.md">evidence</Src> compares the instruction traces with REVM's.
+
 ## Several transactions in one block
 
 Reuse the `State` and the `Env`. A receipt ends the transaction in the state, so the next call sees the earlier changes. The benchmark's mixed block runs 256 transactions this way.
@@ -131,6 +164,30 @@ A block starts and ends with calls that no transaction pays for, such as storing
 | `Ran` with `success` true | The changes are in the state | `output` holds the requests of EIP-7002 and EIP-7251 |
 
 The receipt's `gas_used` doesn't count towards the block, and its logs belong in no receipt.
+
+### Block access lists
+
+An Amsterdam block commits to a list of every account and slot that it read or changed. Newer than v0.1.1, the engine records them and builds the list:
+
+```rust
+let list = bevm.BlockAccessList.new()
+state.start_record()
+let receipt = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+    bevm.tx_apply_on_demand(tx, mut env, mut native, mut state)?
+}
+list.add(state.end_record())
+let bytes = list.encode()   // The block's header has the KECCAK256 of these
+```
+
+Make one record for the system calls before the first transaction, one for each transaction, and a last one for the withdrawals and the system calls at the end. Add them in that order.
+
+- **Load your prestate before the record opens.** A value loaded during a record looks like a change.
+- **Use the `_on_demand` functions** during a record. `tx_apply` reports missing data there.
+- **Drop the record of a refused transaction.**
+- **For a withdrawal**, read the account with `known_account` and write it with `load_account`, also if the amount is zero.
+- **Refuse a block whose list is too long:** `items()` may be at most the gas limit divided by `BLOCK_ACCESS_ITEM_GAS`.
+
+<Src path="docs/adr/0016-block-access-record.md">ADR 0016</Src> has the whole order of a block, with EIP-7997 and EIP-8282. In the <Src path="evidence/block-access/report.md">evidence</Src>, the lists of all 28,619 valid Amsterdam blocks in the official tests match their headers.
 
 ## Precompiles
 

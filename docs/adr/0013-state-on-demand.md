@@ -36,11 +36,11 @@ Running again is what [ADR 0003](0003-precompiles-by-restart.md) does for precom
 - **Never before the gas is paid.** Each access is charged first on both forks. On Amsterdam, a transaction whose gas ends in its delegations doesn't ask for its target. A block access list depends on that.
 - **Not for what the engine can know.** The storage of an account created in the same transaction is zero. So is that of an account known to be absent.
 - **For a block hash, only if `Env.hashes` doesn't list it.**
-- **At the end, for the block's beneficiary**, and for the beneficiary of a `SELFDESTRUCT` that had nothing to send.
+- **At the end, for the block's beneficiary**, and on Osaka for the beneficiary of a `SELFDESTRUCT` that had nothing to send. On Amsterdam the opcode asks for it, since [ADR 0016](0016-block-access-record.md).
 
 ## Consequences
 
 - Blood compiles the code that needs a source once for each source, so a caller without one pays no indirect call. Splitting the engine this way did change what the compiler inlines. The benchmark workloads took up to 7% more instructions until ten small functions got `@inline(always)` and a new frame took its caller's place directly, without three copies. Now each takes no more than before. See the comment at [`State.account`](../../core/bevm/state.blood).
 - `tx_validate`, `execute_calls`, `execute_in` and `Frame.step_in` have no form with a source. They still report `Missing`.
-- `State` doesn't record which values a transaction read. A block access list also needs reads of values that were already loaded, so it needs its own record.
+- `State` doesn't record which values a transaction read. A block access list also needs reads of values that were already loaded, so it has [its own record](0016-block-access-record.md).
 - A source answers inside the transaction, so a slow one holds it up. It can't ask for several values at once.
