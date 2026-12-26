@@ -56,14 +56,14 @@ priv fn crt_state(move created: Option<Account>) -> State {
 }
 
 priv fn crt_begin(mut s: State) -> Option<Checkpoint> fails { Halt } {
-    creation_begin(0xf0, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+    creation_begin(.Osaka, 0xf0, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
 }
 
 /// Finish a creation at 0xad with this frame result.
 priv fn crt_finish(halt: Halt, gas_left: u64, move output: Vec<u8>, mut s: State) -> Outcome fails { Halt } {
     let .Some(mark) = crt_begin(mut s)? else { return Outcome { halt: .StackOverflow, gas_left: 0, output: [] } }
     s.add_refund(9)
-    creation_finish(Word.of(0xad), mark, Outcome { halt, gas_left, output: move output }, mut s)
+    creation_finish(.Osaka, Word.of(0xad), mark, Outcome { halt, gas_left, output: move output }, mut s)
 }
 
 priv fn crt_zeros(size: u64) -> Vec<u8> {
@@ -105,7 +105,7 @@ test "missing data stops a creation and changes nothing" {
     let s = State.new(false)
     s.load_account(Word.of(0xc0), .Some(Account { nonce: 2, balance: Word.of(100), code: [] }))
     let halted = try {
-        let _ = creation_begin(0xf5, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
+        let _ = creation_begin(.Osaka, 0xf5, Word.of(0xc0), Word.of(0xad), Word.of(30), mut s)?
         false
     } catch { halt => halt is .Unsupported { op: 0xf5 } }
     assert halted && s.journal.is_empty()

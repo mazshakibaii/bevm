@@ -19,7 +19,7 @@ priv fn co_ctx(address: Word, is_static: bool) -> CallContext {
 }
 
 priv fn co_try(mut f: Frame, op: u8, address: Word, is_static: bool, mut s: State) -> Result<CreateRequest, Halt> {
-    try create_op(mut f, op, co_ctx(address, is_static), mut s)
+    try create_op(mut f, .Osaka, op, co_ctx(address, is_static), mut s)
 }
 
 /// `address` has nonce 1 and balance 10. Every other account is absent.
@@ -55,14 +55,14 @@ priv fn co_account(s: State, address: Word) -> [u64; 3] {
     [account.nonce, account.balance.d, account.code.len()]
 }
 
-test "a create opcode pays for memory and init code and keeps one 64th" {
+test "a create opcode pays for memory and init code" {
     let s = co_state(CO_ME)
     let f = cg_frame(100000, [Word.of(5), Word.of(1), Word.of(33)])
     f.memory = [1, 2, 3]
     f.memory.resize_u8(32, 7)
     let .Ok(got) = co_try(mut f, 0xf0, CO_ME, false, mut s) else { assert false; return }
-    // 32000, 3 for the second memory word and 2 * 2 leave 67993. One 64th is 1062.
-    assert got.op == 0xf0 && got.gas == 66931 && f.gas == 1062
+    // 32000, 3 for the second memory word and 2 * 2.
+    assert got.op == 0xf0 && f.gas == 67993
     assert got.value == Word.of(5) && got.address == CO_SECOND
     assert got.init.len() == 33 && got.init[0] == 2 && got.init[1] == 3 && got.init[30] == 7 && got.init[31] == 0
     assert f.stack.is_empty() && f.memory.len() == 64
@@ -75,8 +75,8 @@ test "CREATE2 also pays for hashing and uses the salt" {
     let s = co_state(CO_BEEF)
     let f = cg_frame(100000, [Word.of(0), Word.of(0), Word.of(1), Word.of(0)])
     let .Ok(got) = co_try(mut f, 0xf5, CO_BEEF, false, mut s) else { assert false; return }
-    // 32000 + 3 memory + 2 init + 6 hash leave 67989. One 64th is 1062.
-    assert got.address == CO_SALTED && got.gas == 66927 && f.gas == 1062
+    // 32000 + 3 memory + 2 init + 6 hash.
+    assert got.address == CO_SALTED && f.gas == 67989
     let g = cg_frame(100000, [Word.of(0), Word.of(0), Word.of(4), Word.of(0xcafebabe)])
     g.memory = [0xde, 0xad, 0xbe, 0xef]
     g.memory.resize_u8(32, 0)
@@ -206,16 +206,16 @@ test "an unsupported halt in init code stops the run and undoes everything" {
     assert co_account(s, CO_ME) == [1, 10, 0] && s.journal.is_empty()
 }
 
-/// Start an empty creation from a frame with 50 gas left, stale return data and `held` bytes already suspended.
+/// Start an empty creation from a frame with 1050 gas, stale return data and `held` bytes already suspended.
 priv fn co_start(mut run: ActiveCall, depth: u64, held: u64, mut s: State) -> Result<Turn, Halt> {
-    let request = CreateRequest { op: 0xf0, gas: 1000, value: Word.of(0), address: CO_SECOND, init: [] }
-    try start_create(mut run, move request, depth, held, 100, mut s)
+    let request = CreateRequest { op: 0xf0, value: Word.of(0), address: CO_SECOND, init: [] }
+    try start_create(mut run, .Osaka, move request, depth, held, 100, mut s)
 }
 
-test "a creation obeys the depth and held limits" {
+test "a creation obeys the depth and held limits and keeps one 64th" {
     let s = co_state(CO_ME)
     let run = ActiveCall {
-        frame: Frame.with_buffers(50, [], [1, 2])
+        frame: Frame.with_buffers(1050, [], [1, 2])
         jumps: new_jumps()
         code: []
         ctx: co_ctx(CO_ME, false)
@@ -230,6 +230,9 @@ test "a creation obeys the depth and held limits" {
     assert run.frame.stack.len() == 1 && run.frame.stack[0] == Word.of(0)
     assert co_start(mut run, 1023, 101, mut s) is .Err(.Unsupported { op: 0xf0 })
     assert s.journal.is_empty()
-    assert co_start(mut run, 1023, 100, mut s) is .Ok(.Start { callee: _ })
+    let started = co_start(mut run, 1023, 100, mut s)
+    // 1050 / 64 is 16.
+    let .Ok(.Start { callee }) = started else { assert false; return }
+    assert callee.frame.gas == 1034 && run.frame.gas == 16
     assert co_account(s, CO_ME) == [2, 10, 0]
 }

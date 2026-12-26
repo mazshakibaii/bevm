@@ -8,20 +8,23 @@ priv const SELFDESTRUCT_NEW_ACCOUNT_GAS: u64 = 25000
 
 /// Send the whole balance to the beneficiary. Success means the frame halts with STOP.
 /// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
-priv fn selfdestruct_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
+priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) fails { Halt } {
     if ctx.is_static { fail Halt.StaticViolation }
     let zero = Word.of(0)
     let to = pop_address(mut f)?
     // Unlike other account access, a warm beneficiary costs nothing extra.
-    charge(mut f, if s.warm_account(to) { SELFDESTRUCT_GAS + COLD_ACCOUNT_GAS } else { SELFDESTRUCT_GAS })?
+    charge(mut f, if s.warm_account(to) { SELFDESTRUCT_GAS + cold_account_gas(fork) } else { SELFDESTRUCT_GAS })?
     let balance = balance_at(s, ctx.address, op)?
     if balance != zero {
-        let found = s.account(to) catch { Missing {} => fail Halt.Unsupported { op } }
-        let empty = if found is .Some(account) {
-            account.nonce == 0 && account.balance == zero && account.code.is_empty()
-        } else { true }
-        if empty { charge(mut f, SELFDESTRUCT_NEW_ACCOUNT_GAS)? }
-        transfer(ctx.address, to, balance, op, mut s)?
+        if is_dead(s, to) catch { Missing {} => fail Halt.Unsupported { op } } {
+            if fork == .Amsterdam {
+                charge(mut f, ACCOUNT_WRITE_GAS)?
+                state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)?
+            } else {
+                charge(mut f, SELFDESTRUCT_NEW_ACCOUNT_GAS)?
+            }
+        }
+        transfer(fork, ctx.address, to, balance, op, mut s)?
     }
     s.touch(to)
     if s.created.contains(ctx.address) {

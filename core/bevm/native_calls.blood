@@ -20,7 +20,7 @@ pub fn Native.with_answers(move answers: Vec<NativeAnswer>) -> Native {
 /// What the callee returns. `.None` stops the run as `Unsupported`, with `pending` set if an answer would help.
 /// An `OutOfGas` outcome stands for any exceptional halt.
 priv fn native_call(mut native: Native, fork: Fork, move request: NativeRequest) -> Option<Outcome> needs { NativeBackend } {
-    if !native.on || fork != .Osaka || !native_within(request) { return .None }
+    if !native.on || fork == .Prague || !native_within(request) { return .None }
     if native.in_process { return native_settle(mut native, request.gas, NativeBackend.answer(request.address.d, request.gas, request.input)) }
     let bytes = request.input.len()
     for answer in native.answers {

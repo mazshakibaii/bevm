@@ -1,0 +1,288 @@
+/// Amsterdam's two budgets. Gas is summed by hand from EIP-8037, 8038 and 7954. A new account is 183600 state gas, a new slot
+/// 97920 and a byte of code 1530.
+namespace bevm
+
+/// As `cl_run_frame` on Amsterdam, with state gas.
+priv fn sg_run(code: [u8], gas: u64, state_gas: u64, mut s: State) -> Outcome {
+    let f = Frame.new(gas)
+    f.state_gas = StateGas.of(state_gas)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    execute_calls(move f, .Amsterdam, code, ctx, env_at(10, []), mut s)
+}
+
+/// The run ended in `halt` with this ordinary gas, this state gas and this much state gas paid from ordinary gas.
+priv fn sg_ends(done: Outcome, halt: Halt, gas_left: u64, left: u64, spilled: u64) {
+    assert (done.halt, done.gas_left, done.state_gas.left, done.state_gas.spilled) == (halt, gas_left, left, spilled)
+}
+
+/// Call `to` with all gas and no data. 4 * 2 + 3 + 2 = 13 for the pushes, and 3 more for the value of CALL and CALLCODE.
+priv fn sg_call(op: u8, to: u8, value: u8) -> Vec<u8> {
+    let code: Vec<u8> = [0x5f, 0x5f, 0x5f, 0x5f]
+    if op == 0xf1 || op == 0xf2 { cl_then(mut code, [0x60, value]) }
+    cl_then(mut code, [0x60, to, 0x5a, op])
+    code
+}
+
+/// Slot 0 becomes 1. 3 + 2 + 2100 + 10000 = 12105, and 97920 state gas.
+priv const SG_SET: [u8; 4] = [0x60, 1, 0x5f, 0x55]
+/// Slot 0 becomes 0 again. 2 + 2 + 100 = 104, and the state gas comes back.
+priv const SG_CLEAR: [u8; 3] = [0x5f, 0x5f, 0x55]
+/// 4 gas.
+priv const SG_REVERT: [u8; 3] = [0x5f, 0x5f, 0xfd]
+
+test "a charge takes state gas first and a refund goes back last paid first" {
+    let gas: u64 = 100
+    let state = StateGas.of(4)
+    state_charge(mut gas, mut state, 10)?
+    assert gas == 94 && state == StateGas { left: 0, base: 4, spilled: 6 }
+    state_refund(mut gas, mut state, 8)
+    assert gas == 100 && state == StateGas { left: 2, base: 4, spilled: 0 }
+    // 2 of state gas and 101 of ordinary gas are one too few. Nothing changes.
+    assert (try state_charge(mut gas, mut state, 103)).is_err()
+    assert gas == 100 && state == StateGas { left: 2, base: 4, spilled: 0 }
+    state_charge(mut gas, mut state, 102)?
+    assert gas == 0 && state == StateGas { left: 0, base: 4, spilled: 100 }
+}
+
+test "what a callee refunds first repays the ordinary gas of its caller" {
+    let gas: u64 = 5
+    let state = StateGas { left: 0, base: 9, spilled: 20 }
+    state_merge(mut gas, mut state, StateGas { left: 30, base: 0, spilled: 0 })
+    assert gas == 25 && state == StateGas { left: 10, base: 9, spilled: 0 }
+    state_merge(mut gas, mut state, StateGas { left: 0, base: 10, spilled: 7 })
+    assert gas == 25 && state == StateGas { left: 0, base: 9, spilled: 7 }
+}
+
+/// Store each value in slot 0, which starts warm. Each store is 6 for its pushes and 100 for the access.
+priv fn sg_store_case(original: u64, values: [u8], used: u64, refund: i64, state: u64) {
+    let code: Vec<u8> = []
+    for v in values { cl_then(mut code, [0x60, v, 0x60, 0, 0x55]) }
+    // Once with state gas for everything and once with none.
+    for granted in [200000u64, 0] {
+        let s = State.new(false)
+        s.load_slot(ops_key(0), Word.of(original))
+        s.warm_slot(ops_key(0))
+        let done = sg_run(code, 300000, granted, mut s)
+        let gas_left = if granted == 0 { 300000 - used - state } else { 300000 - used }
+        let left = if granted == 0 { 0 } else { granted - state }
+        sg_ends(done, .Stop, gas_left, left, if granted == 0 { state } else { 0 })
+        assert s.refund == refund
+    }
+}
+
+test "sstore pays 10000 for the first change and state gas for a new slot" {
+    sg_store_case(0, [0, 0], 212, 0, 0)
+    sg_store_case(0, [0, 1], 10212, 0, 97920)
+    sg_store_case(0, [1, 0], 10212, 10000, 0)
+    sg_store_case(0, [1, 2], 10212, 0, 97920)
+    sg_store_case(0, [1, 1], 10212, 0, 97920)
+    sg_store_case(1, [0, 0], 10212, 11616, 0)
+    sg_store_case(1, [0, 1], 10212, 10000, 0)
+    sg_store_case(1, [0, 2], 10212, 0, 0)
+    sg_store_case(1, [2, 0], 10212, 11616, 0)
+    sg_store_case(1, [2, 3], 10212, 0, 0)
+    sg_store_case(1, [2, 1], 10212, 10000, 0)
+    sg_store_case(1, [1, 0], 10212, 11616, 0)
+    sg_store_case(1, [1, 1], 212, 0, 0)
+    sg_store_case(0, [1, 0, 1], 20318, 10000, 97920)
+    sg_store_case(1, [0, 1, 0], 20318, 21616, 0)
+}
+
+test "a store that state gas covers in part takes the rest from ordinary gas" {
+    let s = State.new(true)
+    sg_ends(sg_run(SG_SET, 12105, 97920, mut s), .Stop, 0, 0, 0)
+    let t = State.new(true)
+    sg_ends(sg_run(SG_SET, 12125, 97900, mut t), .Stop, 0, 0, 20)
+    // One short. The failure takes the ordinary gas and gives all the state gas back.
+    let u = State.new(true)
+    sg_ends(sg_run(SG_SET, 12124, 97900, mut u), .OutOfGas, 0, 97900, 0)
+    assert (u.slot(ops_key(0))?).current == Word.of(0)
+    // State gas pays for nothing else, and does not count for the 2300 that SSTORE needs to have left.
+    let v = State.new(true)
+    sg_ends(sg_run(SG_SET, 12104, 200000, mut v), .OutOfGas, 0, 200000, 0)
+    let w = State.new(true)
+    sg_ends(sg_run([0x5f, 0x5f, 0x55], 2304, 200000, mut w), .OutOfGas, 0, 200000, 0)
+}
+
+test "a frame can get back more state gas than it paid" {
+    // The caller pays for the slot from ordinary gas, and a DELEGATECALL empties it. 12105 + 13 + 3000 + 104.
+    let code = hx_join(SG_SET, sg_call(0xf4, 0xbb, 0))
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 0, SG_CLEAR)
+    sg_ends(sg_run(code, 200000, 0, mut s), .Stop, 184778, 0, 0)
+    assert s.refund == 10000
+    // Half from each budget: 1000 comes back as state gas and the rest as ordinary gas.
+    let half = State.new(true)
+    cl_account(mut half, 0xbb, 0, SG_CLEAR)
+    sg_ends(sg_run(code, 200000, 1000, mut half), .Stop, 184778, 1000, 0)
+    // A callee that reverts after it takes the refund with it: 4 more, and 97920 stays spent.
+    let t = State.new(true)
+    cl_account(mut t, 0xbb, 0, hx_join(SG_CLEAR, SG_REVERT))
+    sg_ends(sg_run(code, 200000, 0, mut t), .Stop, 86854, 0, 97920)
+    // A callee that halts also takes its gas: 200000 - 12105 - 97920 - 3013 = 86962, and one 64th of that is 1358.
+    let u = State.new(true)
+    cl_account(mut u, 0xbb, 0, hx_join(SG_CLEAR, [0xfe]))
+    sg_ends(sg_run(code, 200000, 0, mut u), .Stop, 1358, 0, 97920)
+}
+
+/// 0xaa calls 0xbb, which fills a slot, and then 0xcc, which runs `second`. Each call is 16 + 3000 and each slot 12105.
+priv fn sg_two_calls(second: [u8], tail: [u8]) -> Outcome {
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 0, SG_SET)
+    cl_account(mut s, 0xcc, 0, second)
+    let code = hx_join(sg_call(0xf1, 0xbb, 0), sg_call(0xf1, 0xcc, 0))
+    cl_then(mut code, tail)
+    sg_run(code, 300000, 100000, mut s)
+}
+
+test "a failed callee gives back only its own state gas" {
+    // Two slots are 95840 more than the state gas.
+    sg_ends(sg_two_calls(SG_SET, []), .Stop, 173918, 0, 95840)
+    // The second one spent 2080 of state gas and 95840 of ordinary gas, and returns each.
+    sg_ends(sg_two_calls(hx_join(SG_SET, SG_REVERT), []), .Stop, 269754, 2080, 0)
+    // A halt keeps its ordinary gas. The caller has 300000 - 15121 - 3016 = 281863, and one 64th of that is 4404.
+    sg_ends(sg_two_calls(hx_join(SG_SET, [0xfe]), []), .Stop, 4404, 2080, 0)
+    // A caller that fails undoes both.
+    sg_ends(sg_two_calls(SG_SET, SG_REVERT), .Revert, 269754, 100000, 0)
+    sg_ends(sg_two_calls(SG_SET, [0xfe]), .InvalidOpcode, 0, 100000, 0)
+}
+
+test "a callee gets all the state gas" {
+    let s = State.new(true)
+    cl_account(mut s, 0xbb, 0, SG_SET)
+    // 3016 + 12105 = 15121. Ordinary gas has nothing to spare for the slot.
+    sg_ends(sg_run(sg_call(0xf1, 0xbb, 0), 16000, 97920, mut s), .Stop, 879, 0, 0)
+}
+
+test "account reads cost 3000 or 100, and 100 more for the size or the bytes of code" {
+    // PUSH1 1 and the opcode twice, or EXTCODECOPY of nothing: 3 * 2 + 3.
+    for case in [(0x31u8, 3106u64), (0x3f, 3106), (0x3b, 3306)] {
+        let (op, used) = case
+        let s = ops_accounts()
+        sg_ends(sg_run([0x60, 1, op, 0x60, 1, op], used, 7, mut s), .Stop, 0, 7, 0)
+    }
+    for short in [0u64, 1] {
+        let s = ops_accounts()
+        sg_ends(sg_run([0x5f, 0x5f, 0x5f, 0x60, 1, 0x3c], 3109 - short, 7, mut s), if short == 0 { .Stop } else { .OutOfGas }, 0, 7, 0)
+    }
+}
+
+test "value costs 11300, and a new account costs state gas" {
+    let code = sg_call(0xf1, 0xbb, 5)
+    // 16 + 3000 + 11300, and the unused stipend of 2300 comes back.
+    let s = sd_state([])
+    sg_ends(sg_run(code, 100000, 200000, mut s), .Stop, 87984, 16400, 0)
+    assert cl_balance(s, 0xbb) == 5
+    let known = sd_state([])
+    cl_account(mut known, 0xbb, 1, [])
+    sg_ends(sg_run(code, 100000, 200000, mut known), .Stop, 87984, 200000, 0)
+    // CALLCODE keeps the value, so it needs no account.
+    let lent = sd_state([])
+    sg_ends(sg_run(sg_call(0xf2, 0xbb, 5), 100000, 200000, mut lent), .Stop, 87984, 200000, 0)
+    // More than the balance: the call never starts, and the account is not paid for.
+    for state_gas in [200000u64, 0] {
+        let poor = sd_state([])
+        sg_ends(sg_run(sg_call(0xf1, 0xbb, 11), 200000, state_gas, mut poor), .Stop, 187984, state_gas, 0)
+    }
+    // Neither budget can pay.
+    let short = sd_state([])
+    sg_ends(sg_run(code, 100000, 0, mut short), .OutOfGas, 0, 0, 0)
+}
+
+test "Amsterdam has native precompiles, and a failed one gives its account back" {
+    // 21 for the pushes, 100 and 11300, with 65535 + 2300 for the precompile.
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 4, 1, 0, 0, 0)
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
+    for halted in [true, false] {
+        let s = sd_state([])
+        let _ = s.warm_account(Word.of(4))
+        let f = Frame.new(100000)
+        f.state_gas = StateGas.of(200000)
+        let native = nc_answer(4, 67835, [], if halted { .Halted } else { .Done { gas_used: 15, output: [] } })
+        let done = execute_calls_with(move f, .Amsterdam, code, ctx, env_at(10, []), mut native, mut s)
+        if halted { sg_ends(done, .Stop, 23044, 200000, 0) } else { sg_ends(done, .Stop, 90864, 16400, 0) }
+    }
+}
+
+priv fn sg_create(init: [u8], value: u8, state_gas: u64, mut s: State) -> Outcome {
+    let f = Frame.new(100000)
+    f.state_gas = StateGas.of(state_gas)
+    execute_calls(move f, .Amsterdam, co_code(0xf0, init, value), co_ctx(CO_ME, false), hx_env(1000), mut s)
+}
+
+test "a creation pays state gas for the account and the code" {
+    // co_code is 20 + 12002 + 21, the init code 16 and the hash of the code 6. State: 183600 + 1530.
+    let s = co_state(CO_ME)
+    sg_ends(sg_create(CO_DEPLOY, 0, 200000, mut s), .Return, 87935, 14870, 0)
+    assert co_account(s, CO_SECOND) == [1, 0, 1]
+    // The code takes 400 of state gas and 1130 of ordinary gas.
+    let t = co_state(CO_ME)
+    sg_ends(sg_create(CO_DEPLOY, 0, 184000, mut t), .Return, 86805, 0, 1130)
+    // An account that only has a balance is already there.
+    let u = co_state(CO_ME)
+    u.load_account(CO_SECOND, hx_account(0, 1, []))
+    sg_ends(sg_create(CO_DEPLOY, 0, 200000, mut u), .Return, 87935, 198470, 0)
+}
+
+test "a creation that fails or never starts gives the account back" {
+    let s = co_state(CO_ME)
+    sg_ends(sg_create(CO_REVERT, 0, 200000, mut s), .Return, 87941, 200000, 0)
+    // More value than the balance. Without state gas this would be out of gas if the account came first.
+    let poor = co_state(CO_ME)
+    sg_ends(sg_create(CO_DEPLOY, 11, 0, mut poor), .Return, 87957, 0, 0)
+    // The creator pays for the account, so the creator halts.
+    let short = co_state(CO_ME)
+    sg_ends(sg_create(CO_DEPLOY, 0, 0, mut short), .OutOfGas, 0, 0, 0)
+    assert co_account(short, CO_ME) == [1, 10, 0]
+    // An empty account with storage is new and taken (EIP-7610). One 64th of 87978 is 1374, less 21.
+    let taken = co_state(CO_ME)
+    taken.load_account(CO_SECOND, hx_account(0, 0, []))
+    taken.load_slot(StorageKey { address: CO_SECOND, slot: Word.of(1) }, Word.of(1))
+    sg_ends(sg_create(CO_DEPLOY, 0, 200000, mut taken), .Return, 1353, 200000, 0)
+}
+
+priv fn sg_deposit(size: u64, gas: u64, state_gas: u64) -> (Option<Halt>, u64, StateGas) {
+    let done = Outcome { halt: .Return, gas_left: gas, output: [], state_gas: StateGas.of(state_gas) }
+    let halt: Option<Halt> = try {
+        creation_deposit(.Amsterdam, size, mut done)?
+        .None
+    } catch { halt => .Some(halt) }
+    (halt, done.gas_left, done.state_gas)
+}
+
+test "deployed code has at most 65536 bytes and pays 6 a word and 1530 a byte" {
+    // 2048 words and 65536 bytes.
+    assert sg_deposit(0x10000, 12288, 100270080) == (.None, 0, StateGas { left: 0, base: 100270080, spilled: 0 })
+    assert sg_deposit(0x10001, 200000000, 200000000).0 == .Some(.OutOfGas)
+    assert sg_deposit(1, 1136, 400) == (.None, 0, StateGas { left: 0, base: 400, spilled: 1130 })
+    assert sg_deposit(1, 1135, 400).0 == .Some(.OutOfGas)
+    assert sg_deposit(1, 5, 2000).0 == .Some(.OutOfGas)
+}
+
+test "init code has at most 131072 bytes" {
+    // 12000, 2 * 4096 for its words, and 3 * 4096 + 4096 * 4096 / 512 for memory.
+    let s = co_state(CO_ME)
+    let f = cg_frame(65248, [Word.of(0), Word.of(0), Word.of(0x20000)])
+    assert (try create_op(mut f, .Amsterdam, 0xf0, co_ctx(CO_ME, false), mut s)).is_ok() && f.gas == 0
+    let long = cg_frame(10000000, [Word.of(0), Word.of(0), Word.of(0x20001)])
+    assert (try create_op(mut long, .Amsterdam, 0xf0, co_ctx(CO_ME, false), mut s)).is_err() && long.gas == 10000000
+}
+
+test "selfdestruct pays for a cold beneficiary and for a new account" {
+    // 3 + 5000 + 3000, and with value to an empty account 9000 and state gas.
+    let s = sd_state(SD_TO_BB)
+    sg_ends(sg_run(SD_TO_BB, 17003, 183600, mut s), .Stop, 0, 0, 0)
+    assert cl_balance(s, 0xbb) == 10
+    let known = sd_state(SD_TO_BB)
+    cl_account(mut known, 0xbb, 1, [])
+    sg_ends(sg_run(SD_TO_BB, 8003, 7, mut known), .Stop, 0, 7, 0)
+    let warm = sd_state(SD_TO_BB)
+    cl_account(mut warm, 0xbb, 1, [])
+    let _ = warm.warm_account(Word.of(0xbb))
+    sg_ends(sg_run(SD_TO_BB, 5003, 7, mut warm), .Stop, 0, 7, 0)
+    // Nothing to send.
+    let none = State.new(true)
+    cl_account(mut none, 0xaa, 0, [])
+    sg_ends(sg_run(SD_TO_BB, 8003, 7, mut none), .Stop, 0, 7, 0)
+}

@@ -20,7 +20,7 @@ priv fn extend_memory(mut memory: Vec<u8>, size: u64) {
 /// A fresh frame with call data, and the return data of its last call.
 pub fn Frame.with_buffers(gas: u64, move calldata: Vec<u8>, move returndata: Vec<u8>) -> Frame {
     let stack = Vec.with_capacity<Word>(STACK_START)
-    Frame { pc: 0, gas, stack: move stack, memory: [], output: [], calldata, returndata, starts: [], scanned: 0 }
+    Frame { pc: 0, gas, stack: move stack, memory: [], output: [], calldata, returndata, starts: [], scanned: 0, state_gas: StateGas.of(0) }
 }
 
 /// Opcodes `memory_op` handles. MSTORE stays in the main dispatch.

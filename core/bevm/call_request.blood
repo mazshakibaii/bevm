@@ -21,4 +21,6 @@ pub struct CallRequest {
     /// Where the caller wants the output, under the same rule.
     pub output_at: u64
     pub output_size: u64
+    /// Amsterdam: the caller also paid state gas for a new account. It gets that back if the call fails.
+    pub creates: bool = false
 }

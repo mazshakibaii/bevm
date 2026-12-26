@@ -3,6 +3,8 @@
 namespace bevm
 
 priv const CREATE_GAS: u64 = 32000
+/// EIP-8038. The rest of what a new account costs is state gas.
+priv const AMSTERDAM_CREATE_GAS: u64 = 12000
 /// EIP-3860, for each word of init code.
 priv const INIT_WORD_GAS: u64 = 2
 /// CREATE2 also hashes the init code.
@@ -13,8 +15,6 @@ priv const HASH_WORD_GAS: u64 = 6
 priv struct CreateRequest {
     /// CREATE 0xf0 or CREATE2 0xf5.
     op: u8
-    /// Gas the init code starts with. The creator has paid it.
-    gas: u64
     value: Word
     /// Where the new account goes.
     address: Word
@@ -26,16 +26,19 @@ priv fn is_create_op(op: u8) -> bool { op == 0xf0 || op == 0xf5 }
 
 /// Pop, check and pay for a creation. The caller has already moved the program counter past `op`.
 ///
-/// This does not change `s`. Balance, depth and the nonce limit are not checked here, and the return data stays as it was.
-priv fn create_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) -> CreateRequest fails { Halt } {
+/// This does not change `s`. Balance, depth and the nonce limit are not checked here, the return data stays as it was, and the
+/// gas for the init code is still with the creator.
+priv fn create_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) -> CreateRequest fails { Halt } {
     if ctx.is_static { fail Halt.StaticViolation }
     let value = pop(mut f)?
     let offset = pop(mut f)?
     let size = pop(mut f)?
     let salt = if op == 0xf5 { pop(mut f)? } else { Word.of(0) }
-    if size != Word.of(size.d) || size.d > MAX_INIT_CODE_SIZE { fail Halt.OutOfGas }
+    let split = fork == .Amsterdam
+    let longest = if split { AMSTERDAM_INIT_CODE_SIZE } else { MAX_INIT_CODE_SIZE }
+    if size != Word.of(size.d) || size.d > longest { fail Halt.OutOfGas }
     let word_gas = if op == 0xf5 { INIT_WORD_GAS + HASH_WORD_GAS } else { INIT_WORD_GAS }
-    charge(mut f, CREATE_GAS + word_gas * ((size.d + 31) / 32))?
+    charge(mut f, (if split { AMSTERDAM_CREATE_GAS } else { CREATE_GAS }) + word_gas * ((size.d + 31) / 32))?
     let at = expand(mut f, op, offset, size)?
     let init = f.memory.slice(at, at + size.d)
     let address = if op == 0xf5 {
@@ -43,16 +46,14 @@ priv fn create_op(mut f: Frame, op: u8, ctx: CallContext, mut s: State) -> Creat
     } else {
         create_address(ctx.address, nonce_at(s, ctx.address, op)?)
     }
-    // EIP-150: one 64th stays with the creator.
-    let gas = f.gas - f.gas / 64
-    charge(mut f, gas)?
-    CreateRequest { op, gas, value, address, init: move init }
+    CreateRequest { op, value, address, init: move init }
 }
 
-/// Start the init code. Push 0 instead if the depth, balance or nonce does not allow it, which gives the gas back,
-/// or if the address is taken, which does not. The only halt is `Unsupported`.
+/// Start the init code. Push 0 instead if the depth, balance or nonce does not allow it, which costs nothing more, or if the
+/// address is taken, which costs the gas for the init code. The creator halts only as `Unsupported`, or as `OutOfGas` on
+/// Amsterdam if it cannot pay for a new account.
 priv fn start_create(
-    mut run: ActiveCall, move request: CreateRequest, depth: u64, held: u64, limit: u64, mut s: State
+    mut run: ActiveCall, fork: Fork, move request: CreateRequest, depth: u64, held: u64, limit: u64, mut s: State
 ) -> Turn fails { Halt } {
     let op = request.op
     let creator = run.ctx.address
@@ -60,21 +61,30 @@ priv fn start_create(
     let nonce = nonce_at(s, creator, op)?
     let poor = word_below(balance_at(s, creator, op)?, request.value)
     if depth >= CALL_DEPTH_LIMIT || poor || nonce == std.u64.MAX {
-        run.frame.gas += request.gas
         push(mut run.frame, Word.of(0))?
         return .Continue
     }
     if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
     // Outside the child's checkpoint, so both outlive its failure.
     let _ = s.warm_account(request.address)
+    let dead = is_dead(s, request.address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let creates = fork == .Amsterdam && dead
+    if creates { state_charge(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE)? }
+    // EIP-150: one 64th stays with the creator.
+    let gas = run.frame.gas - run.frame.gas / 64
+    run.frame.gas -= gas
     set_nonce(creator, nonce + 1, op, mut s)?
-    let .Some(mark) = creation_begin(op, creator, request.address, request.value, mut s)? else {
+    let .Some(mark) = creation_begin(fork, op, creator, request.address, request.value, mut s)? else {
+        // Only an empty account with storage is both new and taken.
+        if creates { state_refund(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE) }
         push(mut run.frame, Word.of(0))?
         return .Continue
     }
+    let frame = Frame.new(gas)
+    frame.state_gas = StateGas.of(run.frame.state_gas.left)
     .Start {
         callee: ActiveCall {
-            frame: Frame.new(request.gas)
+            frame: move frame
             jumps: new_jumps()
             code: request.init.clone()
             ctx: CallContext { address: request.address, caller: creator, value: request.value, is_static: false }
@@ -82,14 +92,15 @@ priv fn start_create(
             output_at: 0
             output_size: 0
             created: .Some(request.address)
+            refundable: creates
         }
     }
 }
 
 /// Give a creator the final outcome of its creation. Only a revert leaves return data.
-priv fn resume_create(mut creator: Frame, address: Word, move done: Outcome) {
-    creator.gas += done.gas_left
+priv fn resume_create(mut creator: Frame, address: Word, move done: Outcome, refundable: bool) {
     let success = done.halt is .Stop | .Return
+    reclaim(mut creator, done, !success && refundable)
     creator.returndata = if done.halt is .Revert { move done.output } else { [] }
     // The opcode popped at least three words, so there is room.
     creator.stack.push(if success { address } else { Word.of(0) })

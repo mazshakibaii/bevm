@@ -163,6 +163,12 @@ priv fn funds(s: State, address: Word) -> Funds fails { Missing } {
     }
 }
 
+/// EIP-161: absent or empty.
+priv fn is_dead(s: State, address: Word) -> bool fails { Missing } {
+    let .Some(account) = s.account(address)? else { return true }
+    account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty()
+}
+
 /// `set_account` for a change that keeps the code, with one lookup. An absent account starts without code.
 priv fn set_funds(mut s: State, address: Word, next: Funds) fails { Missing } {
     let previous: Option<Account> = .None

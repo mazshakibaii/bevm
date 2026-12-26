@@ -307,8 +307,10 @@ priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
 }
 
 /// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
-priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool {
-    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: true }
+priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool { rt_context_agrees(fork, code, gas, true) }
+
+priv fn rt_context_agrees(fork: Fork, code: [u8], gas: u64, is_static: bool) -> bool {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static }
     let env = env_at(10, [])
     let s = State.new(false)
     s.load_account(Word.of(0xaa), .Some(Account { nonce: 1, balance: Word.of(7), code: code.to_vec() }))
@@ -316,6 +318,9 @@ priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool {
     let t = s.clone()
     let f = rt_frame(gas)
     let g = rt_frame(gas)
+    // Part of what one new slot costs. Osaka leaves it alone.
+    f.state_gas = StateGas.of(97000)
+    g.state_gas = f.state_gas
     let jumps = new_jumps()
     loop {
         run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
@@ -324,10 +329,12 @@ priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool {
         }
         if f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
+        if f.state_gas != g.state_gas || s.refund != t.refund { return false }
         let x = f.step_in(fork, code, ctx, env, mut s)
         let y = g.step_in(fork, code, ctx, env, mut t)
         if x != y || f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
+        if f.state_gas != g.state_gas || s.refund != t.refund { return false }
         if x.is_some() { return f.output == g.output }
     }
 }
@@ -360,6 +367,19 @@ test "loads of a cold, a warm and a missing slot agree around every price" {
     for gas in 2098u64..2108 { assert rt_host_agrees(code, gas) && rt_host_agrees(code, gas + 100) && rt_host_agrees(code, gas + 2100) }
     for gas in [0u64, 3, 102, 103, 104, 9000] { assert rt_host_agrees(code, gas) }
     for gas in [2102u64, 2103, 9000] { assert rt_host_agrees([0x60, 2, 0x54], gas) }
+}
+
+test "stores between loads agree around every price" {
+    // Slot 1 has 0x77 and slot 2 is new. Load both, change both, empty both and load them again. GAS and SLOAD see each price.
+    let code: Vec<u8> = []
+    for value in [9u8, 0] {
+        for slot in [1u8, 2] { cl_then(mut code, [0x60, slot, 0x54, 0x60, value, 0x60, slot, 0x55, 0x5a, 0x60, slot, 0x54]) }
+    }
+    for fork in [Fork.Osaka, .Amsterdam] {
+        for gas in [100u64, 2304, 2307, 12112, 12113, 12114, 14527, 14528, 26000, 27100, 27200, 40000, 100000] {
+            assert rt_context_agrees(fork, code, gas, false)
+        }
+    }
 }
 
 /// One fork at a time, because the VM engine caps the memory of one test.
