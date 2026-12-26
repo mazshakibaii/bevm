@@ -436,3 +436,55 @@ test "an observer works with state on demand" {
         assert r.success && o.lines.len() == 2 * 9 + 1
     }
 }
+
+/// What an Amsterdam transaction with 222784 state gas shows: 17000000 less 2^24. A new account costs 183600 of it.
+priv fn ob_amsterdam(tx: Tx, mut native: Native, mut s: State) -> Vec<str> {
+    let o = ob_run(tx, .Amsterdam, mut native, mut s)
+    o.lines
+}
+
+test "calls and creations on Amsterdam show the state gas that they have" {
+    let native = Native.off()
+    let code: Vec<u8> = []
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    let s = ob_state(code)
+    cl_account(mut s, 0xbb, 1, [])
+    assert ob_is(ob_amsterdam(txt_tx(TXT_TARGET, 17000000, 0), mut native, mut s)[1..3], [
+        "1 start 241 00aa 00bb value=0 gas=65535+222784 input=0", "1 Stop gas=65535+222784 output=0"
+    ])
+    // The transfer of the creation belongs inside it. A taken address is no new account.
+    for taken in [false, true] {
+        let t = ob_state(co_code(0xf0, [0x00], 1))
+        if taken { t.load_account(create_address(Word.of(TXT_TARGET), 1), .Some(txt_account(1, 0, []))) }
+        let lines = ob_amsterdam(txt_tx(TXT_TARGET, 17000000, 0), mut native, mut t)
+        assert lines[1].starts_with("1 start 240 ") && lines[1].ends_with("+${if taken { 222784u64 } else { 39184 }} input=1")
+        if taken { assert lines[2] == "1 AddressTaken gas=0+222784 output=0" } else {
+            assert lines[2] == "log fffe topics=3" && lines[3].starts_with("1 Stop ") && lines[3].ends_with("+39184 output=0")
+        }
+        let u = ob_state([])
+        if taken { u.load_account(crt_word(TXT_CREATED), .Some(txt_account(1, 0, []))) }
+        let root = ob_amsterdam(txt_creation(17000000, 5, [0x00]), mut native, mut u)
+        assert root[0].starts_with("0 start 240 ") && root[0].ends_with("+${if taken { 222784u64 } else { 39184 }} input=1")
+        if taken { assert ob_is(root[1..], ["0 AddressTaken gas=0+222784 output=0"]) } else {
+            assert root.len() == 3 && root[1] == "log fffe topics=3" && root[2].ends_with("+39184 output=0")
+        }
+    }
+}
+
+test "value that a transaction sends to a precompile shows its log only if the precompile works" {
+    for halted in [true, false] {
+        let s = ob_state([])
+        cl_account(mut s, 4, 1, [])
+        // The first run asks, and its request has the gas that the answer needs.
+        let asks = Native.with_answers([])
+        let t = s.clone()
+        let _ = ob_run(txt_tx(4, 100000, 3), .Amsterdam, mut asks, mut t)
+        let .Some(request) = asks.pending else {
+            assert false
+            return
+        }
+        let native = nc_answer(4, request.gas, [], if halted { .Halted } else { .Done { gas_used: 15, output: [] } })
+        let lines = ob_amsterdam(txt_tx(4, 100000, 3), mut native, mut s)
+        assert lines.len() == (if halted { 2 } else { 3 }) && lines.contains("log fffe topics=3") == !halted
+    }
+}

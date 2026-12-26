@@ -58,6 +58,8 @@ pub struct CallEnd {
     pub ending: Ending
     /// What the caller gets back.
     pub gas_left: u64
+    /// What the call has left. The caller's next `Step` can show another amount: a call that fails returns the price of its account,
+    /// and one that works first repays the state gas that the caller took from its ordinary gas.
     pub state_gas: u64
 }
 
