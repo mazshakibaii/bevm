@@ -72,7 +72,10 @@ pub fn modexp(base: [u8], exponent: [u8], modulus: [u8]) -> Vec<u8> {
 priv fn mx_power(base: std.bigint.BigInt, exponent: [u8], modulus: std.bigint.BigInt) -> std.bigint.BigInt fails { std.DivByZero } {
     let factor = base.rem(modulus)?
     let result = std.bigint.BigInt.one().rem(modulus)?
-    let bit = mx_number(exponent).bit_len()
+    // As a number a long exponent would take time that grows with the square of its length, and gas does not pay for that.
+    let first: u64 = 0
+    while first < exponent.len() && exponent[first] == 0 { first += 1 }
+    let bit = if first == exponent.len() { 0 } else { 8 * (exponent.len() - first) - exponent[first].leading_zeros().to_u64() }
     while bit > 0 {
         bit -= 1
         result = result.mul(result).rem(modulus)?

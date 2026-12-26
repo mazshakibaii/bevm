@@ -140,3 +140,13 @@ test "the largest operands" {
     // An exponent of 1024 bytes: -1 to an odd power.
     assert modexp([6], odd, [7]) == [6]
 }
+
+test "zeros in front of a long exponent change nothing" {
+    // 2^5 mod 100, and 3^256 mod 100, with 300000 bytes for the exponent.
+    for (base, tail, result) in [("02", "0005", 32u8), ("03", "0100", 21)] {
+        let input = mxt_input(1, 300000, 1, base)
+        input.resize_u8(96 + 1 + 299998, 0)
+        input.push_hex_decoded("${tail}64")?
+        assert unpriced(input, 300000) == .Some([result])
+    }
+}
