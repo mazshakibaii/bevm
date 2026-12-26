@@ -21,6 +21,14 @@ pub fn tx_transition_with(
 priv fn txt_transition(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
+    let o = Unwatched {}
+    txt_observed(tx, plan, mut env, mut native, mut s, mut o)?
+}
+
+/// `txt_transition` for an observer.
+priv fn txt_observed<O: Observer>(
+    tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State, mut o: O
+) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
     txv_fork(env)?
     let origin = env.origin
     let gas_price = env.gas_price
@@ -28,7 +36,7 @@ priv fn txt_transition(
     env.gas_price = plan.gas_price
     let blob_hashes = std.mem.replace(mut env.blob_hashes, tx.blob_hashes.clone())
     let outer = s.checkpoint()
-    let receipt = txt_run(tx, plan, env, mut native, mut s) catch {
+    let receipt = txt_run(tx, plan, env, mut native, mut s, mut o) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
             set_warm_precompiles(mut s, false)
@@ -44,8 +52,8 @@ priv fn txt_transition(
 }
 
 /// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails.
-priv fn txt_run(
-    tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State
+priv fn txt_run<O: Observer>(
+    tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
     let split = env.fork == .Amsterdam
     // EIP-7825 limits the ordinary gas. What the transaction has above that can only pay for state.
@@ -86,9 +94,9 @@ priv fn txt_run(
     let done = if !ready {
         Outcome { halt: .OutOfGas, gas_left: 0, output: [], state_gas: StateGas.of(reservoir) }
     } else if tx.to.is_none() {
-        txt_create(tx, to, gas, state_gas, env, mut native, mut s)?
+        txt_create(tx, to, gas, state_gas, env, mut native, mut s, mut o)?
     } else {
-        txt_call(tx, to, gas, state_gas, env, mut native, mut s)?
+        txt_call(tx, to, gas, state_gas, env, mut native, mut s, mut o)?
     }
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
     let spent = tx.gas_limit - done.gas_left - done.state_gas.left
@@ -163,24 +171,27 @@ priv fn txt_spend(mut gas: u64, amount: u64) fails { Halt } {
 /// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
 /// Inline, because it only wraps `txt_frame`.
 @inline(always)
-priv fn txt_call(
-    tx: Tx, to: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State
+priv fn txt_call<O: Observer>(
+    tx: Tx, to: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Outcome needs { NativeBackend, StateSource } fails { TxUnsupported } {
     let mark = s.checkpoint()
-    let done = txt_frame(tx, to, gas, state_gas, env, mut native, mut s) catch {
+    watch_root(mut o, tx, to, gas, state_gas)
+    let done = txt_frame(tx, to, gas, state_gas, env, mut native, mut s, mut o) catch {
         TxUnsupported { reason } => {
+            watch_end(mut o, 0, Outcome { halt: .Unsupported { op: 0xf1 }, gas_left: 0, output: [] })
             txt_close(mut s, mark, false)
             fail TxUnsupported { reason }
         }
     }
+    watch_end(mut o, 0, done)
     txt_close(mut s, mark, done.halt is .Stop | .Return)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
 }
 
 /// Run the data as init code at `address` and store what it returns. A collision spends all the gas.
-priv fn txt_create(
-    tx: Tx, address: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State
+priv fn txt_create<O: Observer>(
+    tx: Tx, address: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Outcome needs { NativeBackend, StateSource } fails { TxUnsupported } {
     // The same code as CREATE. It only names the opcode in a halt, which becomes a reason here.
     let op: u8 = 0xf0
@@ -189,20 +200,24 @@ priv fn txt_create(
     let begun = creation_begin(env.fork, op, tx.sender, address, tx.value, mut s) catch {
         _ => fail TxUnsupported { reason: "missing created account" }
     }
+    watch_root(mut o, tx, address, gas, state_gas)
     let .Some(mark) = begun else {
+        watch_taken(mut o, state_gas)
         return Outcome { halt: .OutOfGas, gas_left: 0, output: [], state_gas: StateGas.of(state_gas.base) }
     }
+    watch_logs(mut o, s, 0)
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.new(gas)
     f.state_gas = state_gas
-    let ran = execute_owned(move f, env.fork, tx.data.clone(), ctx, env, mut native, mut s)
+    let ran = run_calls(move f, env.fork, tx.data.clone(), ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
     let done = creation_finish(env.fork, address, mark, move ran, mut s)
+    watch_end(mut o, 0, done)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
 }
 
-priv fn txt_frame(
-    tx: Tx, to: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State
+priv fn txt_frame<O: Observer>(
+    tx: Tx, to: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Outcome needs { NativeBackend, StateSource } fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
@@ -215,8 +230,10 @@ priv fn txt_frame(
         }
         // A precompile creates no state, and its failure gives back what its account cost.
         done.state_gas = if done.halt is .Return { state_gas } else { StateGas.of(state_gas.base) }
+        if done.halt is .Return { watch_logs(mut o, s, 0) }
         return done
     }
+    watch_logs(mut o, s, 0)
     let code = txt_code(mut s, to)?
     if delegation_target(code) is .Some(delegate) {
         // EIP-7702: one hop. Osaka warms it at no charge, and Amsterdam already charged for it. A precompile here is only its
@@ -229,7 +246,7 @@ priv fn txt_frame(
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.with_buffers(gas, tx.data.clone(), [])
     f.state_gas = state_gas
-    execute_owned(move f, env.fork, move code, ctx, env, mut native, mut s)
+    run_calls(move f, env.fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
