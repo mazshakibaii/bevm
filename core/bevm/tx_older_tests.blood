@@ -1,0 +1,117 @@
+/// The transaction rules that Osaka and older forks changed. Expected values are worked by hand from the EIPs named in each test.
+namespace bevm
+
+priv fn txo_env(fork: Fork) -> Env {
+    let env = txv_env()
+    env.fork = fork
+    env
+}
+
+/// The gas a call uses before any refund, from `txt_probe`'s plan.
+priv fn txo_run(fork: Fork, code: [u8]) -> Receipt fails { TxUnsupported } {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.fork = fork
+    let s = txt_state(100000000, code)
+    tx_transition(txt_tx(TXT_TARGET, 1000000, 0), txt_plan(21000, 0), mut env, mut s)?
+}
+
+test "Prague has no limit on the gas of a transaction (EIP-7825)" {
+    let tx = txv_tx()
+    tx.gas_limit = 16777217
+    assert txv_verdict(tx, txo_env(.Prague), txv_rich()) == "ok"
+    assert txv_verdict(tx, txo_env(.Osaka), txv_rich()) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
+    tx.gas_limit = 30000001
+    assert txv_verdict(tx, txo_env(.Prague), txv_rich()) == "invalid GAS_ALLOWANCE_EXCEEDED"
+}
+
+test "one Prague transaction can have every blob of the block (EIP-7691)" {
+    let tx = txv_tx()
+    tx.kind = 3
+    tx.max_blob_fee = Word.of(1)
+    for _ in 0..9 { tx.blob_hashes.push(Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
+    assert tx_validate(tx, txo_env(.Prague), txv_rich())?.blob_fee == Word.of(1179648)
+    assert txv_verdict(tx, txo_env(.Osaka), txv_rich()) == "invalid TYPE_3_TX_BLOB_COUNT_EXCEEDED"
+    tx.blob_hashes.push(tx.blob_hashes[0])
+    assert txv_verdict(tx, txo_env(.Prague), txv_rich()) == "invalid TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
+}
+
+test "only the precompiles of the fork start warm" {
+    // BALANCE(address), then STOP: 21000 + 3 + 100 warm or 2600 cold.
+    for i in 1u8..=0x11 { assert txo_run(.Prague, [0x60, i, 0x31])?.gas_used == 21103 }
+    assert txo_run(.Prague, [0x60, 0x12, 0x31])?.gas_used == 23603
+    assert txo_run(.Osaka, [0x61, 1, 0, 0x31])?.gas_used == 21103
+    assert txo_run(.Prague, [0x61, 1, 0, 0x31])?.gas_used == 23603
+}
+
+test "an access list can warm 0x100 on Prague, where it is an ordinary address" {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.fork = .Prague
+    let s = txt_state(100000000, [0x61, 1, 0, 0x31])
+    let tx = txt_tx(TXT_TARGET, 1000000, 0)
+    tx.access_list = [TxAccess { address: Word.of(256), slots: [] }]
+    assert tx_transition(tx, txt_plan(23400, 0), mut env, mut s)?.gas_used == 23503
+}
+
+priv fn txo_type(kind: u8) -> Tx {
+    let tx = txv_tx()
+    tx.kind = kind
+    tx.gas_limit = 60000
+    tx.max_blob_fee = Word.of(1)
+    if kind == 3 { tx.blob_hashes.push(Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
+    if kind == 4 { tx.authorizations.push(TxAuthorization { chain_id: Word.of(1), address: Word.of(1), nonce: 0, authority: .None }) }
+    tx
+}
+
+test "a transaction type is refused before its fork" {
+    assert txv_verdict(txo_type(4), txo_env(.Prague), txv_rich()) == "ok"
+    assert txv_verdict(txo_type(4), txo_env(.Cancun), txv_rich()) == "invalid TYPE_4_TX_PRE_FORK"
+    assert txv_verdict(txo_type(3), txo_env(.Cancun), txv_rich()) == "ok"
+}
+
+test "Cancun has six blobs a block and no price floor (EIP-4844, EIP-7623)" {
+    let tx = txo_type(3)
+    for _ in 0..5 { tx.blob_hashes.push(tx.blob_hashes[0]) }
+    assert txv_verdict(tx, txo_env(.Cancun), txv_rich()) == "ok"
+    tx.blob_hashes.push(tx.blob_hashes[0])
+    assert txv_verdict(tx, txo_env(.Cancun), txv_rich()) == "invalid TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
+    // 100 non-zero bytes: 21000 + 1600, and a floor of 21000 + 4000.
+    let data = txv_tx()
+    data.data = Vec.filled(100, 1)
+    data.gas_limit = 22600
+    let plan = tx_validate(data, txo_env(.Cancun), txv_rich())?
+    assert plan.intrinsic == 22600 && plan.floor == 0
+    assert txv_verdict(data, txo_env(.Prague), txv_rich()) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
+}
+
+/// The code that EIP-7702 gives an account that delegates to `last`.
+priv fn txo_designator(last: u8) -> Vec<u8> {
+    let code: Vec<u8> = [0xef, 1, 0]
+    code.resize_u8(22, 0)
+    code.push(last)
+    code
+}
+
+test "a delegation means nothing before Prague (EIP-7702)" {
+    let from = txv_state(Word { a: 0, b: 1, c: 0, d: 0 }, txo_designator(0xbb))
+    assert txv_verdict(txv_tx(), txo_env(.Prague), from) == "ok"
+    assert txv_verdict(txv_tx(), txo_env(.Cancun), from) == "invalid SENDER_NOT_EOA"
+    // 0xaa calls 0xdd, which delegates to 0xbb. That stores 1 at 0, or 0xef fails.
+    let call: [u8; 15] = [0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xdd, 0x5a, 0xf1, 0x5f, 0x52, 0x60, 32, 0x5f, 0xf3]
+    for fork in [Fork.Prague, .Cancun] {
+        let env = txt_env(TXT_BENEFICIARY)
+        env.fork = fork
+        for direct in [false, true] {
+            let s = txt_state(100000000, call)
+            s.load_account(Word.of(0xdd), .Some(txt_account(1, 0, txo_designator(0xbb))))
+            s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x60, 1, 0x5f, 0x55])))
+            let r = tx_transition(txt_tx(if direct { 0xdd } else { TXT_TARGET }, 1000000, 0), txt_plan(21000, 0), mut env, mut s)?
+            assert r.success == (fork == .Prague || !direct)
+            assert (s.slot(txt_key(0xdd, 0))?.current == Word.of(1)) == (fork == .Prague)
+        }
+    }
+}
+
+test "Cancun has ten precompiles, and the BLS12-381 ones are ordinary addresses" {
+    assert txo_run(.Cancun, [0x60, 0x0a, 0x31])?.gas_used == 21103
+    assert txo_run(.Cancun, [0x60, 0x0b, 0x31])?.gas_used == 23603
+}

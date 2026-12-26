@@ -88,12 +88,21 @@ priv fn txw_fork(row: std.json.Cursor) -> Fork fails { TxUnsupported, std.json.B
     let name = row.field("fork")?.as_str()?
     if name == "Osaka" { return .Osaka }
     if name == "Amsterdam" { return .Amsterdam }
-    fail TxUnsupported { reason: "fork is not Osaka or Amsterdam" }
+    if name == "Prague" { return .Prague }
+    if name == "Cancun" { return .Cancun }
+    fail TxUnsupported { reason: "fork is not supported" }
 }
 
-/// Eight fields on Osaka. Amsterdam needs `slotNumber` as well. Without a `blob_fraction` the fork's own sets the blob price.
+/// Eight fields from Cancun on. Amsterdam needs `slotNumber` as well. Without a `blob_fraction` the fork's own sets the blob price.
 priv fn txw_env(c: std.json.Cursor, fork: Fork, blob_fraction: Option<u64>) -> Env fails { TxUnsupported, std.json.Bad, std.Malformed } {
     let amsterdam = fork == .Amsterdam
+    let fraction = blob_fraction ?? (if amsterdam {
+        AMSTERDAM_BLOB_FRACTION
+    } else if fork == .Cancun {
+        CANCUN_BLOB_FRACTION
+    } else {
+        OSAKA_BLOB_FRACTION
+    })
     let names: Vec<str> = [
         "currentCoinbase", "currentGasLimit", "currentNumber", "currentTimestamp"
         "currentRandom", "currentDifficulty", "currentBaseFee", "currentExcessBlobGas"
@@ -112,7 +121,7 @@ priv fn txw_env(c: std.json.Cursor, fork: Fork, blob_fraction: Option<u64>) -> E
         gas_limit: txw_u64(txw_field_quantity(c, "currentGasLimit")?, "currentGasLimit")?
         base_fee: txw_field_quantity(c, "currentBaseFee")?
         prevrandao: txw_field_quantity(c, "currentRandom")?
-        blob_base_fee: blob_price_with(excess, blob_fraction ?? (if amsterdam { AMSTERDAM_BLOB_FRACTION } else { OSAKA_BLOB_FRACTION }))?
+        blob_base_fee: blob_price_with(excess, fraction)?
         hashes: []
         origin: Word.of(0)
         gas_price: Word.of(0)

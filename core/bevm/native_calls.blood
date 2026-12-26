@@ -3,7 +3,7 @@ namespace bevm
 
 /// Limits of this engine, not EVM rules. Past one the run is `Unsupported` and asks for nothing.
 priv const NATIVE_INPUT_LIMIT: u64 = 4 << 20
-/// The EIP-7825 transaction cap.
+/// The EIP-7825 transaction cap. Forks before Osaka have no cap.
 priv const NATIVE_GAS_LIMIT: u64 = 16777216
 priv const NATIVE_ANSWER_LIMIT: u64 = 1024
 /// Input and output bytes of all requests in one case.
@@ -20,7 +20,12 @@ pub fn Native.with_answers(move answers: Vec<NativeAnswer>) -> Native {
 /// What the callee returns. `.None` stops the run as `Unsupported`, with `pending` set if an answer would help.
 /// An `OutOfGas` outcome stands for any exceptional halt.
 priv fn native_call(mut native: Native, fork: Fork, move request: NativeRequest) -> Option<Outcome> needs { NativeBackend } {
-    if !native.on || fork == .Prague || !native_within(request) { return .None }
+    if !native.on || !native_within(fork, request) { return .None }
+    if fork < .Osaka { native_priced(mut native, fork, move request) } else { native_ask(mut native, move request) }
+}
+
+/// The backend's answer to a request that is within the limits.
+priv fn native_ask(mut native: Native, move request: NativeRequest) -> Option<Outcome> needs { NativeBackend } {
     if native.in_process { return native_settle(mut native, request.gas, NativeBackend.answer(request.address.d, request.gas, request.input)) }
     let bytes = request.input.len()
     for answer in native.answers {
@@ -53,8 +58,8 @@ priv fn native_settle(mut native: Native, gas: u64, move answer: Option<NativeRe
 }
 
 /// Whether one request is small enough to ask for.
-priv fn native_within(request: NativeRequest) -> bool {
-    request.gas <= NATIVE_GAS_LIMIT && request.input.len() <= NATIVE_INPUT_LIMIT
+priv fn native_within(fork: Fork, request: NativeRequest) -> bool {
+    (request.gas <= NATIVE_GAS_LIMIT || fork < .Osaka) && request.input.len() <= NATIVE_INPUT_LIMIT
 }
 
 /// Whether a case with `answers` can take one more. `bytes` counts the new one too.

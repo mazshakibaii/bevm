@@ -1,0 +1,131 @@
+/// Prices from EIP-196, 197, 198, 1108 and 2565. The MODEXP ones are the pseudocode of the EIPs on Python integers.
+namespace bevm
+
+/// Three lengths and what follows them.
+priv fn np_input(sizes: [Word; 3], tail: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for size in sizes { size.push_to(mut out) }
+    out.push_bytes(tail)
+    out
+}
+
+priv fn np_sized(base: u64, exponent: u64, modulus: u64, tail: [u8]) -> Vec<u8> {
+    np_input([Word.of(base), Word.of(exponent), Word.of(modulus)], tail)
+}
+
+/// `count` zeros, then `last`.
+priv fn np_after(count: u64, last: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(count, 0)
+    out.push_bytes(last)
+    out
+}
+
+priv fn np_modexp(input: [u8], byzantium: u64, berlin: u64) {
+    for fork in [Fork.Byzantium, .Petersburg, .Istanbul] { assert modexp_price(fork, input) == byzantium }
+    for fork in [Fork.Berlin, .London, .Paris, .Shanghai, .Cancun, .Prague] { assert modexp_price(fork, input) == berlin }
+}
+
+test "MODEXP has the price of EIP-198, then of EIP-2565" {
+    let ones: Vec<u8> = Vec.filled<u8>(65, 0xff)
+    np_modexp([], 0, 200)
+    np_modexp(np_sized(0, 32, 1, ones[..32]), 12, 200)
+    np_modexp(np_sized(1, 1, 1, [3, 2, 5]), 0, 200)
+    np_modexp(np_sized(1, 32, 32, ones), 13056, 1360)
+    np_modexp(np_sized(32, 32, 32, Vec.filled<u8>(96, 2)), 12748, 1328)
+    np_modexp(np_sized(64, 64, 64, Vec.filled<u8>(192, 1)), 103219, 10752)
+    np_modexp(np_sized(65, 1, 1, np_after(65, [0x80, 1])), 1478, 200)
+    // Only the first 32 bytes of the exponent count their bits. Here they are zero.
+    np_modexp(np_sized(64, 33, 64, np_after(96, ones)), 1638, 200)
+    np_modexp(np_sized(1024, 3, 1024, np_after(1024, [1, 0, 1])), 285900, 87381)
+    np_modexp(np_sized(1025, 3, 8, np_after(1025, [1, 0, 1])), 286387, 88752)
+}
+
+test "MODEXP with lengths past the input or past 64 bits has a price too" {
+    let huge = Word { a: 1 << 8, b: 0, c: 0, d: 0 }
+    np_modexp(np_sized(0, 1 << 20, 1, [0x80]), 419430, 2796202)
+    np_modexp(np_sized(1, 1 << 40, 1, [3]), 439804651097, 2932031007317)
+    np_modexp(np_sized(1 << 20, 1 << 20, 1 << 20, []), 29033174046644633, 48036930009781589)
+    np_modexp(np_input([huge, Word.of(1), Word.of(1)], []), std.u64.MAX, std.u64.MAX)
+    np_modexp(np_input([Word.of(1), huge, Word.of(1)], [0]), std.u64.MAX, std.u64.MAX)
+    np_modexp(np_input([Word.of(0), huge, Word.of(0)], Vec.filled<u8>(32, 0xff)), 0, 200)
+}
+
+test "Istanbul makes the curve precompiles cheaper" {
+    for fork in [Fork.Byzantium, .Petersburg] {
+        assert native_price(fork, 6, 128) == 500 && native_price(fork, 7, 96) == 40000
+        assert native_price(fork, 8, 0) == 100000 && native_price(fork, 8, 384) == 260000
+    }
+    for fork in [Fork.Istanbul, .Berlin, .Prague] {
+        assert native_price(fork, 6, 128) == 150 && native_price(fork, 7, 96) == 6000
+        assert native_price(fork, 8, 0) == 45000 && native_price(fork, 8, 384) == 113000
+    }
+}
+
+/// The gas that is left and the output, "failed", or "none" if there is no answer.
+priv fn np_ask(mut native: Native, fork: Fork, address: u64, gas: u64, input: [u8]) -> str {
+    let request = NativeRequest { address: Word.of(address), gas, input: input.to_vec() }
+    let .Some(done) = provide { NativeBackend.Absent } { native_call(mut native, fork, move request) } else { return "none" }
+    if done.halt is .Return { "${done.gas_left} left, 0x${std.enc.hex_str(done.output)}" } else { "failed" }
+}
+
+test "the engine charges and the backend only computes" {
+    // 3 ^ 2 mod 5.
+    let input = np_sized(1, 1, 1, [3, 2, 5])
+    let native = Native.with_answers([])
+    assert np_ask(mut native, .Prague, 5, 199, input) == "failed"
+    assert native.pending.is_none()
+    assert np_ask(mut native, .Prague, 5, 30000000, input) == "none"
+    assert native.pending == .Some(NativeRequest { address: Word.of(5), gas: NATIVE_UNPRICED, input: input.clone() })
+    let answered = nc_answer(5, NATIVE_UNPRICED, input.clone(), .Done { gas_used: 7, output: [4] })
+    assert np_ask(mut answered, .Prague, 5, 200, input) == "0 left, 0x04"
+    assert np_ask(mut answered, .Byzantium, 5, 200, input) == "200 left, 0x04"
+    // On Osaka the backend charges.
+    assert np_ask(mut answered, .Osaka, 5, 200, input) == "none"
+}
+
+test "a point off the curve fails, and MODEXP never does" {
+    let bad = nc_answer(6, NATIVE_UNPRICED, [9], .Halted)
+    assert np_ask(mut bad, .Prague, 6, 1000, [9]) == "failed"
+    // A backend that halts here applied a limit that the fork does not have.
+    let input = np_sized(1025, 1, 1, [])
+    let old = nc_answer(5, NATIVE_UNPRICED, input.clone(), .Halted)
+    assert np_ask(mut old, .Prague, 5, 1000000, input) == "none"
+}
+
+test "MODEXP without a modulus has no output, and too long an operand is unsupported" {
+    let native = Native.with_answers([])
+    let empty = np_input([Word.of(0), Word { a: 1, b: 0, c: 0, d: 0 }, Word.of(0)], [])
+    assert np_ask(mut native, .Prague, 5, 300, empty) == "100 left, 0x"
+    let long = np_sized(0, (64 << 20) + 1, 1, [])
+    assert np_ask(mut native, .Prague, 5, 1 << 50, long) == "none" && native.pending.is_none()
+}
+
+test "ecrecover, RIPEMD-160 and identity cost the same on every fork, and calls that differ only in gas are one request" {
+    // The last one is the price of 33 bytes, which are two words.
+    let table: [[u64; 2]; 3] = [[1, 3000], [3, 840], [4, 21]]
+    let input: Vec<u8> = Vec.filled(33, 7)
+    for row in table {
+        let native = nc_answer(row[0], NATIVE_UNPRICED, input.clone(), .Done { gas_used: 1, output: [5] })
+        for fork in [Fork.Frontier, .Byzantium, .Prague] {
+            assert np_ask(mut native, fork, row[0], row[1] - 1, input) == "failed"
+            assert np_ask(mut native, fork, row[0], row[1], input) == "0 left, 0x05"
+            assert np_ask(mut native, fork, row[0], 30000000, input) == "${30000000 - row[1]} left, 0x05"
+        }
+    }
+}
+
+test "a later precompile gets the real gas and the backend charges for it" {
+    let native = nc_answer(9, 30000000, [1], .Done { gas_used: 18, output: [1] })
+    assert np_ask(mut native, .Prague, 9, 30000000, [1]) == "29999982 left, 0x01"
+}
+
+test "SHA-256 needs no outside answer before Osaka" {
+    // FIPS 180-2, "abc", and the price of one word.
+    let native = Native.with_answers([])
+    let hash = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert np_ask(mut native, .Prague, 2, 100, "abc") == "28 left, $hash"
+    assert np_ask(mut native, .Prague, 2, 71, "abc") == "failed" && native.pending.is_none()
+    assert np_ask(mut native, .Osaka, 2, 100, "abc") == "none" && native.pending.is_some()
+    let off = Native.off()
+    assert np_ask(mut off, .Prague, 2, 100, "abc") == "none"
+}

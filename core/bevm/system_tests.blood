@@ -371,8 +371,8 @@ test "missing data and engine limits give no result and change nothing" {
     assert sys_refusal(TXT_TARGET, mut env, mut s) == "opcode 0x54"
     assert sys_slot(s, 0)? == Word.of(5)
     assert sys_refusal(2, mut env, mut s) == "precompile target"
-    env.fork = .Prague
-    assert sys_refusal(TXT_TARGET, mut env, mut s) == "fork is not Osaka"
+    env.fork = .Shanghai
+    assert sys_refusal(TXT_TARGET, mut env, mut s) == "fork is before Cancun"
 }
 
 /// SSTORE(i, 1) for `count` new slots, then return GAS.

@@ -75,7 +75,7 @@ priv fn txt_run<O: Observer>(
     sender.balance = txt_less(sender.balance, txt_fee(tx.gas_limit, plan.gas_price)?)?
     sender.balance = txt_less(sender.balance, plan.blob_fee)?
     txt_store(mut s, tx.sender, sender)?
-    txt_warm(tx, to, env.beneficiary, mut s)
+    txt_warm(tx, to, env, mut s)
     let gas = execution - plan.intrinsic
     let reservoir = tx.gas_limit - execution
     let state_gas = StateGas.of(reservoir)
@@ -235,7 +235,7 @@ priv fn txt_frame<O: Observer>(
     }
     watch_logs(mut o, s, 0)
     let code = txt_code(mut s, to)?
-    if delegation_target(code) is .Some(delegate) {
+    if delegation_target(code) is .Some(delegate) && env.fork >= .Prague {
         // EIP-7702: one hop. Osaka warms it at no charge, and Amsterdam already charged for it. A precompile here is only its
         // empty code.
         let _ = s.warm_account(delegate)
@@ -250,9 +250,14 @@ priv fn txt_frame<O: Observer>(
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
-priv fn txt_warm(tx: Tx, to: Word, beneficiary: Word, mut s: State) {
-    set_warm_precompiles(mut s, true)
-    for address in [tx.sender, to, beneficiary] { let _ = s.warm_account(address) }
+priv fn txt_warm(tx: Tx, to: Word, env: Env, mut s: State) {
+    if env.fork >= .Osaka {
+        set_warm_precompiles(mut s, true)
+    } else {
+        // The flag stands for Osaka's precompiles, so an older fork lists its own.
+        for i in 1..=last_precompile(env.fork) { let _ = s.warm_account(Word.of(i)) }
+    }
+    for address in [tx.sender, to, env.beneficiary] { let _ = s.warm_account(address) }
     for entry in tx.access_list {
         let _ = s.warm_account(entry.address)
         for slot in entry.slots { let _ = s.warm_slot(StorageKey { address: entry.address, slot }) }

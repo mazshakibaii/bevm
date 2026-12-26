@@ -42,7 +42,8 @@ pub struct NativeFault {}
 
 /// Precompiles in this process. Only a program's `main` or a test can link one, so the engine asks for it by name.
 pub service NativeBackend {
-    /// `address` is one of the 18 on Osaka. `.None` is a host fault.
+    /// `address` is one of the 18 on Osaka. `.None` is a host fault. Prices and limits are Osaka's. Before Osaka the engine charges
+    /// for 0x01 to 0x08 itself and passes `NATIVE_UNPRICED` as the gas. MODEXP then has no limit on its lengths.
     fn answer(address: u64, gas: u64, input: [u8]) -> Option<NativeResult>;
 }
 

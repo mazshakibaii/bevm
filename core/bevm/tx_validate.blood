@@ -1,4 +1,5 @@
-/// Whether Osaka or Amsterdam accepts a transaction, and at what price. Nothing here changes the state.
+/// Whether a fork accepts a transaction, and at what price: Osaka's rules, and those that every fork shares.
+/// Nothing here changes the state.
 namespace bevm
 
 /// The EIP-7825 limit, 2^24. Amsterdam applies it to the intrinsic gas and the floor instead of the gas limit.
@@ -37,7 +38,7 @@ priv fn txv_on_demand(tx: Tx, env: Env, mut s: State, native: bool) -> TxPlan ne
 /// Inline: see `State.account`.
 @inline(always)
 priv fn txv_plan(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
-    if env.fork == .Amsterdam { return txc_validate(tx, env, s)? }
+    if env.fork != .Osaka { return if env.fork == .Amsterdam { txc_validate(tx, env, s)? } else { txo_validate(tx, env, s)? } }
     let zeros = std.bytes.count_byte(tx.data, 0)
     let others = tx.data.len() - zeros
     let intrinsic = 21000 + 4 * zeros + 16 * others
@@ -56,7 +57,7 @@ priv fn txv_plan(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsu
     if tx.gas_limit > env.gas_limit && !tx.skip.block_gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     if txb_gas(tx) > TXB_MAX_BLOCK_GAS { fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" } }
     let (gas_price, tip) = txv_price(tx, env.base_fee)?
-    txb_hashes(tx)?
+    txb_hashes(tx, TXB_MAX_BLOBS)?
     let blob_fee = txb_fee(tx, env)?
     txv_shape(tx)?
     let shortfall = txv_sender(tx, s, gas_price, env.blob_base_fee)?
@@ -83,9 +84,9 @@ priv fn txv_supported(tx: Tx, env: Env, native: bool) fails { TxUnsupported } {
     }
 }
 
-/// Transactions run on Osaka and Amsterdam. A half-built fork must not look like a result.
+/// Transactions run from Cancun on. A half-built fork must not look like a result.
 priv fn txv_fork(env: Env) fails { TxUnsupported } {
-    if env.fork == .Prague { fail TxUnsupported { reason: "fork is not Osaka" } }
+    if env.fork < .Cancun { fail TxUnsupported { reason: "fork is before Cancun" } }
 }
 
 /// EIP-3860: 2 gas for each word. The floor has no such part.

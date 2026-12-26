@@ -53,7 +53,7 @@ pub fn system_call_on_demand(
     if code.is_empty() { return .NoCode }
     let gas = SYSTEM_CALL_GAS
     let reservoir: u64 = 0
-    let delegate = delegation_target(code)
+    let delegate: Option<Word> = if env.fork >= .Prague { delegation_target(code) } else { .None }
     if delegate is .Some(to) { code = txt_code(mut s, to)? }
     if env.fork == .Amsterdam {
         reservoir = SYSTEM_CALL_STATE_GAS

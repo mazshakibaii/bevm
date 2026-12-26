@@ -12,15 +12,31 @@ priv const ACCOUNT_WRITE_GAS: u64 = 9000
 /// Opcodes `call_op` handles.
 priv fn is_call_op(op: u8) -> bool { op == 0xf1 || op == 0xf2 || op == 0xf4 || op == 0xfa }
 
-/// Prague has 0x01 to 0x11. Osaka adds P256VERIFY at 0x100 (EIP-7951), and Amsterdam changes nothing.
+/// Osaka adds P256VERIFY at 0x100 (EIP-7951), and Amsterdam changes nothing.
 priv fn is_precompile(fork: Fork, address: Word) -> bool {
-    address == Word.of(address.d) && (address.d >= 0x01 && address.d <= 0x11 || address.d == 0x100 && fork != .Prague)
+    address == Word.of(address.d)
+        && (address.d >= 0x01 && address.d <= last_precompile(fork) || address.d == 0x100 && fork >= .Osaka)
+}
+
+/// The precompiles before 0x100 have no gaps.
+priv fn last_precompile(fork: Fork) -> u64 {
+    if fork >= .Prague {
+        0x11
+    } else if fork >= .Cancun {
+        0x0a
+    } else if fork >= .Istanbul {
+        0x09
+    } else if fork >= .Byzantium {
+        0x08
+    } else {
+        0x04
+    }
 }
 
 /// Pop, check and pay for a call. The caller has already moved the program counter past `op`.
 ///
 /// Only warming changes `s`. Balance and depth are not checked here, and the return data stays as it was.
-/// Missing prestate and, unless `native` on Osaka or later, precompiles halt as `Unsupported { op }`.
+/// Missing prestate and, unless `native`, precompiles halt as `Unsupported { op }`.
 priv fn call_op(
     mut f: Frame, fork: Fork, op: u8, ctx: CallContext, native: bool, mut s: State
 ) -> CallRequest needs { StateSource } fails { Halt } {
@@ -39,7 +55,7 @@ priv fn call_op(
     charge_account(mut f, fork, target, mut s)?
     let split = fork == .Amsterdam
     if pays { charge(mut f, if split { ACCOUNT_WRITE_GAS + CALL_STIPEND } else { CALL_VALUE_GAS })? }
-    if is_precompile(fork, target) && !(native && fork != .Prague) { fail Halt.Unsupported { op } }
+    if is_precompile(fork, target) && !native { fail Halt.Unsupported { op } }
     let found = s.account(target) catch {
         Missing {} => {
             op_ask(mut s, op, target)?
@@ -52,9 +68,12 @@ priv fn call_op(
         empty = account.nonce == 0 && account.balance == zero && account.code.is_empty()
         delegate = delegation_target(account.code)
     }
-    // EIP-7702: the delegate has its own access charge. Its code is not followed further.
-    let code_address = delegate ?? target
-    if delegate.is_some() { charge_account(mut f, fork, code_address, mut s)? }
+    let code_address = target
+    if delegate is .Some(to) && fork >= .Prague {
+        // EIP-7702: the delegate has its own access charge. Its code is not followed further.
+        code_address = to
+        charge_account(mut f, fork, to, mut s)?
+    }
     // CALLCODE leaves the value where it is, so it never creates an account.
     let creates = op == 0xf1 && pays && empty
     if creates {

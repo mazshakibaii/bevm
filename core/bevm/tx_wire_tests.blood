@@ -128,7 +128,7 @@ test "values this engine cannot hold are unsupported, not malformed" {
     assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x010000000000000000\"") == "currentExcessBlobGas is over 64 bits"
     // 811346079 is the first excess whose price needs more than 256 bits on the way.
     assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x305c289f\"") == "blob price is too large"
-    assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "Prague")) == "fork is not Osaka or Amsterdam"
+    assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "BPO1")) == "fork is not supported"
 }
 
 /// The whole line on Amsterdam, with `slot` as the last field of its environment.
@@ -154,19 +154,21 @@ test "Amsterdam requires one slot number of 64 bits, and Osaka refuses any" {
     assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", "Osaka")) == "shape"
 }
 
-test "only the exact names of the two forks run" {
-    for name in ["Prague", "Cancun", "BPO2", "osaka", "amsterdam", "Amsterdam ", ""] {
-        assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", name)) == "fork is not Osaka or Amsterdam"
-        assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", name)) == "fork is not Osaka or Amsterdam"
+test "only the exact names of the forks run" {
+    for name in ["BPO2", "prague", "osaka", "amsterdam", "Amsterdam ", ""] {
+        assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", name)) == "fork is not supported"
+        assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", name)) == "fork is not supported"
     }
 }
 
 test "each fork prices blobs with its own fraction" {
-    // The EIP-4844 formula in Python integers, at an excess of 10015432: 7 with 5007716, and 2 with 11684671.
+    // The EIP-4844 formula in Python integers, at an excess of 10015432: 20 with 3338477, 7 with 5007716, and 2 with 11684671.
     let excess = "\"currentExcessBlobGas\":\"0x98d2c8\""
     let osaka = txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("\"currentExcessBlobGas\":\"0x00\"", excess)
     let amsterdam = txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("\"currentExcessBlobGas\":\"0x00\"", excess)
     assert tx_parse(osaka)?.env.blob_base_fee == Word.of(7)
+    assert tx_parse(osaka.replace("Osaka", "Prague"))?.env.blob_base_fee == Word.of(7)
+    assert tx_parse(osaka.replace("Osaka", "Cancun"))?.env.blob_base_fee == Word.of(20)
     assert tx_parse(amsterdam)?.env.blob_base_fee == Word.of(2)
 }
 

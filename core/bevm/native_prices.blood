@@ -1,0 +1,95 @@
+/// What the precompiles 0x01 to 0x08 cost before Osaka. The engine prices them itself and asks the backend only for the result.
+/// The price of MODEXP and of the BN254 curve depends on the fork, and `NativeBackend` does not say which one it is. The others
+/// never changed. But then calls that differ only in their gas are one request, and old tests make 50000 of those.
+namespace bevm
+
+/// More gas than any call has. With it a backend must not apply a limit of Osaka, which for MODEXP is 1024 bytes for each length.
+pub const NATIVE_UNPRICED: u64 = std.u64.MAX
+/// Longest base, exponent or modulus, in bytes. A limit of this engine and not of the EVM: 64 MiB of exponent cost at least
+/// 26 million gas. Past it the run is `Unsupported`.
+pub const NATIVE_MODEXP_LIMIT: u32 = 64 << 20
+
+/// `native_call` before Osaka.
+priv fn native_priced(mut native: Native, fork: Fork, move request: NativeRequest) -> Option<Outcome> needs { NativeBackend } {
+    let address = request.address.d
+    if address > 8 { return native_ask(mut native, move request) }
+    let gas = request.gas
+    let price = if address == 5 { modexp_price(fork, request.input) } else { native_price(fork, address, request.input.len()) }
+    if gas < price { return native_outcome(gas, .Halted) }
+    if address == 5 {
+        // No modulus gives no output, whatever the other two lengths are.
+        if native_length(request.input, 2) == 0 { return native_outcome(gas, .Done { gas_used: price, output: [] }) }
+        for i in 0..3 { if native_length(request.input, i) > NATIVE_MODEXP_LIMIT.to_u64() { return .None } }
+    }
+    // Every answer from outside runs the transaction again, and an old test hashes its own hash more than 10000 times.
+    if address == 2 && !native.in_process {
+        return native_outcome(gas, .Done { gas_used: price, output: std.crypto.sha256(request.input).to_vec() })
+    }
+    request.gas = NATIVE_UNPRICED
+    let done = native_ask(mut native, move request)?
+    if done.halt is .Return {
+        done.gas_left = gas - price
+    } else if address == 5 {
+        // MODEXP that is paid for cannot fail. This backend applied Osaka's limit.
+        return .None
+    }
+    .Some(done)
+}
+
+/// The first four from the Yellow Paper. ECADD, ECMUL and the pairing check on BN254 from EIP-196 and EIP-197, then EIP-1108.
+priv fn native_price(fork: Fork, address: u64, size: u64) -> u64 {
+    let words = (size + 31) / 32
+    let cheap = fork >= .Istanbul
+    match address {
+        1 => 3000
+        2 => 60 + 12 * words
+        3 => 600 + 120 * words
+        4 => 15 + 3 * words
+        6 => if cheap { 150 } else { 500 }
+        7 => if cheap { 6000 } else { 40000 }
+        _ => if cheap { 45000 + 34000 * (size / 192) } else { 100000 + 80000 * (size / 192) }
+    }
+}
+
+/// EIP-198, and EIP-2565 from Berlin on. A price over 64 bits is `std.u64.MAX`.
+priv fn modexp_price(fork: Fork, input: [u8]) -> u64 {
+    let base_size = native_length(input, 0)
+    let exponent_size = native_length(input, 1)
+    let longest = std.num.max(base_size, native_length(input, 2))
+    if longest == 0 { return if fork >= .Berlin { 200 } else { 0 } }
+    // The square alone is over 2^64 here, or close enough that nobody has the gas.
+    if longest >= 1 << 35 { return std.u64.MAX }
+    // The first 32 bytes of the exponent count up to their highest bit, and later bytes in full.
+    let head = Word.of(0)
+    if 96 + base_size < input.len() { head = immediate(input, 96 + base_size, std.num.min(exponent_size, 32)) }
+    let bits = 256 - leading_zeros(head)
+    let past_head = std.u64.saturating_mul(8, exponent_size.saturating_sub(32))
+    let rounds = std.num.max(past_head.saturating_add(bits.saturating_sub(1)), 1)
+    if fork >= .Berlin {
+        let words = (longest + 7) / 8
+        return std.num.max(200, native_share(native_share(words, words, 1), rounds, 3))
+    }
+    let work = if longest <= 64 {
+        longest * longest
+    } else if longest <= 1024 {
+        longest * longest / 4 + 96 * longest - 3072
+    } else {
+        native_share(longest, longest, 16).saturating_add(480 * longest - 199680)
+    }
+    native_share(work, rounds, 20)
+}
+
+/// `a * b / d`, or `std.u64.MAX` if that is larger or if `a` or `b` already is that.
+priv fn native_share(a: u64, b: u64, d: u64) -> u64 {
+    if a == std.u64.MAX || b == std.u64.MAX { return std.u64.MAX }
+    let (share, _) = std.u64.div_rem_wide(std.u64.mul_wide(a, b), d) catch {
+        std.DivByZero {} | std.Overflow {} => return std.u64.MAX
+    }
+    share
+}
+
+/// The length in word `i` of the input, or `std.u64.MAX` if it is larger.
+priv fn native_length(input: [u8], i: u64) -> u64 {
+    let w = immediate(input, 32 * i, 32)
+    if w == Word.of(w.d) { w.d } else { std.u64.MAX }
+}
