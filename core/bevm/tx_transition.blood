@@ -209,7 +209,7 @@ priv fn txt_create<O: Observer>(
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.new(gas)
     f.state_gas = state_gas
-    let ran = run_calls(move f, env.fork, tx.data.clone(), ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
+    let ran = run_calls(move f, env.fork, tx.data.clone(), ctx, env, held_limit(env.fork), mut native, mut s, mut o)
     let done = creation_finish(env.fork, address, mark, move ran, mut s)
     watch_end(mut o, 0, done)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
@@ -246,7 +246,7 @@ priv fn txt_frame<O: Observer>(
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.with_buffers(gas, tx.data.clone(), [])
     f.state_gas = state_gas
-    run_calls(move f, env.fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
+    run_calls(move f, env.fork, move code, ctx, env, held_limit(env.fork), mut native, mut s, mut o)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
