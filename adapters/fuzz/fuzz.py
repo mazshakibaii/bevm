@@ -131,7 +131,7 @@ def batch(job):
     args, first, last = job
     engines = Engines(args)
     count, seen = Counter(), Counter()
-    cases = [generate.make(args.seed, n, args.fork) for n in range(first, last)]
+    cases = [generate.make(args.seed, n, args.fork, args.faults) for n in range(first, last)]
     kept, sampled = [], []
     for again in (True, False):
         rows = [generate.row(c) for c in cases]
@@ -298,7 +298,7 @@ def run(args):
     for name, n in count.most_common():
         outcome, detail = name.split(": ", 1)
         outcomes.setdefault(outcome, {})[detail] = n
-    report = {"seed": args.seed, "start": args.start, "generated": args.cases, "fork": args.fork, "transactions": total,
+    report = {"seed": args.seed, "start": args.start, "generated": args.cases, "fork": args.fork, "faults": args.faults, "transactions": total,
               "outcomes": {k: {"total": sum(v.values()), **v} for k, v in outcomes.items()},
               "transactionTypes": {k: n for k, n in sorted(seen.items()) if k.startswith("type ")},
               "accepted": {k: seen[k] for k in ("call", "creation", "success", "failure", "with logs")}}
@@ -348,6 +348,7 @@ def main():
     r.add_argument("--start", type=int, default=0, help="First case number")
     r.add_argument("--cases", type=int, default=1000, help="Cases to generate, before the gas follow-ups")
     r.add_argument("--fork", choices=generate.FORKS, default="Osaka")
+    r.add_argument("--faults", type=int, default=0, help="Put this many faults in every transaction, in place of one or two in an eighth of them")
     r.add_argument("--edges", type=float, default=0.25, help="Share of accepted cases that run again with a tighter gas limit")
     r.add_argument("--coverage", help="REVM adapter built with coverage.patch")
     r.add_argument("--judge-every", type=int, default=50, help="With --judge, also check every Nth case")

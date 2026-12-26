@@ -210,6 +210,17 @@ for fork in g.FORKS:
           max(int(c["env"].get("slotNumber", "0x0"), 16) for c in cases).bit_length() in range(33, 65))""")
         self.assertEqual(lines, ["Osaka False {False} False", "Amsterdam True {True} True"])
 
+    def test_every_case_can_have_faults(self):
+        report = self.fuzz(1, "--faults", 2, "--shrink", 0, mode="status", word="invalid:NONCE_IS_MAX")
+        self.assertEqual(report["faults"], 2)
+        cases = [saved["case"] for saved in self.files().values()]
+        lines = self.script("""
+import generate as g, json
+print(json.dumps([g.make("1", n, "Osaka", 2) for n in (7, 17, 27)]))
+print(sum(g.make("1", n) == g.make("1", n, "Osaka", 2) for n in range(40)))""")
+        self.assertCountEqual(cases, json.loads(lines[0]))
+        self.assertEqual(lines[1], "0")
+
     def test_no_fault_takes_a_number_below_zero(self):
         # A transaction to its own sender costs 12000 on Amsterdam, and a fault may ask for 21000 less.
         lines = self.script("""

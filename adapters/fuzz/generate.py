@@ -770,7 +770,7 @@ def world_for(rng, number):
             "quiet": False, "known": known, "number": number}
 
 
-def make(seed, index, fork="Osaka"):
+def make(seed, index, fork="Osaka", faults=0):
     rng, rules = random.Random(f"{seed}:{index}"), FORKS[fork]
     number = rng.choice((1, 300, 1000))
     world = world_for(rng, number) | {"rules": rules}
@@ -862,8 +862,8 @@ def make(seed, index, fork="Osaka"):
         sender["code"] = hexed(b"\xef\x01\0" + rng.choice(CONTRACTS))
     pre[hexed(address(1))] = sender
     case = {"id": f"{seed}:{index}", "fork": fork, "env": env, "pre": pre, "tx": tx}
-    if rng.random() < 0.13:
-        for _ in range(rng.choice((1, 1, 1, 1, 2))):
+    if faults or rng.random() < 0.13:
+        for _ in range(faults or rng.choice((1, 1, 1, 1, 2))):
             while rng.choice(rules["faults"])(rng, case, sender) is False:
                 pass
     return case
