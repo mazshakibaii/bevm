@@ -4,6 +4,19 @@ namespace eth_tx
 /// The chain `decode` accepts. `decode_on` takes any other.
 pub const CHAIN_ID: u64 = 1
 
+/// What the fork of a block lets a transaction be. `LATEST` holds since Prague.
+@derive(Copy)
+pub struct Rules {
+    /// 0 before Berlin, 1 on Berlin, 2 since London, 3 since Cancun and 4 since Prague.
+    pub newest_type: u8
+    /// Whether a legacy signature may name its chain (EIP-155, Spurious Dragon).
+    pub names_chain: bool
+    /// Whether `s` may be over half the group order, which EIP-2 ended after Frontier.
+    pub high_s: bool
+}
+
+pub const LATEST: Rules = Rules { newest_type: 4, names_chain: true, high_s: false }
+
 /// secp256k1 group order, and half of it rounded down (EIP-2).
 priv const ORDER: [u8; 32] = [
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
@@ -252,6 +265,9 @@ priv fn exceeds(n: [u8], limit: [u8]) -> bool {
     false
 }
 
+/// Whether a minimal integer of at most 32 bytes is at least 1 and below the group order.
+priv fn in_order(n: [u8]) -> bool { !n.is_empty() && !exceeds(n, ORDER) && n != ORDER }
+
 /// The chain in an EIP-155 `v` of 35 or more, or `.None` if it is over 64 bits. Such a `v` can take 66 bits.
 priv fn legacy_chain(v: [u8]) -> Option<u64> {
     if v.len() > 9 { return .None }
@@ -263,12 +279,11 @@ priv fn legacy_chain(v: [u8]) -> Option<u64> {
 }
 
 /// Range checks after the whole shape is known. No curve arithmetic.
-priv fn check_signature(tx: Tx, chain_id: u64) fails { Invalid } {
+priv fn check_signature(tx: Tx, chain_id: u64, rules: Rules) fails { Invalid } {
     // EELS compares a typed chain ID before it looks at the signature.
     if tx.kind > 0 && (tx.chain_id.len() > 8 || small(tx.chain_id) != chain_id) { fail Invalid { name: CHAIN } }
-    // r = ORDER is out of range too. s stops at half the order, which is itself allowed.
-    let r_ok = !tx.r.is_empty() && !exceeds(tx.r, ORDER) && tx.r.view_of() != ORDER
-    if !r_ok || tx.s.is_empty() || exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
+    // s stops at half the order, which is itself allowed.
+    if !in_order(tx.r) || !in_order(tx.s) || !rules.high_s && exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
     if tx.kind > 0 {
         if tx.v.len() > 1 || small(tx.v) > 1 { fail Invalid { name: VRS } }
         return
@@ -278,6 +293,7 @@ priv fn check_signature(tx: Tx, chain_id: u64) fails { Invalid } {
         if v == 27 || v == 28 { return }
         if v < 35 { fail Invalid { name: VRS } }
     }
+    if !rules.names_chain { fail Invalid { name: VRS } }
     if legacy_chain(tx.v) != .Some(chain_id) { fail Invalid { name: CHAIN } }
 }
 
@@ -300,12 +316,16 @@ pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } { decode_on(raw, C
 /// Decode one transaction for `chain_id` from its EIP-2718 bytes. Fields are read in order and the first fault wins.
 /// Signature and chain rules follow once the shape is complete. A legacy `v` of 27 or 28 holds on every chain.
 /// The chain of an authorization is left to execution, which skips a tuple for another chain.
-pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } {
+pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } { decode_with(raw, chain_id, LATEST)? }
+
+/// `decode_on` for a block of another fork. A type that the fork does not have is refused before its fields are read.
+pub fn decode_with(raw: [u8], chain_id: u64, rules: Rules) -> Tx fails { Invalid, Unsupported } {
     if raw.is_empty() { fail Invalid { name: "RLP_ERROR_EOF" } }
     let head = raw[0]
     if head == 0 || (head > 4 && head < 0x80) || head == 0xff { fail Invalid { name: "TYPE_NOT_SUPPORTED" } }
     if head >= 0x80 && head < 0xc0 { fail Invalid { name: HEADER } }
     let kind: u8 = if head < 0x80 { head } else { 0 }
+    if kind > rules.newest_type { fail Invalid { name: "TYPE_${kind}_TX_PRE_FORK" } }
     let w = envelope(raw, if kind > 0 { 1 } else { 0 })?
     if kind == 3 && !w.is_done() && raw[w.at] >= 0xc0 {
         fail Unsupported { reason: "type 3 network wrapper with blobs" }
@@ -352,7 +372,7 @@ pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } 
         kind, chain_id: named, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
         access_list, blob_fee, blob_hashes, authorizations, v, r, s
     }
-    check_signature(tx, chain_id)?
+    check_signature(tx, chain_id, rules)?
     if kind == 4 && tx.authorizations.is_empty() { fail Invalid { name: EMPTY_LIST } }
     tx
 }

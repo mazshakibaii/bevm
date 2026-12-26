@@ -128,3 +128,45 @@ test "a legacy signature belongs to the chain it is decoded on" {
     ]
     for c in cases { assert verdict_on(legacy("09", "01", "825208", TO, "80", "80", "${c.0}$R$S"), c.1) == c.2 }
 }
+
+/// `verdict` on another fork.
+priv fn verdict_under(rules: Rules, hex: str) -> str {
+    try {
+        let _ = decode_with(std.enc.hex_decode_vec(hex)?, CHAIN_ID, rules)?
+        "ok"
+    } catch {
+        Invalid { name } => name
+        Unsupported { reason } => reason
+        std.Malformed { .. } => "bad hex"
+    }
+}
+
+test "a type is refused before its fork, whatever its fields" {
+    for newest in 0u8..=4 {
+        let rules = Rules { newest_type: newest, ..LATEST }
+        for kind in 1u8..=4 {
+            let expected = if kind > newest { "TYPE_${kind}_TX_PRE_FORK" } else { "RLP_TOO_FEW_ELEMENTS" }
+            assert verdict_under(rules, "0${kind}c0") == expected
+        }
+        assert verdict_under(rules, "05c0") == "TYPE_NOT_SUPPORTED"
+        assert verdict_under(rules, legacy("09", "01", "825208", TO, "80", "80", "25$R$S")) == "ok"
+    }
+}
+
+test "a signature names no chain before EIP-155" {
+    let rules = Rules { names_chain: false, ..LATEST }
+    for (sig, expected) in [("1b", "ok"), ("1c", "ok"), ("1a", VRS), ("1d", VRS), ("25", VRS), ("26", VRS), ("820101", VRS)] {
+        assert verdict_under(rules, legacy("09", "01", "825208", TO, "80", "80", "$sig$R$S")) == expected
+    }
+}
+
+test "Frontier takes any s below the group order (EIP-2)" {
+    let rules = Rules { newest_type: 0, names_chain: false, high_s: true }
+    let over = "a07fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a1"
+    let last = "a0fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140"
+    let order = "a0fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+    for (s, expected) in [(S, "ok"), (over.clone(), "ok"), (last, "ok"), (order, VRS), ("80", VRS)] {
+        assert verdict_under(rules, legacy("09", "01", "825208", TO, "80", "80", "1b$R$s")) == expected
+    }
+    assert verdict(legacy("09", "01", "825208", TO, "80", "80", "1b$R$over")) == VRS
+}

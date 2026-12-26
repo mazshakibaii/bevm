@@ -1,17 +1,41 @@
-/// JSONL adapter: one `{"txbytes":"0x..."}` in, one result out. See core/eth_tx/README.md.
+/// JSONL adapter: one `{"txbytes":"0x..."}` in, also with a `"fork"`, and one result out. See core/eth_tx/README.md.
 namespace eth_tx_cli.cli
 
-/// The single known field, so an expected value cannot reach the decoder.
-priv fn parse(line: str) -> Vec<u8> fails { std.json.Bad, std.Malformed } {
+/// What the forks allow, by their names in the fixtures.
+priv fn rules_of(fork: str) -> Option<eth_tx.Rules> {
+    let newest: u8 = 0
+    let names_chain = true
+    if fork == "Frontier" || fork == "Homestead" || fork == "TangerineWhistle" {
+        names_chain = false
+    } else if fork == "Berlin" {
+        newest = 1
+    } else if fork == "London" || fork == "Paris" || fork == "Shanghai" {
+        newest = 2
+    } else if fork == "Cancun" {
+        newest = 3
+    } else if fork == "Prague" || fork == "Osaka" || fork == "Amsterdam" {
+        newest = 4
+    } else if fork != "SpuriousDragon" && fork != "Byzantium" && fork != "ConstantinopleFix" && fork != "Istanbul" {
+        return .None
+    }
+    .Some(eth_tx.Rules { newest_type: newest, names_chain, high_s: fork == "Frontier" })
+}
+
+/// The known fields, so an expected value cannot reach the decoder. Without a fork the rules are the latest.
+priv fn parse(line: str) -> (Vec<u8>, eth_tx.Rules) fails { std.json.Bad, std.Malformed } {
     let text = line.trim()
     if !text.starts_with("{") || !text.ends_with("}") { fail std.Malformed { at: 0 } }
     let row = std.json.Cursor.new(text)
     let hex = row.field("txbytes")?.as_str()?
+    let rules: Option<eth_tx.Rules> = .None
     let fields: u64 = 0
     let rest = row
-    while rest.next_field()? is .Some(_) { fields += 1 }
-    if fields != 1 || !hex.starts_with("0x") { fail std.Malformed { at: 0 } }
-    std.enc.hex_decode_vec(hex[2..])?
+    while rest.next_field()? is .Some(f) {
+        fields += 1
+        if f.key_raw.eq("fork") { rules = rules_of(f.value.as_str()?) }
+    }
+    if fields != (if rules.is_some() { 2 } else { 1 }) || !hex.starts_with("0x") { fail std.Malformed { at: 0 } }
+    (std.enc.hex_decode_vec(hex[2..])?, rules ?? eth_tx.LATEST)
 }
 
 priv fn push_field(mut out: str, name: str, bytes: [u8]) {
@@ -79,12 +103,13 @@ priv fn show(tx: eth_tx.Tx) -> str {
 /// The result line for one input line, without its newline.
 pub fn answer(line: str) -> str {
     try {
-        show(eth_tx.decode(parse(line)?)?)
+        let (raw, rules) = parse(line)?
+        show(eth_tx.decode_with(raw, eth_tx.CHAIN_ID, rules)?)
     } catch {
         eth_tx.Invalid { name } => "{\"status\":\"invalid\",\"error\":\"TransactionException.$name\"}"
         eth_tx.Unsupported { reason } => "{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}"
         std.json.Bad { .. } | std.Malformed { .. } => {
-            "{\"status\":\"unsupported\",\"reason\":${std.json.encode("input line is not {\"txbytes\":\"0x<hex>\"}")}}"
+            "{\"status\":\"unsupported\",\"reason\":${std.json.encode("input line is not {\"txbytes\":\"0x<hex>\"}, with or without a known fork")}}"
         }
     }
 }
