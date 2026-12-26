@@ -60,7 +60,7 @@ cd bevm
 In the directory of your own Blood project:
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
 ```
 
 This installs the [release tag](https://github.com/mazshakibaii/bevm/tags), and `package.lock` records its commit. The [example project](examples/embed) runs the same transfer from outside this repository.

@@ -11,7 +11,7 @@ blood run transfer.main
 To use the library in your own Blood project, install the `bevm` package. See the [example project](examples/embed).
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
 ```
 
 [Get started](https://bevm.aorta.network/quickstart) · [Library API](https://bevm.aorta.network/api) · [Build from source](docs/build.md)

@@ -81,13 +81,13 @@ bevm.Tx {
 You need Blood 0.0.22 on your `PATH`, Git and Clang 16 or newer. In the directory of your own Blood project, add the `bevm` package:
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
 ```
 
 The command adds this dependency to your `package.blood` and records its commit and content hash in `package.lock`. Commit both files. On a new machine, run `blood pkg fetch` before `blood run`.
 
 ```rust title="package.blood"
-Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", tag: "v0.1.0", path: "core/bevm" } }
+Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", tag: "v0.1.1", path: "core/bevm" } }
 ```
 
 The `examples/embed` directory in the repository is a complete project that does this and runs the same transfer.
