@@ -19,7 +19,8 @@ pub enum SystemCall {
 /// Call `target` with `data` as the system address, under the Osaka rules.
 ///
 /// Only the code that runs can change the accounts and storage, and a failed call changes neither. `env` is the same
-/// afterwards. A `TxUnsupported` leaves `s` as it was too. A precompile as the target is one. `s` must have no open transaction: no logs, refund or warm entries.
+/// afterwards. A `TxUnsupported` leaves `s` as it was too. A precompile as the target is one.
+/// `s` must have no open transaction: no logs, refund or warm entries.
 pub fn system_call(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported } {
     let native = Native.off()
     system_call_with(target, data, mut env, mut native, mut s)?

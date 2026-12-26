@@ -94,7 +94,19 @@ let receipt = bevm.tx_transition(tx, plan, mut env, mut state)?
 
 Reuse the `State` and the `Env`. A receipt ends the transaction in the state, so the next call sees the earlier changes. The benchmark's mixed block runs 256 transactions this way.
 
-BEVM does not do the block-level work around them. System calls, withdrawals, the receipts root and the block gas accounting across transactions belong to the host. So does checking that a block is valid at all.
+BEVM does not do the block-level work around them. Withdrawals, the receipts root and the block gas accounting across transactions belong to the host. So does checking that a block is valid at all.
+
+### System calls
+
+A block starts and ends with calls that no transaction pays for, such as storing the parent block's hash. <Src path="core/bevm/system.blood">`system_call`</Src> runs one: the system address calls a contract with 30,000,000 gas, and only that contract's code can change the state. The host chooses which calls a block needs and in what order. It is newer than v0.1.1, and runs under Osaka rules only.
+
+| Result | What happened | What it means for the block |
+|---|---|---|
+| `NoCode` | The target has no code, so nothing ran | Fine for EIP-2935 and EIP-4788. Invalid for EIP-7002 and EIP-7251 |
+| `Ran` with `success` false | The code failed, and the state is unchanged | The same |
+| `Ran` with `success` true | The changes are in the state | `output` holds the requests of EIP-7002 and EIP-7251 |
+
+The receipt's `gas_used` doesn't count towards the block, and its logs belong in no receipt.
 
 ## Precompiles
 

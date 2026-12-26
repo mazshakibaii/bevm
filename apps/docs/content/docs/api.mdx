@@ -18,6 +18,9 @@ The signatures below come from the `bevm` namespace in <Src path="core/bevm/">`c
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 | `blob_price_with`, from v0.1.1 | `(excess: u64, update_fraction: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
+| `system_call`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_with`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
+| `system_call_direct`, newer than v0.1.1 | `(target: Word, data: [u8], mut env: Env, mut native: Native, mut s: State) -> SystemCall needs { NativeBackend } fails { TxUnsupported }` | <Src path="core/bevm/system.blood">`system.blood`</Src> |
 
 `tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. `tx_apply_direct` asks the `NativeBackend` in scope. In `tx_validate_with`, `native` also allows a precompile as the target.
 
@@ -32,6 +35,7 @@ Defined in <Src path="core/bevm/tx.blood">`tx.blood`</Src>.
 | `TxAuthorization` | `chain_id: Word`, `address: Word`, `nonce: u64`, `authority: Option<Word>` |
 | `TxPlan` | `gas_price: Word`, `tip: Word`, `intrinsic: u64`, `floor: u64`, `blob_fee: Word` |
 | `Receipt` | `success: bool`, `gas_used: u64`, `output: Vec<u8>`, `logs: Vec<Log>` |
+| `SystemCall` | `NoCode`, `Ran { receipt: Receipt }`. Defined in <Src path="core/bevm/system.blood">`system.blood`</Src> |
 | `TxInvalid` | `name: str`. The EELS exception name |
 | `TxUnsupported` | `reason: str`. Never an Ethereum result |
 
