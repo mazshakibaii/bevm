@@ -5,7 +5,7 @@ description: The engine has no precompile arithmetic of its own. A backend answe
 
 The engine has no precompile arithmetic of its own. It hands the precompiles of the fork to a backend: four on Frontier, and 18 on Osaka and Amsterdam, at `0x01` to `0x11` and `0x100`. Without a backend, a precompile call is `unsupported`.
 
-Before Osaka the engine works out the price of `0x01` to `0x08` itself, because it depends on the fork, and gives the backend all the gas there is. A backend written for v0.1.1 still works, but refuses a MODEXP with lengths over 1,024 bytes, which those forks allow.
+Before Osaka the engine works out the price of `0x01` to `0x08` itself, because it depends on the fork, and asks the backend with 2^64 - 1 gas. SHA-256 at `0x02` is an exception: there the engine asks only a backend in the process, and otherwise computes the hash itself. A backend must not refuse a call for having that much. It is also how a backend knows that a MODEXP may have lengths over 1,024 bytes. With any other gas, it must still apply that limit, because Osaka does.
 
 There are three arrangements.
 
@@ -92,8 +92,8 @@ A backend fault must never become an answer. If your backend crashes or times ou
 
 | Backend says | Blood does |
 |---|---|
-| `done` | The call succeeds, `gasUsed` is charged and the output is copied |
-| `halted`, out of gas included | The call fails and loses all its gas. Its value transfer is undone |
+| `done` | The call succeeds and the output is copied. The charge is `gasUsed`, or before Osaka the engine's own price for `0x01` to `0x08` |
+| `halted`, out of gas included | The call fails and loses all its gas. Its value transfer is undone. A MODEXP before Osaka can't fail, so there the case is `unsupported` |
 | `unsupported`, or a limit below | The case is `unsupported`, never an EVM result |
 | `error` | The case is `error`, never an EVM result |
 | Crash, timeout, bad or missing reply | The bridge exits 2 with no replies |
@@ -102,7 +102,7 @@ A backend fault must never become an answer. If your backend crashes or times ou
 
 | Scope | Limit |
 |---|---|
-| One call | 4 MiB of input and 16,777,216 gas |
+| One call | 4 MiB of input and, from Osaka on, 16,777,216 gas |
 | One case | 1,024 answers, and 64 MiB of input and output |
 | One batch in the bridge | 55 seconds for all rounds |
 
