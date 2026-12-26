@@ -405,6 +405,20 @@ test "a failed creation keeps the nonce and fee and undoes the account" {
     assert (short.account(crt_word(TXT_CREATED))?).is_none() && txt_has(short, TXT_SENDER, 5, Word.of(467270))
 }
 
+test "a beneficiary created and destroyed in the transaction keeps its reward on Amsterdam only" {
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let env = txt_env(0)
+        env.beneficiary = crt_word(TXT_CREATED)
+        env.fork = fork
+        let s = txt_state(1000000000, [])
+        // SELFDESTRUCT to 0x99. The reward arrives after it, at 3 a gas.
+        let r = tx_transition(txt_creation(400000, 0, [0x60, 0x99, 0xff]), txt_plan(53050, 21120), mut env, mut s)?
+        assert r.success
+        let found = s.account(env.beneficiary)? is .Some(account) && account.balance == Word.of(3 * r.gas_used) && account.nonce == 0
+        assert found == (fork == .Amsterdam)
+    }
+}
+
 test "a creation at a used address spends all the gas" {
     let env = txt_env(TXT_BENEFICIARY)
     let s = txt_state(1000000, [])

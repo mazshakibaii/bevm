@@ -99,10 +99,11 @@ priv fn txt_run(
     let execution_gas = if split { std.num.max(spent - for_state, plan.floor) } else { used }
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
-    txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
+    let reward = txt_fee(used, plan.tip)?
+    txt_credit(mut s, env.beneficiary, reward)?
     clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
-    txt_clear_empty(mut s, tx.sender)?
-    txt_clear_empty(mut s, env.beneficiary)?
+    // The sender has a nonce by now, and a beneficiary with a reward has a balance.
+    if reward == Word.of(0) { txt_clear_empty(mut s, env.beneficiary)? }
     // A created account has nonce 1. A collision or a failure leaves the account as it was.
     if tx.to.is_some() { txt_clear_empty(mut s, to)? }
     for i in 0..s.touched.len() {
