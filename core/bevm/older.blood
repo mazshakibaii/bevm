@@ -1,0 +1,104 @@
+/// What frames do on the forks before Cancun, where it isn't what they do now. The names of the prices are in the Yellow Paper.
+/// Nothing here runs on a later fork. See docs/adr/0014-forks-before-osaka.md.
+namespace bevm
+
+/// Whether `op` has no meaning yet. Always false from Cancun on, where `Frame.step` refuses the rest. Inline: see `State.account`.
+@inline(always)
+priv fn is_early(op: u8, fork: Fork) -> bool { fork < .Cancun && !is_assigned(op, fork) }
+
+/// What an account access or SLOAD costs before EIP-2929: EIP-150, then EIP-1884.
+priv fn older_access_gas(fork: Fork, op: u8) -> u64 {
+    match op {
+        0x31 => if fork >= .Istanbul { 700 } else if fork >= .TangerineWhistle { 400 } else { 20 }
+        0x3f => if fork >= .Istanbul { 700 } else { 400 }
+        0x54 => if fork >= .Istanbul { 800 } else if fork >= .TangerineWhistle { 200 } else { 50 }
+        0x3b | 0x3c => if fork >= .TangerineWhistle { 700 } else { 20 }
+        // The calls.
+        _ => if fork >= .TangerineWhistle { 700 } else { 40 }
+    }
+}
+
+/// EXP before EIP-160: 10 for each byte of the exponent instead of 50.
+priv fn older_exp(mut f: Frame) fails { Halt } {
+    charge(mut f, 10)?
+    let x = pop(mut f)?
+    let y = pop(mut f)?
+    charge(mut f, 10 * ((256 - leading_zeros(y) + 7) / 8))?
+    push(mut f, arith_exp(x, y))?
+}
+
+/// SSTORE before EIP-3529 made the refunds smaller. Only Istanbul and Berlin look at the original value (EIP-2200).
+priv fn older_store(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) needs { StateSource } fails { Halt } {
+    let net = fork >= .Istanbul
+    let warms = fork >= .Berlin
+    if net && f.gas <= SSTORE_SENTRY { fail Halt.OutOfGas }
+    let key = StorageKey { address, slot: pop(mut f)? }
+    let value = pop(mut f)?
+    if warms && s.warm_slot(key) { charge(mut f, COLD_SLOT_GAS)? }
+    let slot = known_slot(mut s, key) catch { Missing {} => fail Halt.Unsupported { op } }
+    let zero = Word.of(0)
+    let access: u64 = if warms { WARM_GAS } else { 800 }
+    let update: u64 = if warms { 5000 - COLD_SLOT_GAS } else { 5000 }
+    let again = net && (slot.current == value || slot.current != slot.original)
+    charge(mut f, if again { access } else if slot.current == zero && value != zero { 20000 } else { update })?
+    let refund: i64 = 0
+    if !net || slot.current != value && slot.original != zero {
+        if slot.current != zero && value == zero {
+            refund = 15000
+        } else if net && slot.current == zero {
+            refund = -15000
+        }
+    }
+    if again && slot.current != value && slot.original == value {
+        refund += (if value == zero { 20000 - access } else { update - access }).to_i64()
+    }
+    s.set_slot(key, value) catch { Missing {} => fail Halt.Unsupported { op } }
+    if refund != 0 { s.add_refund(refund) }
+}
+
+/// Before EIP-161 a call or a transfer of nothing creates the account it names, and only an account that does not exist costs more.
+priv fn older_create(address: Word, op: u8, mut s: State) fails { Halt } {
+    try {
+        if s.account(address)?.is_none() { s.set_account(address, .Some(Account { nonce: 0, balance: Word.of(0), code: [] }))? }
+    } catch { Missing {} => fail Halt.Unsupported { op } }
+}
+
+/// SELFDESTRUCT before EIP-6780, which deletes any account.
+priv fn older_selfdestruct(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) needs { StateSource } fails { Halt } {
+    if ctx.is_static { fail Halt.StaticViolation }
+    let to = pop_address(mut f)?
+    if fork >= .TangerineWhistle { charge(mut f, SELFDESTRUCT_GAS)? }
+    if fork >= .Berlin && s.warm_account(to) { charge(mut f, COLD_ACCOUNT_GAS)? }
+    let found = op_account(mut s, op, to)?
+    let absent = found.is_none()
+    let zero = Word.of(0)
+    let balance = balance_at(s, ctx.address, op)?
+    if fork >= .SpuriousDragon {
+        let dead = is_dead(s, to) catch { Missing {} => fail Halt.Unsupported { op } }
+        if dead && balance != zero { charge(mut f, SELFDESTRUCT_NEW_ACCOUNT_GAS)? }
+        s.touch(to)
+    } else {
+        if absent && fork == .TangerineWhistle { charge(mut f, SELFDESTRUCT_NEW_ACCOUNT_GAS)? }
+        older_create(to, op, mut s)?
+    }
+    if balance != zero {
+        transfer(fork, ctx.address, to, balance, op, mut s)?
+        // An account that names itself burns its balance.
+        if to == ctx.address { set_balance(to, zero, op, mut s)? }
+    }
+    // EIP-3529 ended the refund.
+    if fork < .London && !s.destroyed.contains(ctx.address) { s.add_refund(24000) }
+    mark_destroyed(mut s, ctx.address)
+}
+
+/// Pay for `done.output` as code before EIP-170 limited its size. On Frontier a creation that cannot pay succeeds without code.
+priv fn older_deposit(fork: Fork, mut done: Outcome) fails { Halt } {
+    let price = 200 * done.output.len()
+    if done.gas_left >= price {
+        done.gas_left -= price
+    } else if fork == .Frontier {
+        done.output = []
+    } else {
+        fail Halt.OutOfGas
+    }
+}

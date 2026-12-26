@@ -146,8 +146,10 @@ pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
 pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
     let f = Frame.new(gas)
     let jumps = new_jumps()
+    // The fast path has every opcode of Cancun.
+    let ahead = fork >= .Cancun
     loop {
-        run_ahead(mut f, mut jumps, code)
+        if ahead { run_ahead(mut f, mut jumps, code) }
         if f.step(fork, code) is .Some(halt) {
             return Frame.finish(move f, halt)
         }
@@ -157,6 +159,7 @@ pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
 /// Execute one instruction. `.None` means the frame continues.
 pub fn Frame.step(mut f: Frame, fork: Fork, code: [u8]) -> Option<Halt> {
     try {
+        if is_early(f.opcode(code), fork) { fail Halt.InvalidOpcode }
         f.dispatch(fork, code)?
         .None
     } catch {
@@ -170,7 +173,7 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
     if op == 0x00 {
         fail Halt.Stop
     } else if op >= 0x01 && op <= 0x0b {
-        f.arith(op)?
+        if op == 0x0a && fork < .SpuriousDragon { older_exp(mut f)? } else { f.arith(op)? }
     } else if op == 0x19 {
         f.charge(3)?
         let x = f.pop()?

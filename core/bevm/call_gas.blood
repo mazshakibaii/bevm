@@ -52,7 +52,7 @@ priv fn call_op(
     if op == 0xf1 && pays && ctx.is_static { fail Halt.StaticViolation }
     let input_at = expand(mut f, op, input, input_size)?
     let output_at = expand(mut f, op, output, output_size)?
-    charge_account(mut f, fork, target, mut s)?
+    charge_account(mut f, fork, op, target, mut s)?
     let split = fork == .Amsterdam
     if pays { charge(mut f, if split { ACCOUNT_WRITE_GAS + CALL_STIPEND } else { CALL_VALUE_GAS })? }
     if is_precompile(fork, target) && !native { fail Halt.Unsupported { op } }
@@ -62,6 +62,7 @@ priv fn call_op(
             s.account(target) ?? .None
         }
     }
+    let absent = found.is_none()
     let empty = true
     let delegate: Option<Word> = .None
     if found is .Some(account) {
@@ -72,15 +73,15 @@ priv fn call_op(
     if delegate is .Some(to) && fork >= .Prague {
         // EIP-7702: the delegate has its own access charge. Its code is not followed further.
         code_address = to
-        charge_account(mut f, fork, to, mut s)?
+        charge_account(mut f, fork, op, to, mut s)?
     }
     // CALLCODE leaves the value where it is, so it never creates an account.
-    let creates = op == 0xf1 && pays && empty
+    let creates = op == 0xf1 && if fork < .SpuriousDragon { absent } else { pays && empty }
     if creates {
         if split { state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)? } else { charge(mut f, NEW_ACCOUNT_GAS)? }
     }
-    // EIP-150: one 64th stays with the caller.
-    let cap = f.gas - f.gas / 64
+    // EIP-150: one 64th stays with the caller. Before it, a caller that asked for more than it had failed.
+    let cap = if fork < .TangerineWhistle { std.u64.MAX } else { f.gas - f.gas / 64 }
     let child = if operand == Word.of(operand.d) { std.num.min(operand.d, cap) } else { cap }
     charge(mut f, child)?
     CallRequest {

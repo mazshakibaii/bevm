@@ -101,7 +101,7 @@ pub fn tx_apply_observed<O: Observer>(
     txt_observed(tx, plan, mut env, mut native, mut s, mut o)?
 }
 
-/// `run_newest` for an observer. The reference executes every instruction, so none goes by unseen.
+/// `run_newest` for an observer, and for the forks before Cancun. The reference executes every instruction, so none goes by unseen.
 priv fn watch_newest<O: Observer>(
     mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, env: Env, limit: u64, mut native: Native
     mut s: State, mut o: O
@@ -109,6 +109,7 @@ priv fn watch_newest<O: Observer>(
     loop {
         let op = run.frame.opcode(run.code)
         o.step(Step { depth: suspended.len(), op, frame: run.frame, code: run.code, ctx: run.ctx, state: s })
+        if is_early(op, fork) { return .InvalidOpcode }
         try {
             if is_create_op(op) {
                 run.frame.pc += 1
