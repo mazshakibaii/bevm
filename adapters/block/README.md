@@ -77,7 +77,7 @@ The engine is a program. It reads one JSON object on each line of standard input
 | No reply, or one that breaks the protocol | `error` | `missing`, `malformed` or `unattributable` |
 | Another exit code, or too slow | `crash` or `timeout` | `engine-crash` or `engine-timeout` |
 
-The first block with a wrong answer decides. Only `pass` counts as a pass, and everything else stays in the total. A wrong state is shown by the first account that differs, with only the fields and slots that do.
+The first block with a wrong answer decides. `wrong-exception` comes last, so it also means that the last block and the state are right. Only `pass` counts as a pass, and everything else stays in the total. A wrong state is shown by the first account that differs, with only the fields and slots that do.
 
 [fake.py](fake.py) is an engine that knows the answers and gets one thing wrong on purpose. `python3 -B -m unittest tests.test_block_corpus` uses it offline, without the archive.
 
