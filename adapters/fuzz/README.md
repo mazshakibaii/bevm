@@ -45,10 +45,11 @@ A saved case holds the input line, both replies and the case's recipe. The first
 [eels.py](eels.py) runs one case through its fork's code in the Execution Layer Specification. It needs a checkout at the commit of the pinned tests:
 
 ```sh
-git init -q DIR/source && cd DIR/source
-git fetch -q --depth 1 https://github.com/ethereum/execution-specs 391d8a05d5cb182542ac7e7330c858b6ee03f990 && git checkout -q FETCH_HEAD
-uv venv -p 3.12 ../env
-uv pip install -p ../env/bin/python ethereum-types==0.4.1 ethereum-rlp==0.1.7 spec256k1==0.2.3 py-ecc==8.0.0 \
+git init -q DIR/source && cd DIR
+git -C source fetch -q --depth 1 https://github.com/ethereum/execution-specs 391d8a05d5cb182542ac7e7330c858b6ee03f990 && git -C source checkout -q FETCH_HEAD
+# Not in source, whose pyproject.toml asks for a newer uv.
+uv venv -p 3.12 env
+uv pip install -p env/bin/python ethereum-types==0.4.1 ethereum-rlp==0.1.7 spec256k1==0.2.3 py-ecc==8.0.0 \
   cryptography==45.0.7 pycryptodome==4.8.0 typing_extensions
 ```
 
