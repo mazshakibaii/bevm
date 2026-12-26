@@ -346,7 +346,6 @@ pub fn State.rollback(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
                 let _ = s.warm_slots.remove(key)
             }
             .Touch { address } => {
-                if address == Word.of(3) { s.ripemd_touched = true }
                 let _ = s.touched.remove(address)
             }
             .Created { address } => {
@@ -388,7 +387,13 @@ pub fn State.end_transaction(mut s: State) {
 /// KECCAK256 of `input`. This changes nothing that an execution can see.
 priv fn state_hash(mut s: State, input: [u8]) -> Word { known_hash(mut s.hashes, input) }
 
-/// Whether a failed call of this transaction touched the RIPEMD-160 precompile, which `touched` does not keep.
+/// A call to the RIPEMD-160 precompile or a SELFDESTRUCT that names it has ended. If the account is empty now, no later failure
+/// takes this touch back, unlike those in `touched`.
+priv fn touch_ripemd(mut s: State) {
+    if is_dead(s, Word.of(3)) catch { Missing {} => false } { s.ripemd_touched = true }
+}
+
+/// Whether `touch_ripemd` found the account empty in this transaction.
 priv fn has_touched_ripemd(s: State) -> bool { s.ripemd_touched }
 
 /// EIP-2929 starts every transaction with the precompiles warm. The caller ends or undoes that with the transaction.
