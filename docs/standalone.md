@@ -1,6 +1,6 @@
 # Standalone program
 
-`bevm-signed` takes signed Osaka transactions as bytes, with their state and block context, and executes them in one process. It decodes the bytes, recovers the sender and the type 4 authorities, runs the engine and calls established native libraries for the cryptography. It needs no Python, Rust, helper program or network at run time.
+`bevm-signed` takes signed Osaka or Amsterdam transactions as bytes, with their state and block context, and executes them in one process. It decodes the bytes, recovers the sender and the type 4 authorities, runs the engine and calls established native libraries for the cryptography. It needs no Python, Rust, helper program or network at run time.
 
 It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as before, and none of them links the native libraries. Use synthetic data.
 
@@ -25,21 +25,21 @@ Each input line is one transaction with its own state. Each gets one reply line,
 | Input field | Content |
 |---|---|
 | `id` | Any string. The reply repeats it. A line without one stops the program with status 2 and no replies |
-| `fork` | `Osaka`. Any other fork is `unsupported` |
-| `env` | The block context, as in [example.jsonl](../standalone/example.jsonl) |
+| `fork` | `Osaka` or `Amsterdam`. Any other fork is `unsupported` |
+| `env` | The block context, as in [example.jsonl](../standalone/example.jsonl). Amsterdam also needs `slotNumber`, and Osaka refuses it |
 | `pre` | The accounts that the transaction can reach, with balance, nonce, code and storage |
 | `txbytes` | The signed transaction, `0x` and hex. Legacy or type 1 to 4 |
 
 | Reply `status` | Meaning |
 |---|---|
 | `accepted` | Executed. `success`, `gasUsed`, `output`, `logs` and the state in `post` follow. A revert is accepted with `success` false |
-| `invalid` | Osaka refuses the transaction. `reason` is the EELS exception name |
+| `invalid` | The fork refuses the transaction. `reason` is the EELS exception name |
 | `unsupported` | This program cannot tell. See [ADR 0004](adr/0004-unsupported-is-not-a-result.md) |
 | `error` | The input is malformed or a library failed. Never an Ethereum result |
 
-**Chain ID.** The default is 1. `--chain-id N` sets another, from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. A transaction signed for another chain is `invalid`. Only the rules of Osaka are implemented, so another chain ID does not add another chain's rules.
+**Chain ID.** The default is 1. `--chain-id N` sets another, from 1 to 2^64 - 1. It decides which signatures are valid, what `CHAINID` returns and which type 4 authorizations apply. A transaction signed for another chain is `invalid`. The rules are those of `fork`, so another chain ID does not add another chain's rules.
 
-**Blob price.** The program works out the price of blob gas from `currentExcessBlobGas`. The update fraction in that formula is Osaka's original 5007716 unless `--blob-fraction N` sets another, from 1 to 2^32 - 1. Mainnet has changed it twice since Osaka, so a recent mainnet block needs its own value:
+**Blob price.** The program works out the price of blob gas from `currentExcessBlobGas`. The update fraction in that formula is the one of the line's `fork`: Osaka's original 5007716, or 11684671 on Amsterdam. `--blob-fraction N` sets another for every line, from 1 to 2^32 - 1. Mainnet has changed it twice since Osaka, so a recent Osaka block needs its own value:
 
 | Mainnet blocks from | `--blob-fraction` |
 |---|---|
@@ -47,7 +47,7 @@ Each input line is one transaction with its own state. Each gets one reply line,
 | 9 December 2025, 14:21:11 UTC ([BPO1](https://eips.ethereum.org/EIPS/eip-8134)) | 8346193 |
 | 7 January 2026, 01:01:11 UTC ([BPO2](https://eips.ethereum.org/EIPS/eip-8135)) | 11684671 |
 
-The program does not choose by timestamp. One value applies to every line of a run.
+The program does not choose by timestamp. A value that you set applies to every line of a run.
 
 ## Precompiles
 
@@ -104,7 +104,7 @@ On a clean commit, with the [prepared environment](evm-replay.md) in `$S` and `s
 bash tools/release/standalone.sh ../standalone-verified --prepared "$S"
 ```
 
-It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores all 14,664 frozen Osaka state cases with it. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
+It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores all 14,664 Osaka and 16,907 Amsterdam state cases with it. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it after the [release verification](release.md#ci), which it does not replace.
 
 ## Limits
 

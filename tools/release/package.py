@@ -34,7 +34,7 @@ ENGINES = {"vm", "native", "release"}  # Where the Blood tests run.
 POLICY = "tools/release/tests.json"
 RECORD = "evidence/release-readiness/engine.sha256"  # The Blood binaries that the release notes describe.
 LIMIT = 64 << 20  # Bytes per input file. The largest real one is under 3 MB.
-README = f"""BEVM for Ethereum Osaka ({STATUS})
+README = f"""BEVM for Ethereum Osaka and Amsterdam ({STATUS})
 
 Use synthetic data. This build has not had an independent security review.
 Keep this local package private. See docs/dependencies.md in source.tar for
@@ -173,7 +173,7 @@ def manifest(commit, when, tar, files, bins, lines):
     return {
         "name": "bevm-osaka-preview", "status": STATUS, "distribution": "private, restricted",
         "target": "Linux x86-64-v3, glibc",
-        "scope": "Osaka transaction execution. 14,664 state_test and 94 transaction_test cases on one host. "
+        "scope": "Osaka and Amsterdam transaction execution. 14,664 and 16,907 state_test and 94 transaction_test cases on one host. "
                  "Excludes block validation, networking, other forks and arm64.",
         "source": {"commit": commit, "committed": when, "file": "source.tar", "sha256": sha(tar)},
         "versions": dict(zip(("blood", "clang", "rustc", "python", "host"), lines[1:])),

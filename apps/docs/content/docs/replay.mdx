@@ -31,7 +31,7 @@ bash evidence/sprint/replay.sh OUTDIR
 
 The first run downloads the EELS fixture archive, about 945 MB. Source `$S/env` from the root of each checkout, in every new shell. It gives each checkout its own Blood store and caches, sets `BEVM_FRAME` and `REVM_FRAME`, and defines `framebuild`.
 
-<Src path="evidence/sprint/replay.sh">`replay.sh`</Src> builds an unmodified checkout from empty Blood and Cargo output, runs every frozen Osaka case and accepts only a whole pass. It exits 0 only if all 14,664 rows pass, split as 13,849 accepted and 815 invalid, and the precompile backend answered for all 18 addresses.
+<Src path="evidence/sprint/replay.sh">`replay.sh`</Src> builds an unmodified checkout from empty Blood and Cargo output, runs every frozen Osaka and Amsterdam case and accepts only a whole pass. It exits 0 only if all 14,664 Osaka rows pass, split as 13,849 accepted and 815 invalid, all 16,907 Amsterdam rows pass, split as 15,872 and 1,035, and the precompile backend answered for all 18 addresses on each fork.
 
 ## Options for `prepare.sh`
 
@@ -50,7 +50,7 @@ The first run downloads the EELS fixture archive, about 945 MB. Source `$S/env` 
 | `stateenv`, `txenv` | The wheels in <Src path="tools/evm/stateenv.txt">`stateenv.txt`</Src> and <Src path="tools/evm/txenv.txt">`txenv.txt`</Src>, each by SHA-256 |
 | `target/release/revm-frame`, `state-target/release/state-reference`, `pc-target/release/native-precompile` | `cargo build --release --locked` against REVM v120 at `6b2e655b` |
 | `osaka`, `corpus29` | The 20-case sample and the full Osaka corpus, checked against recorded digests |
-| `amsterdam` | The full Amsterdam corpus, checked against recorded digests. The release checks do not use it yet |
+| `amsterdam` | The full Amsterdam corpus, checked against recorded digests |
 
 A rerun verifies finished parts, keeps them and builds what is missing. If a part differs from its pin, the script exits 2 and leaves it alone. Inspect that part, move it away and rerun.
 
