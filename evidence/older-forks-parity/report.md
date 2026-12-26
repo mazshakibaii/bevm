@@ -109,7 +109,7 @@ After the fix, a program ran a sequence for each of the 51,988 cases: its transa
 | Engine | Cases | First transaction succeeded | Accounts of the starting state deleted | Differ with a source | Differ with records |
 |---|---|---|---|---|---|
 | Before the fix, `792c217` | 51,988 | 42,642 | not counted | 4 | 4 |
-| After it | 51,988 | 42,642 | 1,880 | 0 | 0 |
+| After it | 51,988 | 42,642 | 1,259 | 0 | 0 |
 
 The four are on Berlin, London, Paris and Shanghai. The state that is loaded first is the reference here, and the corpora check only its first transaction. The program isn't in the repository, and CI doesn't repeat the run. The tests in [`state_wiped_tests.blood`](../../core/bevm/state_wiped_tests.blood) keep the case itself.
 
