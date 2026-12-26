@@ -73,7 +73,8 @@ priv fn run_calls<O: Observer>(
     let suspended: Vec<ActiveCall> = []
     let held: u64 = 0
     loop {
-        let halt = if O.watches() {
+        // The fast path knows no fork, so it is only for those where each of its opcodes means the same.
+        let halt = if O.watches() || fork < .Cancun {
             watch_newest(mut run, mut suspended, mut held, fork, env, limit, mut native, mut s, mut o)
         } else {
             run_newest(mut run, mut suspended, mut held, fork, env, limit, mut native, mut s)
@@ -164,8 +165,11 @@ priv fn start(
     let mark = s.checkpoint()
     // Inside the callee's checkpoint, so its revert takes the touch back. CALLCODE and DELEGATECALL only borrow code.
     if op == 0xf1 || op == 0xfa { s.touch(request.target) }
-    if op == 0xf1 && has_value {
-        transfer(fork, run.ctx.address, request.target, value, op, mut s) catch {
+    if op == 0xf1 && (has_value || fork < .SpuriousDragon) {
+        try {
+            if fork < .SpuriousDragon { older_create(request.target, op, mut s)? }
+            transfer(fork, run.ctx.address, request.target, value, op, mut s)?
+        } catch {
             halt => {
                 close(mark, false, mut s)
                 fail halt
