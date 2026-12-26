@@ -60,7 +60,7 @@ The engine is a program. It reads one JSON object on each line of standard input
 | `head` | The hash of the last valid block, or of the genesis header if there is none |
 | `post` | Every account after that block, including those that didn't change. A slot with the value zero counts as absent, and leading zeros don't matter |
 
-- **An invalid block changes nothing.** The next block runs on the state and the parent from before it. In 26 tests a valid block follows an invalid one.
+- **An invalid block changes nothing.** The next block runs on the state and the parent from before it. In 22 tests a valid block follows an invalid one.
 - **`unsupported` means that the engine can't tell.** It is never an Ethereum result. Every later block of the test is then `unsupported` too, and `head` and `post` may be left out.
 - An engine that can't read a line leaves out its reply or exits with another code. It must not guess.
 

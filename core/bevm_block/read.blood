@@ -204,8 +204,10 @@ pub fn read_header(raw: [u8]) -> Header fails { BlockInvalid, BlockUnsupported }
 /// - `RLP_BLOCK_LIMIT_EXCEEDED` if it is over the limit of EIP-7934, from Osaka on
 /// - `INCORRECT_BLOCK_FORMAT` if the block or its header has a part too few or too many for the fork
 /// - `INVALID_BAL_HASH` or `INVALID_BLOCK_HASH` if that part is Amsterdam's hash of the access list, missing or extra
+/// - `TYPE_NOT_SUPPORTED` if a legacy transaction is inside a byte string, as only a typed one may be
 /// - `RLP_STRUCTURES_ENCODING` if anything else is malformed
 ///
+/// On Amsterdam a legacy transaction in a byte string is unsupported, because EELS accepts it there and Geth 1.17.12 does not.
 /// Each transaction is copied, so a block of many tiny ones can take over 60 times its size in memory. Before Osaka no rule limits the
 /// size, so the caller must.
 ///
@@ -233,6 +235,11 @@ pub fn read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, Blo
         let item = rows.take(raw)?
         // A legacy transaction is a list and keeps its length. A typed one is the content of a byte string.
         let tx = raw[(if item.list { at } else { item.start })..item.end]
+        // A caller can't see how it came, because the bytes, the hash and the roots are the same as in the right form.
+        if !item.list && !tx.is_empty() && tx[0] >= 0xc0 {
+            if fork < .Amsterdam || tx[0] == 0xff { fail BlockInvalid { name: "TYPE_NOT_SUPPORTED" } }
+            fail BlockUnsupported { reason: "a legacy transaction in a byte string" }
+        }
         if rd_has_blobs(tx) { rd_bad()? }
         transactions.push(tx.to_vec())
     }

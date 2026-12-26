@@ -219,7 +219,21 @@ test "a blob transaction with its blobs is refused" {
     assert rd_typed([3, 0xc1, 1]) == "read"
     assert rd_typed([2, 0xc1, 0xc0]) == "read"
     assert rd_typed([3, 0xc0]) == "read"
+    // A chain id of 128, which has two bytes.
+    assert rd_typed([3, 0xc2, 0x81, 0x80]) == "read"
     assert rd_typed([]) == "read"
+}
+
+test "a legacy transaction in a byte string is refused" {
+    // Without the byte string around it, its bytes, the hash and the roots would be those of the right block.
+    assert rd_typed([0xbf]) == "read"
+    for first in [0xc0u8, 0xf8, 0xfe, 0xff] {
+        assert rd_typed([first]) == "TYPE_NOT_SUPPORTED"
+        for (fork, fields, name) in [(bevm.Fork.Osaka, 21u64, "TYPE_NOT_SUPPORTED"), (.Amsterdam, 23, if first == 0xff { "TYPE_NOT_SUPPORTED" } else { "unsupported" })] {
+            let block = rd_join([rd_join(rd_items(fields)), rd_join([rd_wrap(0x80, [first])]), [0xc0], [0xc0]])
+            assert rd_verdict(block, fork) == name
+        }
+    }
 }
 
 test "uncles are counted" {
@@ -291,6 +305,7 @@ priv fn rd_spoil(values: [u8]) fails { eth_tx.rlp.Fault } {
             raw[at] = value
             let said = rd_verdict(raw, .Amsterdam)
             assert said == "read" || said == "unsupported" || said == RD_BAD || said == RD_SHAPE || said == "INVALID_BAL_HASH"
+                || said == "TYPE_NOT_SUPPORTED"
             raw[at] = old
         }
     }

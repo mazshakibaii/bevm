@@ -53,6 +53,7 @@ bash evidence/block-read/replay.sh ~/sprint/blocks NEW_DIR
 
 - Transactions and withdrawals are compared through their roots in [block-roots](../block-roots/report.md), not here.
 - Damaged bytes have unit tests only.
+- No official block has a legacy transaction inside a byte string. EELS refuses that from Paris to Osaka and accepts it on Amsterdam, and Geth 1.17.12 refuses it on every fork. `read_block` refuses it up to Osaka and says `unsupported` on Amsterdam. That is a unit test.
 - The parent is taken to be valid, as `check_header` says.
 
 ## Next decision
