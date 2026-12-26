@@ -14,10 +14,10 @@ priv fn ta_state(code: [u8]) -> State { txt_state(1000000000, code) }
 /// `gas_used`, `execution_gas` and `state_gas`. The sender pays for the first at 10 a gas and keeps its nonce.
 priv fn ta_run(tx: Tx, intrinsic: u64, success: bool, mut s: State) -> [u64; 3] fails { TxUnsupported } {
     let env = ta_env()
-    let before = txt_funds(s, tx.sender)?
+    let before = provide { StateSource.Absent } { txt_funds(mut s, tx.sender)? }
     let r = tx_transition(tx, txt_plan(intrinsic, intrinsic), mut env, mut s)?
     assert r.success == success
-    let after = txt_funds(s, tx.sender)?
+    let after = provide { StateSource.Absent } { txt_funds(mut s, tx.sender)? }
     let value = if success { tx.value } else { Word.of(0) }
     assert arith_sub(before.balance, after.balance) == arith_add(Word.of(10 * r.gas_used), value)
     assert s.warm_accounts.len() == 0 && s.journal.is_empty()

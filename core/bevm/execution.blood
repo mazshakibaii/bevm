@@ -7,6 +7,13 @@ pub fn Frame.step_in(
     mut f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut s: State
 ) -> Option<Halt> {
     let op = f.opcode(code)
+    provide { StateSource.Absent } { step_host(mut f, fork, code, op, ctx, env, mut s) }
+}
+
+/// `step_in` for a caller that has a source and knows that `op` is next.
+priv fn step_host(
+    mut f: Frame, fork: Fork, code: [u8], op: u8, ctx: CallContext, env: Env, mut s: State
+) -> Option<Halt> needs { StateSource } {
     let for_env = is_env_op(op, fork)
     let ends = op == 0xff
     let hashes = op == 0x20
@@ -23,7 +30,7 @@ pub fn Frame.step_in(
             return .Some(.Stop)
         }
         if for_env {
-            env_op(mut f, op, ctx, env)?
+            env_op(mut f, op, ctx, env, mut s)?
         } else {
             state_op(mut f, fork, op, ctx, mut s)?
         }

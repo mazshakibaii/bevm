@@ -11,7 +11,7 @@ pub struct CallRequest {
     /// The account the opcode names. It is known and not a precompile.
     pub target: Word
     /// The account whose code runs: the delegate if `target` has an EIP-7702 delegation, else `target`.
-    /// A precompile here is only its empty code. A delegate may be missing from the prestate.
+    /// A precompile here is only its empty code. A delegate may still be unknown.
     pub code_address: Word
     /// The value operand. Zero for DELEGATECALL and STATICCALL, which have none.
     pub value: Word

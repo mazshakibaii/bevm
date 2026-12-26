@@ -29,13 +29,6 @@ priv struct ActiveCall {
     refundable: bool = false
 }
 
-/// What one turn of the loop leads to.
-priv enum Turn {
-    Continue
-    Start { callee: ActiveCall }
-    Halted { halt: Halt }
-}
-
 /// Run `f` and every call and creation it makes. Only STOP and RETURN keep a frame's state changes.
 ///
 /// The arguments and the root frame behave as in `execute_in`. On Amsterdam `f.state_gas` is what the run may spend on state, and
@@ -52,19 +45,19 @@ pub fn execute_calls(
 pub fn execute_calls_with(
     move f: Frame, fork: Fork, code: [u8], ctx: CallContext, env: Env, mut native: Native, mut s: State
 ) -> Outcome {
-    provide { NativeBackend.Absent } { execute_owned(move f, fork, code.to_vec(), ctx, env, mut native, mut s) }
+    provide { NativeBackend.Absent, StateSource.Absent } { execute_owned(move f, fork, code.to_vec(), ctx, env, mut native, mut s) }
 }
 
-/// `execute_calls_with` for a caller that has its own copy of the code and a backend.
+/// `execute_calls_with` for a caller that has its own copy of the code, a backend and a source.
 priv fn execute_owned(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, mut native: Native, mut s: State
-) -> Outcome needs { NativeBackend } { run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
+) -> Outcome needs { NativeBackend, StateSource } { run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s) }
 
 /// `execute_calls_with` with `limit` in place of CALL_HELD_LIMIT.
 priv fn run_calls(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, limit: u64, mut native: Native
     mut s: State
-) -> Outcome needs { NativeBackend } {
+) -> Outcome needs { NativeBackend, StateSource } {
     let root_ctx = CallContext { address: ctx.address, caller: ctx.caller, value: ctx.value, is_static: ctx.is_static }
     let mark = s.checkpoint()
     let run = ActiveCall {
@@ -74,84 +67,79 @@ priv fn run_calls(
     let suspended: Vec<ActiveCall> = []
     let held: u64 = 0
     loop {
-        match move take_turn(mut run, fork, env, suspended.len(), held, limit, mut native, mut s) {
-            .Continue => {}
-            .Start { callee } => {
-                held += held_bytes(run)
-                suspended.push(std.mem.replace(mut run, move callee))
-            }
-            .Halted { halt } => {
-                let unsupported = halt is .Unsupported { op: _ }
-                // `creation_finish` closes the checkpoint of any other creation.
-                if unsupported || run.created.is_none() { close(run.mark, halt is .Stop | .Return, mut s) }
-                if unsupported {
-                    while suspended.try_pop() is .Some(caller) { close(caller.mark, false, mut s) }
-                    return Outcome { halt, gas_left: 0, output: [] }
-                }
-                let .Some(caller) = suspended.try_pop() else { return Frame.finish(move run.frame, halt) }
-                held -= held_bytes(caller)
-                let callee = std.mem.replace(mut run, move caller)
-                let output_at = callee.output_at
-                let output_size = callee.output_size
-                let created = callee.created
-                let mark = callee.mark
-                let refundable = callee.refundable
-                let done = Frame.finish(move callee.frame, halt)
-                if created is .Some(address) {
-                    resume_create(mut run.frame, address, creation_finish(fork, address, mark, move done, mut s), refundable)
-                } else {
-                    resume(mut run.frame, move done, output_at, output_size, refundable)
-                }
-            }
+        let halt = run_newest(mut run, mut suspended, mut held, fork, env, limit, mut native, mut s)
+        let unsupported = halt is .Unsupported { op: _ }
+        // `creation_finish` closes the checkpoint of any other creation.
+        if unsupported || run.created.is_none() { close(run.mark, halt is .Stop | .Return, mut s) }
+        if unsupported {
+            while suspended.try_pop() is .Some(caller) { close(caller.mark, false, mut s) }
+            return Outcome { halt, gas_left: 0, output: [] }
+        }
+        let .Some(caller) = suspended.try_pop() else { return Frame.finish(move run.frame, halt) }
+        held -= held_bytes(caller)
+        let callee = std.mem.replace(mut run, move caller)
+        let output_at = callee.output_at
+        let output_size = callee.output_size
+        let created = callee.created
+        let mark = callee.mark
+        let refundable = callee.refundable
+        let done = Frame.finish(move callee.frame, halt)
+        if created is .Some(address) {
+            resume_create(mut run.frame, address, creation_finish(fork, address, mark, move done, mut s), refundable)
+        } else {
+            resume(mut run.frame, move done, output_at, output_size, refundable)
         }
     }
 }
 
-/// Run `run` up to and including the next instruction that `run_ahead_in` refuses. It has `depth` callers holding `held` of at
-/// most `limit` bytes.
-priv fn take_turn(
-    mut run: ActiveCall, fork: Fork, env: Env, depth: u64, held: u64, limit: u64, mut native: Native, mut s: State
-) -> Turn needs { NativeBackend } {
-    run_ahead_in(mut run.frame, mut run.jumps, run.code, run.ctx, env, mut s)
-    let op = run.frame.opcode(run.code)
-    let creates = is_create_op(op)
-    if !creates && !is_call_op(op) {
-        if run.frame.step_in(fork, run.code, run.ctx, env, mut s) is .Some(halt) { return .Halted { halt } }
-        return .Continue
-    }
-    run.frame.pc += 1
-    try {
-        if creates {
-            let request = create_op(mut run.frame, fork, op, run.ctx, mut s)?
-            start_create(mut run, fork, move request, depth, held, limit, mut s)?
-        } else {
-            let request = call_op(mut run.frame, fork, op, run.ctx, native.on, mut s)?
-            start(mut run, fork, request, depth, held, limit, mut native, mut s)?
+/// Run `run` until it halts. A frame that it starts takes its place as `run` and suspends it. The suspended frames hold `held` of
+/// at most `limit` bytes.
+priv fn run_newest(
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, env: Env, limit: u64, mut native: Native
+    mut s: State
+) -> Halt needs { NativeBackend, StateSource } {
+    loop {
+        run_ahead_in(mut run.frame, mut run.jumps, run.code, run.ctx, env, mut s)
+        let op = run.frame.opcode(run.code)
+        let creates = is_create_op(op)
+        if !creates && !is_call_op(op) {
+            if step_host(mut run.frame, fork, run.code, op, run.ctx, env, mut s) is .Some(halt) { return halt }
+            continue
         }
-    } catch {
-        halt => .Halted { halt }
+        run.frame.pc += 1
+        try {
+            if creates {
+                let request = create_op(mut run.frame, fork, op, run.ctx, mut s)?
+                start_create(mut run, mut suspended, mut held, fork, move request, limit, mut s)?
+            } else {
+                let request = call_op(mut run.frame, fork, op, run.ctx, native.on, mut s)?
+                start(mut run, mut suspended, mut held, fork, request, limit, mut native, mut s)?
+            }
+        } catch {
+            halt => return halt
+        }
     }
 }
 
 /// Start the callee, run a precompile to its end, or push 0 and give its gas back if the depth or the balance does not allow it.
 /// The only halt is `Unsupported`.
 priv fn start(
-    mut run: ActiveCall, fork: Fork, request: CallRequest, depth: u64, held: u64, limit: u64, mut native: Native
-    mut s: State
-) -> Turn needs { NativeBackend } fails { Halt } {
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, request: CallRequest, limit: u64
+    mut native: Native, mut s: State
+) needs { NativeBackend, StateSource } fails { Halt } {
     let op = request.op
     let value = request.value
     let has_value = value != Word.of(0)
     run.frame.returndata = []
-    if depth >= CALL_DEPTH_LIMIT || has_value && word_below(balance_at(s, run.ctx.address, op)?, value) {
+    if suspended.len() >= CALL_DEPTH_LIMIT || has_value && word_below(balance_at(s, run.ctx.address, op)?, value) {
         run.frame.gas += request.gas
         if request.creates { state_refund(mut run.frame.gas, mut run.frame.state_gas, NEW_ACCOUNT_STATE) }
         push(mut run.frame, Word.of(0))?
-        return .Continue
+        return
     }
     if held + held_bytes(run) > limit { fail Halt.Unsupported { op } }
     let code: Vec<u8> = []
-    let found = s.account(request.code_address) catch { Missing {} => fail Halt.Unsupported { op } }
+    let found = op_account(mut s, op, request.code_address)?
     if found is .Some(account) { code = account.code.clone() }
     let input = run.frame.memory.slice(request.input_at, request.input_at + request.input_size)
     let mark = s.checkpoint()
@@ -177,29 +165,33 @@ priv fn start(
         close(mark, done.halt is .Return, mut s)
         done.state_gas = state_gas
         resume(mut run.frame, move done, request.output_at, request.output_size, request.creates)
-        return .Continue
+        return
     }
     if code.is_empty() {
         // One STOP, which needs no frame.
         close(mark, true, mut s)
         resume(mut run.frame, Outcome { halt: .Stop, gas_left: request.gas, output: [], state_gas }, 0, 0, false)
-        return .Continue
+        return
     }
     let frame = Frame.with_buffers(request.gas, move input, [])
     frame.state_gas = state_gas
-    .Start {
-        callee: ActiveCall {
-            frame: move frame
-            jumps: new_jumps()
-            code: move code
-            ctx: callee_context(request, run.ctx)
-            mark
-            output_at: request.output_at
-            output_size: request.output_size
-            created: .None
-            refundable: request.creates
-        }
-    }
+    suspend(mut run, mut suspended, mut held, ActiveCall {
+        frame: move frame
+        jumps: new_jumps()
+        code: move code
+        ctx: callee_context(request, run.ctx)
+        mark
+        output_at: request.output_at
+        output_size: request.output_size
+        created: .None
+        refundable: request.creates
+    })
+}
+
+/// `callee` runs next, and `run` waits for it.
+priv fn suspend(mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, move callee: ActiveCall) {
+    held += held_bytes(run)
+    suspended.push(std.mem.replace(mut run, move callee))
 }
 
 priv fn callee_context(request: CallRequest, ctx: CallContext) -> CallContext {
@@ -281,6 +273,8 @@ priv fn set_balance(address: Word, balance: Word, op: u8, mut s: State) fails { 
     } catch { Missing {} => fail Halt.Unsupported { op } }
 }
 
+/// Unsigned x < y. Inline: see `State.account`.
+@inline(always)
 priv fn word_below(x: Word, y: Word) -> bool {
     if x.a != y.a {
         x.a < y.a

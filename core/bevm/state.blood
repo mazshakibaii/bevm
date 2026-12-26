@@ -70,6 +70,13 @@ pub enum Change {
     Log
 }
 
+priv struct Asked {
+    /// `Env.hashes` comes first.
+    ancestors: Vec<BlockHash>
+    /// Whether accounts without nonce and code have storage.
+    stored: Map<Word, bool>
+}
+
 pub struct State {
     /// Whether an unlisted account is absent and an unlisted slot is zero. Otherwise both are `Missing`.
     pub complete: bool
@@ -93,6 +100,8 @@ pub struct State {
     pub journal: Vec<Change>
     /// Open checkpoints, newest last.
     priv marks: Vec<Mark>
+    /// What only a `StateSource` can say. `.None` until it does, which costs a caller without one nothing.
+    priv asked: Option<Asked> = .None
     /// Not state: what KECCAK256 gave before.
     priv hashes: Hashes
     /// Never reused, not even after `end_transaction`.
@@ -131,6 +140,9 @@ pub fn State.load_slot(mut s: State, key: StorageKey, value: Word) {
     s.storage.insert(key, Slot { original: value, current: value })
 }
 
+/// The account, or `.None` if it is absent. Inline, like the other small steps that point here. The compiler builds the code that
+/// takes a `StateSource` apart from them, and would call them there.
+@inline(always)
 pub fn State.account(s: State, address: Word) -> Option<view Account> fails { Missing } {
     match s.accounts.get_view(address) {
         .Some(known) => match known {
@@ -235,12 +247,16 @@ pub fn State.warm_account(mut s: State, address: Word) -> bool {
 
 /// Whether the slot was cold. It is warm afterwards. This does not warm its account.
 pub fn State.warm_slot(mut s: State, key: StorageKey) -> bool {
-    let cold = s.warm_slots.insert(key)
+    let cold = add_slot(mut s.warm_slots, key)
     if cold {
         s.journal.push(.WarmSlot { key })
     }
     cold
 }
+
+/// `slots.insert(key)`. Out of line, because the frame loop warms slots and has no registers to spare for this.
+@inline(never)
+priv fn add_slot(mut slots: Set<StorageKey>, key: StorageKey) -> bool { slots.insert(key) }
 
 /// Marks the account for the EIP-161 check at the end of the transaction. This does not warm it.
 pub fn State.touch(mut s: State, address: Word) {
@@ -276,7 +292,8 @@ pub fn State.checkpoint(mut s: State) -> Checkpoint {
     Checkpoint { id }
 }
 
-/// Closes the newest checkpoint and returns its journal length.
+/// Closes the newest checkpoint and returns its journal length. Inline: see `State.account`.
+@inline(always)
 priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint } {
     let open = s.marks.len()
     if open == 0 || s.marks[open - 1].id != c.id { fail StaleCheckpoint {} }
@@ -286,6 +303,8 @@ priv fn close_mark(mut s: State, c: Checkpoint) -> u64 fails { StaleCheckpoint }
 }
 
 /// Keeps the changes since `c` and closes it. An enclosing checkpoint can still undo them.
+/// Inline: see `State.account`.
+@inline(always)
 pub fn State.release(mut s: State, c: Checkpoint) fails { StaleCheckpoint } {
     let _ = close_mark(mut s, c)?
 }

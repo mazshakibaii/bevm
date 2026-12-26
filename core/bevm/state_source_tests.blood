@@ -1,0 +1,436 @@
+/// State from a source. What a transaction asks for, and in which order, is worked by hand from EIPs 2929, 2780, 7610 and 7702.
+namespace bevm
+
+@derive(Eq)
+priv struct Ask {
+    what: str
+    /// The address, or the block number.
+    of: Word
+    slot: u64
+}
+
+/// A source with the accounts of `so_account`. It fails each request in `fails`, which is from `so_bits`, so a run that succeeds made
+/// none of them.
+///
+/// On the VM engine a layer has no state and only takes numbers. So the tests read what was asked for from the state, which keeps
+/// every answer.
+priv layer StateSource.World(fails: u64): StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } {
+        so_answer(fails, Ask { what: "account", of: address, slot: 0 })?
+        so_account(address)
+    }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } {
+        so_answer(fails, Ask { what: "slot", of: address, slot: slot.d })?
+        so_slot(address, slot.d)
+    }
+    fn has_storage(address: Word) -> bool fails { Missing } {
+        so_answer(fails, Ask { what: "storage", of: address, slot: 0 })?
+        address == so_taken()
+    }
+    fn block_hash(number: u64) -> Word fails { Missing } {
+        so_answer(fails, Ask { what: "block", of: Word.of(number), slot: 0 })?
+        Word.of(0xb10c)
+    }
+}
+
+/// Every request that a test makes fail.
+priv fn so_known() -> Vec<Ask> {
+    let all = so_needed()
+    all.push(Ask { what: "slot", of: so_taken(), slot: 9 })
+    all.push(Ask { what: "storage", of: so_taken(), slot: 0 })
+    all
+}
+
+/// One bit for each of `asks`, by its place in `so_known`.
+priv fn so_bits(asks: [Ask]) -> u64 {
+    let known = so_known()
+    let bits: u64 = 0
+    for ask in asks {
+        let place: u64 = 64
+        for i in 0..known.len() { if known[i] == ask { place = i } }
+        // Traps for a request that is not in the list.
+        bits |= 1 << place
+    }
+    bits
+}
+
+priv fn so_answer(fails: u64, ask: Ask) fails { Missing } {
+    if fails == 0 { return }
+    let known = so_known()
+    for i in 0..known.len() { if known[i] == ask && fails >> i & 1 == 1 { fail Missing {} } }
+}
+
+/// Whether the state lists the answer to `ask`.
+priv fn so_knows(s: State, ask: Ask) -> bool {
+    if ask.what == "account" { return s.accounts.contains(ask.of) }
+    if ask.what == "slot" { return s.storage.contains(StorageKey { address: ask.of, slot: Word.of(ask.slot) }) }
+    let .Some(asked) = s.asked else { return false }
+    if ask.what == "storage" { return asked.stored.contains(ask.of) }
+    for known in asked.ancestors { if Word.of(known.number) == ask.of { return true } }
+    false
+}
+
+/// Whether the state lists these answers and no others.
+priv fn so_knows_only(s: State, asks: [Ask]) -> bool {
+    for ask in asks { if !so_knows(s, ask) { return false } }
+    let others = if s.asked is .Some(asked) { asked.ancestors.len() + asked.stored.len() } else { 0 }
+    s.accounts.len() + s.storage.len() + others == asks.len()
+}
+
+/// The target creates this with nonce 1. It has a balance but no storage.
+priv fn so_new() -> Word { create_address(Word.of(TXT_TARGET), 1) }
+
+/// 0xbb creates this each time, because its revert undoes the last one. It has a balance but no storage.
+priv fn so_salted() -> Word { create2_address(Word.of(0xbb), Word.of(0), []) }
+
+/// A creation transaction of the sender would create this. It has a balance and storage, so EIP-7610 forbids that.
+priv fn so_taken() -> Word { create_address(Word.of(TXT_SENDER), 4) }
+
+/// SLOAD 1. SSTORE(2, BLOCKHASH 8). Call 0xbb. Call the authority. Create with CO_DEPLOY. Call 0xbb. SLOAD 1. LOG0.
+priv fn so_main() -> Vec<u8> {
+    let code: Vec<u8> = [0x60, 1, 0x54, 0x50, 0x60, 8, 0x40, 0x60, 2, 0x55]
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    code.push(0x50)
+    cl_call(mut code, 0xf1, DL_AUTHORITY.to_u8(), 0, 0, 0, 0)
+    code.push(0x50)
+    cl_then(mut code, hx_join([0x67], CO_DEPLOY))
+    cl_then(mut code, [0x5f, 0x52, 0x60, 8, 0x60, 24, 0x5f, 0xf0, 0x50])
+    cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+    cl_then(mut code, [0x50, 0x60, 1, 0x54, 0x50, 0x5f, 0x5f, 0xa0])
+    code
+}
+
+/// SSTORE(3, 1). Call 0xcc. CREATE2 with no init code and salt 0. BLOCKHASH 7. REVERT.
+priv fn so_reverts() -> Vec<u8> {
+    let code: Vec<u8> = [0x60, 1, 0x60, 3, 0x55]
+    cl_call(mut code, 0xf1, 0xcc, 0, 0, 0, 0)
+    cl_then(mut code, [0x50, 0x5f, 0x5f, 0x5f, 0x5f, 0xf5, 0x50, 0x60, 7, 0x40, 0x5f, 0x5f, 0xfd])
+    code
+}
+
+/// The whole world. Anything else is absent.
+priv fn so_account(address: Word) -> Option<Account> {
+    if address == so_new() || address == so_salted() || address == so_taken() { return .Some(txt_account(0, 1, [])) }
+    if address == Word.of(TXT_SENDER) { return .Some(txt_account(4, 1000000000, [])) }
+    if address == Word.of(TXT_TARGET) { return .Some(txt_account(1, 10, so_main())) }
+    if address == Word.of(0xbb) { return .Some(txt_account(1, 0, so_reverts())) }
+    // SLOAD 4 and BALANCE 0xee, which is absent.
+    if address == Word.of(0xcc) { return .Some(txt_account(1, 0, [0x60, 4, 0x54, 0x50, 0x60, 0xee, 0x31, 0x50])) }
+    if address == Word.of(DL_AUTHORITY) { return .Some(txt_account(0, 1, [])) }
+    // SSTORE(5, 7).
+    if address == Word.of(DL_CODE) { return .Some(txt_account(1, 0, [0x60, 7, 0x60, 5, 0x55])) }
+    .None
+}
+
+priv const SO_SLOTS: [(u64, u64, u64); 2] = [(TXT_TARGET, 1, 11), (0xcc, 4, 44)]
+
+priv fn so_slot(address: Word, slot: u64) -> Word {
+    for (of, at, value) in SO_SLOTS { if address == Word.of(of) && at == slot { return Word.of(value) } }
+    Word.of(0)
+}
+
+priv fn so_ask(move what: str, of: u64, slot: u64) -> Ask { Ask { what, of: Word.of(of), slot } }
+
+/// What `so_tx` needs, in the order in which it first needs it.
+priv fn so_needed() -> Vec<Ask> {
+    [
+        so_ask("account", TXT_SENDER, 0), so_ask("account", DL_AUTHORITY, 0), so_ask("account", TXT_TARGET, 0)
+        so_ask("slot", TXT_TARGET, 1), so_ask("block", 8, 0), so_ask("slot", TXT_TARGET, 2)
+        so_ask("account", 0xbb, 0), so_ask("slot", 0xbb, 3), so_ask("account", 0xcc, 0), so_ask("slot", 0xcc, 4)
+        so_ask("account", 0xee, 0), Ask { what: "account", of: so_salted(), slot: 0 }, Ask { what: "storage", of: so_salted(), slot: 0 }
+        so_ask("block", 7, 0)
+        so_ask("account", DL_CODE, 0), so_ask("slot", DL_AUTHORITY, 5)
+        Ask { what: "account", of: so_new(), slot: 0 }, Ask { what: "storage", of: so_new(), slot: 0 }
+        so_ask("account", TXT_BENEFICIARY, 0)
+    ]
+}
+
+/// A type 4 transaction from the sender to the target, with one delegation. On Amsterdam it has 722784 for state (EIP-8037), because a
+/// new slot costs more than its calls pass on.
+priv fn so_tx(fork: Fork) -> Tx {
+    dl_tx(TXT_TARGET, if fork == .Amsterdam { 17500000 } else { 1000000 }, 0, [dl_auth(1, DL_CODE, 0, dl_known())])
+}
+
+priv fn so_run(tx: Tx, mut env: Env, mut s: State) -> Receipt needs { StateSource } fails { TxInvalid, TxUnsupported } {
+    let native = Native.off()
+    provide { NativeBackend.Absent } { tx_apply_on_demand(tx, mut env, mut native, mut s)? }
+}
+
+/// How `so_run` ends: "ok", or the reason for a refusal.
+priv fn so_ends(tx: Tx, mut env: Env, mut s: State) -> str needs { StateSource } {
+    try {
+        let _ = so_run(tx, mut env, mut s)?
+        "ok"
+    } catch {
+        TxInvalid { name } => name
+        TxUnsupported { reason } => reason
+    }
+}
+
+/// Everything listed is as the source gives it, and nothing of a transaction is left.
+priv fn so_untouched(s: State, env: Env) -> bool {
+    for address in s.accounts.keys_view() {
+        let found = s.account(address) catch { Missing {} => return false }
+        let expected = so_account(address)
+        if found is .Some(account) {
+            let .Some(want) = expected else { return false }
+            if account.nonce != want.nonce || account.balance != want.balance || account.code != want.code { return false }
+        } else if expected.is_some() { return false }
+    }
+    for key in s.storage.keys_view() {
+        let slot = s.slot(key) catch { Missing {} => return false }
+        if slot.original != so_slot(key.address, key.slot.d) || slot.current != slot.original { return false }
+    }
+    s.logs.is_empty() && s.refund == 0 && s.journal.is_empty() && s.warm_accounts.len() == 0 && s.warm_slots.len() == 0
+        && !s.warm_precompiles && s.touched.len() == 0 && s.created.len() == 0 && s.destroyed.len() == 0
+        && s.transient.len() == 0 && env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef)
+        && env.blob_hashes.is_empty() && env.hashes.is_empty()
+}
+
+priv fn so_env(fork: Fork) -> Env {
+    let env = txt_env(TXT_BENEFICIARY)
+    env.fork = fork
+    env
+}
+
+test "a transaction asks for what it needs, and the next one finds it" {
+    let s = State.new(false)
+    let env = so_env(.Osaka)
+    provide { StateSource.World(0) } {
+        let r = so_run(so_tx(.Osaka), mut env, mut s)?
+        assert r.success && r.logs.len() == 1
+    }
+    // 0xbb ran twice and reverted twice. What it read is still there, and what it wrote is not.
+    assert so_knows_only(s, so_needed())
+    assert (s.slot(txt_key(0xbb, 3))?).current == Word.of(0) && (s.slot(txt_key(0xcc, 4))?).current == Word.of(44)
+    assert (s.slot(txt_key(TXT_TARGET, 2))?).current == Word.of(0xb10c)
+    assert (s.slot(txt_key(DL_AUTHORITY, 5))?).current == Word.of(7)
+    assert co_account(s, so_new()) == [1, 1, 1] && txt_absent(s, 0xee)
+    // The sender's nonce is 5 now, the delegation is made, and the target creates with nonce 2.
+    let next = txt_tx(TXT_TARGET, 1000000, 0)
+    next.nonce = 5
+    provide { StateSource.World(so_bits(so_needed())) } { assert so_run(next, mut env, mut s)?.success }
+    let more = so_needed()
+    more.push(Ask { what: "account", of: create_address(Word.of(TXT_TARGET), 2), slot: 0 })
+    assert so_knows_only(s, more)
+}
+
+/// Fail each of these requests of `so_tx` in turn, and then try again.
+priv fn so_fail_each(fork: Fork, from: u64, to: u64) {
+    let needed = so_needed()
+    for n in from..to {
+        let s = State.new(false)
+        let env = so_env(fork)
+        provide { StateSource.World(so_bits(needed[n..n + 1])) } { assert so_ends(so_tx(fork), mut env, mut s) != "ok" }
+        // Exactly the ones before it, also those that a reverted frame asked for.
+        assert so_knows_only(s, needed[..n]) && so_untouched(s, env)
+        // This source fails if it is asked for any of those again.
+        provide { StateSource.World(so_bits(needed[..n])) } { assert so_ends(so_tx(fork), mut env, mut s) == "ok" }
+        assert so_knows_only(s, needed)
+    }
+}
+
+// Four tests, because the VM engine has 64 MB for each.
+test "a source that fails early on Osaka leaves everything as it was, and the next try asks for the rest" { so_fail_each(.Osaka, 0, 10) }
+
+test "a source that fails late on Osaka leaves everything as it was, and the next try asks for the rest" {
+    assert so_needed().len() == 19
+    so_fail_each(.Osaka, 10, 19)
+}
+
+test "a source that fails early on Amsterdam leaves everything as it was, and the next try asks for the rest" {
+    so_fail_each(.Amsterdam, 0, 10)
+}
+
+test "a source that fails late on Amsterdam leaves everything as it was, and the next try asks for the rest" {
+    so_fail_each(.Amsterdam, 10, 19)
+}
+
+/// `so_account` and `so_slot` up front, with everything else absent.
+priv fn so_listed() -> State {
+    let s = State.new(true)
+    for address in [TXT_SENDER, TXT_TARGET, 0xbb, 0xcc, DL_AUTHORITY, DL_CODE] {
+        s.load_account(Word.of(address), so_account(Word.of(address)))
+    }
+    for address in [so_new(), so_salted(), so_taken()] { s.load_account(address, so_account(address)) }
+    for (of, at, value) in SO_SLOTS { s.load_slot(txt_key(of, at), Word.of(value)) }
+    s
+}
+
+/// Whether both have the same account and slots 1 to 5 there.
+priv fn so_same(a: State, b: State, address: Word) -> bool fails { Missing } {
+    for slot in 1..6 {
+        let key = StorageKey { address, slot: Word.of(slot) }
+        // An on-demand state has no value for a slot that nothing needed.
+        if b.storage.contains(key) && (a.slot(key)?).current != (b.slot(key)?).current { return false }
+    }
+    let left = a.account(address)?
+    let right = b.account(address)?
+    if left is .Some(x) && right is .Some(y) { return x.nonce == y.nonce && x.balance == y.balance && x.code == y.code }
+    left.is_none() && right.is_none()
+}
+
+test "a source gives the same result as a complete state, which asks for nothing" {
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let whole = so_listed()
+        let env = so_env(fork)
+        env.hashes = [BlockHash { number: 7, hash: Word.of(0xb10c) }, BlockHash { number: 8, hash: Word.of(0xb10c) }]
+        let expected = provide { StateSource.World(so_bits(so_needed())) } { so_run(so_tx(fork), mut env, mut whole)? }
+        let s = State.new(false)
+        env.hashes = []
+        let got = provide { StateSource.World(0) } { so_run(so_tx(fork), mut env, mut s)? }
+        assert expected.success && got.success && got.gas_used == expected.gas_used && got.state_gas == expected.state_gas
+        assert got.logs.len() == expected.logs.len() && got.output == expected.output
+        for address in s.accounts.keys_view() { assert so_same(whole, s, address)? }
+    }
+}
+
+test "a hash that the environment lists is not asked for" {
+    let s = State.new(false)
+    let env = so_env(.Osaka)
+    env.hashes = [BlockHash { number: 7, hash: Word.of(1) }, BlockHash { number: 8, hash: Word.of(2) }]
+    provide { StateSource.World(so_bits([so_ask("block", 7, 0), so_ask("block", 8, 0)])) } { assert so_run(so_tx(.Osaka), mut env, mut s)?.success }
+    assert (s.slot(txt_key(TXT_TARGET, 2))?).current == Word.of(2)
+}
+
+/// The state after a transaction to a target that has `code`. The sender pays for `gas` after the intrinsic cost.
+priv fn so_after(fork: Fork, code: [u8], gas: u64) -> State fails { TxInvalid, TxUnsupported } {
+    let s = State.new(false)
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 1, code)))
+    s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(1, 0, dl_code(DL_CODE.to_u8()))))
+    let env = so_env(fork)
+    provide { StateSource.World(0) } {
+        let _ = so_run(txt_tx(TXT_TARGET, gas + if fork == .Amsterdam { 15000 } else { 21000 }, 0), mut env, mut s)?
+    }
+    s
+}
+
+test "nothing is asked for that the gas does not reach" {
+    let ee = so_ask("account", 0xee, 0)
+    let slot = so_ask("slot", TXT_TARGET, 1)
+    // The code, the gas for its pushes, and what the last instruction has to pay before it reads: EIP-2929 on Osaka and EIP-8038 on
+    // Amsterdam.
+    // The size and the bytes of code cost 100 more there.
+    let table: Vec<(Vec<u8>, u64, u64, u64, Ask)> = [
+        ([0x60, 0xee, 0x31], 3, 2600, 3000, ee.clone())
+        ([0x60, 0xee, 0x3b], 3, 2600, 3100, ee.clone())
+        ([0x60, 0xee, 0x3f], 3, 2600, 3000, ee.clone())
+        ([0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x3c], 9, 2600, 3100, ee.clone())
+        ([0x60, 1, 0x54], 3, 2100, 2100, slot.clone())
+        // More than the stipend (EIP-2200).
+        ([0x60, 1, 0x60, 1, 0x55], 6, 2301, 2301, slot.clone())
+        ([0x60, 8, 0x40], 3, 20, 20, so_ask("block", 8, 0))
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x5f, 0xf1], 15, 2600, 3000, ee.clone())
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x5f, 0xf2], 15, 2600, 3000, ee.clone())
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x5f, 0xf4], 13, 2600, 3000, ee.clone())
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xee, 0x5f, 0xfa], 13, 2600, 3000, ee.clone())
+        // With value: 9000 on Osaka, 9000 and the stipend of 2300 on Amsterdam.
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x60, 1, 0x60, 0xee, 0x5f, 0xf1], 16, 11600, 14300, ee.clone())
+        // The authority is known, and its delegate has a second access.
+        ([0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 0xa1, 0x5f, 0xf1], 15, 5200, 6000, so_ask("account", DL_CODE, 0))
+        ([0x5f, 0x5f, 0x5f, 0xf0], 6, 32000, 12000, Ask { what: "account", of: so_new(), slot: 0 })
+        ([0x60, 0xee, 0xff], 3, 7600, 8000, ee.clone())
+    ]
+    for (code, pushes, osaka, amsterdam, ask) in table {
+        for (fork, cost) in [(Fork.Osaka, osaka), (.Amsterdam, amsterdam)] {
+            let least = [
+                so_ask("account", TXT_TARGET, 0), so_ask("account", DL_AUTHORITY, 0), so_ask("account", TXT_SENDER, 0)
+                so_ask("account", TXT_BENEFICIARY, 0)
+            ]
+            assert so_knows_only(so_after(fork, code, pushes + cost - 1)?, least)
+            assert so_knows(so_after(fork, code, pushes + cost)?, ask)
+        }
+    }
+}
+
+test "Amsterdam does not ask for the target if the delegations take all the gas" {
+    // 15000 + 7816 before it starts. Then 9000 for the write and 35190 for the delegation.
+    for (gas, asked) in [(67005u64, false), (67006, true)] {
+        let s = State.new(false)
+        let env = so_env(.Amsterdam)
+        let tx = so_tx(.Amsterdam)
+        tx.gas_limit = gas
+        provide { StateSource.World(0) } { assert !(so_run(tx, mut env, mut s)?).success }
+        let expected: Vec<Ask> = [
+            so_ask("account", TXT_SENDER, 0), so_ask("account", DL_AUTHORITY, 0), so_ask("account", TXT_BENEFICIARY, 0)
+        ]
+        if asked { expected.push(so_ask("account", TXT_TARGET, 0)) }
+        assert so_knows_only(s, expected)
+    }
+}
+
+test "an invalid transaction asks for the sender only if nothing else is wrong" {
+    let sender = [so_ask("account", TXT_SENDER, 0)]
+    for fork in [Fork.Osaka, .Amsterdam] {
+        let s = State.new(false)
+        let env = so_env(fork)
+        provide { StateSource.World(0) } {
+            assert so_ends(txt_tx(TXT_TARGET, 11999, 0), mut env, mut s) == "INTRINSIC_GAS_TOO_LOW"
+            let cheap = txt_tx(TXT_TARGET, 21000, 0)
+            cheap.max_fee = Word.of(6)
+            assert so_ends(cheap, mut env, mut s) == "INSUFFICIENT_MAX_FEE_PER_GAS"
+            assert so_knows_only(s, []) && so_untouched(s, env)
+            let old = txt_tx(TXT_TARGET, 21000, 0)
+            old.nonce = 3
+            assert so_ends(old, mut env, mut s) == "NONCE_MISMATCH_TOO_LOW"
+            assert so_knows_only(s, sender) && so_untouched(s, env)
+        }
+    }
+}
+
+/// A creation by the sender, whose new account is `so_taken()`.
+priv fn so_create_tx(move init: Vec<u8>) -> Tx {
+    let tx = txt_tx(0, 200000, 0)
+    tx.to = .None
+    tx.data = move init
+    tx
+}
+
+test "a creation asks about storage, and storage makes it fail" {
+    let s = State.new(false)
+    let env = so_env(.Osaka)
+    let r = provide { StateSource.World(0) } { so_run(so_create_tx([]), mut env, mut s)? }
+    assert !r.success && r.gas_used == 200000 && co_account(s, so_taken()) == [0, 1, 0]
+    assert so_knows_only(s, [
+        so_ask("account", TXT_SENDER, 0), Ask { what: "account", of: so_taken(), slot: 0 }
+        Ask { what: "storage", of: so_taken(), slot: 0 }, so_ask("account", TXT_BENEFICIARY, 0)
+    ])
+}
+
+test "the storage of a new account is zero without asking" {
+    let s = State.new(false)
+    // The address has neither a balance nor storage here.
+    s.load_account(so_taken(), .None)
+    let env = so_env(.Osaka)
+    // SLOAD 9, and then SSTORE(9, 1).
+    let tx = so_create_tx([0x60, 9, 0x54, 0x50, 0x60, 1, 0x60, 9, 0x55])
+    let asks = [Ask { what: "slot", of: so_taken(), slot: 9 }, Ask { what: "storage", of: so_taken(), slot: 0 }]
+    provide { StateSource.World(so_bits(asks)) } { assert so_run(tx, mut env, mut s)?.success }
+    assert (s.slot(StorageKey { address: so_taken(), slot: Word.of(9) })?).current == Word.of(1)
+}
+
+/// How a system call to `target` ends.
+priv fn so_system(target: u64, mut env: Env, mut s: State) -> str needs { StateSource } {
+    let native = Native.off()
+    let done = provide { NativeBackend.Absent } {
+        system_call_on_demand(Word.of(target), [], mut env, mut native, mut s) catch { TxUnsupported { .. } => return "refused" }
+    }
+    if done is .NoCode { "no code" } else { "ran" }
+}
+
+test "a system call asks as a transaction does" {
+    // The code of 0xcc: SLOAD 4 and BALANCE 0xee.
+    let needed = [so_ask("account", 0xcc, 0), so_ask("slot", 0xcc, 4), so_ask("account", 0xee, 0)]
+    for fork in [Fork.Osaka, .Amsterdam] {
+        for n in 0..needed.len() {
+            let s = State.new(false)
+            let env = so_env(fork)
+            provide { StateSource.World(so_bits(needed[n..n + 1])) } { assert so_system(0xcc, mut env, mut s) == "refused" }
+            assert so_knows_only(s, needed[..n]) && so_untouched(s, env)
+            provide { StateSource.World(so_bits(needed[..n])) } { assert so_system(0xcc, mut env, mut s) == "ran" }
+            assert so_knows_only(s, needed)
+            // An account that does not exist is an answer.
+            provide { StateSource.World(0) } { assert so_system(0xef, mut env, mut s) == "no code" }
+        }
+    }
+}

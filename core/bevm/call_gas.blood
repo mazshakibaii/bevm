@@ -23,7 +23,7 @@ priv fn is_precompile(fork: Fork, address: Word) -> bool {
 /// Missing prestate and, unless `native` on Osaka or later, precompiles halt as `Unsupported { op }`.
 priv fn call_op(
     mut f: Frame, fork: Fork, op: u8, ctx: CallContext, native: bool, mut s: State
-) -> CallRequest fails { Halt } {
+) -> CallRequest needs { StateSource } fails { Halt } {
     let zero = Word.of(0)
     let operand = pop(mut f)?
     let target = pop_address(mut f)?
@@ -40,7 +40,12 @@ priv fn call_op(
     let split = fork == .Amsterdam
     if pays { charge(mut f, if split { ACCOUNT_WRITE_GAS + CALL_STIPEND } else { CALL_VALUE_GAS })? }
     if is_precompile(fork, target) && !(native && fork != .Prague) { fail Halt.Unsupported { op } }
-    let found = s.account(target) catch { Missing {} => fail Halt.Unsupported { op } }
+    let found = s.account(target) catch {
+        Missing {} => {
+            op_ask(mut s, op, target)?
+            s.account(target) ?? .None
+        }
+    }
     let empty = true
     let delegate: Option<Word> = .None
     if found is .Some(account) {

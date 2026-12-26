@@ -17,7 +17,7 @@ priv fn sk_all() -> TxSkip {
 
 /// How `tx_apply` refuses, after checking that the sender and the environment are as before.
 priv fn sk_refusal(tx: Tx, mut env: Env, mut s: State) -> str {
-    let before = txt_funds(s, tx.sender) catch { TxUnsupported { .. } => Funds { nonce: 0, balance: Word.of(0) } }
+    let before = funds(s, tx.sender) catch { Missing {} => Funds { nonce: 0, balance: Word.of(0) } }
     let reason = try {
         let _ = tx_apply(tx, mut env, mut s)?
         "accepted"
@@ -26,7 +26,7 @@ priv fn sk_refusal(tx: Tx, mut env: Env, mut s: State) -> str {
         TxUnsupported { reason } => reason
     }
     if reason == "accepted" { return reason }
-    let after = txt_funds(s, tx.sender) catch { TxUnsupported { .. } => Funds { nonce: 0, balance: Word.of(0) } }
+    let after = funds(s, tx.sender) catch { Missing {} => Funds { nonce: 0, balance: Word.of(0) } }
     assert after.nonce == before.nonce && after.balance == before.balance
     assert env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef)
     assert s.logs.is_empty() && s.journal.is_empty() && s.warm_accounts.len() == 0
@@ -214,7 +214,7 @@ test "without the sender code check a contract sends like any other account" {
     tx.skip.sender_code = true
     sk_probe(tx, mut env, mut s, 699900, 10)?
     assert txt_has(s, TXT_SENDER, 5, Word.of(779720)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
-    assert txt_code(s, Word.of(TXT_SENDER))? == [0xfe]
+    assert (provide { StateSource.Absent } { txt_code(mut s, Word.of(TXT_SENDER))? }) == [0xfe]
 }
 
 /// The sender is a contract with no ETH, and both the nonce and the fee are wrong. The price is 5.
