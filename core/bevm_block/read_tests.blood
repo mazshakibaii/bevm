@@ -251,37 +251,41 @@ test "withdrawals" {
     assert rd_verdict(rd_body([0xc0], [0xc0], [0xc1, 1]), .Shanghai) == RD_BAD
 }
 
-/// What a block of this size says. Its extra data fills it up.
-priv fn rd_sized(size: u64, fork: bevm.Fork) -> str {
-    let items = rd_items(21)
-    items[12] = rd_fill(1, 100000)
-    let rest = rd_empty(items, 4).len() - 100000
-    items[12] = rd_fill(1, size - rest)
-    let raw = rd_empty(items, 4)
-    if raw.len() == size { rd_verdict(raw, fork) } else { "wrong size" }
-}
-
 test "the size limit starts with Osaka" {
-    // 10 MiB less 2 MiB, and one byte more.
-    assert rd_sized(8388608, .Osaka) == "read"
-    assert rd_sized(8388609, .Osaka) == "RLP_BLOCK_LIMIT_EXCEEDED"
-    assert rd_sized(8388609, .Prague) == "read"
+    // 10 MiB less 2 MiB, and one byte more. The size comes before the content, which is no block here.
+    let raw = Vec.filled(8388609, 0u8)
+    assert rd_verdict(raw, .Osaka) == "RLP_BLOCK_LIMIT_EXCEEDED"
+    assert rd_verdict(raw, .Prague) == RD_BAD
+    assert rd_verdict(raw[1..], .Osaka) == RD_BAD
 }
 
-test "cut, longer and changed bytes never crash" {
+test "cut and longer bytes never crash" {
     let raw = rd_hex(RD_OFFICIAL)
     for n in 0..raw.len() { assert rd_verdict(raw[0..n], .Amsterdam) == RD_BAD }
-    let longer = raw.clone()
-    longer.push(0x80)
-    assert rd_verdict(longer, .Amsterdam) == RD_BAD
-    // Each changed byte is read or refused. A trap would end the test.
+    raw.push(0x80)
+    assert rd_verdict(raw, .Amsterdam) == RD_BAD
+}
+
+/// Put each value at each place of the official block. A trap would end the test.
+priv fn rd_spoil(values: [u8]) -> bool {
+    let raw = rd_hex(RD_OFFICIAL)
     for at in 0..raw.len() {
-        for value in [0u8, 1, 0x7f, 0x80, 0x81, 0xb7, 0xb8, 0xbf, 0xc0, 0xc1, 0xf7, 0xf8, 0xff] {
+        for value in values {
             let old = raw[at]
             raw[at] = value
             let said = rd_verdict(raw, .Amsterdam)
-            assert said == "read" || said == "unsupported" || said == RD_BAD || said == RD_SHAPE || said == "INVALID_BAL_HASH"
+            if said != "read" && said != "unsupported" && said != RD_BAD && said != RD_SHAPE && said != "INVALID_BAL_HASH" { return false }
             raw[at] = old
         }
     }
+    true
 }
+
+// In parts, because the interpreter gives each test 64 MiB.
+test "0 and 1 in every place never crash" { assert rd_spoil([0, 1]) }
+test "0x7f and 0x80 in every place never crash" { assert rd_spoil([0x7f, 0x80]) }
+test "0x81 and 0xb7 in every place never crash" { assert rd_spoil([0x81, 0xb7]) }
+test "0xb8 and 0xbf in every place never crash" { assert rd_spoil([0xb8, 0xbf]) }
+test "0xc0 and 0xc1 in every place never crash" { assert rd_spoil([0xc0, 0xc1]) }
+test "0xf7 and 0xf8 in every place never crash" { assert rd_spoil([0xf7, 0xf8]) }
+test "0xff in every place never crashes" { assert rd_spoil([0xff]) }
