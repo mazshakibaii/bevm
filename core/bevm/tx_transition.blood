@@ -21,6 +21,7 @@ pub fn tx_transition_with(
 priv fn txt_transition(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
+    txv_fork(env)?
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender
@@ -121,7 +122,7 @@ priv fn txt_create(
     }
     let .Some(mark) = begun else { return Outcome { halt: .OutOfGas, gas_left: 0, output: [] } }
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
-    let ran = execute_owned(Frame.new(gas), .Osaka, tx.data.clone(), ctx, env, mut native, mut s)
+    let ran = execute_owned(Frame.new(gas), env.fork, tx.data.clone(), ctx, env, mut native, mut s)
     let done = creation_finish(address, mark, move ran, mut s)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
@@ -133,9 +134,9 @@ priv fn txt_frame(
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
     // The address in the transaction, not one that EIP-7702 delegates to.
-    if is_precompile(.Osaka, to) {
+    if is_precompile(env.fork, to) {
         let request = NativeRequest { address: to, gas, input: tx.data.clone() }
-        let .Some(done) = native_call(mut native, .Osaka, move request) else {
+        let .Some(done) = native_call(mut native, env.fork, move request) else {
             fail TxUnsupported { reason: "precompile target" }
         }
         return done
@@ -149,7 +150,7 @@ priv fn txt_frame(
     // No code is one STOP, which needs no frame.
     if code.is_empty() { return Outcome { halt: .Stop, gas_left: gas, output: [] } }
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_owned(Frame.with_buffers(gas, tx.data.clone(), []), .Osaka, move code, ctx, env, mut native, mut s)
+    execute_owned(Frame.with_buffers(gas, tx.data.clone(), []), env.fork, move code, ctx, env, mut native, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.

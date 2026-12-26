@@ -1,0 +1,39 @@
+/// EIP-8024 for Amsterdam: DUPN, SWAPN and EXCHANGE, which take their depth from the byte after the opcode.
+namespace bevm
+
+priv fn is_deep_op(op: u8) -> bool { op >= 0xe6 && op <= 0xe8 }
+
+/// The program counter is already past the opcode. A jump to the immediate byte stays possible, because the bytes that would
+/// change what is a JUMPDEST are invalid here.
+priv fn deep_op(mut f: Frame, op: u8, code: [u8]) fails { Halt } {
+    charge(mut f, 3)?
+    let x = if f.pc < code.len() { code[f.pc].to_u64() } else { 0 }
+    if x < 128 && x > (if op == 0xe8 { 81 } else { 90 }) { fail Halt.InvalidOpcode }
+    f.pc += 1
+    let height = f.stack.len()
+    if op == 0xe8 {
+        let k = x ^ 143
+        let q = k / 16
+        let r = k % 16
+        let (n, m) = if q < r { (q + 1, r + 1) } else { (r + 1, 29 - q) }
+        if height < m + 1 { fail Halt.StackUnderflow }
+        deep_swap(mut f, n, m)
+    } else {
+        let n = (x + 145) % 256
+        if op == 0xe6 {
+            if height < n { fail Halt.StackUnderflow }
+            push(mut f, f.stack[height - n])?
+        } else {
+            if height < n + 1 { fail Halt.StackUnderflow }
+            deep_swap(mut f, 0, n)
+        }
+    }
+}
+
+/// Exchange the words `n` and `m` below the top, which exist.
+priv fn deep_swap(mut f: Frame, n: u64, m: u64) {
+    let top = f.stack.len() - 1
+    let held = f.stack[top - n]
+    f.stack[top - n] = f.stack[top - m]
+    f.stack[top - m] = held
+}

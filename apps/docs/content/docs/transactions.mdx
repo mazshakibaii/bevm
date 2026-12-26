@@ -20,7 +20,7 @@ pub fn tx_apply(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid
 | `env` | <Src path="core/bevm/env.blood">`Env`</Src> | The block's number, timestamp, beneficiary, gas limit, base fee, `prevrandao`, blob base fee and known ancestor hashes |
 | `s` | <Src path="core/bevm/state.blood">`State`</Src> | Every account and storage slot the transaction reads, or a state created as complete |
 
-The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the transaction while it runs. You can leave them at zero and empty, as the [quickstart](/quickstart) does.
+The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the transaction while it runs. You can leave them at zero and empty, as the [quickstart](/quickstart) does. Leave out `fork` and `slot_number` too: the fork is then Osaka, the only one a transaction can use so far.
 
 ## The transaction
 

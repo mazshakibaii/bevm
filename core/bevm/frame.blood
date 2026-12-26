@@ -9,6 +9,8 @@ pub const STACK_LIMIT: u64 = 1024
 pub enum Fork {
     Prague
     Osaka
+    /// Not finished. Opcodes whose new prices are missing halt as `Unsupported`, and no transaction runs on it.
+    Amsterdam
 }
 
 /// Why a frame stopped.
@@ -154,7 +156,7 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
         f.charge(3)?
         let x = f.pop()?
         f.push(x.not())?
-    } else if op == 0x1e && fork == Fork.Osaka {
+    } else if op == 0x1e && fork != Fork.Prague {
         // EIP-7939. Unassigned before Osaka.
         f.charge(5)?
         let x = f.pop()?
@@ -186,6 +188,8 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
         let at = expand(mut f, op, offset, size)?
         f.output = f.memory.slice(at, at + size.d)
         if op == 0xf3 { fail Halt.Return } else { fail Halt.Revert }
+    } else if is_deep_op(op) && fork == Fork.Amsterdam {
+        deep_op(mut f, op, code)?
     } else if is_assigned(op, fork) {
         fail Halt.Unsupported { op }
     } else {
@@ -195,8 +199,8 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
 
 /// Opcodes with a meaning in this fork. 0xfe is the designated invalid instruction.
 priv fn is_assigned(op: u8, fork: Fork) -> bool {
-    op <= 0x0b || op >= 0x10 && op <= 0x1d || op == 0x1e && fork == Fork.Osaka || op == 0x20
-        || op >= 0x30 && op <= 0x4a || op >= 0x50 && op <= 0xa4 || op >= 0xf0 && op <= 0xf5
+    op <= 0x0b || op >= 0x10 && op <= 0x1d || op == 0x1e && fork != Fork.Prague || op == 0x20
+        || op >= 0x30 && op <= 0x4a || op == 0x4b && fork == Fork.Amsterdam || op >= 0x50 && op <= 0xa4 || op >= 0xf0 && op <= 0xf5
         || op == 0xfa || op == 0xfd || op == 0xff
 }
 

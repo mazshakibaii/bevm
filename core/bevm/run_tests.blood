@@ -37,7 +37,7 @@ priv fn rt_every_gas(code: [u8]) -> bool {
     for gas in 0..=most {
         if !rt_agrees(.Osaka, code, gas) { return false }
     }
-    rt_agrees(.Prague, code, plenty) && rt_agrees(.Osaka, code, std.u64.MAX)
+    rt_agrees(.Prague, code, plenty) && rt_agrees(.Amsterdam, code, plenty) && rt_agrees(.Osaka, code, std.u64.MAX)
 }
 
 /// `words` pushed in order with PUSH32, then `tail`.
@@ -302,8 +302,12 @@ test "a two byte target agrees at every gas and stack height" {
     }
 }
 
-/// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
 priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
+    rt_host_agrees_on(.Osaka, code, gas) && rt_host_agrees_on(.Amsterdam, code, gas)
+}
+
+/// `rt_agrees` with a host in a static context. The warm slots and the journal must agree as well.
+priv fn rt_host_agrees_on(fork: Fork, code: [u8], gas: u64) -> bool {
     let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: true }
     let env = env_at(10, [])
     let s = State.new(false)
@@ -316,12 +320,12 @@ priv fn rt_host_agrees(code: [u8], gas: u64) -> bool {
     loop {
         run_ahead_in(mut f, mut jumps, code, ctx, env, mut s)
         while g.gas > f.gas {
-            if g.step_in(.Osaka, code, ctx, env, mut t) is .Some(_) { return false }
+            if g.step_in(fork, code, ctx, env, mut t) is .Some(_) { return false }
         }
         if f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
-        let x = f.step_in(.Osaka, code, ctx, env, mut s)
-        let y = g.step_in(.Osaka, code, ctx, env, mut t)
+        let x = f.step_in(fork, code, ctx, env, mut s)
+        let y = g.step_in(fork, code, ctx, env, mut t)
         if x != y || f.pc != g.pc || f.gas != g.gas || f.stack != g.stack || f.memory != g.memory { return false }
         if s.warm_slots.len() != t.warm_slots.len() || s.journal.len() != t.journal.len() { return false }
         if x.is_some() { return f.output == g.output }
@@ -346,7 +350,7 @@ priv fn rt_host_opcodes(first: u64, last: u64) -> bool {
 
 test "hashes and the call context agree with a host" { assert rt_host_opcodes(0x20, 0x20) && rt_host_opcodes(0x30, 0x3a) }
 
-test "block opcodes agree with a host" { assert rt_host_opcodes(0x3b, 0x4a) }
+test "block opcodes agree with a host" { assert rt_host_opcodes(0x3b, 0x4b) }
 
 test "storage and log opcodes agree with a host" { assert rt_host_opcodes(0x53, 0x5e) && rt_host_opcodes(0xa0, 0xa1) }
 
@@ -358,18 +362,24 @@ test "loads of a cold, a warm and a missing slot agree around every price" {
     for gas in [2102u64, 2103, 9000] { assert rt_host_agrees([0x60, 2, 0x54], gas) }
 }
 
-test "hashes agree inside, across and past the end of memory" {
+/// One fork at a time, because the VM engine caps the memory of one test.
+priv fn rt_hashes_agree(fork: Fork) -> bool {
     for size in [0u8, 1, 32, 33, 64, 97] {
         for at in [0u8, 1, 32, 95, 96, 97] {
             // 96 bytes of memory with a byte in the first and the last word, then the hash twice.
             let code: Vec<u8> = [0x60, 9, 0x5f, 0x52, 0x60, 8, 0x60, 64, 0x52]
             for _ in 0..2 { for b in [0x60u8, size, 0x60, at, 0x20] { code.push(b) } }
-            for gas in [30u64, 70, 73, 76, 79, 110, 121, 127, 133, 139, 145, 151, 100000] { assert rt_host_agrees(code, gas) }
+            for gas in [30u64, 70, 73, 76, 79, 110, 121, 127, 133, 139, 145, 151, 100000] { if !rt_host_agrees_on(fork, code, gas) { return false } }
         }
     }
     // Offsets and sizes past 64 bits, with nothing to hash and with too much.
     let high = Word { a: 0, b: 0, c: 1, d: 0 }
     for words in [[Word.of(0), high], [high, Word.of(0)], [Word.of(32), high], [high, high]] {
-        assert rt_host_agrees(rt_code(words, [0x20]), 100000)
+        if !rt_host_agrees_on(fork, rt_code(words, [0x20]), 100000) { return false }
     }
+    true
 }
+
+test "hashes agree inside, across and past the end of memory" { assert rt_hashes_agree(.Osaka) }
+
+test "hashes agree at the same places on Amsterdam" { assert rt_hashes_agree(.Amsterdam) }
