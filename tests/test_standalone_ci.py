@@ -1,6 +1,7 @@
 """What keeps the standalone checks honest: the counts CI accepts, the refusals, and the place of the steps in the workflow."""
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -175,7 +176,7 @@ class Run(unittest.TestCase):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes((ROOT / name).read_bytes())
         prepared.mkdir()
-        (prepared / "env").write_text("")
+        (prepared / "env").write_text("")  # Its downloads outlast the run.
         git = ["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]
         for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "one"]):
             subprocess.run([*git, *args], check=True, capture_output=True)
@@ -195,31 +196,154 @@ class Run(unittest.TestCase):
                 self.assertIn(why, self.run_with(**{name: script}))
 
 
+class Vectors(unittest.TestCase):
+    """The pairing test keeps go-ethereum's vectors between runs. Only the pinned bytes may be used or kept."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.kept = Path(temp.name) / "kept"
+        spec = importlib.util.spec_from_file_location("pairing_check", ROOT / "standalone/pairing/tests/check.py")
+        self.check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.check)
+        self.remote = {"a": b"[1]", "b": b"[2]"}
+        self.check.FILES, self.check.DIGEST = dict.fromkeys("ab", 1), hashlib.sha256(b"[1][2]").hexdigest()
+
+    def load(self, **env):
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+                self.check.subprocess, "check_output", side_effect=lambda command: self.remote[command[-1][-6]]) as curl:
+            if not env:
+                os.environ.pop("BEVM_VECTORS", None)
+            return self.check.load(), curl.call_count
+
+    def test_only_the_pinned_vectors_are_kept_and_reused(self):
+        want, kept = {"a": [1], "b": [2]}, {"BEVM_VECTORS": str(self.kept)}
+        self.assertEqual(self.load(), (want, 2))
+        self.assertEqual(self.load(**kept), (want, 2))
+        self.assertEqual(self.load(**kept), (want, 0))
+        for spoil in (lambda path: path.write_bytes(b"[3]"), Path.unlink):
+            spoil(self.kept / "b.json")
+            self.assertEqual(self.load(**kept), (want, 2))
+            self.assertEqual(self.load(**kept), (want, 0))
+        self.remote["a"] = b"[4]"
+        (self.kept / "a.json").unlink()
+        with self.assertRaisesRegex(SystemExit, "not the pinned ones"):
+            self.load(**kept)
+        self.assertFalse((self.kept / "a.json").exists())
+
+
+class Downloads(unittest.TestCase):
+    def test_a_kept_file_that_is_not_the_pinned_one_is_fetched_again_and_then_refused(self):
+        """Here `curl` only delivers something else, so each script must ask for its first file once and stop."""
+        for script, setting, first in (("bevm_native/native/build.sh", "BEVM_NATIVE_SOURCES", "libssl.deb"),
+                                       ("crypto/test.sh", "BEVM_VECTORS", "ecRecover.json")):
+            with self.subTest(script), tempfile.TemporaryDirectory() as temp:
+                kept, calls = Path(temp) / "kept", Path(temp) / "calls"
+                kept.mkdir()
+                (kept / first).write_text("kept from another version\n")
+                fake = Path(temp) / "curl"
+                fake.write_text(f'#!/bin/bash\necho x >> "{calls}"\necho wrong > "${{@: -1}}"\n')
+                fake.chmod(0o755)
+                done = subprocess.run(["bash", ROOT / "standalone" / script, Path(temp) / "new"], capture_output=True, text=True,
+                                      env={"PATH": f"{temp}:{os.environ['PATH']}", setting: str(kept)})
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual((calls.read_text(), (kept / first).read_text()), ("x\n", "wrong\n"), done.stderr)
+
+
 class Workflow(unittest.TestCase):
-    """The standalone steps belong to the native job, which the release gate requires."""
+    """What runs when. The release gate requires both parts of the native job."""
 
     def setUp(self):
         self.text = text = (ROOT / ".github/workflows/boat.yml").read_text()
         self.jobs = {m[1]: m[2] for m in re.finditer(r"^  ([a-z]+):\n((?:(?:    .*)?\n)+)", text.split("\njobs:\n")[1], re.M)}
 
-    def test_the_native_job_runs_it_and_cannot_hide_a_failure(self):
-        steps = re.split(r"^      - ", self.jobs["native"], flags=re.M)
-        found = [i for i, s in enumerate(steps) if "tools/release/standalone.sh" in s]
-        self.assertEqual(len(found), 1)
-        step = steps[found[0]]
-        self.assertGreater(found[0], next(i for i, s in enumerate(steps) if "tools/release/verify.sh" in s))
-        self.assertNotIn("continue-on-error", self.jobs["native"])
-        self.assertNotIn("||", step)
+    def test_every_check_runs_and_none_can_hide_a_failure(self):
+        self.assertEqual(set(self.jobs), {"scope", "verify", "native", "gate", "release"})
+        self.assertIn("        script: [tools/ci/verify.sh, tools/blood/check.sh, tools/ci/embed.sh]\n", self.jobs["verify"])
+        self.assertIn("        part: [engine, standalone]\n", self.jobs["native"])
+        for name, job in self.jobs.items():
+            with self.subTest(name):
+                self.assertNotIn("continue-on-error", job)
+        for name in ("verify", "native"):
+            self.assertIn("      fail-fast: false\n", self.jobs[name])
+        self.assertIn("      - run: bash ${{ matrix.script }}\n", self.jobs["verify"])
+        self.assertNotIn("needs:", self.jobs["verify"])
+        self.assertIn("    needs: scope\n    if: needs.scope.outputs.native == 'true'\n", self.jobs["native"])
+
+    def test_each_part_runs_its_own_verification(self):
+        """Run the step itself, with a `bash` that only prints what it was given."""
+        step = next(s for s in self.jobs["native"].split("      - name: ") if s.startswith("Verify"))
         self.assertNotRegex(step, r"(?m)^ +if:")
+        script = textwrap.dedent(step.split("        run: |\n")[1])
+        with tempfile.TemporaryDirectory() as temp:
+            fake = Path(temp) / "bash"
+            fake.write_text('#!/bin/sh\necho "$@"\n[ "$FAILS" != "$1" ]\n')
+            fake.chmod(0o755)
+
+            def call(part, fails=""):
+                done = subprocess.run(["/bin/bash", "-e", "-c", script], capture_output=True, text=True, env={
+                    "PATH": f"{temp}:{os.environ['PATH']}", "RUNNER_TEMP": "/t", "S": "/s", "PART": part, "LINKER": "--pin-linker", "FAILS": fails})
+                return done.returncode, done.stdout.splitlines()
+            engine = "tools/release/verify.sh /t/verified --prepared /s --expect evidence/release-readiness/engine.sha256 --pin-linker"
+            alone = ["tools/evm/prepare.sh /s", "tools/release/standalone.sh /t/verified --prepared /s"]
+            self.assertEqual(call("engine"), (0, [engine]))
+            self.assertEqual(call("standalone"), (0, alone))
+            self.assertNotEqual(call("other")[0], 0)
+            for part, fails in (("engine", "tools/release/verify.sh"), ("standalone", "tools/evm/prepare.sh"), ("standalone", "tools/release/standalone.sh")):
+                with self.subTest(fails):
+                    self.assertNotEqual(call(part, fails)[0], 0)
 
     def test_the_results_of_every_corpus_are_kept(self):
-        self.assertIn("            ${{ runner.temp }}/standalone/tests/*.*\n", self.jobs["native"])
+        for path in ("summary.json", "engine.sha256", "logs", "replay/*.*", "replay/amsterdam", "tests/*.*"):
+            self.assertIn(f"            ${{{{ runner.temp }}}}/verified/{path}\n", self.jobs["native"])
+
+    def test_kept_test_data_is_only_what_a_digest_checks(self):
+        """Programs and Python environments are made again in every run. A changed pin must miss the kept copy."""
+        kept = re.search(r"\n  DATA: \|\n((?:    .*\n)+)", self.text)[1].split()
+        self.assertEqual(kept, ["{0}/bevm-env/" + name for name in (
+            ".bevm-env", "fixtures.tar.gz", "osaka", "corpus29", "amsterdam", "older", "sources", "vectors")])
+        # Under the runner's own directory, because two runners may share a machine.
+        self.assertEqual(self.text.count("path: ${{ format(env.DATA, runner.temp) }}\n"), 3)
+        self.assertEqual(self.text.count(" S: ${{ runner.temp }}/bevm-env\n"), 1)
+        self.assertNotIn("/tmp/", self.text)
+        named = re.findall(r"'([^']+)'", re.search(r"hashFiles\((.*?)\) \}\}", self.text, re.S)[1])
+        for name in named:
+            self.assertTrue(list(ROOT.glob(name)), name)
+        # Every file that pins or makes one of them.
+        self.assertLessEqual({"parity/data/release.json", "tools/evm/prepare.sh", "adapters/state/extract.py", "adapters/state/corpus_freeze.py",
+                              "adapters/state/harness.py", "evidence/state-baseline/manifest.jsonl", "evidence/*-corpus/*.json",
+                              "standalone/bevm_native/native/build.sh", "standalone/crypto/test.sh", "standalone/pairing/tests/check.py"}, set(named))
 
     def test_the_host_keeps_its_security_settings(self):
         self.assertNotIn("sysctl", "".join(self.jobs.values()))
 
-    def test_the_gate_needs_the_native_job(self):
-        self.assertIn("needs: [verify, native]", self.jobs["gate"])
+    def test_the_gate_needs_every_part(self):
+        self.assertIn("    needs: [scope, verify, native]\n    if: always()\n", self.jobs["gate"])
+        for line in ("QUICK: ${{ needs.verify.result }}", "NATIVE: ${{ needs.native.result }}", "NEEDED: ${{ needs.scope.outputs.native }}"):
+            self.assertIn(line, self.jobs["gate"])
+
+    def test_what_decides_whether_the_native_run_is_needed(self):
+        """The scripts have their own tests in test_ci.py. Here a `bash` answers false for either, and prints which one it was."""
+        self.assertIn("      native: ${{ steps.scope.outputs.native }}\n", self.jobs["scope"])
+        step = next(s for s in self.jobs["scope"].split("      - name: ") if s.startswith("Decide"))
+        script = textwrap.dedent(step.split("        run: |\n")[1])
+        with tempfile.TemporaryDirectory() as temp:
+            fake = Path(temp) / "bash"
+            fake.write_text('#!/bin/sh\necho "$@" >&2\necho "${ANSWER-native=false}"\n')
+            fake.chmod(0o755)
+            for event, ref, data, ran, want in (
+                    ("pull_request", "refs/pull/1/merge", "", "tools/ci/scope.sh HEAD^1 HEAD", "native=false"),
+                    ("push", "refs/heads/main", "true", "tools/ci/merged.sh old new", "native=false"),
+                    ("push", "refs/heads/main", "", "", "native=true"),  # This run then keeps the data for the pull requests after it.
+                    ("push", "refs/heads/main", "false", "", "native=true"),
+                    ("workflow_dispatch", "refs/heads/main", "true", "", "native=true"), ("", "", "", "", "native=true")):
+                with self.subTest(event=event, data=data):
+                    out = Path(temp) / "out"
+                    out.write_text("")
+                    done = subprocess.run(["/bin/bash", "-e", "-o", "pipefail", "-c", script], capture_output=True, text=True, env={
+                        "PATH": f"{temp}:{os.environ['PATH']}", "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "DATA_KEPT": data,
+                        "BEFORE": "old", "GITHUB_SHA": "new", "GITHUB_OUTPUT": str(out)})
+                    self.assertEqual((done.returncode, done.stderr.strip(), out.read_text().strip()), (0, ran, want))
 
     def test_the_gate_passes_only_verified_commits(self):
         step = textwrap.dedent(self.jobs["gate"].split("        run: |\n")[1])
@@ -235,7 +359,8 @@ class Workflow(unittest.TestCase):
 
     def test_only_a_verified_push_to_main_can_publish(self):
         release = self.jobs["release"]
-        self.assertIn("    needs: gate\n", release)
+        # Both, so that GitHub skips it unless the native job ran and passed.
+        self.assertIn("    needs: [native, gate]\n", release)
         self.assertIn("    if: github.ref == 'refs/heads/main' && github.event_name == 'push'\n", release)
         self.assertEqual([name for name, job in self.jobs.items() if "write" in job], ["release"])
         # What it compares, and the history to do so. test_ci.py runs the step itself.
@@ -243,9 +368,8 @@ class Workflow(unittest.TestCase):
             self.assertIn(line, release)
         self.assertNotIn(" ref:", release)
         self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
-        for job in ("verify", "gate", "release"):
-            self.assertNotIn("continue-on-error", self.jobs[job])
-        self.assertIn("          else\n            echo native=true | tee", self.jobs["verify"])
+        # A pull request into another branch would be tested against that branch, and GitHub doesn't test it again when it moves to main.
+        self.assertIn("on:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n", self.text)
 
     def test_a_later_merge_cannot_cancel_a_release(self):
         """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""

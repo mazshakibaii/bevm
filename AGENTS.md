@@ -60,7 +60,7 @@ Push the branch, open a pull request, and take it through [review](#review). The
 
 Otherwise ask the user, and don't start work that depends on it until it merges.
 
-Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A documents-only pull request skips the `native` check, and `release gate` still has to pass. Never merge with a failed or missing check.
+Merge with a merge commit: `gh api -X PUT repos/{owner}/{repo}/pulls/N/merge -f merge_method=merge -f sha=HEAD_SHA`. Vercel then publishes the developer site from `main`, so check the preview first. A pull request that leaves the engine alone skips the `native` checks, and `release gate` still has to pass. Never merge with a failed or missing check.
 
 **A merge that adds or changes a version's notes publishes that version**, and only the user decides that. Before every merge, run `git fetch origin main`, then `bash tools/release/pending.sh origin/main HEAD_SHA` with the hash that goes into the merge call. Go ahead only if it succeeds and says "Nothing to publish" for that commit, with a reason you expected. If it prints a version, follow [the release steps](docs/release.md#tag) and get the user's yes first. If it refuses, fix what it names and run it again.
 

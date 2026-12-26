@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check BLS12-381 and KZG of bevm_native against go-ethereum's vectors and the EIP rules: test.sh NEW_DIR
-# Needs what build.sh needs, and Python. Reads vectors from BEVM_VECTORS or downloads the pinned ones.
+# Needs what build.sh needs, and Python. Downloads the pinned vectors. BEVM_VECTORS names a directory that keeps them.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)

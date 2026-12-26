@@ -1,4 +1,5 @@
 """What decides whether CI must run the native verification, and the refusals that need no engine."""
+import json
 import os
 from pathlib import Path
 import re
@@ -51,9 +52,17 @@ class Scope(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(self.scope("README.md", path), "native=true\n")
 
-    def test_site_text_needs_no_native_run(self):
-        self.assertEqual(self.scope("apps/docs/content/docs/api.mdx", "README.md"), "native=false\n")
-        self.assertEqual(self.scope("apps/docs/src/page.mdx"), "native=true\n")
+    def test_the_site_and_the_example_need_no_native_run(self):
+        """docs.yml and Vercel build the site, embed.sh runs the example, and the native scripts read neither."""
+        for path in ("apps/docs/content/docs/api.mdx", "apps/docs/src/lib/shared.ts", "examples/embed/package.lock"):
+            with self.subTest(path):
+                self.assertEqual(self.scope("README.md", path), "native=false\n")
+                self.assertEqual(self.scope(path, "core/a.blood"), "native=true\n")
+        for path in ("apps/docs.py", "apps/other/a.ts", "examples/other/a.blood", "core/apps/docs/a.blood", "core/examples/embed/a.blood"):
+            with self.subTest(path):
+                self.assertEqual(self.scope(path), "native=true\n")
+        for script in ("tools/release/verify.sh", "tools/release/standalone.sh", "tools/evm/prepare.sh", "evidence/sprint/replay.sh"):
+            self.assertNotRegex((ROOT / script).read_text(), "apps/docs|examples/embed")
 
     def test_a_new_version_needs_no_native_run(self):
         name = "core/bevm/package.blood"
@@ -301,6 +310,114 @@ class Pending(unittest.TestCase):
         self.commit()
         self.git("switch", "-q", "side")
         self.assertEqual(self.pending(), "refused")
+
+
+class Merged(unittest.TestCase):
+    """Which pushes to main may skip the native run: a merge whose own pull request verified exactly these files."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.git("init", "-q", "-b", "main")
+        for name in ("tools/ci/merged.sh", "tools/release/pending.sh"):
+            self.write(name, (ROOT / name).read_text())
+        self.write("core/bevm/package.blood", 'Package {\n    name: "bevm"\n    version: "0.1.0"\n}\n')
+        self.commit()
+        self.git("init", "-q", "--bare", ".git/origin.git")
+        self.git("remote", "add", "origin", str(self.root / ".git/origin.git"))
+        # A GitHub that knows the results of the commits the test names, and fails for any other.
+        self.write(".git/bin/gh", '''#!/usr/bin/env bash
+sha=${2#repos/o/r/commits/}
+[[ $sha == *"/check-runs?check_name=release%20gate&per_page=100" ]] || exit 1
+jq -er --arg sha "${sha%%/*}" '.[$sha] // empty' <<< "$ANSWERS" | jq -r "$4"
+''')
+        (self.root / ".git/bin/gh").chmod(0o755)
+        self.git("branch", "before")
+        self.git("switch", "-q", "-c", "side")
+        self.write("core/a.blood", "new\n")
+        self.commit()
+
+    def git(self, *args):
+        done = run("git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", *args, cwd=self.root,
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "x")
+
+    def merge(self):
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "x", "side")
+
+    def merged(self, *gates, before="before", known="side", app="github-actions", main=("success",)):
+        """`gates` are the results for the pull request's commit, and `main` those for the commit that it merged into."""
+        answers = {self.git("rev-parse", name): {"check_runs": [{"app": {"slug": app}, "conclusion": g} for g in found]}
+                   for name, found in ((before, main), (known, gates))}
+        done = run("bash", self.root / "tools/ci/merged.sh", self.git("rev-parse", before), self.git("rev-parse", "HEAD"), cwd=self.root,
+                   ANSWERS=json.dumps(answers), GITHUB_REPOSITORY="o/r",
+                   PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_a_merge_that_its_pull_request_verified_is_not_verified_again(self):
+        self.merge()
+        self.assertEqual(self.merged("success"), "native=false\n")
+
+    def test_the_gate_of_the_pull_request_must_have_passed(self):
+        self.merge()
+        for gates in ((), ("failure",), ("cancelled",), (None,), ("skipped",), ("success", "failure")):
+            with self.subTest(gates):
+                self.assertEqual(self.merged(*gates), "native=true\n")
+        self.assertEqual(self.merged("success", app="someone-else"), "native=true\n")
+        self.assertEqual(self.merged("success", known="main"), "native=true\n", "GitHub does not know the commit")
+
+    def test_main_must_have_passed_before_the_merge(self):
+        """Otherwise a pull request that skipped the native run would hide that main failed, or is still being tested."""
+        self.merge()
+        for main in ((), ("failure",), ("cancelled",), (None,)):
+            with self.subTest(main):
+                self.assertEqual(self.merged("success", main=main), "native=true\n")
+
+    def test_a_release_is_always_verified(self):
+        self.write("docs/releases/v0.1.0.md", "First.\n")
+        self.commit()
+        self.merge()
+        self.assertEqual(self.merged("success"), "native=true\n")
+        self.git("remote", "set-url", "origin", str(self.root / "absent.git"))
+        self.assertEqual(self.merged("success"), "native=true\n", "doubt about a release")
+
+    def test_files_that_no_pull_request_verified_are(self):
+        self.git("switch", "-q", "main")
+        self.write("core/b.blood", "other\n")
+        self.commit()
+        self.assertEqual(self.merged("success", known="main"), "native=true\n", "a direct push")
+        self.git("branch", "-f", "before")
+        self.merge()
+        self.assertEqual(self.merged("success"), "native=true\n", "main moved on after the pull request was verified")
+
+    def test_a_merge_with_its_own_changes_is_verified(self):
+        self.merge()
+        self.write("core/a.blood", "changed in the merge\n")
+        self.git("commit", "-qa", "--amend", "--no-edit")
+        self.assertEqual(self.merged("success"), "native=true\n")
+
+    def test_two_merges_in_one_push_are_verified(self):
+        self.merge()
+        self.git("switch", "-q", "side")
+        self.git("merge", "-q", "--ff-only", "main")
+        self.write("core/c.blood", "new\n")
+        self.commit()
+        self.merge()
+        self.assertEqual(self.merged("success", before="before"), "native=true\n")
+        self.assertEqual(self.merged("success", before="HEAD^1"), "native=false\n")
 
 
 class Environment(unittest.TestCase):
