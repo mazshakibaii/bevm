@@ -75,7 +75,13 @@ pub struct TxPlan {
 
 pub struct Receipt {
     pub success: bool
+    /// What the sender pays for.
     pub gas_used: u64
+    /// What the transaction adds to the ordinary gas of its block. On Osaka this is `gas_used`. Amsterdam counts it before the
+    /// refund and without the state gas (EIP-7778 and EIP-8037).
+    pub execution_gas: u64 = 0
+    /// What the transaction adds to the state gas of its block. Zero before Amsterdam.
+    pub state_gas: u64 = 0
     pub output: Vec<u8>
     pub logs: Vec<Log>
 }

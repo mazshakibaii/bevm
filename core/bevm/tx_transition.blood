@@ -21,7 +21,7 @@ pub fn tx_transition_with(
 priv fn txt_transition(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
-    txv_fork(env)?
+    if env.fork != .Amsterdam { txv_fork(env)? }
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender
@@ -47,7 +47,10 @@ priv fn txt_transition(
 priv fn txt_run(
     tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State
 ) -> Receipt needs { NativeBackend } fails { TxUnsupported } {
-    if tx.gas_limit < plan.intrinsic || tx.gas_limit < plan.floor {
+    let split = env.fork == .Amsterdam
+    // EIP-7825 limits the ordinary gas. What the transaction has above that can only pay for state.
+    let execution = if split { std.num.min(tx.gas_limit, TXV_MAX_GAS) } else { tx.gas_limit }
+    if execution < plan.intrinsic || tx.gas_limit < plan.floor {
         fail TxUnsupported { reason: "gas limit below the plan" }
     }
     let sender = txt_funds(s, tx.sender)?
@@ -65,21 +68,36 @@ priv fn txt_run(
     sender.balance = txt_less(sender.balance, plan.blob_fee)?
     txt_store(mut s, tx.sender, sender)?
     txt_warm(tx, to, env.beneficiary, mut s)
-    // Outside the frame's checkpoint, so a failed call keeps the delegations and their refund.
-    let refund = txd_authorize(tx, env, mut s)?
-    if refund != 0 { s.add_refund(refund.to_i64()) }
-
-    let gas = tx.gas_limit - plan.intrinsic
-    let done = if tx.to.is_none() {
-        txt_create(tx, to, gas, env, mut native, mut s)?
+    // Init code has no call data.
+    let f = Frame.with_buffers(execution - plan.intrinsic, if tx.to.is_none() { [] } else { tx.data.clone() }, [])
+    let reservoir = tx.gas_limit - execution
+    f.state_gas = StateGas.of(reservoir)
+    // State gas that ordinary gas paid for delegations. A failed call keeps them, so it does not get this back.
+    let kept: u64 = 0
+    let ready = true
+    if split {
+        let spilled = txt_prepare(tx, to, env, mut f, mut s)?
+        ready = spilled.is_some()
+        kept = spilled ?? 0
     } else {
-        txt_call(tx, to, gas, env, mut native, mut s)?
+        // Outside the frame's checkpoint, so a failed call keeps the delegations and their refund.
+        let refund = txd_authorize(tx, env, mut s)?
+        if refund != 0 { s.add_refund(refund.to_i64()) }
+    }
+    let done = if !ready {
+        Outcome { halt: .OutOfGas, gas_left: 0, output: [], state_gas: StateGas.of(reservoir) }
+    } else if tx.to.is_none() {
+        txt_create(tx, to, move f, env, mut native, mut s)?
+    } else {
+        txt_call(tx, to, move f, env, mut native, mut s)?
     }
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
-    let used = tx.gas_limit - done.gas_left
+    let spent = tx.gas_limit - done.gas_left - done.state_gas.left
     // EIP-3529 caps the refund. EIP-7623 applies its minimum afterwards.
-    used -= std.num.min(used / 5, s.refund.to_u64())
-    used = std.num.max(used, plan.floor)
+    let used = std.num.max(spent - std.num.min(spent / 5, s.refund.to_u64()), plan.floor)
+    // Like the specification, never below zero.
+    let state_gas = (reservoir + done.state_gas.spilled + kept).saturating_sub(done.state_gas.left)
+    let execution_gas = if split { std.num.max(spent - state_gas, plan.floor) } else { used }
 
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     txt_credit(mut s, env.beneficiary, txt_fee(used, plan.tip)?)?
@@ -96,15 +114,50 @@ priv fn txt_run(
     let success = done.halt is .Stop | .Return
     let output: Vec<u8> = if done.halt is .Return | .Revert { move done.output } else { [] }
     // Nothing can fail from here on, and the end of the transaction clears the logs anyway.
-    Receipt { success, gas_used: used, output: move output, logs: std.mem.take(mut s.logs) }
+    Receipt { success, gas_used: used, execution_gas, state_gas, output: move output, logs: std.mem.take(mut s.logs) }
+}
+
+/// EIP-2780: what an Amsterdam transaction pays before its first instruction, because it depends on the state: delegations, a new
+/// account for the target and access to the code that the target delegates to. `f` is the frame that starts next.
+///
+/// Returns the state gas that a failed frame does not give back. `.None` is out of gas, which undoes the delegations too.
+priv fn txt_prepare(tx: Tx, to: Word, env: Env, mut f: Frame, mut s: State) -> Option<u64> fails { TxUnsupported } {
+    let mark = s.checkpoint()
+    let kept = try {
+        txd_apply(tx, to, env, mut f, mut s)?
+        let spilled = f.state_gas.spilled
+        f.state_gas = StateGas.of(f.state_gas.left)
+        if (tx.to.is_none() || tx.value != Word.of(0)) && txt_dead(s, to)? {
+            state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)?
+        }
+        if tx.to.is_some() && delegation_target(txt_code(s, to)?) is .Some(delegate) {
+            charge_account(mut f, env.fork, delegate, mut s)?
+        }
+        spilled
+    } catch {
+        Halt.OutOfGas => {
+            txt_close(mut s, mark, false)
+            return .None
+        }
+        TxUnsupported { reason } => {
+            txt_close(mut s, mark, false)
+            fail TxUnsupported { reason }
+        }
+        _ => {
+            txt_close(mut s, mark, false)
+            fail TxUnsupported { reason: "unexpected halt" }
+        }
+    }
+    txt_close(mut s, mark, true)
+    .Some(kept)
 }
 
 /// Move the value and run the target's code with every call it makes. The value moves back unless the frame succeeds.
 priv fn txt_call(
-    tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
+    tx: Tx, to: Word, move f: Frame, env: Env, mut native: Native, mut s: State
 ) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     let mark = s.checkpoint()
-    let done = txt_frame(tx, to, gas, env, mut native, mut s) catch {
+    let done = txt_frame(tx, to, move f, env, mut native, mut s) catch {
         TxUnsupported { reason } => {
             txt_close(mut s, mark, false)
             fail TxUnsupported { reason }
@@ -117,7 +170,7 @@ priv fn txt_call(
 
 /// Run the data as init code at `address` and store what it returns. A collision spends all the gas.
 priv fn txt_create(
-    tx: Tx, address: Word, gas: u64, env: Env, mut native: Native, mut s: State
+    tx: Tx, address: Word, move f: Frame, env: Env, mut native: Native, mut s: State
 ) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     // The same code as CREATE. It only names the opcode in a halt, which becomes a reason here.
     let op: u8 = 0xf0
@@ -126,37 +179,43 @@ priv fn txt_create(
     let begun = creation_begin(env.fork, op, tx.sender, address, tx.value, mut s) catch {
         _ => fail TxUnsupported { reason: "missing created account" }
     }
-    let .Some(mark) = begun else { return Outcome { halt: .OutOfGas, gas_left: 0, output: [] } }
+    let .Some(mark) = begun else {
+        return Outcome { halt: .OutOfGas, gas_left: 0, output: [], state_gas: StateGas.of(f.state_gas.base) }
+    }
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
-    let ran = execute_owned(Frame.new(gas), env.fork, tx.data.clone(), ctx, env, mut native, mut s)
+    let ran = execute_owned(move f, env.fork, tx.data.clone(), ctx, env, mut native, mut s)
     let done = creation_finish(env.fork, address, mark, move ran, mut s)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
 }
 
 priv fn txt_frame(
-    tx: Tx, to: Word, gas: u64, env: Env, mut native: Native, mut s: State
+    tx: Tx, to: Word, move f: Frame, env: Env, mut native: Native, mut s: State
 ) -> Outcome needs { NativeBackend } fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
     txt_credit(mut s, to, tx.value)?
     // The address in the transaction, not one that EIP-7702 delegates to.
     if is_precompile(env.fork, to) {
-        let request = NativeRequest { address: to, gas, input: tx.data.clone() }
+        let state_gas = f.state_gas
+        let request = NativeRequest { address: to, gas: f.gas, input: move f.calldata }
         let .Some(done) = native_call(mut native, env.fork, move request) else {
             fail TxUnsupported { reason: "precompile target" }
         }
+        // A precompile creates no state, and its failure gives back what its account cost.
+        done.state_gas = if done.halt is .Return { state_gas } else { StateGas.of(state_gas.base) }
         return done
     }
     let code = txt_code(s, to)?
     if delegation_target(code) is .Some(delegate) {
-        // EIP-7702: one hop, warmed at no charge. A precompile here is only its empty code.
+        // EIP-7702: one hop. Osaka warms it at no charge, and Amsterdam already charged for it. A precompile here is only its
+        // empty code.
         let _ = s.warm_account(delegate)
         code = txt_code(s, delegate)?
     }
     // No code is one STOP, which needs no frame.
-    if code.is_empty() { return Outcome { halt: .Stop, gas_left: gas, output: [] } }
+    if code.is_empty() { return Frame.finish(move f, .Stop) }
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
-    execute_owned(Frame.with_buffers(gas, tx.data.clone(), []), env.fork, move code, ctx, env, mut native, mut s)
+    execute_owned(move f, env.fork, move code, ctx, env, mut native, mut s)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
@@ -167,6 +226,10 @@ priv fn txt_warm(tx: Tx, to: Word, beneficiary: Word, mut s: State) {
         let _ = s.warm_account(entry.address)
         for slot in entry.slots { let _ = s.warm_slot(StorageKey { address: entry.address, slot }) }
     }
+}
+
+priv fn txt_dead(s: State, address: Word) -> bool fails { TxUnsupported } {
+    is_dead(s, address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
 }
 
 /// The nonce and balance. An absent account reads as empty.
@@ -221,11 +284,7 @@ priv fn txt_credit(mut s: State, address: Word, amount: Word) fails { TxUnsuppor
 
 /// EIP-161 for an account the transaction touched. An absent one becomes known to be absent.
 priv fn txt_clear_empty(mut s: State, address: Word) fails { TxUnsupported } {
-    let found = s.account(address) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
-    let empty = if found is .Some(account) {
-        account.nonce == 0 && account.balance == Word.of(0) && account.code.is_empty()
-    } else { true }
-    if empty { txt_write(mut s, address, .None)? }
+    if txt_dead(s, address)? { txt_write(mut s, address, .None)? }
 }
 
 priv fn txt_fee(gas: u64, price: Word) -> Word fails { TxUnsupported } {

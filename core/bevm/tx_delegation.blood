@@ -20,25 +20,54 @@ priv fn txd_designator(address: Word) -> Vec<u8> {
     code
 }
 
+/// The account of the tuple's authority if the tuple holds against the present state. It stays warm even if only its account is
+/// wrong.
+priv fn txd_check(auth: TxAuthorization, env: Env, mut s: State) -> Option<(Word, Account)> fails { TxUnsupported } {
+    if auth.chain_id != Word.of(0) && auth.chain_id != env.chain_id || auth.nonce == std.u64.MAX { return .None }
+    let .Some(authority) = auth.authority else { return .None }
+    let _ = s.warm_account(authority)
+    let account = txt_read(s, authority)?
+    if !account.code.is_empty() && delegation_target(account.code).is_none() || account.nonce != auth.nonce { return .None }
+    .Some((authority, move account))
+}
+
+priv fn txd_store(auth: TxAuthorization, authority: Word, move account: Account, mut s: State) fails { TxUnsupported } {
+    account.code = txd_designator(auth.address)
+    account.nonce += 1
+    txt_write(mut s, authority, .Some(move account))?
+}
+
 /// Apply every tuple in order and return the gas refund. A tuple that does not hold is skipped.
 ///
 /// The sender's nonce must already include this transaction. The caller undoes the changes if this fails.
 priv fn txd_authorize(tx: Tx, env: Env, mut s: State) -> u64 fails { TxUnsupported } {
     let refund: u64 = 0
     for auth in tx.authorizations {
-        if auth.chain_id != Word.of(0) && auth.chain_id != env.chain_id || auth.nonce == std.u64.MAX { continue }
-        let .Some(authority) = auth.authority else { continue }
-        // It stays warm even if a check below fails.
-        let _ = s.warm_account(authority)
-        let account = txt_read(s, authority)?
-        if !account.code.is_empty() && delegation_target(account.code).is_none() || account.nonce != auth.nonce {
-            continue
-        }
+        let .Some((authority, account)) = txd_check(auth, env, mut s)? else { continue }
         let found = s.account(authority) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
         if found.is_some() { refund += TXD_EXISTING_REFUND }
-        account.code = txd_designator(auth.address)
-        account.nonce += 1
-        txt_write(mut s, authority, .Some(move account))?
+        txd_store(auth, authority, move account, mut s)?
     }
     refund
+}
+
+/// `txd_authorize` under EIP-2780 and EIP-8037. The intrinsic gas has a part for every tuple. `f` pays for what a tuple that holds
+/// adds to the state. Nothing is given back later, not even for a delegation that a later tuple removes.
+priv fn txd_apply(tx: Tx, to: Word, env: Env, mut f: Frame, mut s: State) fails { Halt, TxUnsupported } {
+    // Accounts whose write the transaction has paid for. Its own price covers the sender, and the target that gets value.
+    let written: Set<Word> = Set.new()
+    written.insert(tx.sender)
+    if tx.value != Word.of(0) { written.insert(to) }
+    // Accounts that had a delegation at some point in this transaction.
+    let delegated: Set<Word> = Set.new()
+    for auth in tx.authorizations {
+        let .Some((authority, account)) = txd_check(auth, env, mut s)? else { continue }
+        if txt_dead(s, authority)? { state_charge(mut f.gas, mut f.state_gas, NEW_ACCOUNT_STATE)? }
+        if written.insert(authority) { charge(mut f, ACCOUNT_WRITE_GAS)? }
+        if !account.code.is_empty() { delegated.insert(authority) }
+        if auth.address != Word.of(0) && delegated.insert(authority) {
+            state_charge(mut f.gas, mut f.state_gas, DELEGATION_STATE)?
+        }
+        txd_store(auth, authority, move account, mut s)?
+    }
 }
