@@ -3,5 +3,5 @@ Package {
     name: "embed"
     entry: "embed.main"
     toolchain: "0.0.22"
-    deps: [Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", tag: "v0.1.0", path: "core/bevm" } }]
+    deps: [Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", tag: "v0.1.1", path: "core/bevm" } }]
 }
