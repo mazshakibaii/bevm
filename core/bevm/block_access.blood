@@ -109,6 +109,7 @@ priv fn recall_slot(mut s: State, key: StorageKey) -> Word needs { StateSource }
         if before.storage.lookup(key) is .Some(slot) { return slot.current }
         if before.complete { return Word.of(0) }
     }
+    if s.is_wiped(key.address) { return Word.of(0) }
     let value = StateSource.slot(key.address, key.slot)?
     if !s.rare.is_empty() && std.mem.take(mut s.rare[0].before) is .Some(before) {
         before.storage.insert(key, Slot { original: value, current: value })
@@ -117,12 +118,12 @@ priv fn recall_slot(mut s: State, key: StorageKey) -> Word needs { StateSource }
     value
 }
 
-/// Whether an open record started with the storage of an account: `.None` if only a source can say.
+/// Whether an open record started with storage of an account that it has not read or changed since: `.None` if only a source can say.
 priv fn recall_stored(s: State, address: Word) -> Option<bool> {
     if s.rare.is_empty() { return .None }
     let .Some(before) = s.rare[0].before else { return .None }
     for key in before.storage.keys_view() {
-        if key.address == address && before.storage.lookup(key) is .Some(slot) && slot.current != Word.of(0) { return .Some(true) }
+        if key.address == address && !s.storage.contains(key) && before.storage.lookup(key) is .Some(slot) && slot.current != Word.of(0) { return .Some(true) }
     }
     if before.complete { .Some(false) } else { .None }
 }

@@ -39,6 +39,7 @@ priv fn txt_observed<O: Observer>(
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
             set_warm_precompiles(mut s, false)
+            s.ripemd_touched = false
             env.origin = origin
             env.gas_price = gas_price
             env.blob_hashes = move blob_hashes
@@ -46,6 +47,7 @@ priv fn txt_observed<O: Observer>(
         }
     }
     txt_close(mut s, outer, true)
+    if s.destroyed.len() != 0 { wipe_destroyed(mut s) }
     s.end_transaction()
     receipt
 }

@@ -76,6 +76,8 @@ priv struct Rare {
     ancestors: Vec<BlockHash>
     /// Whether accounts without nonce and code have storage, as a source said.
     stored: Map<Word, bool>
+    /// See `State.is_wiped`.
+    wiped: Set<Word>
     /// `.None` unless a record is open. See `State.start_record`.
     before: Option<Before>
 }
@@ -139,7 +141,7 @@ pub fn State.new(complete: bool) -> State {
 
 /// The entry of `State.rare`, made at its first use.
 priv fn make_rare(mut s: State) {
-    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), before: .None }) }
+    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), wiped: Set.new(), before: .None }) }
 }
 
 /// Prestate. Not journaled, so no rollback removes it.
@@ -382,6 +384,27 @@ pub fn State.end_transaction(mut s: State) {
     s.refund = 0
     s.journal.clear()
     s.marks.clear()
+}
+
+/// Whether a transaction on this state deleted the account with SELFDESTRUCT. The account can exist again, but of its storage only
+/// what `storage` lists is left. A host that writes the state back removes the rest first.
+pub fn State.is_wiped(s: State, address: Word) -> bool { !s.rare.is_empty() && s.rare[0].wiped.contains(address) }
+
+/// Remember the accounts that a transaction has deleted, because a source still has their storage. An open record has what was
+/// listed before it, and gets the slots that had a value as changes to zero.
+@inline(never)
+priv fn wipe_destroyed(mut s: State) {
+    make_rare(mut s)
+    for address in s.destroyed.items_view() { let _ = s.rare[0].wiped.insert(address) }
+    let zero = Word.of(0)
+    let old: Vec<StorageKey> = []
+    if s.rare[0].before is .Some(before) {
+        for key in before.storage.keys_view() {
+            let cleared = before.storage.lookup(key) is .Some(slot) && slot.current != zero
+            if cleared && s.destroyed.contains(key.address) && !s.storage.contains(key) { old.push(key) }
+        }
+    }
+    for key in old { s.storage.insert(key, Slot { original: zero, current: zero }) }
 }
 
 /// KECCAK256 of `input`. This changes nothing that an execution can see.
