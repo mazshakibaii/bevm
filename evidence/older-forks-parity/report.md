@@ -48,13 +48,13 @@ The release has few tests before Cancun, so two more checks look at combinations
 
 **Tables from the specification.** The Blood tests hold which of the 256 opcodes exist on each fork, as bitmaps read from EELS. Prices, refunds, the 63/64 rule, code deposit, account creation and precompile prices are worked by hand from the EIPs for each step.
 
-**Generated transactions against EELS itself.** The generator of `adapters/fuzz` on `feat/fuzz-amsterdam` made transactions for all 13 forks, with entries for the older forks that are not in the repository. EELS ran each one in Python, and status, gas, logs and the whole state were compared.
+**Generated transactions against EELS itself.** The generator of `adapters/fuzz` on `feat/fuzz-amsterdam` made transactions for all 13 forks. EELS ran each one in Python, and status, gas, logs and the whole state were compared.
 
 - 250 for each fork found no difference.
 - 1,000 for each fork found **one, a mistake in BEVM**, on Byzantium. A call gave the empty account 3 some value and succeeded, and then its caller failed. BEVM deleted the account, and the specification keeps it. A test now has six such cases, seen failing first.
 - After the fix that case agrees. So do **13,000 new ones**, 1,000 for each fork from another seed, and 1,500 that call account 3 often on SpuriousDragon, Byzantium and London.
 - The first trial had two other kinds of difference. One was the generator's own mistake. The other is storage at the address of a new contract, where [ADR 0014](../../docs/adr/0014-forks-before-osaka.md) keeps EIP-7610. Those accounts were then left out.
-- At most 10 of each 1,000 are `unsupported` in both, because they ask for a block hash. When a transaction has two faults, the two can name different ones.
+- At most 10 of each 1,000 are `unsupported` in both, because they ask for a block hash. A [later run](../engine-fuzz/report.md#the-forks-before-osaka) compares 15,662 more with REVM too.
 
 ## Controls
 
@@ -67,7 +67,7 @@ The release has few tests before Cancun, so two more checks look at combinations
 
 ## Inputs and environment
 
-- **BEVM** `bf426c2a59062ba43aa79d6867888dfa253178d4`, clean. **Blood** 0.0.22.
+- **BEVM** at a local commit before it was joined with the Amsterdam work, so the counts above are from there too. `bevm-signed` of `100e001`, SHA-256 `f21a8d99a204069c4dd75d7db3a7febb13426051469207904153a220e588c3a7`, gives the same rows for all 13 forks in the release check. **Blood** 0.0.22.
 - **Corpora:** pins in [older-forks-corpus](../older-forks-corpus/), from EELS `tests@v21.0.3`.
 - **Programs SHA-256:** `bevm-tx` `5c344750974b79b1de748d97bb7b5bee91f00bde5d7da637f594fd43026b7c08`, `bevm-signed` `0322c82eb341c57dc7ab7f974689e67be5f73567c501ca03fd88f876da18f789`.
 - **Host:** Linux x86-64 with 4 CPUs, shared with other jobs. Batches of 256 and 2 jobs, so the times are upper bounds.
@@ -103,7 +103,7 @@ It exits 1 where the unpublished block hash leaves one case `unsupported`. For `
 ## Limits
 
 - `bevm-tx` and REVM use the same precompile code. `bevm-signed` uses C libraries and gives the same rows.
-- A generated case can agree although the two refuse it for different reasons, and the scripts for the older forks are not in the repository.
+- A generated case above can agree although the two refuse it for different reasons. The [later run](../engine-fuzz/report.md#two-faults-after-issue-109) compares the reasons.
 - Blocks, rewards, ommers, receipts and the DAO fork are not covered. EELS writes a state root in the receipts before Byzantium. BEVM's receipt has only the fields it had.
 - The older `GeneralStateTests` in `ethereum/legacytests` were not run.
 - `tools/release/verify.sh` was not run.

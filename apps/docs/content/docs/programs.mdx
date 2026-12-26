@@ -97,7 +97,7 @@ Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}` with no othe
 | Reply | Shape |
 |---|---|
 | Decoded | `{"status":"decoded","type":0,...}` with `nonce`, `gasLimit`, `to`, `value`, `data`, `v`, `r`, `s` as raw hex |
-| Invalid | `{"status":"invalid","error":"TransactionException.NAME"}` |
+| Invalid | `{"status":"invalid","error":"TransactionException.NAME"}`. Newer than v0.1.1: if the bytes hold a whole transaction that breaks a rule, `tx` has it in the decoded shape |
 | Unsupported | `{"status":"unsupported","reason":"..."}` for a malformed input line or a type 3 network wrapper with blobs |
 
 Zero and an empty `to` are `0x`. Typed transactions put the y parity in `v`. Input that is not UTF-8 exits 2 with no output lines.

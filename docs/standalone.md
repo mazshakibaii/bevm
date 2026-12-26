@@ -89,8 +89,9 @@ provide { bevm_native.Linked } {
 |---|---|
 | `Linked` | Everything a `main` or a test provides: the C functions and a `bevm.NativeBackend` for all 18 addresses |
 | `direct()` | The `bevm.Native` for `tx_apply_direct` |
-| `signed_tx(raw, chain_id)` | Decodes the bytes of a signed transaction for that chain and recovers the sender and the type 4 authorities. Use the same `chain_id` in `Env` |
+| `signed_tx(raw, chain_id)` | Decodes the bytes of a signed transaction for that chain and recovers the sender and the type 4 authorities. It refuses bytes of the wrong shape, another chain and a bad signature, and leaves every other rule to the engine. Use the same `chain_id` in `Env` |
 | `signed_tx_on(raw, chain_id, fork)` | The same for a block of another fork, which decides the types and signatures that are valid. Give `Env` the same fork. `signed_tx` keeps Osaka's rules |
+| `read_tx(raw, chain_id, fork)` | `signed_tx_on` that also returns a transaction that breaks a rule, with that rule's name. `bevm-signed` uses it to name the fault that the specification reaches first |
 | `recover_key(digest, compact, parity)` | The 64 byte public key of a signature. `.None` is an invalid signature. Low `s` is your rule |
 
 **After `TxUnsupported`, check `native.fault`.** If it is true, the backend failed and the result is an error. Otherwise the engine met one of its limits. Neither is an Ethereum result, and `NativeFault` from the other two functions is not one either.

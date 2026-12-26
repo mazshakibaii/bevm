@@ -168,6 +168,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 |---|---|---|
 | `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. Accepts `CHAIN_ID`, which is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_tx` | `decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported }`. Accepts the chain you name | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_tx` | `decode_with(raw, chain_id, rules: Rules)`, for the types and signatures of another fork, and `read_with`, which also returns a transaction that breaks a rule, with its name. Both are newer than v0.1.1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
 | `eth_hash` | `ripemd160(data: [u8]) -> [u8; 20]` | `core/eth_hash/ripemd160.blood` |

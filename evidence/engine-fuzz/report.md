@@ -146,7 +146,7 @@ EELS also ran every 20th case, 2,734 transactions: 2,411 agree with BEVM, 274 re
 
 ## The forks before Osaka
 
-Tested code c38cdb3 · seed `110`, 1,000 cases for each fork, and 2,662 of all 13,000 again with a gas limit around or below what they used · `bevm-tx`
+Tested code 3d0047b · seed `110`, 1,000 cases for each fork, and 2,662 of all 13,000 again with a gas limit around or below what they used · `bevm-tx`
 
 **Answer.** No difference in an accepted transaction is against BEVM, except where it keeps EIP-7610 on purpose ([ADR 0014](../../docs/adr/0014-forks-before-osaka.md)). EELS ran **every** transaction, not only the differences.
 
@@ -173,7 +173,7 @@ The last three columns are the 80 differences from REVM. EELS sides with REVM in
 
 ## Two faults, after issue 109
 
-Tested code b5deb6f · seed `109`, two faults in every transaction, EELS on every one
+Tested code ad6ae32 · seed `109`, two faults in every transaction, EELS on every one
 
 **Answer.** BEVM names the fault that EELS reaches first on all 15 forks. The only other names are for integers wider than their type: a gas limit or nonce over 64 bits, or a gas price over 256. The decoder can't hold them, so it always names them first.
 
@@ -185,7 +185,7 @@ Tested code b5deb6f · seed `109`, two faults in every transaction, EELS on ever
 
 On Osaka and Amsterdam `bevm-tx` and `bevm-signed` gave the same results. The older forks ran through `bevm-signed`. EELS gives no name when the bytes can't be decoded.
 
-**Control.** The programs from before the fix (f389512) gave another name than EELS, wide integers aside, in 108 of the first 1,000 Osaka cases, 29 on Amsterdam and 111 on Berlin. The [26 chosen transactions](../../tests/rejection_vectors.json) on 15 forks make 390 expected names. The old programs miss 98 and the new ones none. `bevm-tx` itself has the same bytes before and after, because only the decoder and what calls it changed.
+**Control.** The programs from before the fix (9438be7) gave another name than EELS, wide integers aside, in 108 of the first 1,000 Osaka cases, 29 on Amsterdam and 111 on Berlin. The [26 chosen transactions](../../tests/rejection_vectors.json) on 15 forks make 390 expected names. The old programs miss 98 and the new ones none. `bevm-tx` itself has the same bytes before and after, because only the decoder and what calls it changed.
 
 **The frozen corpora**, through both programs:
 

@@ -92,7 +92,7 @@ bash tools/release/standalone.sh OTHER_NEW_DIR --prepared "$S"    # both forks, 
 - Generated Amsterdam transactions are in [their own report](../engine-fuzz/report.md#amsterdam), and not in the counts above.
 - Each case is one transaction on chain 1. Block gas totals and builder requests are not covered, and [block access lists](../block-access/report.md) have their own report.
 - The fixtures publish no return data, and no split between ordinary gas and state gas.
-- If a transaction breaks several rules at once, the reason can differ from EELS. The decoder looks for a missing blob or authorization before the engine compares fees and gas. No case in either corpus shows it.
+- If a transaction breaks several rules at once, the reason can differ from EELS. The decoder looks for a missing blob or authorization before the engine compares fees and gas. No case in either corpus shows it. [Since then](../engine-fuzz/report.md#two-faults-after-issue-109) the reasons agree.
 - `bevm-tx` and REVM use the same precompile library. The fixtures are the independent check.
 
 **Next decision.** None for the owners. Read the specification again when mainnet's time is set.
