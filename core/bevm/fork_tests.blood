@@ -189,11 +189,12 @@ test "Amsterdam refuses the opcodes whose new prices are missing" {
     assert execute_in(Frame.new(2102), .Amsterdam, [0x5f, 0x54], env_context(), env_at(10, []), mut s).halt == Halt.Stop
 }
 
-test "a transaction runs on Osaka only" {
+test "a transaction runs on Osaka only, but Amsterdam already validates it" {
     for fork in [Fork.Prague, Fork.Amsterdam] {
         let env = txv_env()
         env.fork = fork
-        assert txv_verdict(txv_tx(), env, txv_rich()) == "unsupported fork is not Osaka"
+        let verdict = if fork == .Prague { "unsupported fork is not Osaka" } else { "ok" }
+        assert txv_verdict(txv_tx(), env, txv_rich()) == verdict
         let block = txt_env(TXT_BENEFICIARY)
         block.fork = fork
         let s = txt_state(1000000, [])

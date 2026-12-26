@@ -1,0 +1,263 @@
+/// Expected gas comes from EIPs 2780, 7976, 7981, 8037 and 8038, worked out in Python. The order is that of the
+/// Amsterdam `validate_transaction` and `check_transaction` in EELS `tests@v21.0.3`.
+namespace bevm
+
+priv fn txc_env() -> Env {
+    let env = txv_env()
+    env.fork = .Amsterdam
+    env.gas_limit = std.u64.MAX
+    env
+}
+
+/// `txv_tx` with more gas than any test needs. 2^28 * 10 fits the balance of `txv_rich`.
+priv fn txc_tx() -> Tx {
+    let tx = txv_tx()
+    tx.gas_limit = 268435456
+    tx
+}
+
+/// The intrinsic gas and the floor, after checking that the larger one is exactly the least gas limit.
+priv fn txc_least(tx: Tx) -> (u64, u64) fails { TxInvalid, TxUnsupported } {
+    let plan = tx_validate(tx, txc_env(), txv_rich())?
+    let bare = tx.clone()
+    bare.gas_limit = plan.intrinsic
+    if plan.floor > plan.intrinsic {
+        assert txv_verdict(bare, txc_env(), txv_rich()) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
+        bare.gas_limit = plan.floor
+    }
+    assert txv_verdict(bare, txc_env(), txv_rich()) == "ok"
+    bare.gas_limit = plan.intrinsic - 1
+    assert txv_verdict(bare, txc_env(), txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+    (plan.intrinsic, plan.floor)
+}
+
+priv fn txc_bytes(count: u64, byte: u8) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(count)
+    for _ in 0..count { out.push(byte) }
+    out
+}
+
+test "Amsterdam charges for the recipient and the value, but not to send to oneself" {
+    let tx = txc_tx()
+    assert txc_least(tx)? == (21000, 21000)
+    tx.value = Word.of(0)
+    assert txc_least(tx)? == (15000, 15000)
+    // Above 64 bits, so a check of the low limb alone would miss it.
+    tx.value = Word { a: 0, b: 0, c: 1, d: 0 }
+    assert txc_least(tx)? == (21000, 21000)
+    tx.to = .Some(tx.sender)
+    assert txc_least(tx)? == (12000, 12000)
+    tx.value = Word.of(0)
+    assert txc_least(tx)? == (12000, 12000)
+    // The same low limb is not the same address.
+    tx.to = .Some(Word { a: 0, b: 0, c: 1, d: tx.sender.d })
+    assert txc_least(tx)? == (15000, 15000)
+}
+
+/// 3 * 4 + 2 * 16 = 44 intrinsic, and 64 for each of the five bytes in the floor.
+test "Amsterdam's floor is 64 gas for every byte of calldata" {
+    let tx = txc_tx()
+    tx.data = [0, 0, 0, 1, 0xff]
+    assert txc_least(tx)? == (21044, 21320)
+}
+
+/// Each address costs 2900 + 1280 and each slot 2000 + 2048. The floor has only 1280 and 2048.
+test "Amsterdam charges for the bytes of an access list in both costs" {
+    let tx = txc_tx()
+    tx.kind = 1
+    tx.access_list = [
+        TxAccess { address: Word.of(0xd4), slots: [Word.of(1), Word.of(1)] }
+        TxAccess { address: Word.of(0xd4), slots: [Word.of(1)] }
+    ]
+    assert txc_least(tx)? == (41504, 29704)
+    // 320 more in the floor and 44 more in the intrinsic gas.
+    tx.data = [0, 0, 0, 1, 0xff]
+    assert txc_least(tx)? == (41548, 30024)
+}
+
+/// 101 bytes at 16 gas, a recovery at 3000, a cold account at 3000 and two warm writes at 100.
+test "Amsterdam charges 7816 gas for each authorization and nothing in the floor" {
+    let tx = txc_tx()
+    tx.kind = 4
+    tx.authorizations = [
+        TxAuthorization { chain_id: Word.of(1), address: Word.of(0xd4), nonce: 0, authority: .Some(Word.of(0xe5)) }
+        TxAuthorization { chain_id: Word.of(9), address: Word.of(0xd4), nonce: 0, authority: .None }
+    ]
+    assert txc_least(tx)? == (36632, 21000)
+}
+
+/// 12000 + 12000, whatever the value. Init code words are not in the floor.
+test "Amsterdam charges a creation for the account and its init code" {
+    let tx = txc_tx()
+    tx.to = .None
+    assert txc_least(tx)? == (24000, 24000)
+    tx.value = Word.of(0)
+    assert txc_least(tx)? == (24000, 24000)
+    tx.data = [0x60, 1, 0x50]
+    assert txc_least(tx)? == (24050, 24192)
+    tx.data = txc_bytes(33, 0)
+    assert txc_least(tx)? == (24136, 26112)
+}
+
+test "Amsterdam allows 131072 bytes of init code" {
+    let tx = txc_tx()
+    tx.to = .None
+    tx.data = txc_bytes(131072, 0)
+    assert txc_least(tx)? == (556480, 8412608)
+    tx.data.push(0)
+    assert txv_verdict(tx, txc_env(), txv_rich()) == "invalid INITCODE_SIZE_EXCEEDED"
+    tx.to = .Some(Word.of(0xb2))
+    assert txv_verdict(tx, txc_env(), txv_rich()) == "ok"
+}
+
+test "Amsterdam's gas limit stops at 2^32 - 1 and at the block limit" {
+    let tx = txc_tx()
+    let env = txc_env()
+    for limit in [16777217u64, 4294967295] {
+        tx.gas_limit = limit
+        env.gas_limit = limit
+        assert txv_verdict(tx, env, txv_rich()) == "ok"
+        env.gas_limit = limit - 1
+        assert txv_verdict(tx, env, txv_rich()) == "invalid GAS_ALLOWANCE_EXCEEDED"
+    }
+    for limit in [4294967296u64, std.u64.MAX] {
+        tx.gas_limit = limit
+        assert txv_verdict(tx, txc_env(), txv_rich()) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
+    }
+}
+
+/// 21000 + 4000 * 4180 + 8 * 4048 + 239 * 16 + 2 * 4 = 2^24.
+test "Amsterdam caps the intrinsic gas at 2^24, not the gas limit" {
+    let tx = txc_tx()
+    tx.kind = 1
+    for _ in 0..4000 { tx.access_list.push(TxAccess { address: Word.of(0xd4), slots: [] }) }
+    for i in 0u64..8 { tx.access_list[0].slots.push(Word.of(i)) }
+    tx.data = txc_bytes(239, 1)
+    tx.data.push(0)
+    tx.data.push(0)
+    let plan = tx_validate(tx, txc_env(), txv_rich())?
+    assert plan.intrinsic == 16777216 && plan.floor == 5172808
+    tx.data.push(0)
+    assert txv_verdict(tx, txc_env(), txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+}
+
+/// 21000 + 64 * 261815 = 16777160, and 64 more passes 2^24. The intrinsic gas is only 21000 + 4 * 261816.
+test "Amsterdam caps the floor at 2^24" {
+    let tx = txc_tx()
+    tx.data = txc_bytes(261815, 0)
+    let plan = tx_validate(tx, txc_env(), txv_rich())?
+    assert plan.intrinsic == 1068260 && plan.floor == 16777160
+    tx.data.push(0)
+    assert txv_verdict(tx, txc_env(), txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+    tx.gas_limit = 16777223
+    assert txv_verdict(tx, txc_env(), txv_rich()) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
+}
+
+/// (2^32 - 1) * 2^225 is 2^257 - 2^225, which is 2^256 - 2^225 modulo 2^256.
+test "Amsterdam's largest gas limit cannot wrap the cost" {
+    let most = Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    let tx = txc_tx()
+    tx.value = Word.of(0)
+    tx.gas_limit = 4294967295
+    tx.max_fee = Word { a: 1 << 33, b: 0, c: 0, d: 0 }
+    assert txv_verdict(tx, txc_env(), txv_state(most, [])) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    // (2^32 - 1) * 10 + 1.
+    tx.max_fee = Word.of(10)
+    tx.value = Word.of(1)
+    assert txv_verdict(tx, txc_env(), txv_state(Word.of(42949672951), [])) == "ok"
+    assert txv_verdict(tx, txc_env(), txv_state(Word.of(42949672950), [])) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+}
+
+/// Starts with every fault and mends them one at a time.
+test "the first fault in the Amsterdam order wins" {
+    let tx = txc_tx()
+    let env = txc_env()
+    let poor = txv_state(Word.of(0), [0xfe])
+    env.gas_limit = 100
+    env.base_fee = Word.of(20)
+    tx.kind = 2
+    tx.to = .None
+    tx.nonce = std.u64.MAX
+    tx.data = txc_bytes(131073, 0)
+    tx.priority_fee = Word.of(11)
+    tx.gas_limit = 4294967296
+    assert txv_verdict(tx, env, poor) == "invalid NONCE_IS_MAX"
+    tx.nonce = 4
+    assert txv_verdict(tx, env, poor) == "invalid INITCODE_SIZE_EXCEEDED"
+    tx.data = [1]
+    assert txv_verdict(tx, env, poor) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
+    // 24000 + 16 + 2 intrinsic, 24064 in the floor.
+    tx.gas_limit = 24017
+    assert txv_verdict(tx, env, poor) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    tx.priority_fee = Word.of(10)
+    assert txv_verdict(tx, env, poor) == "invalid INTRINSIC_GAS_TOO_LOW"
+    tx.gas_limit = 24063
+    assert txv_verdict(tx, env, poor) == "invalid INTRINSIC_GAS_BELOW_FLOOR_GAS_COST"
+    tx.gas_limit = 24064
+    assert txv_verdict(tx, env, poor) == "invalid GAS_ALLOWANCE_EXCEEDED"
+    env.gas_limit = 24064
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
+    env.base_fee = Word.of(10)
+    assert txv_verdict(tx, env, poor) == "invalid NONCE_MISMATCH_TOO_LOW"
+    tx.nonce = 6
+    assert txv_verdict(tx, env, poor) == "invalid NONCE_MISMATCH_TOO_HIGH"
+    tx.nonce = 5
+    assert txv_verdict(tx, env, poor) == "invalid INSUFFICIENT_ACCOUNT_FUNDS"
+    // 24064 * 10 + 1.
+    assert txv_verdict(tx, env, txv_state(Word.of(240641), [0xfe])) == "invalid SENDER_NOT_EOA"
+    assert txv_verdict(tx, env, txv_state(Word.of(240641), [])) == "ok"
+}
+
+/// Osaka looks at blobs and the missing target after the gas. Amsterdam looks first.
+test "the first blob fault in the Amsterdam order wins" {
+    let tx = txv_blob_tx()
+    let env = txc_env()
+    env.blob_base_fee = Word.of(3)
+    env.base_fee = Word.of(20)
+    env.gas_limit = 0
+    tx.gas_limit = 0
+    tx.to = .None
+    tx.priority_fee = Word.of(11)
+    tx.max_blob_fee = Word.of(2)
+    tx.blob_hashes = []
+    assert txv_verdict(tx, env, txv_rich()) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    tx.priority_fee = Word.of(2)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_3_TX_ZERO_BLOBS"
+    // A block holds 21 blobs, but one transaction only six.
+    for _ in 0..22 { tx.blob_hashes.push(txv_hash(2)) }
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_3_TX_BLOB_COUNT_EXCEEDED"
+    tx.blob_hashes = tx.blob_hashes.slice(0, 7)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_3_TX_BLOB_COUNT_EXCEEDED"
+    let _ = tx.blob_hashes.pop()?
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH"
+    for i in 0..6 { tx.blob_hashes[i] = txv_hash(1) }
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_3_TX_CONTRACT_CREATION"
+    tx.to = .Some(Word.of(0xb2))
+    assert txv_verdict(tx, env, txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+    tx.gas_limit = 21000
+    assert txv_verdict(tx, env, txv_rich()) == "invalid GAS_ALLOWANCE_EXCEEDED"
+    env.gas_limit = 21000
+    assert txv_verdict(tx, env, txv_rich()) == "invalid INSUFFICIENT_MAX_FEE_PER_GAS"
+    env.base_fee = Word.of(7)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid INSUFFICIENT_MAX_FEE_PER_BLOB_GAS"
+    tx.max_blob_fee = Word.of(5)
+    // 6 * 131072 * 3.
+    assert tx_validate(tx, env, txv_rich())? == TxPlan { gas_price: Word.of(9), tip: Word.of(2), intrinsic: 21000, floor: 21000, blob_fee: Word.of(2359296) }
+}
+
+test "the first type 4 fault in the Amsterdam order wins" {
+    let tx = txc_tx()
+    let env = txc_env()
+    env.gas_limit = 0
+    tx.kind = 4
+    tx.to = .None
+    tx.gas_limit = 0
+    tx.priority_fee = Word.of(11)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+    tx.priority_fee = Word.of(2)
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_4_TX_CONTRACT_CREATION"
+    tx.to = .Some(Word.of(0xb2))
+    assert txv_verdict(tx, env, txv_rich()) == "invalid TYPE_4_EMPTY_AUTHORIZATION_LIST"
+    tx.authorizations = [TxAuthorization { chain_id: Word.of(1), address: Word.of(0xd4), nonce: 0, authority: .None }]
+    assert txv_verdict(tx, env, txv_rich()) == "invalid INTRINSIC_GAS_TOO_LOW"
+}

@@ -1,12 +1,12 @@
-/// Whether Osaka accepts a transaction, and at what price. Nothing here changes the state.
+/// Whether Osaka or Amsterdam accepts a transaction, and at what price. Nothing here changes the state.
 namespace bevm
 
-/// The EIP-7825 limit, 2^24.
+/// The EIP-7825 limit, 2^24. Amsterdam applies it to the intrinsic gas and the floor instead of the gas limit.
 priv const TXV_MAX_GAS: u64 = 16777216
 /// EIP-7702 `PER_EMPTY_ACCOUNT_COST`, charged for each tuple even if it is skipped.
 priv const TXV_AUTHORIZATION_GAS: u64 = 25000
 
-/// The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification.
+/// The first failure wins. What the engine cannot run comes first, then the order of the fork's specification.
 pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
     tx_validate_with(tx, env, s, false)?
 }
@@ -14,13 +14,14 @@ pub fn tx_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUn
 /// `tx_validate`, where `native` also allows a precompile as the target.
 pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fails { TxInvalid, TxUnsupported } {
     txv_supported(tx, env, s, native)?
+    if env.fork == .Amsterdam { return txc_validate(tx, env, s)? }
     let zeros = std.bytes.count_byte(tx.data, 0)
     let others = tx.data.len() - zeros
     let intrinsic = 21000 + 4 * zeros + 16 * others
     for entry in tx.access_list {
         intrinsic += 2400 + 1900 * entry.slots.len()
     }
-    if tx.to.is_none() { intrinsic += txv_creation_cost(tx.data.len()) }
+    if tx.to.is_none() { intrinsic += 32000 + txv_init_code_cost(tx.data.len()) }
     intrinsic += TXV_AUTHORIZATION_GAS * tx.authorizations.len()
     let floor = 21000 + 10 * (zeros + 4 * others)
     if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
@@ -28,21 +29,31 @@ pub fn tx_validate_with(tx: Tx, env: Env, s: State, native: bool) -> TxPlan fail
     if tx.to.is_none() && tx.data.len() > MAX_INIT_CODE_SIZE { fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" } }
     if tx.gas_limit > TXV_MAX_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
     if tx.nonce == std.u64.MAX { fail TxInvalid { name: "NONCE_IS_MAX" } }
-    if tx.kind >= 2 && txv_above(tx.priority_fee, tx.max_fee) {
-        fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
-    }
+    txv_priority(tx)?
     if tx.gas_limit > env.gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
     if txb_gas(tx) > TXB_MAX_BLOCK_GAS { fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" } }
     let tip = txv_tip(tx, env.base_fee)?
-    let blob_fee = txb_check(tx, env)?
-    if tx.kind >= 3 && tx.to.is_none() { fail TxInvalid { name: "TYPE_${tx.kind}_TX_CONTRACT_CREATION" } }
-    if tx.kind == 4 && tx.authorizations.is_empty() { fail TxInvalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
+    txb_hashes(tx)?
+    let blob_fee = txb_fee(tx, env)?
+    txv_shape(tx)?
     txv_sender(tx, s)?
     TxPlan { gas_price: arith_add(env.base_fee, tip), tip, intrinsic, floor, blob_fee }
 }
 
+priv fn txv_priority(tx: Tx) fails { TxInvalid } {
+    if tx.kind >= 2 && txv_above(tx.priority_fee, tx.max_fee) {
+        fail TxInvalid { name: "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS" }
+    }
+}
+
+/// Types 3 and 4 need a target, and type 4 an authorization.
+priv fn txv_shape(tx: Tx) fails { TxInvalid } {
+    if tx.kind >= 3 && tx.to.is_none() { fail TxInvalid { name: "TYPE_${tx.kind}_TX_CONTRACT_CREATION" } }
+    if tx.kind == 4 && tx.authorizations.is_empty() { fail TxInvalid { name: "TYPE_4_EMPTY_AUTHORIZATION_LIST" } }
+}
+
 priv fn txv_supported(tx: Tx, env: Env, s: State, native: bool) fails { TxUnsupported } {
-    txv_fork(env)?
+    if env.fork == .Prague { fail TxUnsupported { reason: "fork is not Osaka" } }
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
     if tx.to is .Some(to) {
         if !native && is_precompile(env.fork, to) { fail TxUnsupported { reason: "precompile target" } }
@@ -51,15 +62,13 @@ priv fn txv_supported(tx: Tx, env: Env, s: State, native: bool) fails { TxUnsupp
     if tx.to is .Some(to) { txv_known(s, to, "target")? }
 }
 
-/// A half-built fork must not look like a result.
+/// The forks whose transactions run, for `tx_transition`. A half-built fork must not look like a result.
 priv fn txv_fork(env: Env) fails { TxUnsupported } {
     if env.fork != .Osaka { fail TxUnsupported { reason: "fork is not Osaka" } }
 }
 
-/// EIP-2 and EIP-3860: the account, and 2 gas for each word of init code. The EIP-7623 floor has no such part.
-priv fn txv_creation_cost(size: u64) -> u64 {
-    32000 + 2 * ((size + 31) / 32)
-}
+/// EIP-3860: 2 gas for each word. The floor has no such part.
+priv fn txv_init_code_cost(size: u64) -> u64 { 2 * ((size + 31) / 32) }
 
 priv fn txv_known(s: State, address: Word, role: str) fails { TxUnsupported } {
     try {
