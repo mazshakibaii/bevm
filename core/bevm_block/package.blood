@@ -1,0 +1,11 @@
+/// Whole blocks: their bytes, their headers and their roots.
+Package {
+    name: "bevm_block"
+    version: "0.0.1"
+    deps: [
+        Dep { name: "bevm" }
+        Dep { name: "eth_tx" }
+        Dep { name: "eth_trie" }
+    ]
+    caps: []
+}

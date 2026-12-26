@@ -1,0 +1,127 @@
+/// The commitments in a header: trie roots, the logs bloom and the requests hash. Each trie is rebuilt from all of its entries.
+namespace bevm_block
+
+/// The root of all accounts and their storage. Only a `complete` state says that it holds them all. Accounts that are absent or
+/// empty (EIP-161) and slots that are zero are not part of it.
+pub fn state_root(s: bevm.State) -> bevm.Word fails { BlockUnsupported } {
+    if !s.complete { fail BlockUnsupported { reason: "state root of a state that is not complete" } }
+    let zero = bevm.Word.of(0)
+    let slots: Map<bevm.Word, Vec<eth_trie.Entry>> = Map.new()
+    for key in s.storage.keys_view() {
+        if s.storage.lookup(key) is .Some(slot) && slot.current != zero {
+            let value: Vec<u8> = []
+            rt_push_word(mut value, slot.current)
+            slots.push_entry(key.address, eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(key.slot)), move value))
+        }
+    }
+    let accounts: Vec<eth_trie.Entry> = []
+    for address in s.accounts.keys_view() {
+        let found = s.account(address) catch { bevm.Missing {} => .None }
+        let .Some(account) = found else { continue }
+        if account.nonce == 0 && account.balance == zero && account.code.is_empty() { continue }
+        let payload: Vec<u8> = []
+        rt_push_word(mut payload, bevm.Word.of(account.nonce))
+        rt_push_word(mut payload, account.balance)
+        eth_trie.rlp.push_bytes(mut payload, rt_root(slots.remove(address) ?? [])?)
+        eth_trie.rlp.push_bytes(mut payload, std.crypto.keccak256(account.code))
+        accounts.push(eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(address)[12..]), eth_trie.rlp.list(payload)))
+    }
+    // No account since Paris is empty and has storage (EIP-7523), so the state is wrong and so would be its root.
+    if !slots.is_empty() { fail BlockUnsupported { reason: "storage without an account" } }
+    rt_word(rt_root(move accounts)?)
+}
+
+/// The root of a list, such as the transactions, withdrawals or receipts of a block. Each item is already encoded.
+pub fn list_root(items: [Vec<u8>]) -> bevm.Word fails { BlockUnsupported } {
+    let entries: Vec<eth_trie.Entry> = []
+    for i in 0..items.len() {
+        let key: Vec<u8> = []
+        rt_push_word(mut key, bevm.Word.of(i))
+        entries.push(eth_trie.Entry.new(key, items[i].clone()))
+    }
+    rt_word(rt_root(move entries)?)
+}
+
+/// The bytes of a receipt since Byzantium. `kind` is the type of its transaction, and `cumulative_gas` what this transaction and
+/// those before it in the block used.
+pub fn encode_receipt(kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8> {
+    let bloom = Vec.filled(256, 0u8)
+    rt_add_logs(mut bloom, r.logs)
+    let logs: Vec<u8> = []
+    for log in r.logs {
+        let topics: Vec<u8> = []
+        for topic in log.topics { eth_trie.rlp.push_bytes(mut topics, rt_bytes(topic)) }
+        let entry: Vec<u8> = []
+        eth_trie.rlp.push_bytes(mut entry, rt_bytes(log.address)[12..])
+        eth_trie.rlp.push_list(mut entry, topics)
+        eth_trie.rlp.push_bytes(mut entry, log.data)
+        eth_trie.rlp.push_list(mut logs, entry)
+    }
+    let payload: Vec<u8> = []
+    rt_push_word(mut payload, bevm.Word.of(if r.success { 1 } else { 0 }))
+    rt_push_word(mut payload, bevm.Word.of(cumulative_gas))
+    eth_trie.rlp.push_bytes(mut payload, bloom)
+    eth_trie.rlp.push_list(mut payload, logs)
+    // A legacy receipt has no type in front (EIP-2718).
+    let out: Vec<u8> = if kind == 0 { [] } else { [kind] }
+    eth_trie.rlp.push_list(mut out, payload)
+    out
+}
+
+/// The 256 bytes of the bloom over the logs of all `receipts`.
+pub fn logs_bloom(receipts: [bevm.Receipt]) -> Vec<u8> {
+    let bloom = Vec.filled(256, 0u8)
+    for r in receipts { rt_add_logs(mut bloom, r.logs) }
+    bloom
+}
+
+/// The hash of EIP-7685. Each request is its type byte and its data. A type without data must be left out.
+pub fn requests_hash(requests: [Vec<u8>]) -> bevm.Word {
+    let hashes: Vec<u8> = []
+    for request in requests { hashes.push_bytes(std.crypto.sha256(request)) }
+    rt_word(std.crypto.sha256(hashes))
+}
+
+priv fn rt_add_logs(mut bloom: Vec<u8>, logs: [bevm.Log]) {
+    for log in logs {
+        rt_add_bits(mut bloom, rt_bytes(log.address)[12..])
+        for topic in log.topics { rt_add_bits(mut bloom, rt_bytes(topic)) }
+    }
+}
+
+/// Three bits: the low 11 bits of each of the first three byte pairs of the hash, counted from the end of the bloom.
+priv fn rt_add_bits(mut bloom: Vec<u8>, data: [u8]) {
+    let hash = std.crypto.keccak256(data)
+    for i in 0..3 {
+        let bit = std.bytes.load_u16_be(hash, 2 * i).to_u64() & 0x7ff
+        bloom[255 - bit / 8] = bloom[255 - bit / 8] | (1 << bit % 8).to_u8()
+    }
+}
+
+/// Two addresses of a state can only collide if one of them has more than 20 bytes.
+priv fn rt_root(move entries: Vec<eth_trie.Entry>) -> [u8; 32] fails { BlockUnsupported } {
+    eth_trie.root(move entries) catch { eth_trie.DuplicateKey {} => fail BlockUnsupported { reason: "duplicate trie key" } }
+}
+
+/// Append the RLP of an integer.
+priv fn rt_push_word(mut out: Vec<u8>, w: bevm.Word) {
+    let bytes = rt_bytes(w)
+    let at: u64 = 0
+    while at < 32 && bytes[at] == 0 { at += 1 }
+    eth_trie.rlp.push_bytes(mut out, bytes[at..])
+}
+
+priv fn rt_bytes(w: bevm.Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+priv fn rt_word(b: [u8; 32]) -> bevm.Word {
+    bevm.Word {
+        a: std.bytes.load_u64_be(b, 0)
+        b: std.bytes.load_u64_be(b, 8)
+        c: std.bytes.load_u64_be(b, 16)
+        d: std.bytes.load_u64_be(b, 24)
+    }
+}

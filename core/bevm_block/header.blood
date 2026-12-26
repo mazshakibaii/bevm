@@ -1,0 +1,53 @@
+/// The header of a block since Paris, and why a block is refused.
+namespace bevm_block
+
+/// A hash or an address is a `bevm.Word`. A field that a later fork added is `.None` on the forks before it.
+pub struct Header {
+    pub parent_hash: bevm.Word
+    pub ommers_hash: bevm.Word
+    pub beneficiary: bevm.Word
+    pub state_root: bevm.Word
+    pub transactions_root: bevm.Word
+    pub receipts_root: bevm.Word
+    /// 256 bytes.
+    pub logs_bloom: Vec<u8>
+    pub difficulty: bevm.Word
+    pub number: u64
+    pub gas_limit: u64
+    pub gas_used: u64
+    pub timestamp: u64
+    pub extra_data: Vec<u8>
+    pub prevrandao: bevm.Word
+    /// The 8 bytes as one big-endian number.
+    pub nonce: u64
+    pub base_fee: bevm.Word
+    /// Shanghai.
+    pub withdrawals_root: Option<bevm.Word> = .None
+    /// Cancun, and the next two.
+    pub blob_gas_used: Option<u64> = .None
+    pub excess_blob_gas: Option<u64> = .None
+    pub parent_beacon_root: Option<bevm.Word> = .None
+    /// Prague.
+    pub requests_hash: Option<bevm.Word> = .None
+    /// Amsterdam, and the next one.
+    pub block_access_list_hash: Option<bevm.Word> = .None
+    pub slot_number: Option<u64> = .None
+}
+
+/// The blob parameters of a block (EIP-7840). Updates change them between forks, so the caller picks them by time.
+@derive(Copy, Eq, Show)
+pub struct BlobParams {
+    /// Blobs in a block.
+    pub target: u64
+    pub max: u64
+    /// `baseFeeUpdateFraction`.
+    pub fraction: u64
+}
+
+/// Ethereum refuses the block. `name` is the EELS exception without its class, such as `INVALID_GASLIMIT`.
+@derive(Eq, Show)
+pub struct BlockInvalid { pub name: str }
+
+/// A limit of this package or missing data. Never an Ethereum result.
+@derive(Eq, Show)
+pub struct BlockUnsupported { pub reason: str }

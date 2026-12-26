@@ -26,8 +26,8 @@ cd "$temp/app"
 got=$("$bin/blood" run)
 [[ $got == $'Bob received 1 ETH\nGas used: 21000' ]] || { echo "Unexpected output: $got" >&2; exit 1; }
 
-# The same for the transaction decoder. A project needs no grants for any of these packages.
-"$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/eth_tx
+# The same for the transaction decoder and the trie. A project needs no grants for any of these packages.
+for package in eth_tx eth_trie; do "$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path "core/$package"; done
 
 # The same for the optional backend, as core/bevm_pure/README.md says.
 "$bin/blood" pkg add "file://$temp/bevm" --tag "$tag" --path core/bevm_pure
@@ -49,6 +49,10 @@ test "the decoder answers" {
     }
     assert name == "RLP_ERROR_EOF"
 }
+
+test "the trie answers" {
+    assert std.enc.hex_32(eth_trie.root([])?) == "56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
+}
 X
 "$bin/blood" test
-echo "ok: bevm $tag, eth_tx and bevm_pure install and run outside the workspace"
+echo "ok: bevm $tag, eth_tx, eth_trie and bevm_pure install and run outside the workspace"

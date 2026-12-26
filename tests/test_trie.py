@@ -1,6 +1,6 @@
 """State root and logs hash checks at the JSONL seam of core/eth_trie.
 
-Set ETH_TRIE to the binary from `blood build eth_trie.cli.main --release -o "$ETH_TRIE"`. The differential case also
+Set ETH_TRIE to the binary from `blood build eth_trie_cli.cli.main --release -o "$ETH_TRIE"`. The differential case also
 needs the trie, rlp and eth-hash pins from experiments/dvp/requirements.txt.
 """
 import json

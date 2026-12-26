@@ -1,0 +1,319 @@
+/// The first block is an official one: tests/amsterdam/eip7928_block_level_access_lists/test_block_access_lists_eip4895.py,
+/// `test_bal_withdrawal_to_coinbase` with a type 2 transaction. The others are built here by the rules of RLP.
+namespace bevm_block
+
+priv const RD_OFFICIAL: str = "f90304f9027ca073a049fe321fd480cbe07fc7a00cb2ee3f4d8c69a31ef125c4a2e974e0b1c18da01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d493479495d1be958d22adf294428c13cc71d89ff320bfd3a0ff06959a598788bfaa81e01de92af78451912b25cad0e3f684ce0e28a0013f8aa04ceb80c19a80759a4a4f4edc59f05c6a0ef832ba8ece2821bb6d65404ef1376da0f60f9e021be35863b338d0972358203d45758328e1239fe11bf037a82b2f9973b901000000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000200000080000000000000000012000000000001010000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000000000800000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000080018407270e008302cd300c80a0000000000000000000000000000000000000000000000000000000000000000088000000000000000007a04801962f7189b2ac692bcfddc9d84a03ec04ee16a86f7cc060f784690f4542e68080a00000000000000000000000000000000000000000000000000000000000000000a0e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855a09b5a50a4e9dc79fcccb5db00f55f3bbd9cae920e51123c58c6e547b93256926780f868b86602f8630180080883031f3894c0f6dc9e5836f54caadbf59cc69346c508e1992b0580c080a0e55f3cd9c50bbe4d0a9f7a0d95692e0a77f90acc1ebc58e917799404ba3afb2ca079d0549c095193c7e987620a0814780515ef46e43427fb981a8fab4069c7443fc0d9d880809495d1be958d22adf294428c13cc71d89ff320bfd30a"
+
+priv fn rd_hex(text: str) -> Vec<u8> { std.enc.hex_decode_vec(text) ?? [] }
+
+/// The word of 64 hex digits.
+priv fn rd_hash(text: str) -> bevm.Word { rd_word(rd_hex(text)) }
+
+/// `head` is 0x80 for a byte string and 0xc0 for a list.
+priv fn rd_wrap(head: u8, payload: Vec<u8>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n = payload.len()
+    if n < 56 {
+        out.push(head + n.to_u8())
+    } else {
+        // Three bytes of length only when they are needed.
+        let width: u64 = if n < 0x100 { 1 } else if n < 0x10000 { 2 } else { 3 }
+        out.push(head + 55 + width.to_u8())
+        for i in 0..width { out.push((n >> (8 * (width - 1 - i))).to_u8()) }
+    }
+    out.append_copy(payload)
+    out
+}
+
+priv fn rd_join(items: Vec<Vec<u8>>) -> Vec<u8> {
+    let all: Vec<u8> = []
+    for item in items { all.append_copy(item) }
+    rd_wrap(0xc0, all)
+}
+
+priv fn rd_fill(byte: u8, size: u64) -> Vec<u8> { rd_wrap(0x80, Vec.filled(size, byte)) }
+
+/// The first `n` fields of an Amsterdam header, each different from the others.
+priv fn rd_items(n: u64) -> Vec<Vec<u8>> {
+    let all: Vec<Vec<u8>> = [
+        rd_fill(1, 32), rd_fill(2, 32), rd_fill(3, 20), rd_fill(4, 32), rd_fill(5, 32), rd_fill(6, 32), rd_fill(7, 256)
+        // Difficulty 0, number 8, gas limit 0x0900, gas used 10 and time 2^64 - 1.
+        [0x80], [8], [0x82, 9, 0], [10], rd_fill(0xff, 8)
+        // Two bytes of extra data, the random value, the nonce and a base fee of 7.
+        [0x82, 0, 12], rd_fill(13, 32), rd_fill(14, 8), [7]
+        rd_fill(17, 32), [0x83, 2, 0, 0], [19], rd_fill(20, 32), rd_fill(21, 32), rd_fill(22, 32), [23]
+    ]
+    all.truncate(n)
+    all
+}
+
+/// The items of a block with this header and no transaction, uncle or withdrawal.
+priv fn rd_empty(header: Vec<Vec<u8>>, parts: u64) -> Vec<u8> {
+    let all: Vec<Vec<u8>> = [rd_join(header), [0xc0], [0xc0], [0xc0]]
+    all.truncate(parts)
+    rd_join(all)
+}
+
+/// A Shanghai block with this content.
+priv fn rd_body(transactions: [u8], uncles: [u8], withdrawals: [u8]) -> Vec<u8> {
+    rd_join([rd_join(rd_items(17)), transactions.to_vec(), uncles.to_vec(), withdrawals.to_vec()])
+}
+
+priv fn rd_verdict(raw: [u8], fork: bevm.Fork) -> str {
+    try {
+        let _ = read_block(raw, fork)?
+        "read"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { .. } => "unsupported"
+    }
+}
+
+/// What a Shanghai block says when field `at` of its header is `item`.
+priv fn rd_field(at: u64, item: Vec<u8>) -> str {
+    let items = rd_items(17)
+    items[at] = item.clone()
+    rd_verdict(rd_empty(items, 4), .Shanghai)
+}
+
+priv const RD_BAD: str = "RLP_STRUCTURES_ENCODING"
+priv const RD_SHAPE: str = "INCORRECT_BLOCK_FORMAT"
+
+test "an official Amsterdam block" {
+    let raw = rd_hex(RD_OFFICIAL)
+    let b = read_block(raw, .Amsterdam)?
+    assert b.hash == rd_hash("d6abddbb2bcb8c48931f698adb81d22391fb8ccc50382d4e640e396758e8b1ac")
+    let h = b.header
+    assert h.parent_hash == rd_hash("73a049fe321fd480cbe07fc7a00cb2ee3f4d8c69a31ef125c4a2e974e0b1c18d")
+    assert h.beneficiary == rd_word(rd_hex("95d1be958d22adf294428c13cc71d89ff320bfd3"))
+    assert h.transactions_root == rd_hash("4ceb80c19a80759a4a4f4edc59f05c6a0ef832ba8ece2821bb6d65404ef1376d")
+    assert h.gas_limit == 120000000 && h.gas_used == 0x02cd30 && h.timestamp == 12 && h.number == 1
+    assert h.extra_data.is_empty() && h.base_fee == bevm.Word.of(7) && h.slot_number == .Some(0)
+    assert h.block_access_list_hash == .Some(rd_hash("9b5a50a4e9dc79fcccb5db00f55f3bbd9cae920e51123c58c6e547b932569267"))
+    assert b.uncles == 0 && b.transactions.len() == 1 && b.withdrawals.len() == 1
+    // The hash of a typed transaction covers its type and its list, without the byte string around them.
+    assert rd_word(std.crypto.keccak256(b.transactions[0])) == rd_hash("86193e8a98ea01e9cd0f68823cf88af1d30f1d737276a9eddca93b487701adb1")
+    assert b.withdrawals[0] == Withdrawal { index: 0, validator_index: 0, address: h.beneficiary, amount: 10 }
+    assert b.withdrawal_items == [rd_hex("d880809495d1be958d22adf294428c13cc71d89ff320bfd30a")]
+    // The header starts after three bytes and takes 0x27c and three more.
+    assert header_hash(raw[3..642]) == b.hash
+    assert read_header(raw[3..642])?.state_root == h.state_root
+}
+
+test "each fork has its own header" {
+    let forks: [(bevm.Fork, u64); 6] = [
+        (.Paris, 16), (.Shanghai, 17), (.Cancun, 20), (.Prague, 21), (.Osaka, 21), (.Amsterdam, 23)
+    ]
+    for (fork, size) in forks {
+        let parts: u64 = if fork == .Paris { 3 } else { 4 }
+        for n in 15..25 {
+            let items = rd_items(n)
+            if n == 24 { items.push([24]) }
+            // Field 22 is the hash of the access list. The next test has the names for it.
+            let want = if n == size { "read" } else if n == 22 && size == 21 { "INVALID_BLOCK_HASH" } else { RD_SHAPE }
+            assert rd_verdict(rd_empty(items, parts), fork) == want
+        }
+        // Without a withdrawal list where there must be one, and the reverse.
+        assert rd_verdict(rd_empty(rd_items(size), 7 - parts), fork) == RD_SHAPE
+        assert rd_verdict(rd_empty(rd_items(size), 2), fork) == RD_SHAPE
+    }
+    assert rd_verdict(rd_empty(rd_items(16), 3), .London) == "unsupported"
+}
+
+priv fn rd_same(byte: u8) -> bevm.Word { rd_word(Vec.filled(32, byte)) }
+
+test "a missing or extra field of Amsterdam has the name of the official tests" {
+    // test_fork_transition.py of eip7928 and of eip7843, each with one field that the fork doesn't have or lacks.
+    let no_hash = rd_items(21)
+    no_hash.push([23])
+    assert rd_verdict(rd_empty(no_hash, 4), .Amsterdam) == "INVALID_BAL_HASH"
+    assert rd_verdict(rd_empty(rd_items(22), 4), .Amsterdam) == RD_SHAPE
+    assert rd_verdict(rd_empty(no_hash, 4), .Osaka) == RD_SHAPE
+    assert rd_verdict(rd_empty(rd_items(22), 4), .Osaka) == "INVALID_BLOCK_HASH"
+}
+
+test "every field has its place" {
+    let h = read_block(rd_empty(rd_items(23), 4), .Amsterdam)?.header
+    assert h.parent_hash == rd_same(1) && h.ommers_hash == rd_same(2) && h.beneficiary == rd_word(Vec.filled(20, 3u8))
+    assert h.state_root == rd_same(4) && h.transactions_root == rd_same(5) && h.receipts_root == rd_same(6)
+    assert h.logs_bloom == Vec.filled(256, 7u8) && h.difficulty == bevm.Word.of(0)
+    assert h.number == 8 && h.gas_limit == 0x0900 && h.gas_used == 10 && h.timestamp == std.u64.MAX
+    assert h.extra_data == [0, 12] && h.prevrandao == rd_same(13) && h.nonce == 0x0e0e0e0e0e0e0e0e && h.base_fee == bevm.Word.of(7)
+    assert h.withdrawals_root == .Some(rd_same(17)) && h.blob_gas_used == .Some(0x020000) && h.excess_blob_gas == .Some(19)
+    assert h.parent_beacon_root == .Some(rd_same(20)) && h.requests_hash == .Some(rd_same(21))
+    assert h.block_access_list_hash == .Some(rd_same(22)) && h.slot_number == .Some(23)
+}
+
+test "a header alone tells its fork by its size" {
+    for n in 14..25 {
+        let items = rd_items(n)
+        if n == 24 { items.push([24]) }
+        let raw = rd_join(items)
+        let known = n == 16 || n == 17 || n == 20 || n == 21 || n == 23
+        let got = try { if read_header(raw)?.slot_number is .Some(_) { "slot" } else { "none" } } catch {
+            BlockInvalid { name } => name
+            BlockUnsupported { .. } => "unsupported"
+        }
+        assert got == (if !known { RD_SHAPE } else if n == 23 { "slot" } else { "none" })
+        raw.push(0)
+        assert (try { let _ = read_header(raw)?; "read" } catch {
+            BlockInvalid { name } => name
+            BlockUnsupported { .. } => "unsupported"
+        }) == RD_BAD
+    }
+}
+
+test "fields of a wrong size or kind" {
+    // Every field but the integers and the extra data has one size.
+    for at in [0u64, 1, 2, 3, 4, 5, 6, 13, 14, 16] {
+        let size: u64 = if at == 2 { 20 } else if at == 6 { 256 } else if at == 14 { 8 } else { 32 }
+        assert rd_field(at, rd_fill(9, size)) == "read"
+        assert rd_field(at, rd_fill(9, size - 1)) == RD_BAD
+        assert rd_field(at, rd_fill(9, size + 1)) == RD_BAD
+    }
+    for at in 0..17 { assert rd_field(at, [0xc0]) == RD_BAD }
+    // Extra data may be long here, because its limit is a rule about headers.
+    assert rd_field(12, rd_fill(1, 33)) == "read"
+}
+
+test "integers" {
+    for at in [7u64, 8, 9, 10, 11, 15] {
+        assert rd_field(at, [0x80]) == "read"
+        // Zero as a byte, and a zero in front.
+        assert rd_field(at, [0]) == RD_BAD
+        assert rd_field(at, [0x82, 0, 1]) == RD_BAD
+        // Not minimal RLP.
+        assert rd_field(at, [0x81, 5]) == RD_BAD
+        assert rd_field(at, rd_fill(1, 8)) == "read"
+        // Difficulty and base fee have 256 bits here and any width in EELS. The others have 64 here.
+        let wide = at == 7 || at == 15
+        assert rd_field(at, rd_fill(1, 9)) == (if wide { "read" } else { "unsupported" })
+        assert rd_field(at, rd_fill(1, 32)) == (if wide { "read" } else { "unsupported" })
+        // The time has at most 256 bits in EELS too.
+        assert rd_field(at, rd_fill(1, 33)) == (if at == 11 { RD_BAD } else { "unsupported" })
+    }
+    // Blob gas and the slot number have 64 bits in EELS.
+    for at in [17u64, 18, 22] {
+        let items = rd_items(23)
+        items[at] = rd_fill(1, 8)
+        assert rd_verdict(rd_empty(items, 4), .Amsterdam) == "read"
+        items[at] = rd_fill(1, 9)
+        assert rd_verdict(rd_empty(items, 4), .Amsterdam) == RD_BAD
+    }
+}
+
+test "transactions keep the bytes of the trie" {
+    let b = read_block(rd_body(rd_join([[0xc2, 1, 2], [0x83, 2, 0xc1, 5], [1]]), [0xc0], [0xc0]), .Shanghai)?
+    let want: Vec<Vec<u8>> = [[0xc2, 1, 2], [2, 0xc1, 5], [1]]
+    assert b.transactions == want
+    assert rd_verdict(rd_body([0x80], [0xc0], [0xc0]), .Shanghai) == RD_BAD
+}
+
+/// What a block says with this one typed transaction.
+priv fn rd_typed(tx: Vec<u8>) -> str { rd_verdict(rd_body(rd_join([rd_wrap(0x80, tx)]), [0xc0], [0xc0]), .Shanghai) }
+
+test "a blob transaction with its blobs is refused" {
+    // Type 3, then a list that starts with a list.
+    assert rd_typed([3, 0xc1, 0xc0]) == RD_BAD
+    // Anything else about a transaction is for its decoder.
+    assert rd_typed([3, 0xc1, 1]) == "read"
+    assert rd_typed([2, 0xc1, 0xc0]) == "read"
+    assert rd_typed([3, 0xc0]) == "read"
+    // A chain id of 128, which has two bytes.
+    assert rd_typed([3, 0xc2, 0x81, 0x80]) == "read"
+    assert rd_typed([]) == "read"
+}
+
+test "a legacy transaction in a byte string is refused" {
+    // Without the byte string around it, its bytes, the hash and the roots would be those of the right block.
+    assert rd_typed([0xbf]) == "read"
+    for first in [0xc0u8, 0xf8, 0xfe, 0xff] {
+        assert rd_typed([first]) == "TYPE_NOT_SUPPORTED"
+        for (fork, fields, name) in [(bevm.Fork.Osaka, 21u64, "TYPE_NOT_SUPPORTED"), (.Amsterdam, 23, if first == 0xff { "TYPE_NOT_SUPPORTED" } else { "unsupported" })] {
+            let block = rd_join([rd_join(rd_items(fields)), rd_join([rd_wrap(0x80, [first])]), [0xc0], [0xc0]])
+            assert rd_verdict(block, fork) == name
+        }
+    }
+}
+
+test "uncles are counted" {
+    let uncle = rd_join(rd_items(16))
+    assert read_block(rd_body([0xc0], rd_join([uncle.clone(), uncle.clone()]), [0xc0]), .Shanghai)?.uncles == 2
+    assert rd_verdict(rd_body([0xc0], [0x80], [0xc0]), .Shanghai) == RD_BAD
+}
+
+/// What a block says with this one withdrawal.
+priv fn rd_paid(items: Vec<Vec<u8>>) -> str { rd_verdict(rd_body([0xc0], [0xc0], rd_join([rd_join(items)])), .Shanghai) }
+
+test "withdrawals" {
+    let to = rd_fill(5, 20)
+    let max = rd_fill(0xff, 8)
+    let first = rd_join([[1], [2], to.clone(), [0x80]])
+    let second = rd_join([[3], max.clone(), to.clone(), max.clone()])
+    let b = read_block(rd_body([0xc0], [0xc0], rd_join([first.clone(), second.clone()])), .Shanghai)?
+    let address = rd_word(Vec.filled(20, 5u8))
+    assert b.withdrawals == [
+        Withdrawal { index: 1, validator_index: 2, address, amount: 0 }
+        Withdrawal { index: 3, validator_index: std.u64.MAX, address, amount: std.u64.MAX }
+    ]
+    assert b.withdrawal_items == [first, second]
+    assert rd_paid([[1], [2], to.clone()]) == RD_BAD
+    assert rd_paid([[1], [2], to.clone(), [3], [4]]) == RD_BAD
+    assert rd_paid([[1], [0], to.clone(), [3]]) == RD_BAD
+    assert rd_paid([[1], [2], to.clone(), rd_fill(1, 9)]) == RD_BAD
+    assert rd_paid([rd_fill(1, 9), [2], to.clone(), [3]]) == RD_BAD
+    assert rd_paid([[1], rd_fill(1, 9), to.clone(), [3]]) == RD_BAD
+    assert rd_paid([[1], [2], rd_fill(5, 19), [3]]) == RD_BAD
+    assert rd_verdict(rd_body([0xc0], [0xc0], [0xc1, 1]), .Shanghai) == RD_BAD
+}
+
+test "the size limit starts with Osaka" {
+    // 10 MiB less 2 MiB, and one byte more. The size comes before the content, which is no block here.
+    let raw = Vec.filled(8388609, 0u8)
+    assert rd_verdict(raw, .Osaka) == "RLP_BLOCK_LIMIT_EXCEEDED"
+    assert rd_verdict(raw, .Prague) == RD_BAD
+    assert rd_verdict(raw[1..], .Osaka) == RD_BAD
+}
+
+test "cut and longer bytes never crash" {
+    let raw = rd_hex(RD_OFFICIAL)
+    for n in 0..raw.len() { assert rd_verdict(raw[0..n], .Amsterdam) == RD_BAD }
+    raw.push(0x80)
+    assert rd_verdict(raw, .Amsterdam) == RD_BAD
+}
+
+/// Where the reader decides something: the bytes in front of each item of the official block, and its first own byte. It only
+/// copies the others.
+priv fn rd_places(raw: [u8]) -> Vec<u64> fails { eth_tx.rlp.Fault } {
+    let places: Vec<u64> = []
+    let at: u64 = 0
+    while at < raw.len() {
+        let item = eth_tx.rlp.next(raw, at, raw.len())?
+        for place in at..item.start { places.push(place) }
+        if !item.list && item.len() > 0 { places.push(item.start) }
+        at = if item.list { item.start } else { item.end }
+    }
+    places
+}
+
+/// Put each value at each of these places. A trap would end the test.
+priv fn rd_spoil(values: [u8]) fails { eth_tx.rlp.Fault } {
+    let raw = rd_hex(RD_OFFICIAL)
+    for at in rd_places(raw)? {
+        for value in values {
+            let old = raw[at]
+            raw[at] = value
+            let said = rd_verdict(raw, .Amsterdam)
+            assert said == "read" || said == "unsupported" || said == RD_BAD || said == RD_SHAPE || said == "INVALID_BAL_HASH"
+                || said == "TYPE_NOT_SUPPORTED"
+            raw[at] = old
+        }
+    }
+}
+
+// In parts, because the interpreter gives each test 64 MiB.
+test "small bytes never crash" { rd_spoil([0, 1, 0x7f])? }
+test "bytes that start a string never crash" { rd_spoil([0x80, 0x81, 0xb7])? }
+test "bytes that start a long string never crash" { rd_spoil([0xb8, 0xbf, 0xc0])? }
+test "bytes that start a list never crash" { rd_spoil([0xc1, 0xf7, 0xf8, 0xff])? }
+test "the places to spoil" { assert rd_places(rd_hex(RD_OFFICIAL))?.len() == 59 }

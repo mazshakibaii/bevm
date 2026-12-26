@@ -1,0 +1,127 @@
+namespace bevm_block
+
+priv fn rt_hex(text: str) -> bevm.Word {
+    let bytes = std.enc.hex_decode_vec(text) ?? []
+    let padded: [u8; 32] = [0; 32]
+    for i in 0..bytes.len() { padded[32 - bytes.len() + i] = bytes[i] }
+    rt_word(padded)
+}
+
+priv fn rt_text(w: bevm.Word) -> str { std.enc.hex_str(rt_bytes(w)) }
+
+priv fn rt_account(nonce: u64, balance: u64, code: str) -> Option<bevm.Account> {
+    .Some(bevm.Account { nonce, balance: bevm.Word.of(balance), code: std.enc.hex_decode_vec(code) ?? [] })
+}
+
+/// A contract with two slots and an account with 1 wei.
+priv fn rt_state() -> bevm.State {
+    let s = bevm.State.new(true)
+    s.load_account(bevm.Word.of(0xbb), rt_account(0, 1, ""))
+    s.load_account(bevm.Word.of(0xaa), rt_account(1, 256, "6001"))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(256) }, bevm.Word.of(1))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(2) }, bevm.Word.of(128))
+    s
+}
+
+// From adapters/state/roots.py, which uses the pinned Python trie.
+priv const RT_STATE_ROOT: str = "b824695dac4b8ff77eb6604a85ff50d9edc1ff7ceb5e232ff17a57de528a664d"
+
+priv const RT_EMPTY_ROOT: str = "56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
+
+test "the state root covers accounts, code and storage" {
+    assert rt_text(state_root(rt_state())?) == RT_STATE_ROOT
+    assert rt_text(state_root(bevm.State.new(true))?) == RT_EMPTY_ROOT
+}
+
+test "the state root takes what a slot and an account hold now" {
+    let s = rt_state()
+    s.load_account(bevm.Word.of(0xbb), rt_account(0, 7, ""))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(2) }, bevm.Word.of(5))
+    s.set_account(bevm.Word.of(0xbb), rt_account(0, 1, ""))?
+    s.set_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(2) }, bevm.Word.of(128))?
+    assert rt_text(state_root(s)?) == RT_STATE_ROOT
+}
+
+test "absent and empty accounts and zero slots leave no trace in the state root" {
+    let s = rt_state()
+    s.load_account(bevm.Word.of(1), .None)
+    s.load_account(bevm.Word.of(2), rt_account(0, 0, ""))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(1), slot: bevm.Word.of(1) }, bevm.Word.of(0))
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(3) }, bevm.Word.of(0))
+    let gone = bevm.StorageKey { address: bevm.Word.of(3), slot: bevm.Word.of(1) }
+    s.load_account(gone.address, rt_account(1, 0, "00"))
+    s.load_slot(gone, bevm.Word.of(5))
+    assert rt_text(state_root(s)?) != RT_STATE_ROOT
+    // What SELFDESTRUCT leaves.
+    s.set_slot(gone, bevm.Word.of(0))?
+    s.set_account(gone.address, .None)?
+    assert rt_text(state_root(s)?) == RT_STATE_ROOT
+}
+
+test "a state that may lack an account or a slot has no root" {
+    let s = rt_state()
+    s.complete = false
+    assert (try state_root(s)) == .Err(BlockUnsupported { reason: "state root of a state that is not complete" })
+}
+
+test "storage without an account has no root" {
+    let s = rt_state()
+    s.load_slot(bevm.StorageKey { address: bevm.Word.of(9), slot: bevm.Word.of(1) }, bevm.Word.of(5))
+    assert (try state_root(s)) == .Err(BlockUnsupported { reason: "storage without an account" })
+    s.load_account(bevm.Word.of(9), rt_account(0, 0, ""))
+    assert (try state_root(s)) == .Err(BlockUnsupported { reason: "storage without an account" })
+}
+
+// The block of test_multiple_withdrawals_same_address in tests/shanghai/eip4895_withdrawals. Its indexes cross 128, where the key
+// gets a second byte.
+test "160 withdrawals have the root of their header" {
+    let items: Vec<Vec<u8>> = []
+    for i in 0..160 {
+        let address = if i % 10 == 9 { rt_hex("ffffffffffffffffffffffffffffffffffffffff") } else { bevm.Word.of(i % 10 + 1) }
+        let payload: Vec<u8> = []
+        for _ in 0..2 { rt_push_word(mut payload, bevm.Word.of(i)) }
+        eth_trie.rlp.push_bytes(mut payload, rt_bytes(address)[12..])
+        rt_push_word(mut payload, bevm.Word.of(1))
+        items.push(eth_trie.rlp.list(payload))
+    }
+    assert rt_text(list_root(items)?) == "cb6a2cd4b0144a2905ba1404698773590e0242ba6302920c86e5174a977850f4"
+    assert rt_text(list_root([])?) == RT_EMPTY_ROOT
+}
+
+/// ETH that moves on Amsterdam (EIP-7708).
+priv fn rt_transfer(from: str, to: str, amount: u64) -> bevm.Receipt {
+    let topics: Vec<bevm.Word> = [rt_hex("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"), rt_hex(from), rt_hex(to)]
+    let log = bevm.Log { address: rt_hex("fffffffffffffffffffffffffffffffffffffffe"), topics, data: rt_bytes(bevm.Word.of(amount)) }
+    bevm.Receipt { success: true, gas_used: 0, output: [], logs: [move log] }
+}
+
+// The block of test_bal_selfdestruct_to_7702_delegation in tests/amsterdam/eip7928_block_level_access_lists.
+test "a typed and a legacy receipt with logs have the root and the bloom of their header" {
+    let receipts = [
+        rt_transfer("f6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ff", "c0f6dc9e5836f54caadbf59cc69346c508e1992b", 10)
+        rt_transfer("4920faa10f43ff2cf166d3fc24376ecbe6201833", "d66f224cbd2fabb21b17bb53c56118f32f62ebd6", 100)
+    ]
+    let items = [encode_receipt(4, 0x3ea5e, receipts[0]), encode_receipt(0, 0x45006, receipts[1])]
+    assert rt_text(list_root(items)?) == "4503f5bc1838e27fa1a2edaaefcfff3fe145a130bff471c58953f79f1b1969f3"
+    assert std.enc.hex_str(logs_bloom(receipts)) == "00000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000010000000000000000000000000000000000000000000000000002000000800000000000000001120000000000010100000000100000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000008000000000000000000000000000000000000000000400000000200040000000000000000000000000200000000000000000000000000"
+}
+
+// The block of test_tx_gas_allowance_after_larger_tx in tests/frontier/validation, on Cancun.
+test "a failed and a successful receipt have the root of their header" {
+    let failed = bevm.Receipt { success: false, gas_used: 60000, output: [], logs: [] }
+    let passed = bevm.Receipt { success: true, gas_used: 21000, output: [], logs: [] }
+    let items = [encode_receipt(0, 60000, failed), encode_receipt(0, 81000, passed)]
+    assert rt_text(list_root(items)?) == "2213e6b054fe05c051145fdd872ec0ed35b4ed0fb36e968ad1eb12f437797f27"
+    assert logs_bloom([]) == Vec.filled(256, 0u8)
+}
+
+// The block of test_valid_multi_type_requests in tests/prague/eip7685_general_purpose_el_requests, on Osaka.
+test "requests have the hash of their header" {
+    let requests = [
+        std.enc.hex_decode_vec("018d1da8ef59f123833263c78e6dc4a1c91f97a0780000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000")?
+        std.enc.hex_decode_vec("02275eab98c51a8075277df33be3fcf5b3105c3756000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005")?
+    ]
+    assert rt_text(requests_hash(requests)) == "cdfdf6c6a2c267ad4477568be957b9622f365e7cb0217ed1651a2ffcc6ea6f17"
+    // SHA-256 of nothing.
+    assert rt_text(requests_hash([])) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

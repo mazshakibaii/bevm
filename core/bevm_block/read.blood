@@ -1,0 +1,259 @@
+/// The bytes of a block, and of a header alone. Only their form is checked here, never a rule about their values.
+namespace bevm_block
+
+/// EIP-7934: 10 MiB less 2 MiB for the beacon block around it.
+priv const RD_LIMIT: u64 = 8388608
+
+/// EIP-4895. `amount` is in Gwei.
+@derive(Copy, Eq, Show)
+pub struct Withdrawal {
+    pub index: u64
+    pub validator_index: u64
+    pub address: bevm.Word
+    pub amount: u64
+}
+
+pub struct Block {
+    /// The hash of the header, which is also the hash of the block.
+    pub hash: bevm.Word
+    pub header: Header
+    /// Each as it goes into the trie, and as `eth_tx` reads it. Nothing here has checked what is inside, except that no blob
+    /// transaction carries its blobs.
+    pub transactions: Vec<Vec<u8>>
+    /// How many there are. Their content is not checked, because a block since Paris may have none.
+    pub uncles: u64
+    /// Empty before Shanghai.
+    pub withdrawals: Vec<Withdrawal>
+    /// The RLP of each of `withdrawals`, as it goes into the trie.
+    pub withdrawal_items: Vec<Vec<u8>>
+}
+
+/// What is left of one list.
+@derive(Copy)
+priv struct RdWalk {
+    at: u64
+    end: u64
+}
+
+priv fn RdWalk.is_done(w: RdWalk) -> bool { w.at == w.end }
+
+priv fn rd_bad() fails { BlockInvalid } { fail BlockInvalid { name: "RLP_STRUCTURES_ENCODING" } }
+
+/// The next item, which must be there.
+priv fn RdWalk.take(mut w: RdWalk, raw: [u8]) -> eth_tx.rlp.Item fails { BlockInvalid } {
+    let item = try { eth_tx.rlp.next(raw, w.at, w.end)? } catch {
+        _ => fail BlockInvalid { name: "RLP_STRUCTURES_ENCODING" }
+    }
+    w.at = item.end
+    item
+}
+
+priv fn RdWalk.list(mut w: RdWalk, raw: [u8]) -> RdWalk fails { BlockInvalid } {
+    let item = w.take(raw)?
+    if !item.list { rd_bad()? }
+    RdWalk { at: item.start, end: item.end }
+}
+
+/// The items that are left.
+priv fn RdWalk.count(w: RdWalk, raw: [u8]) -> u64 fails { BlockInvalid } {
+    let rest = w
+    let n: u64 = 0
+    while !rest.is_done() {
+        let _ = rest.take(raw)?
+        n += 1
+    }
+    n
+}
+
+/// A byte string of any size.
+priv fn RdWalk.bytes(mut w: RdWalk, raw: [u8]) -> Vec<u8> fails { BlockInvalid } {
+    let item = w.take(raw)?
+    if item.list { rd_bad()? }
+    raw[item.start..item.end].to_vec()
+}
+
+/// A byte string of `size` bytes.
+priv fn RdWalk.exact(mut w: RdWalk, raw: [u8], size: u64) -> Vec<u8> fails { BlockInvalid } {
+    let out = w.bytes(raw)?
+    if out.len() != size { rd_bad()? }
+    out
+}
+
+priv fn RdWalk.hash(mut w: RdWalk, raw: [u8]) -> bevm.Word fails { BlockInvalid } { rd_word(w.exact(raw, 32)?) }
+
+/// An integer. EELS takes up to `valid` bytes and this package can hold `held`.
+priv fn RdWalk.int(mut w: RdWalk, raw: [u8], valid: u64, held: u64) -> bevm.Word fails { BlockInvalid, BlockUnsupported } {
+    let out = w.bytes(raw)?
+    if out.len() > valid || !out.is_empty() && out[0] == 0 { rd_bad()? }
+    if out.len() > held { fail BlockUnsupported { reason: "a header field over ${8 * held} bits" } }
+    rd_word(out)
+}
+
+/// The number in at most 32 big-endian bytes.
+priv fn rd_word(bytes: [u8]) -> bevm.Word {
+    let w = bevm.Word.of(0)
+    for byte in bytes {
+        w = bevm.Word { a: w.a << 8 | w.b >> 56, b: w.b << 8 | w.c >> 56, c: w.c << 8 | w.d >> 56, d: w.d << 8 | byte.to_u64() }
+    }
+    w
+}
+
+/// How many fields the header of a fork has.
+priv fn rd_size(fork: bevm.Fork) -> u64 {
+    if fork >= .Amsterdam {
+        23
+    } else if fork >= .Prague {
+        21
+    } else if fork >= .Cancun {
+        20
+    } else if fork >= .Shanghai {
+        17
+    } else {
+        16
+    }
+}
+
+/// Why a header of `n` fields is refused by a fork with `size` of them. EELS has one reason, but the official tests name a
+/// missing or extra hash of the access list after its field.
+priv fn rd_misfit(raw: [u8], w: RdWalk, n: u64, size: u64) -> str fails { BlockInvalid } {
+    if n == 22 && size >= 21 {
+        let rest = w
+        for _ in 0..21 { let _ = rest.take(raw)? }
+        let is_hash = (rest.take(raw)?).len() == 32
+        if size == 23 && !is_hash { return "INVALID_BAL_HASH" }
+        if size == 21 && is_hash { return "INVALID_BLOCK_HASH" }
+    }
+    "INCORRECT_BLOCK_FORMAT"
+}
+
+/// The fields in `w`, of which there are as many as some fork has.
+priv fn rd_header(raw: [u8], w: RdWalk, size: u64) -> Header fails { BlockInvalid, BlockUnsupported } {
+    let any = std.u64.MAX
+    let rest = w
+    let h = Header {
+        parent_hash: rest.hash(raw)?
+        ommers_hash: rest.hash(raw)?
+        beneficiary: rd_word(rest.exact(raw, 20)?)
+        state_root: rest.hash(raw)?
+        transactions_root: rest.hash(raw)?
+        receipts_root: rest.hash(raw)?
+        logs_bloom: rest.exact(raw, 256)?
+        difficulty: rest.int(raw, any, 32)?
+        number: rest.int(raw, any, 8)?.d
+        gas_limit: rest.int(raw, any, 8)?.d
+        gas_used: rest.int(raw, any, 8)?.d
+        timestamp: rest.int(raw, 32, 8)?.d
+        extra_data: rest.bytes(raw)?
+        prevrandao: rest.hash(raw)?
+        nonce: rd_word(rest.exact(raw, 8)?).d
+        base_fee: rest.int(raw, any, 32)?
+    }
+    if size >= 17 { h.withdrawals_root = .Some(rest.hash(raw)?) }
+    if size >= 20 {
+        h.blob_gas_used = .Some(rest.int(raw, 8, 8)?.d)
+        h.excess_blob_gas = .Some(rest.int(raw, 8, 8)?.d)
+        h.parent_beacon_root = .Some(rest.hash(raw)?)
+    }
+    if size >= 21 { h.requests_hash = .Some(rest.hash(raw)?) }
+    if size >= 23 {
+        h.block_access_list_hash = .Some(rest.hash(raw)?)
+        h.slot_number = .Some(rest.int(raw, 8, 8)?.d)
+    }
+    h
+}
+
+/// Whether this is a blob transaction in the form of the network, with its blobs. That form starts with a list.
+priv fn rd_has_blobs(tx: [u8]) -> bool {
+    if tx.is_empty() || tx[0] != 3 { return false }
+    // A list that is broken in another way is for `eth_tx` to name.
+    let list = eth_tx.rlp.next(tx, 1, tx.len()) catch {
+        eth_tx.rlp.Fault.Eof | eth_tx.rlp.Fault.SizeLeadingZeros | eth_tx.rlp.Fault.NonMinimal => return false
+    }
+    list.list && list.len() > 0 && tx[list.start] >= 0xc0
+}
+
+priv fn rd_withdrawal(raw: [u8], w: RdWalk) -> Withdrawal fails { BlockInvalid, BlockUnsupported } {
+    let rest = w
+    if rest.count(raw)? != 4 { rd_bad()? }
+    Withdrawal {
+        index: rest.int(raw, 8, 8)?.d
+        validator_index: rest.int(raw, 8, 8)?.d
+        address: rd_word(rest.exact(raw, 20)?)
+        amount: rest.int(raw, 8, 8)?.d
+    }
+}
+
+/// The hash of a block, from the RLP of its header.
+pub fn header_hash(raw: [u8]) -> bevm.Word { rd_word(std.crypto.keccak256(raw)) }
+
+/// Read a header alone, such as that of a parent. Its number of fields tells its fork, so a parent from the fork before needs
+/// no other call.
+pub fn read_header(raw: [u8]) -> Header fails { BlockInvalid, BlockUnsupported } {
+    let outer = RdWalk { at: 0, end: raw.len() }
+    let fields = outer.list(raw)?
+    if !outer.is_done() { rd_bad()? }
+    let size = fields.count(raw)?
+    match size {
+        16 | 17 | 20 | 21 | 23 => rd_header(raw, fields, size)?
+        _ => fail BlockInvalid { name: "INCORRECT_BLOCK_FORMAT" }
+    }
+}
+
+/// Read a block of `fork` from its RLP. It is refused as
+///
+/// - `RLP_BLOCK_LIMIT_EXCEEDED` if it is over the limit of EIP-7934, from Osaka on
+/// - `INCORRECT_BLOCK_FORMAT` if the block or its header has a part too few or too many for the fork
+/// - `INVALID_BAL_HASH` or `INVALID_BLOCK_HASH` if that part is Amsterdam's hash of the access list, missing or extra
+/// - `TYPE_NOT_SUPPORTED` if a legacy transaction is inside a byte string, as only a typed one may be
+/// - `RLP_STRUCTURES_ENCODING` if anything else is malformed
+///
+/// On Amsterdam a legacy transaction in a byte string is unsupported, because EELS accepts it there and Geth 1.17.12 does not.
+/// Each transaction is copied, so a block of many tiny ones can take over 60 times its size in memory. Before Osaka no rule limits the
+/// size, so the caller must.
+///
+/// A number, gas or time over 64 bits, or a difficulty or base fee over 256, is unsupported. EELS can read those.
+pub fn read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, BlockUnsupported } {
+    if fork < .Paris { fail BlockUnsupported { reason: "a block before Paris" } }
+    if fork >= .Osaka && raw.len() > RD_LIMIT { fail BlockInvalid { name: "RLP_BLOCK_LIMIT_EXCEEDED" } }
+    let outer = RdWalk { at: 0, end: raw.len() }
+    let parts = outer.list(raw)?
+    if !outer.is_done() { rd_bad()? }
+    if parts.count(raw)? != (if fork >= .Shanghai { 4 } else { 3 }) { fail BlockInvalid { name: "INCORRECT_BLOCK_FORMAT" } }
+
+    let from = parts.at
+    let fields = parts.list(raw)?
+    let hash = header_hash(raw[from..parts.at])
+    let size = rd_size(fork)
+    let n = fields.count(raw)?
+    if n != size { fail BlockInvalid { name: rd_misfit(raw, fields, n, size)? } }
+    let header = rd_header(raw, fields, size)?
+
+    let transactions: Vec<Vec<u8>> = []
+    let rows = parts.list(raw)?
+    while !rows.is_done() {
+        let at = rows.at
+        let item = rows.take(raw)?
+        // A legacy transaction is a list and keeps its length. A typed one is the content of a byte string.
+        let tx = raw[(if item.list { at } else { item.start })..item.end]
+        // A caller can't see how it came, because the bytes, the hash and the roots are the same as in the right form.
+        if !item.list && !tx.is_empty() && tx[0] >= 0xc0 {
+            if fork < .Amsterdam || tx[0] == 0xff { fail BlockInvalid { name: "TYPE_NOT_SUPPORTED" } }
+            fail BlockUnsupported { reason: "a legacy transaction in a byte string" }
+        }
+        if rd_has_blobs(tx) { rd_bad()? }
+        transactions.push(tx.to_vec())
+    }
+    let uncles = (parts.list(raw)?).count(raw)?
+
+    let withdrawals: Vec<Withdrawal> = []
+    let withdrawal_items: Vec<Vec<u8>> = []
+    if fork >= .Shanghai {
+        let rows = parts.list(raw)?
+        while !rows.is_done() {
+            let at = rows.at
+            withdrawals.push(rd_withdrawal(raw, rows.list(raw)?)?)
+            withdrawal_items.push(raw[at..rows.at].to_vec())
+        }
+    }
+    Block { hash, header, transactions, uncles, withdrawals, withdrawal_items }
+}

@@ -1,6 +1,6 @@
 /// JSONL commitments: `{id, post, logs}` in, `{id, stateRoot, logsHash}` out, one row per line.
 /// A refused line gives `{id, status: "error", reason}` and exit status 1 after the last row.
-namespace eth_trie.cli
+namespace eth_trie_cli.cli
 
 priv fn commit(line: str) -> str fails { eth_trie.Refused, std.json.Bad } {
     let docs = std.json.Cursor.new(line)
