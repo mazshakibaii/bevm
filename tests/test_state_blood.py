@@ -149,6 +149,14 @@ class Driver(unittest.TestCase):
                          ["TransactionException.RLP_ERROR_EOF", "ENGINE_B", "gap"])
         self.assertEqual([r["id"] for r in self.sent()], ["b", "d", "e"])
 
+    def test_amsterdam_reaches_the_engine_whole_and_other_forks_never_do(self):
+        tx, env = VECTORS["dynamic fee"]["txbytes"], {**ENV, "slotNumber": "0x07"}
+        done, rows = self.drive([case("a", tx), case("b", tx, fork="Amsterdam", env=env), case("c", tx, fork="Prague"), case("d", tx, fork="BPO2")])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([(r["id"], r["status"]) for r in rows], [("a", "invalid"), ("b", "invalid"), ("c", "unsupported"), ("d", "unsupported")])
+        self.assertEqual([(r["id"], r["fork"], r["env"], r["tx"]) for r in self.sent()],
+                         [("a", "Osaka", ENV, WANT["dynamic fee"]), ("b", "Amsterdam", env, WANT["dynamic fee"])])
+
     def test_bad_signature_is_an_ethereum_rejection(self):
         # EIP-155 allows v = 37 or 38 on chain 1. Here v = 39, chain 2, in both the bytes and the decoded fields.
         vector = VECTORS["legacy EIP-155 call data"]

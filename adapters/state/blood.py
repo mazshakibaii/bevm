@@ -118,11 +118,11 @@ def prepare(case, decoded):
 
 def run(args):
     cases = read_cases(sys.stdin.buffer.read().decode())
-    replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not Osaka"} for c in cases}
-    # The decoder applies Osaka rules, so another fork must not reach it.
-    osaka = [c for c in cases if c["fork"] == "Osaka"]
+    replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not Osaka or Amsterdam"} for c in cases}
+    # The decoder's rules are the same on these two forks. Another one must not reach it.
+    known = [c for c in cases if c["fork"] in ("Osaka", "Amsterdam")]
     requests = []
-    for case, decoded in zip(osaka, decode(args.decoder, osaka, args.timeout), strict=True):
+    for case, decoded in zip(known, decode(args.decoder, known, args.timeout), strict=True):
         reply, request = prepare(case, decoded)
         replies[case["id"]] = reply
         if request:
