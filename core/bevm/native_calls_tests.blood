@@ -171,22 +171,11 @@ test "an outer revert undoes the value a precompile received" {
     assert cl_balance(s, 0xbb) == 3 && s.account(Word.of(4))?.is_none()
 }
 
-test "Prague has no native precompiles" {
-    let s = State.new(true)
-    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(5), is_static: false }
-    let native = nc_answer(4, 65535, nc_word(42), .Halted)
-    let done = execute_calls_with(Frame.new(100000), .Prague, nc_identity(0xf1), ctx, env_at(10, []), mut native, mut s)
-    assert done.halt == Halt.Unsupported { op: 0xf1 }
-    assert native.pending.is_none()
-    // The refusal comes before the 25000 for a new account, which this frame cannot pay.
-    let poor = execute_calls_with(Frame.new(20000), .Prague, nc_pay(1), ctx, env_at(10, []), mut native, mut s)
-    assert poor.halt == Halt.Unsupported { op: 0xf1 }
-}
-
 test "a request over a limit or an impossible answer is not asked for" {
     provide { NativeBackend.Absent } {
         let native = Native.with_answers([])
         assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 16777217, input: [] }).is_none()
+        assert native_call(mut native, .Amsterdam, NativeRequest { address: Word.of(4), gas: 16777217, input: [] }).is_none()
         let long: Vec<u8> = []
         long.resize_u8(4194305, 0)
         assert native_call(mut native, .Osaka, NativeRequest { address: Word.of(4), gas: 0, input: move long }).is_none()

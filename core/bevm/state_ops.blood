@@ -29,7 +29,7 @@ priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: Stat
         ext_code_copy(mut f, fork, op, mut s)?
     } else if op == 0x31 || op == 0x3b || op == 0x3f {
         let address = pop_address(mut f)?
-        charge_account(mut f, fork, address, mut s)?
+        charge_account(mut f, fork, op, address, mut s)?
         if op == 0x3b { charge_code_read(mut f, fork)? }
         push(mut f, account_word(mut s, op, address)?)?
     } else if op == 0x47 {
@@ -37,10 +37,18 @@ priv fn state_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: Stat
         push(mut f, account_word(mut s, op, ctx.address)?)?
     } else if op == 0x54 {
         let key = StorageKey { address: ctx.address, slot: pop(mut f)? }
-        charge(mut f, if s.warm_slot(key) { COLD_SLOT_GAS } else { WARM_GAS })?
+        let price = if fork < .Berlin {
+            older_access_gas(fork, op)
+        } else if s.warm_slot(key) {
+            COLD_SLOT_GAS
+        } else {
+            WARM_GAS
+        }
+        charge(mut f, price)?
         let slot = known_slot(mut s, key) catch { Missing {} => fail Halt.Unsupported { op } }
         push(mut f, slot.current)?
     } else if op == 0x55 {
+        if fork < .London { return older_store(mut f, fork, op, ctx.address, mut s)? }
         store(mut f, fork, op, ctx.address, mut s)?
     } else if op == 0x5c {
         charge(mut f, WARM_GAS)?
@@ -61,8 +69,9 @@ priv fn pop_address(mut f: Frame) -> Word fails { Halt } {
     Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
 }
 
-/// EIP-2929 account access.
-priv fn charge_account(mut f: Frame, fork: Fork, address: Word, mut s: State) fails { Halt } {
+/// EIP-2929 account access by `op`.
+priv fn charge_account(mut f: Frame, fork: Fork, op: u8, address: Word, mut s: State) fails { Halt } {
+    if fork < .Berlin { return charge(mut f, older_access_gas(fork, op))? }
     charge(mut f, if s.warm_account(address) { cold_account_gas(fork) } else { WARM_GAS })?
 }
 
@@ -99,7 +108,7 @@ priv fn ext_code_copy(mut f: Frame, fork: Fork, op: u8, mut s: State) needs { St
     let target = pop(mut f)?
     let source = pop(mut f)?
     let size = pop(mut f)?
-    charge_account(mut f, fork, address, mut s)?
+    charge_account(mut f, fork, op, address, mut s)?
     charge_code_read(mut f, fork)?
     charge_words(mut f, 3, size)?
     let at = expand(mut f, op, target, size)?

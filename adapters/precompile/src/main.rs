@@ -1,4 +1,4 @@
-//! JSONL backend over the pinned REVM precompiles, Osaka table only. See README.md for the protocol.
+//! JSONL backend over the pinned REVM precompiles. Only MODEXP before Osaka is not from the Osaka table. See README.md for the protocol.
 //! No EVM runs here: one request names an address, gas and input, one reply gives the precompile's result.
 use revm_precompile::{
     PrecompileResult, PrecompileStatus, Precompiles,
@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use std::{io::{self, BufRead, Read, Write}, panic, process::ExitCode};
 
 const MAX_INPUT: usize = 4 << 20;
-const MAX_GAS: u64 = 16_777_216; // EIP-7825 transaction gas cap
+// The engine priced the call by an older fork and wants the result, without Osaka's limit on the lengths of MODEXP.
+const UNPRICED: u64 = u64::MAX;
 const MAX_LINE: usize = (8 << 20) + 4096; // without the newline
 
 #[derive(Deserialize)]
@@ -60,10 +61,11 @@ fn guarded(run: impl FnOnce() -> PrecompileResult + panic::UnwindSafe, gas: u64)
 }
 
 fn answer(request: &Request) -> Value {
-    let Some(precompile) = Precompiles::osaka().get(&request.address) else {
+    let modexp = Address::with_last_byte(5);
+    let table = if request.gas == UNPRICED && request.address == modexp { Precompiles::berlin() } else { Precompiles::osaka() };
+    let Some(precompile) = table.get(&request.address) else {
         return failed("unsupported", "not an Osaka precompile");
     };
-    if request.gas > MAX_GAS { return failed("unsupported", "gas over 16777216"); }
     if request.input.len() > MAX_INPUT { return failed("unsupported", "input over 4 MiB"); }
     guarded(|| precompile.execute(&request.input, request.gas, 0), request.gas)
 }

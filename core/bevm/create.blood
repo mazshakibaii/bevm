@@ -43,7 +43,7 @@ priv fn push_address(mut out: Vec<u8>, address: Word) {
     for i in 12..32 { out.push(bytes[i]) }
 }
 
-/// Opens the checkpoint of a creation, and in it the account with nonce 1 and `value` from `from`.
+/// Opens the checkpoint of a creation, and in it the account with nonce 1, or 0 before EIP-161, and `value` from `from`.
 ///
 /// `.None` is a collision and changes nothing. A halt also changes nothing, and is only ever `Unsupported { op }`.
 /// The caller has checked the balance and depth, raised the creator's nonce and warmed `address`.
@@ -75,7 +75,7 @@ priv fn creation_collides(op: u8, address: Word, mut s: State) -> bool needs { S
 
 priv fn creation_account(fork: Fork, op: u8, from: Word, address: Word, value: Word, mut s: State) fails { Halt } {
     mark_created(mut s, address)
-    let next = Account { nonce: 1, balance: balance_at(s, address, op)?, code: [] }
+    let next = Account { nonce: if fork < .SpuriousDragon { 0 } else { 1 }, balance: balance_at(s, address, op)?, code: [] }
     s.set_account(address, .Some(move next)) catch { Missing {} => fail Halt.Unsupported { op } }
     if value != Word.of(0) { transfer(fork, from, address, value, op, mut s)? }
 }
@@ -89,8 +89,8 @@ priv fn creation_finish(fork: Fork, address: Word, mark: Checkpoint, move done: 
         return done
     }
     let size = done.output.len()
-    // The prefix comes before the gas.
-    if size > 0 && done.output[0] == 0xef { return creation_fail(mark, .InvalidOpcode, done.state_gas, mut s) }
+    // EIP-3541. The prefix comes before the gas.
+    if size > 0 && done.output[0] == 0xef && fork >= .London { return creation_fail(mark, .InvalidOpcode, done.state_gas, mut s) }
     creation_deposit(fork, size, mut done) catch {
         halt => return creation_fail(mark, halt, done.state_gas, mut s)
     }
@@ -101,6 +101,7 @@ priv fn creation_finish(fork: Fork, address: Word, mark: Checkpoint, move done: 
 
 /// Pay for `size` bytes of new code. Under EIP-8037 the ordinary gas is only for hashing them.
 priv fn creation_deposit(fork: Fork, size: u64, mut done: Outcome) fails { Halt } {
+    if fork < .SpuriousDragon { return older_deposit(fork, mut done)? }
     let split = fork == .Amsterdam
     let price = if split { HASH_WORD_GAS * ((size + 31) / 32) } else { 200 * size }
     if size > (if split { AMSTERDAM_CODE_SIZE } else { MAX_CODE_SIZE }) || done.gas_left < price { fail Halt.OutOfGas }

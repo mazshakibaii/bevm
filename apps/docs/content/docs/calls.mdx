@@ -70,14 +70,14 @@ A precompile runs only if it is the called address. Delegating to one gives empt
 - Deposited code costs 200 gas a byte, holds at most 24,576 bytes and may not start with `0xef`. On Amsterdam it costs 1,530 state gas a byte and 6 gas for each word, and holds at most 65,536 bytes.
 - A collision with an existing account spends all the gas given to the creation.
 
-`SELFDESTRUCT` follows EIP-6780. Only an account created in the same transaction is recorded in `State.destroyed` and deleted at the end. <Src path="core/bevm/selfdestruct.blood">`selfdestruct.blood`</Src> has the rule.
+Since Cancun, `SELFDESTRUCT` follows EIP-6780. Only an account created in the same transaction is recorded in `State.destroyed` and deleted at the end. Before Cancun, that happens to every account that runs it. <Src path="core/bevm/selfdestruct.blood">`selfdestruct.blood`</Src> has the rule.
 
 ## Limits
 
 | Limit | Value | Kind |
 |---|---|---|
 | `CALL_DEPTH_LIMIT` | 1,024. The root has depth 0 | EVM rule from EIP-150. A deeper call fails and pushes 0 |
-| `CALL_HELD_LIMIT` | 256 MiB across suspended frames | Engine limit. Gives `Unsupported` |
+| `CALL_HELD_LIMIT` | 256 MiB across suspended frames, or 2 GiB before Osaka | Engine limit. Gives `Unsupported` |
 
 Suspended frames are charged for their memory, call data, return data and twice their code. The running frame is not counted.
 

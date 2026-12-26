@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FUZZ = ROOT / "adapters/fuzz/fuzz.py"
 REAL = {n: os.environ.get(n) for n in ("TX_DECODE", "BEVM_TX", "ETH_TRIE", "NATIVE_PRECOMPILE", "STATE_REFERENCE")}
 SENDER = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
-# Disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, EIP-7610 and EIP-8037's gas limit.
-KNOWN = "refusal: |account with only storage: |bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$"
+# Disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, EIP-7610, an account 3 that a
+# failed transaction touched, and EIP-8037's gas limit.
+KNOWN = "refusal: |account with only storage: |empty account 3: post$|bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$"
 # Accepts everything and changes nothing. The mode says which cases go wrong, and how.
 ENGINE = """
 import json, sys
@@ -33,6 +34,8 @@ for line in sys.stdin:
     if mode == "gas" and any(bytes.fromhex(word) in code for code in codes):
         reply["gasUsed"] += 1
     if mode == "lone" and any(x["storage"] and x["nonce"] == "0x00" and x["code"] == "0x" for x in row["pre"].values()):
+        reply["gasUsed"] += 1
+    if mode == "third" and "0x" + "3".zfill(40) in row["pre"]:
         reply["gasUsed"] += 1
     if mode == "status" and row["id"].endswith("7"):
         reply = {"id": row["id"], "status": word.split(":")[0], "reason": word.split(":")[1]}
@@ -174,6 +177,16 @@ print(int(sender["balance"], 16) <= g.U256, int(case["env"]["currentBaseFee"], 1
         known = self.fuzz(0, "--known", KNOWN, mode="lone")["outcomes"]["known"]
         self.assertEqual(known, {"total": known["total"], "account with only storage: gasUsed": known["total"]})
 
+    def test_a_seed_with_a_colon_still_asks_the_judge(self):
+        judge = self.commands()["revm"]
+        report = self.fuzz(0, "--seed", "a:b", "--judge", judge, "--judge-every", 20, "--edges", 1)
+        # Cases 0 and 20, and each again with another gas limit.
+        self.assertEqual((report["transactions"], report["eelsSample"]), (80, {"agrees": 4}))
+
+    def test_a_difference_from_an_empty_account_3_has_its_own_name(self):
+        differs = self.fuzz(1, "--fork", "Berlin", "--shrink", 0, mode="third")["outcomes"]["differs"]
+        self.assertEqual(differs, {"total": differs["total"], "empty account 3: gasUsed": differs["total"]})
+
     def test_intrinsic_gas(self):
         # 21000 + 16 * 2 + 4, a creation's 32000 + 2, an address with two slots, and a tuple. The floor is 10 a token.
         lines = self.script("""
@@ -204,7 +217,7 @@ print(*(g.deepest("DUPN", b) for b in (0x80, 0, 0x5b)), *(g.deepest("EXCHANGE", 
         # A reserve for state gas is a gas limit over 2^24. A slot number of nine bytes would not fit.
         lines = self.script("""
 import generate as g
-for fork in g.FORKS:
+for fork in ("Osaka", "Amsterdam"):
     cases = [g.make("fork", n, fork) for n in range(150)]
     print(fork, any(c["tx"]["gasLimit"] > 1 << 25 for c in cases), {("slotNumber" in c["env"]) for c in cases},
           max(int(c["env"].get("slotNumber", "0x0"), 16) for c in cases).bit_length() in range(33, 65))""")
@@ -237,22 +250,27 @@ for n in range(50):
 print(min(least))""")
         self.assertEqual(lines, ["(0, '0x00', '0x00')"])
 
-    def test_an_older_fork_needs_one_entry(self):
-        # Berlin's opcodes, before BASEFEE, PUSH0, MCOPY and the rest. Every contract is compiled without them.
+    def test_an_older_fork_has_only_what_had_arrived(self):
+        # What is compiled and not only listed. The names and numbers are those of the EIPs in each fork.
         lines = self.script("""
 import generate as g
-later = "BASEFEE PUSH0 TLOAD TSTORE MCOPY BLOBHASH BLOBBASEFEE CLZ".split()
-g.FORKS["Berlin"] = g.OSAKA | {"opcodes": {k: v for k, v in g.OP.items() if k not in later}, "precompiles": [*range(1, 10)], "lastType": 1,
-                               "lacks": ("slotNumber", "currentBaseFee", "currentRandom", "currentExcessBlobGas")}
+later = "DELEGATECALL STATICCALL REVERT RETURNDATASIZE SHL CREATE2 EXTCODEHASH CHAINID SELFBALANCE BASEFEE PUSH0 TLOAD MCOPY BLOBHASH CLZ".split()
 used, op = set(), g.Code.op
 def watched(self, name, *rest):
     at = len(self.bytes)
     op(self, name, *rest)
     used.add(self.bytes[at])
 g.Code.op = watched
-cases = [g.make("old", n, "Berlin") for n in range(150)]
-print(sorted(n for n, b in g.OP.items() if b in used and n in later), len(used) > 100, {c["tx"]["type"] for c in cases}, sorted(cases[0]["env"]))""")
-        self.assertEqual(lines, ["[] True {0, 1} ['currentCoinbase', 'currentDifficulty', 'currentGasLimit', 'currentNumber', 'currentTimestamp']"])
+for fork in ("Frontier", "Byzantium", "Berlin", "Prague"):
+    used.clear()
+    cases = [g.make("old", n, fork) for n in range(150)]
+    print(fork, [n for n in later if g.OP[n] in used], len(used) > 80, {c["tx"]["type"] for c in cases}, len(g.FORKS[fork]["precompiles"]),
+          sorted(k[7:] for k in cases[0]["env"] if k[7:] in ("BaseFee", "Random", "ExcessBlobGas")), any(c["tx"].get("fault") == "high-s" for c in cases))""")
+        early = ["DELEGATECALL", "STATICCALL", "REVERT", "RETURNDATASIZE"]
+        berlin = early + ["SHL", "CREATE2", "EXTCODEHASH", "CHAINID", "SELFBALANCE"]
+        self.assertEqual(lines, ["Frontier [] True {0} 4 [] True", f"Byzantium {early} True {{0}} 8 [] False", f"Berlin {berlin} True {{0, 1}} 9 [] False",
+                                 f"Prague {berlin + ['BASEFEE', 'PUSH0', 'TLOAD', 'MCOPY', 'BLOBHASH']} True {{0, 1, 2, 3, 4}} 17 "
+                                 "['BaseFee', 'ExcessBlobGas', 'Random'] False"])
 
 
 class Sources(unittest.TestCase):
@@ -284,7 +302,7 @@ class Real(Folder):
                 "revm": programs["STATE_REFERENCE"], "check-roots": programs["ETH_TRIE"], "roots": programs["ETH_TRIE"]}
 
     def test_execution_agrees_on_generated_transactions(self):
-        for fork in ("Osaka", "Amsterdam"):
+        for fork in ("Frontier", "Berlin", "Osaka", "Amsterdam"):
             with self.subTest(fork):
                 done = self.start("run", self.commands(), self.temp / fork, "--fork", fork, "--cases", 400, "--seed", "test", "--shrink", 0, "--known", KNOWN)
                 report = self.summary(done, 0)

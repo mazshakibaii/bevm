@@ -9,7 +9,7 @@ root=$(dirname "$standalone")
 mkdir -p "$1/core" "$1/standalone/signed" "$1/standalone/probe"
 dir=$(cd "$1" && pwd)
 
-cp -r "$root/core/bevm" "$root/core/eth_tx" "$dir/core/"
+cp -r "$root"/core/{bevm,eth_modexp,eth_tx} "$dir/core/"
 cp -r "$standalone/bevm_native" "$dir/standalone/"
 bash "$standalone/bevm_native/native/build.sh" "$dir/standalone/bevm_native/native" >&2
 cp "$standalone"/{direct,curves}/*_tests.blood "$dir/standalone/bevm_native/"

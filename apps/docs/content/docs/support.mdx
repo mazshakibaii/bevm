@@ -8,13 +8,24 @@ description: Which fork, transaction types, opcodes and platforms BEVM supports,
 | Fork | Transaction engine | Frame interpreter | Scored corpus |
 |---|---|---|---|
 | Osaka | Yes | Yes | 14,664 state tests, 94 decoding tests, 235 frames |
-| Prague | No | Some rules, with small tests | None |
+| Frontier to Prague, 13 forks, newer than v0.1.1 | Yes | Yes | 51,976 of 51,988 state tests |
 | Amsterdam, newer than v0.1.1 | Yes | Yes | 16,907 state tests |
-| Anything else | No | No | None |
+| Blob parameter forks | As Osaka, with your own [blob price](/transactions) | Yes | None |
 
-`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. Osaka and Amsterdam run. Every other fork is `unsupported`. `Env.fork` is newer than v0.1.1.
+`Env.fork` names the fork of a transaction, and it is Osaka unless you set it. `Env.fork` is newer than v0.1.1.
 
 The state test folders have fork names such as `cancun` and `berlin`. Those name the fixture folder, usually the fork that introduced the feature. Every case in them ran under Osaka rules. [Verification](/verification#the-same-rules-across-folders) explains.
+
+### Frontier to Prague
+
+The 12 state tests that don't pass are one test on 12 forks. It reads the hash of block 0, which its file doesn't publish, so BEVM answers `unsupported`. The <Src path="evidence/older-forks-parity/report.md">report</Src> has the count for each fork.
+
+- **`.Petersburg` stands for Constantinople too,** because mainnet took both in one block. The glacier forks and the DAO fork change nothing for a transaction.
+- **Before Paris, `Env.prevrandao` holds the block's difficulty.** Fields that a fork doesn't have yet stay zero.
+- **Frames before Cancun are slower,** because they have no fast path. Nobody has measured by how much.
+- **The release has few tests before Cancun,** between 813 and 4,088 for each fork. Generated transactions against the specification add to them.
+
+<Src path="docs/adr/0014-forks-before-osaka.md">ADR 0014</Src> explains how Osaka pays nothing for these rules.
 
 ### Amsterdam
 
@@ -62,9 +73,9 @@ These are BEVM's own. Ethereum has no such limits, and reaching one gives `unsup
 | Limit | Value |
 |---|---|
 | `MEMORY_LIMIT` | 64 MiB of memory in one frame |
-| `CALL_HELD_LIMIT` | 256 MiB across suspended frames |
+| `CALL_HELD_LIMIT` | 256 MiB across suspended frames, or 2 GiB before Osaka |
 | Precompile input per call | 4 MiB |
-| Precompile gas per call | 16,777,216 |
+| Precompile gas per call | 16,777,216 from Osaka on. None before |
 | Precompile answers per case, restarting backend only | 1,024 |
 | Precompile input and output per case, restarting backend only | 64 MiB |
 | Blob excess the price calculation can represent | Below 811,346,079 at Osaka's update fraction, 1,883,240,508 at mainnet's current one |

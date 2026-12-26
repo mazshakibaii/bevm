@@ -307,3 +307,27 @@ test "Amsterdam skips the same checks" {
     tx.gas_limit = 4294967296
     assert txv_verdict(tx, env, poor) == "invalid GAS_LIMIT_EXCEEDS_MAXIMUM"
 }
+
+test "the nonce, block gas limit and sender code checks can be skipped before Osaka too" {
+    for fork in [Fork.London, .Cancun, .Prague] {
+        for fault in 0..3 {
+            let env = txt_env(TXT_BENEFICIARY)
+            env.fork = fork
+            let s = txt_state(100000000, [])
+            let tx = sk_tx()
+            let name = if fault == 0 {
+                tx.nonce = std.u64.MAX
+                "NONCE_IS_MAX"
+            } else if fault == 1 {
+                env.gas_limit = 29999
+                "GAS_ALLOWANCE_EXCEEDED"
+            } else {
+                s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 100000000, [0xfe])))
+                "SENDER_NOT_EOA"
+            }
+            assert sk_refusal(tx, mut env, mut s) == name
+            tx.skip = TxSkip { nonce: fault == 0, balance: false, base_fee: false, block_gas_limit: fault == 1, sender_code: fault == 2 }
+            assert tx_apply(tx, mut env, mut s)?.success
+        }
+    }
+}

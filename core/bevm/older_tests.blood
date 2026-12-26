@@ -1,0 +1,380 @@
+/// What each fork before Cancun changed inside a frame. Expected gas comes from the EIPs named in each test and, for Frontier, the
+/// Yellow Paper. `OLD_FORKS` gives the order of the columns.
+namespace bevm
+
+priv const OLD_FORKS: [Fork; 12] = [
+    .Frontier, .Homestead, .TangerineWhistle, .SpuriousDragon, .Byzantium, .Petersburg, .Istanbul, .Berlin, .London, .Paris, .Shanghai
+    .Cancun
+]
+/// The opcode does not exist.
+priv const NONE: u64 = std.u64.MAX
+
+/// Run `code` as 0xaa, which has 10 wei. 0xbb exists, and 0xdd does not.
+priv fn old_run(fork: Fork, code: [u8], gas: u64, mut s: State) -> Outcome {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(0), is_static: false }
+    execute_calls(Frame.new(gas), fork, code, ctx, env_at(10, []), mut s)
+}
+
+priv fn old_state() -> State {
+    let s = State.new(true)
+    cl_account(mut s, 0xaa, 10, [])
+    s.load_account(Word.of(0xbb), .Some(Account { nonce: 1, balance: Word.of(0), code: [] }))
+    s
+}
+
+/// PUSH1 for each word, first one deepest, then the opcode.
+priv fn old_code(words: [u8], op: u8) -> Vec<u8> {
+    let code: Vec<u8> = []
+    for w in words {
+        code.push(0x60)
+        code.push(w)
+    }
+    code.push(op)
+    code
+}
+
+/// What `op` costs on every fork, without the pushes. `NONE` if it is no opcode.
+priv fn old_costs(words: [u8], op: u8, balance: u64) -> Vec<u64> {
+    let code = old_code(words, op)
+    let out: Vec<u64> = []
+    for fork in OLD_FORKS {
+        let s = old_state()
+        cl_account(mut s, 0xaa, balance, code)
+        let done = old_run(fork, code, 1000000, mut s)
+        out.push(if done.halt == .Stop { 1000000 - done.gas_left - 3 * words.len() } else if done.halt == .InvalidOpcode { NONE } else { 0 })
+    }
+    out
+}
+
+/// The opcodes of a fork as a bit each, the first one for STOP. Read from its `Ops` in EELS.
+priv fn old_opcodes(fork: Fork) -> str {
+    match fork {
+        .Frontier => "fff0ffe08000fff8fc00fff0fffffffffffffffff8000000000000000000f001"
+        .Homestead | .TangerineWhistle | .SpuriousDragon => "fff0ffe08000fff8fc00fff0fffffffffffffffff8000000000000000000f801"
+        .Byzantium => "fff0ffe08000fffefc00fff0fffffffffffffffff8000000000000000000f825"
+        .Petersburg => "fff0fffc8000fffffc00fff0fffffffffffffffff8000000000000000000fc25"
+        .Istanbul | .Berlin => "fff0fffc8000ffffff00fff0fffffffffffffffff8000000000000000000fc25"
+        .London | .Paris => "fff0fffc8000ffffff80fff0fffffffffffffffff8000000000000000000fc25"
+        .Shanghai => "fff0fffc8000ffffff80fff1fffffffffffffffff8000000000000000000fc25"
+        .Cancun | .Prague => "fff0fffc8000ffffffe0fffffffffffffffffffff8000000000000000000fc25"
+        .Osaka => "fff0fffe8000ffffffe0fffffffffffffffffffff8000000000000000000fc25"
+        .Amsterdam => "fff0fffe8000fffffff0fffffffffffffffffffff8000000000000000380fc25"
+    }
+}
+
+/// One test with every fork spends the VM's memory.
+priv const OLD_EARLY: [Fork; 5] = [.Frontier, .Homestead, .TangerineWhistle, .SpuriousDragon, .Byzantium]
+priv const OLD_MIDDLE: [Fork; 5] = [.Petersburg, .Istanbul, .Berlin, .London, .Paris]
+priv const OLD_LATE: [Fork; 5] = [.Shanghai, .Cancun, .Prague, .Osaka, .Amsterdam]
+
+/// Whether `runs` says for each of the 256 opcodes and seven zeros on the stack what the specification says.
+priv fn old_agrees(forks: [Fork], runs: (Fork, u8) -> Halt) -> bool fails { std.Malformed } {
+    for fork in forks {
+        let bits = std.enc.hex_decode_vec(old_opcodes(fork))?
+        for i in 0u64..256 {
+            let known = bits[i / 8] >> (7 - i % 8).to_u8() & 1 == 1
+            if (runs(fork, i.to_u8()) != .InvalidOpcode) != known { return false }
+        }
+    }
+    true
+}
+
+priv fn old_zeros() -> Frame {
+    let f = Frame.new(1000000)
+    for _ in 0..7 { f.stack.push(Word.of(0)) }
+    f
+}
+
+test "every opcode arrives with its fork in a frame" {
+    for forks in [OLD_EARLY, OLD_MIDDLE, OLD_LATE] {
+        assert old_agrees(forks) { fork, op =>
+            let f = old_zeros()
+            f.step(fork, [op]) ?? .Stop
+        }?
+    }
+}
+
+priv fn old_with_host(fork: Fork, op: u8) -> Halt {
+    let ctx = CallContext { address: Word.of(0xaa), caller: Word.of(0xcc), value: Word.of(0), is_static: false }
+    let f = old_zeros()
+    let s = old_state()
+    f.step_in(fork, [op], ctx, env_at(10, []), mut s) ?? .Stop
+}
+
+/// In the loop that also calls and creates.
+priv fn old_in_loop(fork: Fork, op: u8) -> Halt {
+    let s = old_state()
+    old_run(fork, old_code([0, 0, 0, 0, 0, 0, 0], op), 1000000, mut s).halt
+}
+
+test "every opcode arrives with its fork, from Frontier to Byzantium" {
+    assert old_agrees(OLD_EARLY) { fork, op => old_with_host(fork, op) }? && old_agrees(OLD_EARLY) { fork, op => old_in_loop(fork, op) }?
+}
+
+test "every opcode arrives with its fork, from Petersburg to Paris" {
+    assert old_agrees(OLD_MIDDLE) { fork, op => old_with_host(fork, op) }? && old_agrees(OLD_MIDDLE) { fork, op => old_in_loop(fork, op) }?
+}
+
+test "every opcode arrives with its fork, from Shanghai to Amsterdam" {
+    assert old_agrees(OLD_LATE) { fork, op => old_with_host(fork, op) }? && old_agrees(OLD_LATE) { fork, op => old_in_loop(fork, op) }?
+}
+
+test "what an account or a slot costs (EIP-150, 1052, 1884, 2929)" {
+    let sizes: [u64; 12] = [20, 20, 700, 700, 700, 700, 700, 2600, 2600, 2600, 2600, 2600]
+    assert old_costs([0], 0x54, 0) == [50, 50, 200, 200, 200, 200, 800, 2100, 2100, 2100, 2100, 2100]
+    assert old_costs([0xbb], 0x31, 0) == [20, 20, 400, 400, 400, 400, 700, 2600, 2600, 2600, 2600, 2600]
+    assert old_costs([0xbb], 0x3b, 0) == sizes
+    assert old_costs([0, 0, 0, 0xbb], 0x3c, 0) == sizes
+    assert old_costs([0xbb], 0x3f, 0) == [NONE, NONE, NONE, NONE, NONE, 400, 700, 2600, 2600, 2600, 2600, 2600]
+    assert old_costs([], 0x47, 0) == [NONE, NONE, NONE, NONE, NONE, NONE, 5, 5, 5, 5, 5, 5]
+}
+
+test "what a call costs (EIP-150, 161, 2929)" {
+    // Output, input, value, target and no gas. A callee without code gives back the 2300 that come with value.
+    let access: [u64; 12] = [40, 40, 700, 700, 700, 700, 700, 2600, 2600, 2600, 2600, 2600]
+    let paid: Vec<u64> = []
+    let made: Vec<u64> = []
+    for gas in access {
+        paid.push(gas + 9000 - 2300)
+        made.push(gas + 9000 + 25000 - 2300)
+    }
+    assert old_costs([0, 0, 0, 0, 0, 0xbb, 0], 0xf1, 10) == access
+    assert old_costs([0, 0, 0, 0, 1, 0xbb, 0], 0xf1, 10) == paid
+    assert old_costs([0, 0, 0, 0, 1, 0xdd, 0], 0xf1, 10) == made
+    // Before EIP-161 even a call without value pays for the account that it makes. CALLCODE makes none.
+    assert old_costs([0, 0, 0, 0, 0, 0xdd, 0], 0xf1, 10) == [25040, 25040, 25700, 700, 700, 700, 700, 2600, 2600, 2600, 2600, 2600]
+    assert old_costs([0, 0, 0, 0, 0, 0xdd, 0], 0xf2, 10) == access
+    assert old_costs([0, 0, 0, 0, 1, 0xdd, 0], 0xf2, 10) == paid
+    assert old_costs([0, 0, 0, 0, 0xdd, 0], 0xf4, 10) == [NONE, 40, 700, 700, 700, 700, 700, 2600, 2600, 2600, 2600, 2600]
+    assert old_costs([0, 0, 0, 0, 0xdd, 0], 0xfa, 10) == [NONE, NONE, NONE, NONE, 700, 700, 700, 2600, 2600, 2600, 2600, 2600]
+}
+
+test "what EXP and a creation cost (EIP-160, 1014, 3860)" {
+    // An exponent of 255, and one of 256 with PUSH2.
+    assert old_costs([255, 2], 0x0a, 0) == [20, 20, 20, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+    let wide: [u8; 6] = [0x61, 1, 0, 0x60, 2, 0x0a]
+    for fork in OLD_FORKS {
+        let s = old_state()
+        assert old_run(fork, wide, 1000, mut s).gas_left == (if fork < .SpuriousDragon { 1000 - 6 - 30 } else { 1000 - 6 - 110 })
+    }
+    // 33 bytes of init code take two words of memory. The first is STOP.
+    let two: [u64; 12] = [32006, 32006, 32006, 32006, 32006, 32006, 32006, 32006, 32006, 32006, 32010, 32010]
+    assert old_costs([33, 0, 0], 0xf0, 0) == two
+    assert old_costs([0, 33, 0, 0], 0xf5, 0)
+        == [NONE, NONE, NONE, NONE, NONE, 32018, 32018, 32018, 32018, 32018, 32022, 32022]
+}
+
+test "what SELFDESTRUCT costs (EIP-150, 161, 2929)" {
+    let some: [u64; 12] = [0, 0, 5000, 5000, 5000, 5000, 5000, 7600, 7600, 7600, 7600, 7600]
+    assert old_costs([0xbb], 0xff, 0) == some && old_costs([0xbb], 0xff, 10) == some
+    assert old_costs([0xdd], 0xff, 0) == [0, 0, 30000, 5000, 5000, 5000, 5000, 7600, 7600, 7600, 7600, 7600]
+    assert old_costs([0xdd], 0xff, 10) == [0, 0, 30000, 30000, 30000, 30000, 30000, 32600, 32600, 32600, 32600, 32600]
+}
+
+test "SSTORE pays and refunds by the rule of its fork (EIP-2200, 2929, 3529)" {
+    // The programs and the last three pairs of columns are the tables in the EIPs, with the slot already warm. The first pair is by
+    // hand: 20000 from zero to another value and 5000 for the rest, and 15000 back for each value that becomes zero.
+    let rows: [(u64, str, u64, i64, u64, i64, u64, i64, i64); 17] = [
+        (0, "60006000556000600055", 10012, 0, 1612, 0, 212, 0, 0)
+        (0, "60006000556001600055", 25012, 0, 20812, 0, 20112, 0, 0)
+        (0, "60016000556000600055", 25012, 15000, 20812, 19200, 20112, 19900, 19900)
+        (0, "60016000556002600055", 25012, 0, 20812, 0, 20112, 0, 0)
+        (0, "60016000556001600055", 25012, 0, 20812, 0, 20112, 0, 0)
+        (1, "60006000556000600055", 10012, 15000, 5812, 15000, 3012, 15000, 4800)
+        (1, "60006000556001600055", 25012, 15000, 5812, 4200, 3012, 2800, 2800)
+        (1, "60006000556002600055", 25012, 15000, 5812, 0, 3012, 0, 0)
+        (1, "60026000556000600055", 10012, 15000, 5812, 15000, 3012, 15000, 4800)
+        (1, "60026000556003600055", 10012, 0, 5812, 0, 3012, 0, 0)
+        (1, "60026000556001600055", 10012, 0, 5812, 4200, 3012, 2800, 2800)
+        (1, "60026000556002600055", 10012, 0, 5812, 0, 3012, 0, 0)
+        (1, "60016000556000600055", 10012, 15000, 5812, 15000, 3012, 15000, 4800)
+        (1, "60016000556002600055", 10012, 0, 5812, 0, 3012, 0, 0)
+        (1, "60016000556001600055", 10012, 0, 1612, 0, 212, 0, 0)
+        (0, "600160005560006000556001600055", 45018, 15000, 40818, 19200, 40118, 19900, 19900)
+        (1, "600060005560016000556000600055", 30018, 30000, 10818, 19200, 5918, 17800, 7600)
+    ]
+    for (original, hex, old_gas, old_refund, net_gas, net_refund, warm_gas, warm_refund, small_refund) in rows {
+        let code = std.enc.hex_decode_vec(hex)?
+        for fork in OLD_FORKS {
+            let s = old_state()
+            let key = StorageKey { address: Word.of(0xaa), slot: Word.of(0) }
+            s.load_slot(key, Word.of(original))
+            if fork >= .Berlin { s.warm_slot(key) }
+            let gas = 100000 - old_run(fork, code, 100000, mut s).gas_left
+            if fork < .Istanbul {
+                assert gas == old_gas && s.refund == old_refund
+            } else if fork == .Istanbul {
+                assert gas == net_gas && s.refund == net_refund
+            } else {
+                assert gas == warm_gas && s.refund == (if fork == .Berlin { warm_refund } else { small_refund })
+            }
+        }
+    }
+}
+
+test "SSTORE needs more than 2300 gas since EIP-2200, and pays 2100 for a cold slot since EIP-2929" {
+    let same = old_code([0, 0], 0x55)
+    for fork in OLD_FORKS {
+        let s = old_state()
+        let price: u64 = if fork < .Istanbul { 5000 } else if fork == .Istanbul { 800 } else { 2200 }
+        assert old_run(fork, same, 6 + 10000, mut s).gas_left == 10000 - price
+        let t = old_state()
+        let poor = old_run(fork, same, 6 + 2300, mut t)
+        assert poor.halt == .OutOfGas
+        let u = old_state()
+        assert (old_run(fork, same, 6 + 2301, mut u).halt == .Stop) == (fork >= .Istanbul)
+    }
+}
+
+test "a caller keeps a 64th since EIP-150, and before it a call may not ask for more than there is" {
+    // 0xbb returns the gas it has after GAS: GAS, 0, MSTORE, 32, 0, RETURN. That is 2 + 3 + 6 + 3 + 3.
+    let tell: [u8; 9] = [0x5a, 0x60, 0, 0x52, 0x60, 32, 0x60, 0, 0xf3]
+    // A call with 0xffff gas and 32 bytes of output, whose price with 21 for the pushes and 3 for memory is `access` + 24.
+    let code = old_code([32, 0, 0, 0, 0, 0xbb], 0x61)
+    for b in [0xffu8, 0xff, 0xf1] { code.push(b) }
+    for fork in OLD_FORKS {
+        let price: u64 = 24 + (if fork < .TangerineWhistle { 40 } else if fork < .Berlin { 700 } else { 2600 })
+        for gas in [6400u64, 0xfffe, 0xffff] {
+            let s = old_state()
+            cl_account(mut s, 0xbb, 0, tell)
+            let done = old_run(fork, code, price + gas, mut s)
+            if fork < .TangerineWhistle && gas < 0xffff {
+                assert done.halt == .OutOfGas
+            } else {
+                assert done.halt == .Stop && done.gas_left == gas - 17
+            }
+        }
+    }
+}
+
+/// Create an account from `init` and return its address, or 0.
+priv fn old_create(fork: Fork, init: [u8], gas: u64, mut s: State) -> Outcome {
+    // PUSH init, 0, MSTORE, size, 32 - size, 0, CREATE, 0, MSTORE, 32, 0, RETURN.
+    let code: Vec<u8> = [0x5f + init.len().to_u8()]
+    for b in init { code.push(b) }
+    let size = init.len().to_u8()
+    for b in [0x60u8, 0, 0x52, 0x60, size, 0x60, 32 - size, 0x60, 0, 0xf0, 0x60, 0, 0x52, 0x60, 32, 0x60, 0, 0xf3] { code.push(b) }
+    old_run(fork, code, gas, mut s)
+}
+
+/// Before CREATE: two pushes, MSTORE with a word of memory, three pushes. After it: 3 + 3 + 3 + 3.
+priv const OLD_CREATE_GAS: u64 = 3 + 3 + 6 + 9 + 32000 + 12
+
+priv fn old_made(done: Outcome) -> Word { if done.output.len() == 32 { load_word(done.output, 0) } else { Word.of(1) } }
+
+test "a failed creation costs all the gas before EIP-150 and leaves a 64th after it" {
+    for fork in OLD_FORKS {
+        let s = old_state()
+        // 0xfe as init code.
+        let gas = OLD_CREATE_GAS + 64000 + (if fork >= .Shanghai { 2 } else { 0 })
+        let done = old_create(fork, [0xfe], gas, mut s)
+        if fork < .TangerineWhistle {
+            // Nothing is left for the 12 after it.
+            assert done.halt == .OutOfGas
+        } else {
+            // 64012 less 63/64 of it, less 12.
+            assert done.gas_left == 1000 - 12 && old_made(done) == Word.of(0)
+        }
+    }
+}
+
+test "code that cannot be paid for is left out on Frontier, and fails the creation since EIP-2" {
+    // Returns 32 zeros for 9 gas, and 6400 for the code.
+    let init: [u8; 5] = [0x60, 32, 0x60, 0, 0xf3]
+    let made = create_address(Word.of(0xaa), 0)
+    for fork in OLD_FORKS {
+        // Since EIP-150 the creator keeps a 64th of 6512, which is 101.
+        let split = fork >= .TangerineWhistle
+        let gas = OLD_CREATE_GAS + (if fork >= .Shanghai { 2 } else { 0 }) + (if split { 6500 } else { 6409 })
+        for paid in [true, false] {
+            let s = old_state()
+            let done = old_create(fork, init, if paid { gas } else { gas - 100 }, mut s)
+            let code = if s.account(made)? is .Some(account) { account.code.len().to_i64() } else { -1 }
+            if paid {
+                assert done.halt == .Return && code == 32 && old_made(done) == made
+            } else if fork == .Frontier {
+                assert done.halt == .Return && code == 0 && old_made(done) == made && done.gas_left == 6300
+            } else {
+                assert done.halt == (if split { Halt.Return } else { Halt.OutOfGas }) && code == -1
+            }
+        }
+    }
+}
+
+test "code over 24576 bytes fails since EIP-170, and code that starts with 0xef since EIP-3541" {
+    // PUSH2 0x6001, 0, RETURN. Then 0xef, 0, MSTORE8, 1, 0, RETURN.
+    let large: [u8; 6] = [0x61, 0x60, 1, 0x60, 0, 0xf3]
+    let marked: [u8; 10] = [0x60, 0xef, 0x60, 0, 0x53, 0x60, 1, 0x60, 0, 0xf3]
+    let made = create_address(Word.of(0xaa), 0)
+    for fork in OLD_FORKS {
+        let s = old_state()
+        assert (old_made(old_create(fork, large, 9000000, mut s)) == made) == (fork < .SpuriousDragon)
+        let t = old_state()
+        assert (old_made(old_create(fork, marked, 9000000, mut t)) == made) == (fork < .London)
+    }
+}
+
+test "a new contract has nonce 1 since EIP-161" {
+    let made = create_address(Word.of(0xaa), 0)
+    for fork in OLD_FORKS {
+        let s = old_state()
+        assert old_made(old_create(fork, [0], 100000, mut s)) == made
+        let .Some(account) = s.account(made)? else { return assert false }
+        assert account.nonce == (if fork < .SpuriousDragon { 0 } else { 1 })
+    }
+}
+
+test "init code over 49152 bytes fails since EIP-3860" {
+    // PUSH3 size, 0, 0, CREATE.
+    let code: [u8; 9] = [0x62, 0, 0xc0, 1, 0x60, 0, 0x60, 0, 0xf0]
+    for fork in OLD_FORKS {
+        let s = old_state()
+        assert (old_run(fork, code, 9000000, mut s).halt == .Stop) == (fork < .Shanghai)
+    }
+}
+
+test "SELFDESTRUCT deletes any account and refunds once before EIP-6780 and 3529" {
+    // 0xaa calls 0xbb twice without value, and each time 0xbb destroys itself in favour of 0xdd.
+    let once = old_code([0, 0, 0, 0, 0, 0xbb], 0x61)
+    for b in [0xffu8, 0xff, 0xf1] { once.push(b) }
+    let twice = once.clone()
+    for b in once { twice.push(b) }
+    for fork in OLD_FORKS {
+        let s = old_state()
+        cl_account(mut s, 0xbb, 7, old_code([0xdd], 0xff))
+        assert old_run(fork, twice, 1000000, mut s).halt == .Stop
+        assert s.destroyed.contains(Word.of(0xbb)) == (fork < .Cancun)
+        assert s.refund == (if fork < .London { 24000 } else { 0 })
+        assert cl_balance(s, 0xdd) == 7 && cl_balance(s, 0xbb) == 0
+        // One that names itself burns its balance.
+        let t = old_state()
+        cl_account(mut t, 0xbb, 7, old_code([0xbb], 0xff))
+        assert old_run(fork, once, 1000000, mut t).halt == .Stop
+        assert cl_balance(t, 0xbb) == (if fork < .Cancun { 0 } else { 7 })
+    }
+}
+
+test "a call or SELFDESTRUCT without value creates an account before EIP-161" {
+    for fork in OLD_FORKS {
+        for code in [old_code([0, 0, 0, 0, 0, 0xdd, 0], 0xf1), old_code([0xdd], 0xff)] {
+            let s = old_state()
+            cl_account(mut s, 0xaa, 0, code)
+            assert old_run(fork, code, 1000000, mut s).halt == .Stop
+            assert s.account(Word.of(0xdd))?.is_some() == (fork < .SpuriousDragon)
+        }
+        // CALLCODE only borrows code.
+        let t = old_state()
+        assert old_run(fork, old_code([0, 0, 0, 0, 0, 0xdd, 0], 0xf2), 1000000, mut t).halt == .Stop
+        assert t.account(Word.of(0xdd))?.is_none()
+    }
+}
+
+test "PUSH0 arrives with Shanghai in every loop (EIP-3855)" {
+    let code: [u8; 2] = [0x5f, 0x00]
+    for fork in [Fork.London, .Paris, .Shanghai, .Cancun] {
+        let expected: Halt = if fork < .Shanghai { .InvalidOpcode } else { .Stop }
+        let s = old_state()
+        assert execute(fork, code, 100).halt == expected
+        assert execute_in(Frame.new(100), fork, code, host_context(), env_at(10, []), mut s).halt == expected
+    }
+}

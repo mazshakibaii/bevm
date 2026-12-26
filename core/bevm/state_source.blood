@@ -96,6 +96,7 @@ priv fn known_funds(mut s: State, address: Word) -> Funds needs { StateSource } 
 /// `StateSource.has_storage`, asked once.
 priv fn known_stored(mut s: State, address: Word) -> bool needs { StateSource } fails { Missing } {
     if recall_stored(s, address) is .Some(answer) { return answer }
+    if s.is_wiped(address) { return false }
     if !s.rare.is_empty() && s.rare[0].stored.lookup(address) is .Some(answer) { return answer }
     let answer = StateSource.has_storage(address)?
     make_rare(mut s)

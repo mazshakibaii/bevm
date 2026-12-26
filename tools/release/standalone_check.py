@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Check the results of the standalone tests and print their summary as JSON. Only standalone.sh calls this.
+"""Name the corpora of the standalone program, check its results and print their summary as JSON.
 
-Usage: standalone_check.py DIR S COMMIT SECONDS, where S has the frozen corpora
-It counts the corpus rows itself, so a runner that skipped a case or changed a total cannot look like a pass.
+Usage: standalone_check.py                         list the corpora: name, folder in S, record of its digests and totals
+       standalone_check.py RESULTS S               check the results that standalone/tests/run.sh has scored
+       standalone_check.py DIR S COMMIT SECONDS    the same for a whole run of standalone.sh, then print its summary
+S has the frozen corpora. It counts the rows itself, so a runner that skipped a case or changed a total cannot look like a
+pass. A case may be unsupported only if standalone/tests/unsupported.json names it, and then it must be.
 """
 from collections import Counter
 import hashlib
@@ -13,7 +16,12 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPORA = {"osaka": ("corpus29", "full"), "amsterdam": ("amsterdam", "amsterdam")}  # The folder in S and the name of the results.
+OLDER = ("prague", "cancun", "shanghai", "paris", "london", "berlin", "istanbul", "constantinoplefix", "byzantium", "spuriousdragon",
+         "tangerinewhistle", "homestead", "frontier")
+# The runner starts them in this order. The longest come first, so that none is left to run alone at the end.
+CORPORA = {"amsterdam": ("amsterdam", "evidence/amsterdam-corpus/summary.json"), "osaka": ("corpus29", "evidence/osaka-corpus/summary.json"),
+           **{fork: (f"older/{fork}", f"evidence/older-forks-corpus/{fork}.json") for fork in OLDER}}
+UNSUPPORTED = json.loads((ROOT / "standalone/tests/unsupported.json").read_text())
 
 
 def digest(path):
@@ -33,8 +41,8 @@ def passed(log):
     return int(match[1])
 
 
-def corpus(out, name, manifest, pins):
-    """Every reason why the scored rows are not a pass of the whole pinned corpus."""
+def corpus(out, name, manifest, pins, unsupported=None):
+    """Every reason why the scored rows are not a pass of the whole pinned corpus, but for the one case named as unsupported."""
     problems = []
 
     def need(ok, message):
@@ -44,32 +52,54 @@ def corpus(out, name, manifest, pins):
     want, got, summary = rows(manifest), rows(out / f"{name}.jsonl"), json.loads((out / f"{name}.json").read_text())
     totals = {kind: pins["totals"][kind] for kind in ("accepted", "invalid")}
     cases = sum(totals.values())
-    expect = {kind: {"pass": count} for kind, count in totals.items()}
+    status = {r["caseId"]: "unsupported" if r["caseId"] == unsupported else "pass" for r in want}
+    expect = {kind: Counter(status[r["caseId"]] for r in want if r["expect"] == kind) for kind in totals}
+    detail = {"pass": {}, "unsupported": {"class": "unsupported", "actual": UNSUPPORTED["actual"], "expected": None}}
     need(digest(manifest) == pins["sha256"]["manifest.jsonl"], "the manifest is not the pinned one")
     need(Counter(r["expect"] for r in want) == totals, "the manifest has other totals")
     need(len(got) == cases, f"{len(got)} rows instead of {cases}")
     need(sorted((r["caseId"], r["key"]) for r in got) == sorted((r["caseId"], r["key"]) for r in want), "the rows are of other cases")
-    bad = [r for r in got if set(r) != {"key", "caseId", "status"} or r["status"] != "pass"]
-    need(not bad, f"{len(bad)} cases did not pass, first {bad[:1]}")
+    named = [r["caseId"] for r in want if r.get("id", "").startswith(UNSUPPORTED["test"] + "[")]
+    need(named == [unsupported] if unsupported else not named, f"{unsupported} is not the case of the test in unsupported.json, {named}")
+    bad = [r for r in got if r["caseId"] in status and
+           r != {"key": r["key"], "caseId": r["caseId"], "status": status[r["caseId"]], **detail[status[r["caseId"]]]}]
+    need(not bad, f"{len(bad)} cases have another result than expected, first {bad[:1]}")
     need(summary.get("manifestCases") == summary.get("selected") == cases, "the summary covers other cases")
-    need(summary.get("status") == {"pass": cases} and summary.get("expect") == expect, "the summary has other outcomes")
-    need(summary.get("class") == {} and summary.get("faults") == [] and summary.get("unreproducedFaults") == 0, "the run had faults")
+    need(summary.get("status") == Counter(status.values()) and summary.get("expect") == expect, "the summary has other outcomes")
+    need(summary.get("class") == ({"unsupported": 1} if unsupported else {}), "the summary has other failure classes")
+    need(summary.get("faults") == [] and summary.get("unreproducedFaults") == 0, "the run had faults")
     need(summary.get("sha256") == {**{k.split(".")[0]: v for k, v in pins["sha256"].items()}, "results": digest(out / f"{name}.jsonl")},
          "the summary names other files")
     return problems
 
 
 def main():
-    out, prepared, commit, seconds = Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]
-    pins = {fork: json.loads((ROOT / f"evidence/{fork}-corpus/summary.json").read_text()) for fork in CORPORA}
-    try:
-        problems = [f"{fork}: {p}" for fork, (folder, name) in CORPORA.items()
-                    for p in corpus(out / "tests", name, prepared / folder / "manifest.jsonl", pins[fork])]
-        tests = {log.stem.removeprefix("test-"): passed(log.read_text()) for log in sorted((out / "logs").glob("test-*.log"))}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        problems = [f"unreadable: {error!r}"]
+    if len(sys.argv) == 1:
+        for name, (folder, record) in CORPORA.items():
+            print(name, folder, record)
+        return
+    out, prepared, *run = Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]
+    results, known = out / "tests" if run else out, UNSUPPORTED["cases"]
+    pins = {fork: json.loads((ROOT / record).read_text()) for fork, (_, record) in CORPORA.items()}
+    problems, tests = [], {}
+    for fork, (folder, _) in CORPORA.items():
+        try:
+            problems += [f"{fork}: {p}" for p in corpus(results, fork, prepared / folder / "manifest.jsonl", pins[fork], known.get(fork))]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            problems.append(f"{fork}: unreadable: {error!r}")
+    for log in sorted((out / "logs").glob("test-*.log")) if run else ():
+        try:
+            tests[log.stem.removeprefix("test-")] = passed(log.read_text())
+        except (OSError, ValueError) as error:
+            problems.append(f"{log.name}: {error}")
     if problems:
         sys.exit("\n".join(f"REFUSED {p}" for p in problems))
+    if not run:
+        for fork, pin in pins.items():
+            cases, case = pin["totals"]["variants"], known.get(fork)
+            print(f"{fork}: {cases - bool(case)} of {cases} pass" + (f", and {case} is unsupported, see unsupported.json" if case else ""))
+        return
+    commit, seconds = run
     binary = out / "bevm-signed"
     dynamic = subprocess.run(["readelf", "-d", binary], check=True, capture_output=True, text=True).stdout
     print(json.dumps({
@@ -77,8 +107,8 @@ def main():
         "trees": {path: subprocess.run(["git", "rev-parse", f"{commit}:{path}"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
                   for path in ("core", "standalone")},
         "binary": {"sha256": digest(binary), "bytes": binary.stat().st_size, "sharedLibraries": re.findall(r"\(NEEDED\).*\[(.+)\]", dynamic)},
-        "corpora": {fork: {**{kind: pins[fork]["totals"][kind] for kind in ("accepted", "invalid")}, "results": digest(out / f"tests/{name}.jsonl")}
-                    for fork, (_, name) in CORPORA.items()},
+        "corpora": {fork: {**{kind: pin["totals"][kind] for kind in ("accepted", "invalid")}, "unsupported": int(fork in known),
+                           "results": digest(results / f"{fork}.jsonl")} for fork, pin in pins.items()},
         "tests": tests,
         "seconds": int(seconds),
     }, indent=1))

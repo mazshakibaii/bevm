@@ -9,6 +9,7 @@ priv const SELFDESTRUCT_NEW_ACCOUNT_GAS: u64 = 25000
 /// Send the whole balance to the beneficiary. Success means the frame halts with STOP.
 /// The caller has already moved the program counter past `op`. Missing prestate halts as `Unsupported { op }`.
 priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut s: State) needs { StateSource } fails { Halt } {
+    if fork < .Cancun { return older_selfdestruct(mut f, fork, op, ctx, mut s)? }
     if ctx.is_static { fail Halt.StaticViolation }
     let zero = Word.of(0)
     let to = pop_address(mut f)?

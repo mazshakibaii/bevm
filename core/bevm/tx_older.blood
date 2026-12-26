@@ -1,0 +1,94 @@
+/// Transactions on the forks before Osaka: what they cost, which are refused and what they warm.
+namespace bevm
+
+/// `tx_validate` for a fork before Osaka, after what the engine cannot run. EELS `validate_transaction`, then `check_transaction` in
+/// an empty block. Out of line, because inlining it adds instructions to every Osaka transaction.
+@inline(never)
+priv fn txo_validate(tx: Tx, env: Env, s: State) -> TxPlan fails { TxInvalid, TxUnsupported } {
+    let fork = env.fork
+    if tx.kind > txo_newest_type(fork) { fail TxInvalid { name: "TYPE_${tx.kind}_TX_PRE_FORK" } }
+    let (intrinsic, floor) = txo_charges(tx, fork)
+    if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }
+    if tx.gas_limit < floor { fail TxInvalid { name: "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST" } }
+    if fork >= .Shanghai && tx.to.is_none() && tx.data.len() > MAX_INIT_CODE_SIZE {
+        fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" }
+    }
+    if tx.nonce == std.u64.MAX && !tx.skip.nonce { fail TxInvalid { name: "NONCE_IS_MAX" } }
+    txv_priority(tx)?
+    if tx.gas_limit > env.gas_limit && !tx.skip.block_gas_limit { fail TxInvalid { name: "GAS_ALLOWANCE_EXCEEDED" } }
+    // Nine blobs since EIP-7691, and six in EIP-4844. One transaction may have them all.
+    if txb_gas(tx) > (if fork >= .Prague { TXB_MAX_BLOCK_GAS } else { 6 * TXB_GAS_PER_BLOB }) {
+        fail TxInvalid { name: "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED" }
+    }
+    let (gas_price, tip) = txv_price(tx, if fork >= .London { env.base_fee } else { Word.of(0) })?
+    // Cancun looks for the target of a blob transaction before its blobs, and Prague after them.
+    if fork < .Prague { txv_shape(tx)? }
+    txb_hashes(tx, std.u64.MAX)?
+    let blob_fee = txb_fee(tx, env)?
+    txv_shape(tx)?
+    let shortfall = txv_sender(tx, s, gas_price, env.blob_base_fee)?
+    // Only EIP-7702 lets an account with code send, and `txv_sender` allows that.
+    if fork < .Prague && !tx.skip.sender_code && txo_has_code(s, tx.sender) { fail TxInvalid { name: "SENDER_NOT_EOA" } }
+    TxPlan { gas_price, tip, intrinsic, floor, blob_fee, shortfall }
+}
+
+priv fn txo_has_code(s: State, address: Word) -> bool {
+    let found = s.account(address) catch { Missing {} => return false }
+    if found is .Some(account) { !account.code.is_empty() } else { false }
+}
+
+/// The intrinsic gas and the floor of EIP-7623, which is zero before Prague.
+priv fn txo_charges(tx: Tx, fork: Fork) -> (u64, u64) {
+    let zeros = std.bytes.count_byte(tx.data, 0)
+    let others = tx.data.len() - zeros
+    // EIP-2028.
+    let intrinsic = 21000 + 4 * zeros + (if fork >= .Istanbul { 16 } else { 68 }) * others
+    for entry in tx.access_list { intrinsic += 2400 + 1900 * entry.slots.len() }
+    if tx.to.is_none() {
+        // EIP-2, then EIP-3860.
+        if fork >= .Homestead { intrinsic += 32000 }
+        if fork >= .Shanghai { intrinsic += txv_init_code_cost(tx.data.len()) }
+    }
+    intrinsic += TXV_AUTHORIZATION_GAS * tx.authorizations.len()
+    (intrinsic, if fork >= .Prague { 21000 + 10 * (zeros + 4 * others) } else { 0 })
+}
+
+priv fn txo_newest_type(fork: Fork) -> u8 {
+    if fork >= .Prague {
+        4
+    } else if fork >= .Cancun {
+        3
+    } else if fork >= .London {
+        2
+    } else if fork >= .Berlin {
+        1
+    } else {
+        0
+    }
+}
+
+/// What a transaction leaves behind on a fork before Paris. Since EIP-161 it deletes the empty accounts that it touched, unless it
+/// failed. Before that it creates the beneficiary even if there is no reward. Out of line for the same reason as `txo_validate`.
+@inline(never)
+priv fn txo_clear(tx: Tx, env: Env, success: bool, mut s: State) needs { StateSource } fails { TxUnsupported } {
+    let clears = env.fork >= .SpuriousDragon
+    if clears { txo_destroy_empty(mut s, env.beneficiary)? } else { txt_exists(mut s, env.beneficiary)? }
+    if clears && success {
+        if tx.to is .Some(to) { txo_destroy_empty(mut s, to)? }
+        // Mainnet deleted this one in block 2675119 although the call to it had failed. The specification keeps that.
+        if has_touched_ripemd(s) { txo_destroy_empty(mut s, Word.of(3))? }
+        for i in 0..s.touched.len() {
+            let address = s.touched.items_view()[i]
+            txo_destroy_empty(mut s, address)?
+        }
+    }
+    clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+}
+
+/// `txt_clear_empty` that also deletes storage. Before EIP-161 a creation could leave some at an address with nothing else, and no
+/// such account is left since Paris (EIP-7523).
+priv fn txo_destroy_empty(mut s: State, address: Word) needs { StateSource } fails { TxUnsupported } {
+    if !txt_dead(mut s, address)? { return }
+    let found = s.account(address) catch { Missing {} => return }
+    if found.is_some() { mark_destroyed(mut s, address) }
+}

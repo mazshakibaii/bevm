@@ -64,7 +64,8 @@ jobs:
           if-no-files-found: error
 
   # The release binaries, every native test and the whole Osaka and Amsterdam replay, from an empty directory. See docs/release.md.
-  # Then the opt-in standalone program, in the same job because it reuses the prepared fixtures. See docs/standalone.md.
+  # Then the opt-in standalone program, in the same job because it reuses the prepared fixtures. It alone replays the 13 forks
+  # before Osaka too. See docs/standalone.md.
   native:
     needs: verify
     if: needs.verify.outputs.native == 'true'
@@ -109,8 +110,7 @@ jobs:
             ${{ runner.temp }}/verified/replay/amsterdam
             ${{ runner.temp }}/standalone/summary.json
             ${{ runner.temp }}/standalone/logs
-            ${{ runner.temp }}/standalone/tests/full.*
-            ${{ runner.temp }}/standalone/tests/amsterdam.*
+            ${{ runner.temp }}/standalone/tests/*.*
           retention-days: 14
           if-no-files-found: error
       - name: Remove the fixtures and builds

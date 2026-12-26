@@ -5,8 +5,23 @@ namespace bevm
 
 pub const STACK_LIMIT: u64 = 1024
 
-@derive(Copy, Eq, Show)
+/// In the order in which mainnet took them. Petersburg came in the same block as Constantinople, and the forks that only delayed
+/// the difficulty have no rules of their own.
+@derive(Copy, Eq, Ord, Show)
 pub enum Fork {
+    Frontier
+    Homestead
+    /// EIP-150.
+    TangerineWhistle
+    SpuriousDragon
+    Byzantium
+    Petersburg
+    Istanbul
+    Berlin
+    London
+    Paris
+    Shanghai
+    Cancun
     Prague
     Osaka
     Amsterdam
@@ -131,8 +146,10 @@ pub fn Frame.finish(move f: Frame, halt: Halt) -> Outcome {
 pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
     let f = Frame.new(gas)
     let jumps = new_jumps()
+    // The fast path has every opcode of Cancun.
+    let ahead = fork >= .Cancun
     loop {
-        run_ahead(mut f, mut jumps, code)
+        if ahead { run_ahead(mut f, mut jumps, code) }
         if f.step(fork, code) is .Some(halt) {
             return Frame.finish(move f, halt)
         }
@@ -142,6 +159,7 @@ pub fn execute(fork: Fork, code: [u8], gas: u64) -> Outcome {
 /// Execute one instruction. `.None` means the frame continues.
 pub fn Frame.step(mut f: Frame, fork: Fork, code: [u8]) -> Option<Halt> {
     try {
+        if is_early(f.opcode(code), fork) { fail Halt.InvalidOpcode }
         f.dispatch(fork, code)?
         .None
     } catch {
@@ -155,12 +173,12 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
     if op == 0x00 {
         fail Halt.Stop
     } else if op >= 0x01 && op <= 0x0b {
-        f.arith(op)?
+        if op == 0x0a && fork < .SpuriousDragon { older_exp(mut f)? } else { f.arith(op)? }
     } else if op == 0x19 {
         f.charge(3)?
         let x = f.pop()?
         f.push(x.not())?
-    } else if op == 0x1e && fork != Fork.Prague {
+    } else if op == 0x1e && fork >= Fork.Osaka {
         // EIP-7939. Unassigned before Osaka.
         f.charge(5)?
         let x = f.pop()?
@@ -203,9 +221,19 @@ priv fn Frame.dispatch(mut f: Frame, fork: Fork, code: [u8]) fails { Halt } {
 
 /// Opcodes with a meaning in this fork. 0xfe is the designated invalid instruction.
 priv fn is_assigned(op: u8, fork: Fork) -> bool {
-    op <= 0x0b || op >= 0x10 && op <= 0x1d || op == 0x1e && fork != Fork.Prague || op == 0x20
-        || op >= 0x30 && op <= 0x4a || op == 0x4b && fork == Fork.Amsterdam || op >= 0x50 && op <= 0xa4 || op >= 0xf0 && op <= 0xf5
-        || op == 0xfa || op == 0xfd || op == 0xff
+    fork >= match op {
+        0xf4 => Fork.Homestead
+        0x3d | 0x3e | 0xfa | 0xfd => .Byzantium
+        0x1b | 0x1c | 0x1d | 0x3f | 0xf5 => .Petersburg
+        0x46 | 0x47 => .Istanbul
+        0x48 => .London
+        0x5f => .Shanghai
+        0x49 | 0x4a | 0x5c | 0x5d | 0x5e => .Cancun
+        0x1e => .Osaka
+        0x4b | 0xe6 | 0xe7 | 0xe8 => .Amsterdam
+        _ => return op <= 0x0b || op >= 0x10 && op <= 0x1a || op == 0x20 || op >= 0x30 && op <= 0x45 || op >= 0x50 && op <= 0xa4
+            || op >= 0xf0 && op <= 0xf3 || op == 0xff
+    }
 }
 
 /// The 32 big-endian bytes at `at`, all of which must exist.

@@ -7,6 +7,11 @@ pub const CALL_DEPTH_LIMIT: u64 = 1024
 /// Most bytes the suspended frames of one run may hold. An engine limit, not an EVM rule: a call that would pass it
 /// stops the whole run as `Unsupported`.
 pub const CALL_HELD_LIMIT: u64 = 256 << 20
+/// The same before Osaka, which has no limit on the gas of a transaction. A test of the specification has 1024 frames
+/// with 1 MB of memory and 1 MB of call data each.
+priv const OLDER_HELD_LIMIT: u64 = 2 << 30
+
+priv fn held_limit(fork: Fork) -> u64 { if fork < .Osaka { OLDER_HELD_LIMIT } else { CALL_HELD_LIMIT } }
 
 /// keccak256("Transfer(address,address,uint256)").
 priv const TRANSFER_LOG_TOPIC: Word =
@@ -51,10 +56,10 @@ priv fn execute_owned(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, mut native: Native, mut s: State
 ) -> Outcome needs { NativeBackend, StateSource } {
     let o = Unwatched {}
-    run_calls(move f, fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
+    run_calls(move f, fork, move code, ctx, env, held_limit(fork), mut native, mut s, mut o)
 }
 
-/// `execute_owned` with `limit` in place of CALL_HELD_LIMIT, for an observer. The caller shows it the start and end of `f`.
+/// `execute_owned` with a `limit` on the bytes that suspended frames hold, for an observer. The caller shows it the start and end of `f`.
 priv fn run_calls<O: Observer>(
     move f: Frame, fork: Fork, move code: Vec<u8>, ctx: CallContext, env: Env, limit: u64, mut native: Native
     mut s: State, mut o: O
@@ -68,7 +73,8 @@ priv fn run_calls<O: Observer>(
     let suspended: Vec<ActiveCall> = []
     let held: u64 = 0
     loop {
-        let halt = if O.watches() {
+        // The fast path knows no fork, so it is only for those where each of its opcodes means the same.
+        let halt = if O.watches() || fork < .Cancun {
             watch_newest(mut run, mut suspended, mut held, fork, env, limit, mut native, mut s, mut o)
         } else {
             run_newest(mut run, mut suspended, mut held, fork, env, limit, mut native, mut s)
@@ -159,8 +165,11 @@ priv fn start(
     let mark = s.checkpoint()
     // Inside the callee's checkpoint, so its revert takes the touch back. CALLCODE and DELEGATECALL only borrow code.
     if op == 0xf1 || op == 0xfa { s.touch(request.target) }
-    if op == 0xf1 && has_value {
-        transfer(fork, run.ctx.address, request.target, value, op, mut s) catch {
+    if op == 0xf1 && (has_value || fork < .SpuriousDragon) {
+        try {
+            if fork < .SpuriousDragon { older_create(request.target, op, mut s)? }
+            transfer(fork, run.ctx.address, request.target, value, op, mut s)?
+        } catch {
             halt => {
                 close(mark, false, mut s)
                 fail halt

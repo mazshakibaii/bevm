@@ -1,6 +1,6 @@
 # bevm_native
 
-The precompiles of Osaka and Amsterdam, which are the same, and signer recovery for [BEVM](../../README.md), linked from established C and C++ libraries. It is experimental and nobody has reviewed its security. Use synthetic data. [How to add and use it](../../docs/standalone.md#use-from-blood).
+The precompiles of every fork from Frontier to Amsterdam, and signer recovery for [BEVM](../../README.md), linked from established C and C++ libraries. It is experimental and nobody has reviewed its security. Use synthetic data. [How to add and use it](../../docs/standalone.md#use-from-blood).
 
 ## The archive
 

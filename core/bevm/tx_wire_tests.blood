@@ -128,7 +128,7 @@ test "values this engine cannot hold are unsupported, not malformed" {
     assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x010000000000000000\"") == "currentExcessBlobGas is over 64 bits"
     // 811346079 is the first excess whose price needs more than 256 bits on the way.
     assert txw_with_env("\"currentExcessBlobGas\":\"0x00\"", "\"currentExcessBlobGas\":\"0x305c289f\"") == "blob price is too large"
-    assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "Prague")) == "fork is not Osaka or Amsterdam"
+    assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", "BPO1")) == "fork is not supported"
 }
 
 /// The whole line on Amsterdam, with `slot` as the last field of its environment.
@@ -154,19 +154,21 @@ test "Amsterdam requires one slot number of 64 bits, and Osaka refuses any" {
     assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", "Osaka")) == "shape"
 }
 
-test "only the exact names of the two forks run" {
-    for name in ["Prague", "Cancun", "BPO2", "osaka", "amsterdam", "Amsterdam ", ""] {
-        assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", name)) == "fork is not Osaka or Amsterdam"
-        assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", name)) == "fork is not Osaka or Amsterdam"
+test "only the exact names of the forks run" {
+    for name in ["BPO2", "prague", "osaka", "amsterdam", "Amsterdam ", ""] {
+        assert txw_refusal(txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("Osaka", name)) == "fork is not supported"
+        assert txw_refusal(txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("Amsterdam", name)) == "fork is not supported"
     }
 }
 
 test "each fork prices blobs with its own fraction" {
-    // The EIP-4844 formula in Python integers, at an excess of 10015432: 7 with 5007716, and 2 with 11684671.
+    // The EIP-4844 formula in Python integers, at an excess of 10015432: 20 with 3338477, 7 with 5007716, and 2 with 11684671.
     let excess = "\"currentExcessBlobGas\":\"0x98d2c8\""
     let osaka = txw_line(TXW_ENV, TXW_PRE, TXW_TX).replace("\"currentExcessBlobGas\":\"0x00\"", excess)
     let amsterdam = txw_amsterdam(",\"slotNumber\":\"0x1\"").replace("\"currentExcessBlobGas\":\"0x00\"", excess)
     assert tx_parse(osaka)?.env.blob_base_fee == Word.of(7)
+    assert tx_parse(osaka.replace("Osaka", "Prague"))?.env.blob_base_fee == Word.of(7)
+    assert tx_parse(osaka.replace("Osaka", "Cancun"))?.env.blob_base_fee == Word.of(20)
     assert tx_parse(amsterdam)?.env.blob_base_fee == Word.of(2)
 }
 
@@ -279,4 +281,32 @@ test "an id is read from a malformed line but never guessed" {
     assert (tx_id(r#"{"id":7}"#) ?? "none") == "none"
     assert (tx_id(r#"{"id":"c1","id":"c2"}"#) ?? "none") == "none"
     assert (tx_id("") ?? "none") == "none"
+}
+
+/// `TXW_ENV` on `fork` without the fields named, and with `difficulty`.
+priv fn txw_older(fork: str, difficulty: str, without: [str]) -> str {
+    let env = TXW_ENV.replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"$difficulty\"")
+    for field in without { env = env.replace(field, "") }
+    txw_line(env, TXW_PRE, TXW_TX).replace("Osaka", fork)
+}
+
+test "a block has only the fields of its fork, and 0x44 reads the difficulty before Paris" {
+    let random = "\"currentRandom\":\"0x0100000000000000000000000000000000000000000000000000000000000002\","
+    let blob = ",\"currentExcessBlobGas\":\"0x00\""
+    let shanghai = tx_parse(txw_older("Shanghai", "0x00", [blob.clone()]))?.env
+    assert shanghai.fork == .Shanghai && shanghai.prevrandao == Word { a: 1 << 56, b: 0, c: 0, d: 2 } && shanghai.base_fee == Word.of(7)
+    assert txw_refusal(txw_older("Shanghai", "0x00", [])) == "shape"
+    assert txw_refusal(txw_older("Paris", "0x01", [blob.clone()])) == "currentDifficulty is not zero"
+    assert txw_refusal(txw_older("Paris", "0x00", [blob.clone(), random.clone()])) == "shape"
+    let london = tx_parse(txw_older("London", "0x020000", [blob.clone(), random.clone()]))?.env
+    assert london.fork == .London && london.prevrandao == Word.of(0x20000) && london.base_fee == Word.of(7)
+    assert txw_refusal(txw_older("London", "0x020000", [blob.clone()])) == "shape"
+    let fee = "\"currentBaseFee\":\"0x07\""
+    let berlin = txw_older("Berlin", "0x020000", [blob.clone(), random.clone(), "$fee,"]).replace(",$fee", "")
+    for (name, fork) in TXW_FORKS {
+        if fork >= .London { continue }
+        let env = tx_parse(berlin.replace("Berlin", name))?.env
+        assert env.fork == fork && env.prevrandao == Word.of(0x20000) && env.base_fee == Word.of(0)
+    }
+    assert txw_refusal(txw_older("Berlin", "0x020000", [blob.clone(), random.clone()])) == "shape"
 }

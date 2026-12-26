@@ -1,6 +1,8 @@
 # Native precompiles
 
-The engine has no precompile arithmetic of its own. The optional package [`bevm_pure`](adr/0008-pure-blood-precompiles.md) answers `0x02` to `0x05` and `0x09` in Blood, and treats any other address as a host fault. On Osaka the engine can hand the 18 precompiles, `0x01` to `0x11` and `0x100`, to an outside backend. Without one they are `unsupported`. Under the Prague frame rules they always are.
+The engine has no precompile arithmetic of its own. The optional package [`bevm_pure`](adr/0008-pure-blood-precompiles.md) answers `0x02` to `0x05` and `0x09` in Blood, and treats any other address as a host fault. The engine can hand the precompiles of the fork to an outside backend: four on Frontier, and 18 on Osaka and Amsterdam, at `0x01` to `0x11` and `0x100`. Without one they are `unsupported`.
+
+Before Osaka the engine prices `0x01` to `0x08` itself and asks with 2^64 - 1 gas. With that much gas a backend must not apply Osaka's limit of 1,024 bytes to MODEXP. See [ADR 0014](adr/0014-forks-before-osaka.md).
 
 ```text
 blood.py  ->  bridge.py  ->  bevm-tx --native          Blood: dispatch, gas, value, rollback, state
@@ -27,7 +29,7 @@ The optional [standalone program](standalone.md#precompiles) answers the calls i
 
 ## Limits
 
-Per call: 4 MiB of input and 16,777,216 gas. Per case: 1,024 answers and 64 MiB of input and output. The bridge allows the 1,025 engine runs those answers need. All rounds of a batch share 55 seconds.
+Per call: 4 MiB of input and, from Osaka on, 16,777,216 gas. Per case: 1,024 answers and 64 MiB of input and output. The bridge allows the 1,025 engine runs those answers need. All rounds of a batch share 55 seconds.
 
 | Reached | Reply |
 |---|---|

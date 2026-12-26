@@ -4,6 +4,19 @@ namespace eth_tx
 /// The chain `decode` accepts. `decode_on` takes any other.
 pub const CHAIN_ID: u64 = 1
 
+/// What the fork of a block lets a transaction be. `LATEST` holds since Prague.
+@derive(Copy)
+pub struct Rules {
+    /// 0 before Berlin, 1 on Berlin, 2 since London, 3 since Cancun and 4 since Prague.
+    pub newest_type: u8
+    /// Whether a legacy signature may name its chain (EIP-155, Spurious Dragon).
+    pub names_chain: bool
+    /// Whether `s` may be over half the group order, which EIP-2 ended after Frontier.
+    pub high_s: bool
+}
+
+pub const LATEST: Rules = Rules { newest_type: 4, names_chain: true, high_s: false }
+
 /// secp256k1 group order, and half of it rounded down (EIP-2).
 priv const ORDER: [u8; 32] = [
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
@@ -141,8 +154,6 @@ priv fn Walk.nonce(mut w: Walk, raw: [u8]) -> Vec<u8> fails { Invalid } {
         long: "RLP_INVALID_NONCE", max: 32
     })?
     if out.len() > 8 { fail Invalid { name: "NONCE_OVERFLOW" } }
-    // EIP-2681 keeps the last value unusable.
-    if out.len() == 8 && small(out) == std.u64.MAX { fail Invalid { name: "NONCE_IS_MAX" } }
     out
 }
 
@@ -252,6 +263,9 @@ priv fn exceeds(n: [u8], limit: [u8]) -> bool {
     false
 }
 
+/// Whether a minimal integer of at most 32 bytes is at least 1 and below the group order.
+priv fn in_order(n: [u8]) -> bool { !n.is_empty() && !exceeds(n, ORDER) && n != ORDER }
+
 /// The chain in an EIP-155 `v` of 35 or more, or `.None` if it is over 64 bits. Such a `v` can take 66 bits.
 priv fn legacy_chain(v: [u8]) -> Option<u64> {
     if v.len() > 9 { return .None }
@@ -263,22 +277,28 @@ priv fn legacy_chain(v: [u8]) -> Option<u64> {
 }
 
 /// Range checks after the whole shape is known. No curve arithmetic.
-priv fn check_signature(tx: Tx, chain_id: u64) fails { Invalid } {
-    // EELS compares a typed chain ID before it looks at the signature.
-    if tx.kind > 0 && (tx.chain_id.len() > 8 || small(tx.chain_id) != chain_id) { fail Invalid { name: CHAIN } }
-    // r = ORDER is out of range too. s stops at half the order, which is itself allowed.
-    let r_ok = !tx.r.is_empty() && !exceeds(tx.r, ORDER) && tx.r.view_of() != ORDER
-    if !r_ok || tx.s.is_empty() || exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
+priv fn check_signature(tx: Tx, chain_id: u64, rules: Rules) fails { Invalid } {
+    // EELS compares the chain before it looks at r and s, and a legacy v that names no chain fails even earlier.
     if tx.kind > 0 {
-        if tx.v.len() > 1 || small(tx.v) > 1 { fail Invalid { name: VRS } }
-        return
+        if tx.chain_id.len() > 8 || small(tx.chain_id) != chain_id { fail Invalid { name: CHAIN } }
+    } else if tx.v.len() > 1 || (small(tx.v) != 27 && small(tx.v) != 28) {
+        if !rules.names_chain || (tx.v.len() <= 1 && small(tx.v) < 35) { fail Invalid { name: VRS } }
+        let .Some(named) = legacy_chain(tx.v) else { fail Invalid { name: VRS } }
+        if named != chain_id { fail Invalid { name: CHAIN } }
     }
-    if tx.v.len() <= 1 {
-        let v = small(tx.v)
-        if v == 27 || v == 28 { return }
-        if v < 35 { fail Invalid { name: VRS } }
-    }
-    if legacy_chain(tx.v) != .Some(chain_id) { fail Invalid { name: CHAIN } }
+    // s stops at half the order, which is itself allowed.
+    if !in_order(tx.r) || !in_order(tx.s) || !rules.high_s && exceeds(tx.s, HALF_ORDER) { fail Invalid { name: VRS } }
+    if tx.kind > 0 && (tx.v.len() > 1 || small(tx.v) > 1) { fail Invalid { name: VRS } }
+}
+
+/// Every rule that needs no more than a well-formed transaction. The engine has all but the first line too.
+priv fn check_rules(tx: Tx, chain_id: u64, rules: Rules) fails { Invalid } {
+    check_signature(tx, chain_id, rules)?
+    // EIP-2681 keeps the last value unusable.
+    if tx.nonce.len() == 8 && small(tx.nonce) == std.u64.MAX { fail Invalid { name: "NONCE_IS_MAX" } }
+    if tx.kind == 3 && tx.blob_hashes.is_empty() { fail Invalid { name: "TYPE_3_TX_ZERO_BLOBS" } }
+    for h in tx.blob_hashes { if h[0] != 1 { fail Invalid { name: BLOB_HASH } } }
+    if tx.kind == 4 && tx.authorizations.is_empty() { fail Invalid { name: EMPTY_LIST } }
 }
 
 /// Open the outer list, which must fill `raw` from `at` exactly.
@@ -298,14 +318,26 @@ priv fn envelope(raw: [u8], at: u64) -> Walk fails { Invalid } {
 pub fn decode(raw: [u8]) -> Tx fails { Invalid, Unsupported } { decode_on(raw, CHAIN_ID)? }
 
 /// Decode one transaction for `chain_id` from its EIP-2718 bytes. Fields are read in order and the first fault wins.
-/// Signature and chain rules follow once the shape is complete. A legacy `v` of 27 or 28 holds on every chain.
+/// Chain, signature and the other rules follow once the shape is complete. A legacy `v` of 27 or 28 holds on every chain.
 /// The chain of an authorization is left to execution, which skips a tuple for another chain.
-pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } {
+pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } { decode_with(raw, chain_id, LATEST)? }
+
+/// `decode_on` for a block of another fork. A type that the fork does not have is refused before its fields are read.
+pub fn decode_with(raw: [u8], chain_id: u64, rules: Rules) -> Tx fails { Invalid, Unsupported } {
+    let (tx, fault) = read_with(raw, chain_id, rules)?
+    if fault is .Some(name) { fail Invalid { name } }
+    tx
+}
+
+/// `decode_with` that also gives a transaction of the right shape that breaks a rule, with the name of that rule.
+/// EELS may name another fault first, because it checks gas and fees in between. The engine knows that order.
+pub fn read_with(raw: [u8], chain_id: u64, rules: Rules) -> (Tx, Option<str>) fails { Invalid, Unsupported } {
     if raw.is_empty() { fail Invalid { name: "RLP_ERROR_EOF" } }
     let head = raw[0]
     if head == 0 || (head > 4 && head < 0x80) || head == 0xff { fail Invalid { name: "TYPE_NOT_SUPPORTED" } }
     if head >= 0x80 && head < 0xc0 { fail Invalid { name: HEADER } }
     let kind: u8 = if head < 0x80 { head } else { 0 }
+    if kind > rules.newest_type { fail Invalid { name: "TYPE_${kind}_TX_PRE_FORK" } }
     let w = envelope(raw, if kind > 0 { 1 } else { 0 })?
     if kind == 3 && !w.is_done() && raw[w.at] >= 0xc0 {
         fail Unsupported { reason: "type 3 network wrapper with blobs" }
@@ -344,15 +376,11 @@ pub fn decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported } 
     let r = w.r(raw)?
     let s = w.s(raw)?
     w.finish()?
-    if kind == 3 {
-        if blob_hashes.is_empty() { fail Invalid { name: "TYPE_3_TX_ZERO_BLOBS" } }
-        for h in blob_hashes { if h[0] != 1 { fail Invalid { name: BLOB_HASH } } }
-    }
     let tx = Tx {
         kind, chain_id: named, nonce, gas_price, priority_fee, max_fee, gas_limit, to, value, data
         access_list, blob_fee, blob_hashes, authorizations, v, r, s
     }
-    check_signature(tx, chain_id)?
-    if kind == 4 && tx.authorizations.is_empty() { fail Invalid { name: EMPTY_LIST } }
-    tx
+    let fault: Option<str> = .None
+    try { check_rules(tx, chain_id, rules)? } catch { Invalid { name } => fault = .Some(name) }
+    (move tx, fault)
 }

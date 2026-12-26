@@ -1,0 +1,19 @@
+{
+ "test": "tests/frontier/opcodes/test_blockhash_state_test_recency.py::test_blockhash_zero_in_window_control",
+ "why": "The test reads the hash of block 0 at block 1. EELS chose that hash while it filled the test, and the fixture does not have it, so no program can know the result.",
+ "actual": "opcode 0x40",
+ "cases": {
+  "cancun": "edd12079680b6693",
+  "shanghai": "a29284785530fa81",
+  "paris": "97d5edeac416ce81",
+  "london": "a717eedfdcb5b67c",
+  "berlin": "256c91ea72960bc5",
+  "istanbul": "bf3370ecf8544ebd",
+  "constantinoplefix": "311bd110d2c3abb0",
+  "byzantium": "e6c87a4faf1b348c",
+  "spuriousdragon": "a01aaf8f8cb3f3f4",
+  "tangerinewhistle": "ad5a71b64d2f7fcf",
+  "homestead": "ba84bbf30d2cf091",
+  "frontier": "dcf67a94e1bb8b3b"
+ }
+}

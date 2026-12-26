@@ -58,6 +58,8 @@ pub struct CallEnd {
     pub ending: Ending
     /// What the caller gets back.
     pub gas_left: u64
+    /// What the call has left. The caller's next `Step` can show another amount: a call that fails returns the price of its account,
+    /// and one that works first repays the state gas that the caller took from its ordinary gas.
     pub state_gas: u64
 }
 
@@ -101,7 +103,7 @@ pub fn tx_apply_observed<O: Observer>(
     txt_observed(tx, plan, mut env, mut native, mut s, mut o)?
 }
 
-/// `run_newest` for an observer. The reference executes every instruction, so none goes by unseen.
+/// `run_newest` for an observer, and for the forks before Cancun. The reference executes every instruction, so none goes by unseen.
 priv fn watch_newest<O: Observer>(
     mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, env: Env, limit: u64, mut native: Native
     mut s: State, mut o: O
@@ -109,6 +111,7 @@ priv fn watch_newest<O: Observer>(
     loop {
         let op = run.frame.opcode(run.code)
         o.step(Step { depth: suspended.len(), op, frame: run.frame, code: run.code, ctx: run.ctx, state: s })
+        if is_early(op, fork) { return .InvalidOpcode }
         try {
             if is_create_op(op) {
                 run.frame.pc += 1
@@ -166,6 +169,7 @@ priv fn watch_call<O: Observer>(
     }
     watch_logs(mut o, s, logs)
     if suspended.len() == depth { return }
+    if fork < .Paris && refused.is_none() && request.target == Word.of(3) && (request.op == 0xf1 || request.op == 0xfa) { touch_ripemd(mut s) }
     // It has already pushed the result and given back the gas, which a failure adds nothing to but the price of the account.
     let success = run.frame.stack[run.frame.stack.len() - 1] == Word.of(1)
     let ran: Halt = if !success { .OutOfGas } else if is_precompile(fork, request.target) { .Return } else { .Stop }
@@ -193,8 +197,8 @@ priv fn watch_create<O: Observer>(
         watch_logs(mut o, s, logs)
         return
     }
-    // A refusal takes no gas, and a taken address takes everything but the 64th that stays with the creator.
-    call.gas -= if refused.is_some() { call.gas / 64 } else { run.frame.gas }
+    // A refusal takes no gas, and a taken address takes everything but the 64th that stays with the creator since EIP-150.
+    call.gas -= if refused.is_none() { run.frame.gas } else if fork < .TangerineWhistle { 0 } else { call.gas / 64 }
     o.start(call, init)
     let gas_left = if refused.is_some() { call.gas } else { 0 }
     o.end(CallEnd { depth, ending: refused ?? .AddressTaken, gas_left, state_gas: call.state_gas }, [])

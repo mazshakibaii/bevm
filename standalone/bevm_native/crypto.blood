@@ -97,7 +97,12 @@ priv fn cr_modexp(gas: u64, input: [u8]) -> Option<bevm.NativeResult> needs { Cr
     let sizes: Vec<u64> = []
     for i in 0..3 {
         let size = cr_word(cr_read(input, 32 * i, 32))
-        if size.a != 0 || size.b != 0 || size.c != 0 || size.d > 1024 { return .Some(.Halted) }
+        if size.a != 0 || size.b != 0 || size.c != 0 || size.d > 1024 {
+            if gas < bevm.NATIVE_UNPRICED { return .Some(.Halted) }
+            // Before Osaka any length is valid. The library stops at 1024 bytes, and Blood does not.
+            let .Some(output) = eth_modexp.unpriced(input, bevm.NATIVE_MODEXP_LIMIT) else { return .Some(.Halted) }
+            return .Some(.Done { gas_used: 0, output })
+        }
         sizes.push(size.d)
     }
     let base_size = sizes[0]

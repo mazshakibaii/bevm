@@ -68,7 +68,7 @@ In a `TxAuthorization`, a `chain_id` of zero allows any chain and an `address` o
 
 | Type | Definition | Source |
 |---|---|---|
-| `Fork` | `Prague`, `Osaka`, `Amsterdam` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
+| `Fork` | `Frontier`, `Homestead`, `TangerineWhistle`, `SpuriousDragon`, `Byzantium`, `Petersburg`, `Istanbul`, `Berlin`, `London`, `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka`, `Amsterdam`, in that order. All but `Prague` and `Osaka` are newer than v0.1.1 | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Halt` | `Stop`, `Return`, `Revert`, `OutOfGas`, `StackUnderflow`, `StackOverflow`, `InvalidOpcode`, `InvalidJump`, `ReturnDataOutOfBounds`, `StaticViolation`, `Unsupported { op: u8 }` | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Word` | `a: u64`, `b: u64`, `c: u64`, `d: u64`. Most significant limb first | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `Frame` | `pc: u64`, `gas: u64`, `stack: Vec<Word>`, `memory: Vec<u8>`, `output: Vec<u8>`, `calldata: Vec<u8>`, `returndata: Vec<u8>`, `starts: Vec<u8>`, `scanned: u64`, `state_gas: StateGas` (newer than v0.1.1) | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
@@ -160,7 +160,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | `STACK_LIMIT` | 1,024 | Words on a frame's stack. An EVM rule | <Src path="core/bevm/frame.blood">`frame.blood`</Src> |
 | `CALL_DEPTH_LIMIT` | 1,024 | Maximum supported frame depth. An EVM call-depth rule | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 | `MEMORY_LIMIT` | 64 MiB | Memory one frame may hold. An engine limit | <Src path="core/bevm/memory.blood">`memory.blood`</Src> |
-| `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
+| `CALL_HELD_LIMIT` | 256 MiB | Bytes suspended frames may hold since Osaka. Before it they may hold 2 GiB. An engine limit | <Src path="core/bevm/calls.blood">`calls.blood`</Src> |
 
 ## Other packages
 
@@ -168,6 +168,7 @@ These back the `bevm-tx` program and are public so that other programs can speak
 |---|---|---|
 | `eth_tx` | `decode(raw: [u8]) -> Tx fails { Invalid, Unsupported }`, with its own `Tx`, `Access` and `Authorization`. Accepts `CHAIN_ID`, which is 1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_tx` | `decode_on(raw: [u8], chain_id: u64) -> Tx fails { Invalid, Unsupported }`. Accepts the chain you name | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
+| `eth_tx` | `decode_with(raw, chain_id, rules: Rules)`, for the types and signatures of another fork, and `read_with`, which also returns a transaction that breaks a rule, with its name. Both are newer than v0.1.1 | <Src path="core/eth_tx/decode.blood">`decode.blood`</Src> |
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
 | `eth_hash` | `ripemd160(data: [u8]) -> [u8; 20]` | `core/eth_hash/ripemd160.blood` |

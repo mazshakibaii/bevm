@@ -1,0 +1,177 @@
+{
+ "case": {
+  "id": "110:839",
+  "fork": "SpuriousDragon",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x07270e00",
+   "currentNumber": "0x03e8",
+   "currentTimestamp": "0x03e8",
+   "currentDifficulty": "0x80000000000000"
+  },
+  "pre": {
+   "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1": {
+    "nonce": "0x7f",
+    "balance": "0x05",
+    "code": "0x605b79000000000000000000000000000000000000000000000000005b605b605b60006003615b5bf155",
+    "storage": {}
+   },
+   "0x0000000000000000000000000000000000000003": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x038d7ea4c952c0",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "tx": {
+   "type": 0,
+   "key": 1,
+   "chainId": 1,
+   "nonce": 1,
+   "gasLimit": 23128,
+   "to": "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+   "value": 0,
+   "data": "0x",
+   "gasPrice": 8,
+   "protected": true
+  }
+ },
+ "input": {
+  "id": "110:839",
+  "fork": "SpuriousDragon",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x07270e00",
+   "currentNumber": "0x03e8",
+   "currentTimestamp": "0x03e8",
+   "currentDifficulty": "0x80000000000000"
+  },
+  "pre": {
+   "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1": {
+    "nonce": "0x7f",
+    "balance": "0x05",
+    "code": "0x605b79000000000000000000000000000000000000000000000000005b605b605b60006003615b5bf155",
+    "storage": {}
+   },
+   "0x0000000000000000000000000000000000000003": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x01",
+    "balance": "0x038d7ea4c952c0",
+    "code": "0x",
+    "storage": {}
+   }
+  },
+  "txbytes": "0xf85f0108825a5894c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1808026a028269960380b93a0c43e47d383a65627b587c449b1950ed077d61045323c0305a064bcdf473ac2adce0c042d9386a499d2640d2278f7931a0d5260d50bf84a454a"
+ },
+ "difference": "empty account 3: post",
+ "bevm": {
+  "id": "110:839",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 23128,
+  "success": false,
+  "logs": [],
+  "post": {
+   "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1": {
+    "nonce": "0x7f",
+    "balance": "0x05",
+    "code": "0x605b79000000000000000000000000000000000000000000000000005b605b605b60006003615b5bf155",
+    "storage": {}
+   },
+   "0x0000000000000000000000000000000000000003": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x02",
+    "balance": "0x038d7ea4c68000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x02d2c0",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "revm": {
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 23128,
+  "success": false,
+  "logs": [],
+  "post": {
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x02d2c0",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x02",
+    "balance": "0x038d7ea4c68000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1": {
+    "nonce": "0x7f",
+    "balance": "0x05",
+    "code": "0x605b79000000000000000000000000000000000000000000000000005b605b605b60006003615b5bf155",
+    "storage": {}
+   }
+  },
+  "id": "110:839"
+ },
+ "eels": {
+  "id": "110:839",
+  "status": "accepted",
+  "output": "0x",
+  "gasUsed": 23128,
+  "success": false,
+  "logs": [],
+  "post": {
+   "0xc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1": {
+    "nonce": "0x7f",
+    "balance": "0x05",
+    "code": "0x605b79000000000000000000000000000000000000000000000000005b605b605b60006003615b5bf155",
+    "storage": {}
+   },
+   "0x0000000000000000000000000000000000000003": {
+    "nonce": "0x00",
+    "balance": "0x00",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {
+    "nonce": "0x02",
+    "balance": "0x038d7ea4c68000",
+    "code": "0x",
+    "storage": {}
+   },
+   "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {
+    "nonce": "0x00",
+    "balance": "0x02d2c0",
+    "code": "0x",
+    "storage": {}
+   }
+  }
+ },
+ "eelsAgreesWith": [
+  "bevm"
+ ]
+}

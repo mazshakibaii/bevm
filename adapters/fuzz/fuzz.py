@@ -107,12 +107,14 @@ class Engines:
 
 
 def cause(engines, case, detail):
-    """The difference, with a prefix if it goes away without the storage of accounts that have nothing else (EIP-7610)."""
+    """The difference, with a prefix if it goes away without the storage of accounts that have nothing else (EIP-7610) or without account 3."""
     lone = {a: {**x, "storage": {}} for a, x in case["pre"].items() if x["storage"] and x["nonce"] == "0x00" and x["code"] == "0x"}
-    if lone:
-        (outcome, *_), = engines.pairs([generate.row({**case, "pre": case["pre"] | lone})]).values()
-        if outcome == "agrees":
-            return f"account with only storage: {detail}"
+    third = {a: x for a, x in case["pre"].items() if int(a, 16) != 3}
+    for label, pre in (("account with only storage", case["pre"] | lone), ("empty account 3", third)):
+        if pre != case["pre"]:
+            (outcome, *_), = engines.pairs([generate.row({**case, "pre": pre})]).values()
+            if outcome == "agrees":
+                return f"{label}: {detail}"
     return detail
 
 
@@ -136,7 +138,8 @@ def batch(job):
     for again in (True, False):
         rows = [generate.row(c) for c in cases]
         results = engines.pairs(rows)
-        sample = [r for r in rows if args.judge and int(r["id"].split(":")[1]) % args.judge_every == 0]
+        # An id is SEED:NUMBER, or SEED:NUMBER:gas, and a seed may hold a colon.
+        sample = [r for r in rows if args.judge and int(r["id"][len(args.seed) + 1:].split(":")[0]) % args.judge_every == 0]
         for i, reply in (engines.ask(args.judge, sample) if sample else {}).items():
             sampled.append((i, *compare(results[i][2], reply, engines.reasons, "eels")))
         covered = answers(args.coverage, rows, args.timeout) if args.coverage else {}

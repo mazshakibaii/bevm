@@ -1,8 +1,10 @@
-/// What EIP-4844 blobs cost, and which blob transactions Osaka and Amsterdam refuse.
+/// What EIP-4844 blobs cost, and which blob transactions are refused.
 namespace bevm
 
 /// 2^17 per blob.
 priv const TXB_GAS_PER_BLOB: u64 = 131072
+/// The EIP-4844 update fraction.
+pub const CANCUN_BLOB_FRACTION: u64 = 3338477
 /// The EIP-7691 update fraction, unchanged on Osaka until a blob-parameter fork. Mainnet has had two: 8346193, then 11684671.
 pub const OSAKA_BLOB_FRACTION: u64 = 5007716
 /// The EIP-7594 limit for one transaction.
@@ -41,11 +43,11 @@ priv fn txb_gas(tx: Tx) -> u64 {
     if tx.kind == 3 { TXB_GAS_PER_BLOB * tx.blob_hashes.len() } else { 0 }
 }
 
-/// Refuses the wrong number or version of blob hashes. Only type 3 has any.
-priv fn txb_hashes(tx: Tx) fails { TxInvalid } {
+/// Refuses more than `most` blob hashes, none at all, or a wrong version. Only type 3 has any.
+priv fn txb_hashes(tx: Tx, most: u64) fails { TxInvalid } {
     if tx.kind != 3 { return }
     if tx.blob_hashes.is_empty() { fail TxInvalid { name: "TYPE_3_TX_ZERO_BLOBS" } }
-    if tx.blob_hashes.len() > TXB_MAX_BLOBS { fail TxInvalid { name: "TYPE_3_TX_BLOB_COUNT_EXCEEDED" } }
+    if tx.blob_hashes.len() > most { fail TxInvalid { name: "TYPE_3_TX_BLOB_COUNT_EXCEEDED" } }
     for hash in tx.blob_hashes {
         // The version is the first byte. 1 means a KZG commitment.
         if hash.a >> 56 != 1 { fail TxInvalid { name: "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH" } }

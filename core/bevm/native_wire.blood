@@ -12,7 +12,7 @@ pub fn native_parse(line: str) -> NativeCase fails { TxUnsupported, std.json.Bad
     txw_exact(row, ["id", "natives", "case"])?
     let case = row.field("case")?
     if row.field("id")?.as_str()? != case.field("id")?.as_str()? { fail txw_shape() }
-    let native = Native.with_answers(native_answers(row.field("natives")?)?)
+    let native = Native.with_answers(native_answers(row.field("natives")?, txw_fork(case)?)?)
     NativeCase { case: txw_case(case)?, native: move native }
 }
 
@@ -24,7 +24,7 @@ pub fn native_pending(id: str, request: NativeRequest) -> str {
     out
 }
 
-priv fn native_answers(c: std.json.Cursor) -> Vec<NativeAnswer> fails { TxUnsupported, std.json.Bad, std.Malformed } {
+priv fn native_answers(c: std.json.Cursor, fork: Fork) -> Vec<NativeAnswer> fails { TxUnsupported, std.json.Bad, std.Malformed } {
     let out: Vec<NativeAnswer> = []
     let bytes: u64 = 0
     let entries = c
@@ -34,7 +34,7 @@ priv fn native_answers(c: std.json.Cursor) -> Vec<NativeAnswer> fails { TxUnsupp
             if known.request == answer.request { fail txw_shape() }
         }
         bytes += native_bytes(answer)
-        if !native_within(answer.request) || !native_room(out.len(), bytes) {
+        if !native_within(fork, answer.request) || !native_room(out.len(), bytes) {
             fail TxUnsupported { reason: "native answers over a limit" }
         }
         out.push(move answer)

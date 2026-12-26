@@ -75,6 +75,16 @@ test "each length may be 1024 bytes and no more" {
     assert mxt_is(full, 528449536, Vec.filled<u8>(1024, 0))
 }
 
+test "before Osaka the lengths have no limit but the caller's" {
+    // 3 with 1024 zeros in front of it, to the power 2, modulo 5.
+    let long = mxt_input(1025, 1, 1, "${"00".repeat(1024)}030205")
+    assert precompile(std.u64.MAX, long) is .Halted
+    assert unpriced(long, 1025) == .Some([4]) && unpriced(long, 1024) == .None
+    let wide: Vec<u8> = Vec.filled<u8>(1025, 0)
+    wide[1024] = 4
+    assert unpriced(mxt_input(1, 1, 1025, "0302${"00".repeat(1024)}05"), 2000) == .Some(wide)
+}
+
 test "the price follows the longer operand and the exponent's first 32 bytes" {
     // Base, exponent and modulus lengths, and the cost. Each exponent is 0x8000..00, so its top bit counts in full.
     let rows: [(u64, u64, u64, u64); 9] = [
@@ -129,4 +139,14 @@ test "the largest operands" {
     assert modexp(below, [2], even) == one
     // An exponent of 1024 bytes: -1 to an odd power.
     assert modexp([6], odd, [7]) == [6]
+}
+
+test "zeros in front of a long exponent change nothing" {
+    // 2^5 mod 100, and 3^256 mod 100, with 300000 bytes for the exponent.
+    for (base, tail, result) in [("02", "0005", 32u8), ("03", "0100", 21)] {
+        let input = mxt_input(1, 300000, 1, base)
+        input.resize_u8(96 + 1 + 299998, 0)
+        input.push_hex_decoded("${tail}64")?
+        assert unpriced(input, 300000) == .Some([result])
+    }
 }

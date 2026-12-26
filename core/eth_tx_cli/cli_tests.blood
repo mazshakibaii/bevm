@@ -16,9 +16,31 @@ test "a rejection names the exception" {
     assert answer("{\"txbytes\":\"0x\"}") == "{\"status\":\"invalid\",\"error\":\"TransactionException.RLP_ERROR_EOF\"}"
 }
 
+test "a rejection for a rule also gives the transaction" {
+    // Type 2 without a target, whose nonce is 2^64 - 1. The same with a nonce of 2 decodes.
+    let good = answer("{\"txbytes\":\"0x02d001020304825208800582abcdc0800607\"}")
+    let bad = answer("{\"txbytes\":\"0x02d80188ffffffffffffffff0304825208800582abcdc0800607\"}")
+    assert good.starts_with("{\"status\":\"decoded\"")
+    assert bad == "{\"status\":\"invalid\",\"error\":\"TransactionException.NONCE_IS_MAX\",\"tx\":${good.replace("\"0x02\"", "\"0xffffffffffffffff\"")}}"
+}
+
 test "a bad host line is never an ethereum rejection" {
-    let bad = "{\"status\":\"unsupported\",\"reason\":\"input line is not {\\\"txbytes\\\":\\\"0x<hex>\\\"}\"}"
+    let bad = "{\"status\":\"unsupported\",\"reason\":\"input line is not {\\\"txbytes\\\":\\\"0x<hex>\\\"}, with or without a known fork\"}"
     for line in ["", "{}", "[]", "{\"txbytes\":1}", "{\"txbytes\":\"c0\"}", "{\"txbytes\":\"0xc\"}", "{\"txbytes\":\"0xzz\"}", "{\"txbytes\":\"0xc0\",\"id\":\"x\"}", "{\"txbytes\":\"0xc0\"} x"] {
         assert answer(line) == bad
+    }
+}
+
+test "the fork of a line decides which transactions hold" {
+    // Lists of one zero byte, which fail for their first field unless the type is refused before that.
+    let typed = "\"txbytes\":\"0x01c100\""
+    for fork in ["Frontier", "Homestead", "TangerineWhistle", "SpuriousDragon", "Byzantium", "ConstantinopleFix", "Istanbul"] {
+        assert answer("{\"fork\":\"$fork\",$typed}") == "{\"status\":\"invalid\",\"error\":\"TransactionException.TYPE_1_TX_PRE_FORK\"}"
+    }
+    for fork in ["Berlin", "London", "Paris", "Shanghai", "Cancun", "Prague", "Osaka", "Amsterdam"] {
+        assert answer("{$typed,\"fork\":\"$fork\"}") == "{\"status\":\"invalid\",\"error\":\"TransactionException.INVALID_CHAINID\"}"
+    }
+    for bad in ["{$typed,\"fork\":\"BPO1\"}", "{$typed,\"fork\":1}", "{$typed,\"fork\":\"Berlin\",\"fork\":\"Berlin\"}"] {
+        assert answer(bad).starts_with("{\"status\":\"unsupported\"")
     }
 }

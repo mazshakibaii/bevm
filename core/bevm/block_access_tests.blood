@@ -248,3 +248,18 @@ test "a list is sorted, and a slot that changes at any index is no read" {
     // 0xbb with changes of 0x80 and 0x100, reads of 0 and 1, and the balance 0, the nonce 1 and the code 5f at index 1.
     assert ba_hex(list) == "f876f839940000000000000000000000000000000000000002c0c0dcdb029901000000000000000000000000000000000000000000000000c0c3c20180f8399400000000000000000000000000000000000000bbd4c68180c3c20105cc820100c8c20180c402820200c28001c3c20180c3c20101c3c2015f"
 }
+
+test "the length of a string or list takes more bytes from 56 and from 256 on" {
+    // Code as the only change of account 2, at index 1. The lengths are added up by hand from the inside out.
+    for (size, outer, inner) in [
+        (53u64, "f855f853", "f838f701b5"), (55, "f858f856", "f83bf83901b7"), (56, "f85af858", "f83df83b01b838")
+        (255, "f90124f90121", "f90105f9010201b8ff"), (256, "f90126f90123", "f90107f9010401b90100")
+    ] {
+        let code: Vec<u8> = []
+        code.resize_u8(size, 0x5f)
+        let list = BlockAccessList.new()
+        list.add(AccessRecord { accounts: [], slots: [] })
+        list.add(AccessRecord { accounts: [AccountAccess { code: .Some(code.clone()), ..ba_read(2) }], slots: [] })
+        assert ba_hex(list) == "${outer}940000000000000000000000000000000000000002c0c0c0c0$inner${std.enc.hex_str(code)}"
+    }
+}

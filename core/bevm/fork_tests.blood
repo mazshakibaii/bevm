@@ -173,19 +173,3 @@ test "SLOTNUM pushes the block's slot for 2 gas" {
     // Without a host it is missing, not invalid.
     assert execute(.Amsterdam, [0x4b], 2).halt == Halt.Unsupported { op: 0x4b }
 }
-
-test "no transaction runs on Prague" {
-    let env = txv_env()
-    env.fork = .Prague
-    assert txv_verdict(txv_tx(), env, txv_rich()) == "unsupported fork is not Osaka"
-    env.fork = .Amsterdam
-    assert txv_verdict(txv_tx(), env, txv_rich()) == "ok"
-    let block = txt_env(TXT_BENEFICIARY)
-    block.fork = .Prague
-    let s = txt_state(1000000, [])
-    let reason = try {
-        let _ = tx_transition(txt_tx(TXT_TARGET, 21000, 1), txt_plan(21000, 21000), mut block, mut s)?
-        ""
-    } catch { TxUnsupported { reason } => reason }
-    assert reason == "fork is not Osaka" && txt_has(s, TXT_SENDER, 4, Word.of(1000000))
-}

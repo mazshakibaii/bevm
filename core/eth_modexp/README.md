@@ -1,15 +1,18 @@
 # eth_modexp
 
-The MODEXP precompile (address 0x05) under Osaka rules, in Blood alone. It has no dependencies, FFI or C.
+The MODEXP precompile (address 0x05) under Osaka rules, and its result under older ones, in Blood alone. It has no dependencies, FFI or C.
 
 **Nobody has reviewed this code. It is not constant-time: the time depends on every input. Use it for public data only, such as a precompile call, and never with a private key.**
 
 ```
 let done = eth_modexp.precompile(gas, input)            // .Done { gas_used, output } or .Halted
+let old = eth_modexp.unpriced(input, longest)           // The output alone, or .None if a length is over `longest`
 let power = eth_modexp.modexp(base, exponent, modulus)  // Big-endian bytes, as long as the modulus
 ```
 
 `precompile` follows EIP-198, the 1024-byte limit on each length from EIP-7823 and the price from EIP-7883. It halts before any big arithmetic when a length is over the limit or the gas is short. `modexp` has no limit of its own, so a caller with untrusted lengths must check them first.
+
+`unpriced` is for forks before Osaka, which had other prices and no limit on the lengths. BEVM checks the price before it asks for the result.
 
 ## How it works
 

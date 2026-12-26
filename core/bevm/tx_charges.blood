@@ -30,7 +30,7 @@ priv fn txc_check(tx: Tx) -> (u64, u64) fails { TxInvalid } {
     if tx.to.is_none() && tx.data.len() > TXC_MAX_INIT_CODE { fail TxInvalid { name: "INITCODE_SIZE_EXCEEDED" } }
     if tx.gas_limit > TXC_MAX_TOTAL_GAS { fail TxInvalid { name: "GAS_LIMIT_EXCEEDS_MAXIMUM" } }
     txv_priority(tx)?
-    txb_hashes(tx)?
+    txb_hashes(tx, TXB_MAX_BLOBS)?
     txv_shape(tx)?
     let (intrinsic, floor) = txc_charges(tx)
     if tx.gas_limit < intrinsic { fail TxInvalid { name: "INTRINSIC_GAS_TOO_LOW" } }

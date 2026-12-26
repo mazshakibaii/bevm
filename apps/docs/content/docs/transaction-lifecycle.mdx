@@ -62,7 +62,7 @@ The sender's balance check compares gas limit times maximum fee, plus blob gas t
 2. **Warm addresses.** The sender, the target, the beneficiary and the access list, under EIP-2929, EIP-2930 and EIP-3651. Precompiles are warm through a flag.
 3. **Apply authorisations.** For type 4, write each valid delegation. This sits outside the frame's checkpoint, so a failed call keeps the delegations and their refund. An authority that already exists gives back 12,500 of the 25,000 gas its tuple paid.
 4. **Run the root frame.** A call moves the value and runs the target's code with every call it makes. If the target has a delegation, the delegate's code runs. A creation runs the data as init code and stores what it returns. The frame gets the gas limit less the intrinsic gas.
-5. **Work out gas used.** Gas limit less what the frame left. Then subtract the refund, capped at a fifth of gas used under EIP-3529. Then raise the result to the floor if it is below.
+5. **Work out gas used.** Gas limit less what the frame left. Then subtract the refund, capped at a fifth of gas used under EIP-3529, or at half of it before London. Then raise the result to the floor if it is below.
 6. **Settle.** Return the unused gas to the sender at the gas price. Pay the beneficiary gas used times the tip. The base fee part is burned by simply not being paid to anyone.
 7. **Clean up.** Delete accounts in `destroyed`. Then delete the sender, the beneficiary, the target and every touched account that is empty, under EIP-161.
 8. **Return the receipt.** `success` is true for `Stop` and `Return`. `output` is kept for `Return` and `Revert`. The logs move into the receipt and the transaction ends in the state.

@@ -1,0 +1,177 @@
+/// SELFDESTRUCT before EIP-6780 deletes a contract that has storage, which a source still has. What a new contract at the same
+/// address reads is worked by hand: only what was written since.
+namespace bevm
+
+/// With data return slot 1. Without data send everything to 0xdd and destroy itself.
+priv const WI_CODE: [u8; 19] = [0x36, 0x60, 7, 0x57, 0x60, 0xdd, 0xff, 0x5b, 0x60, 1, 0x54, 0x60, 0, 0x52, 0x60, 32, 0x60, 0, 0xf3]
+
+/// Init code that returns the 19 bytes after its own 12.
+priv fn wi_init() -> Vec<u8> {
+    let out: Vec<u8> = [0x60, 19, 0x60, 12, 0x60, 0, 0x39, 0x60, 19, 0x60, 0, 0xf3]
+    out.push_bytes(WI_CODE)
+    out
+}
+
+priv fn wi_contract() -> Word { create2_address(Word.of(TXT_TARGET), Word.of(0), wi_init()) }
+
+/// The target creates its call data with salt 0.
+priv const WI_FACTORY: [u8; 15] = [0x36, 0x60, 0, 0x60, 0, 0x37, 0x60, 0, 0x36, 0x60, 0, 0x60, 0, 0xf5, 0x00]
+
+priv fn wi_account(address: Word) -> Option<Account> {
+    if address == wi_contract() { return .Some(txt_account(1, 0, WI_CODE)) }
+    if address == Word.of(TXT_SENDER) { return .Some(txt_account(4, 1000000000, [])) }
+    if address == Word.of(TXT_TARGET) { return .Some(txt_account(1, 10, WI_FACTORY)) }
+    .None
+}
+
+/// The state before the first transaction. Slot 1 of the contract is 11.
+priv layer StateSource.Wiped: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } { wi_account(address) }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } {
+        Word.of(if address == wi_contract() && slot == Word.of(1) { 11 } else { 0 })
+    }
+    fn has_storage(address: Word) -> bool fails { Missing } { address == wi_contract() }
+    fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
+}
+
+priv fn wi_listed() -> State {
+    let s = State.new(true)
+    for address in [wi_contract(), Word.of(TXT_SENDER), Word.of(TXT_TARGET)] { s.load_account(address, wi_account(address)) }
+    s.load_slot(StorageKey { address: wi_contract(), slot: Word.of(1) }, Word.of(11))
+    s
+}
+
+/// Run one legacy transaction, in a record of its own if `recorded`.
+priv fn wi_step(
+    nonce: u64, to: Word, value: u64, move data: Vec<u8>, recorded: bool, mut env: Env, mut s: State
+) -> Receipt needs { StateSource } fails { TxInvalid, TxUnsupported } {
+    let tx = txt_tx(0, 1000000, value)
+    tx.kind = 0
+    tx.nonce = nonce
+    tx.to = .Some(to)
+    tx.data = move data
+    if recorded { s.start_record() }
+    let r = so_run(tx, mut env, mut s)?
+    if recorded { let _ = s.end_record() }
+    r
+}
+
+/// Read slot 1 if `reads`, destroy the contract, pay 1 wei to its address if `paid`, create it again and read slot 1.
+priv fn wi_is_clean(
+    fork: Fork, reads: bool, paid: bool, recorded: bool, mut s: State
+) -> bool needs { StateSource } fails { TxInvalid, TxUnsupported, Missing } {
+    let env = so_env(fork)
+    let x = wi_contract()
+    let nonce: u64 = 4
+    if reads {
+        if load_word(wi_step(nonce, x, 0, [1], recorded, mut env, mut s)?.output, 0) != Word.of(11) { return false }
+        nonce += 1
+    }
+    if s.is_wiped(x) || !wi_step(nonce, x, 0, [], recorded, mut env, mut s)?.success || s.account(x)?.is_some() { return false }
+    if !s.is_wiped(x) { return false }
+    if paid && !wi_step(nonce + 1, x, 1, [], recorded, mut env, mut s)?.success { return false }
+    nonce += if paid { 2 } else { 1 }
+    if !wi_step(nonce, Word.of(TXT_TARGET), 0, wi_init(), recorded, mut env, mut s)?.success { return false }
+    let made = if s.account(x)? is .Some(account) { account.code.len() } else { 0 }
+    let output = wi_step(nonce + 1, x, 0, [1], recorded, mut env, mut s)?.output
+    made == 19 && output.len() == 32 && load_word(output, 0) == Word.of(0)
+}
+
+test "a contract that is destroyed and created again has none of its old storage" {
+    for fork in [Fork.Petersburg, .Istanbul, .Berlin, .London, .Paris, .Shanghai] {
+        for (reads, paid, recorded) in [(false, false, false), (false, true, false), (true, true, false), (true, false, true), (false, true, true)] {
+            let listed = wi_listed()
+            provide { StateSource.Absent } { assert wi_is_clean(fork, reads, paid, recorded, mut listed)? }
+            let asked = State.new(false)
+            provide { StateSource.Wiped } { assert wi_is_clean(fork, reads, paid, recorded, mut asked)? }
+        }
+    }
+}
+
+test "a transaction without a result does not leave its touch of RIPEMD-160 behind" {
+    // A call without gas to the empty account 3 fails, which counts as a touch. Then the code asks for an unknown block hash.
+    let code = old_code([0, 0, 0, 0, 0, 3, 0], 0xf1)
+    code.push_bytes([0x60, 9, 0x40, 0x00])
+    let s = txt_state(100000000, code)
+    s.load_account(Word.of(3), .Some(txt_account(0, 0, [])))
+    let env = so_env(.SpuriousDragon)
+    let native = Native.with_answers([])
+    let first = txt_tx(TXT_TARGET, 1000000, 0)
+    first.kind = 0
+    let reason = try {
+        let _ = tx_apply_with(first, mut env, mut native, mut s)?
+        "ran"
+    } catch {
+        TxUnsupported { reason } => reason
+        TxInvalid { name } => name
+    }
+    assert reason == "opcode 0x40"
+    let next = txt_tx(0xdd, 21000, 1)
+    next.kind = 0
+    assert tx_apply_with(next, mut env, mut native, mut s)?.success
+    assert s.account(Word.of(3))?.is_some()
+}
+
+test "a record has the slots that a deletion cleared, and none that were zero" {
+    let s = wi_listed()
+    s.load_slot(StorageKey { address: wi_contract(), slot: Word.of(2) }, Word.of(0))
+    let env = so_env(.Berlin)
+    s.start_record()
+    provide { StateSource.Wiped } { assert wi_step(4, wi_contract(), 0, [], false, mut env, mut s)?.success }
+    let cleared = SlotAccess { key: StorageKey { address: wi_contract(), slot: Word.of(1) }, value: .Some(Word.of(0)) }
+    assert s.end_record().slots == [cleared]
+}
+
+test "the storage of an empty account is gone after a touch deletes the account (EIP-161)" {
+    // Before EIP-161 a creation could leave storage at an address without nonce, balance or code.
+    let at = Word.of(0xee)
+    let key = StorageKey { address: at, slot: Word.of(1) }
+    for fork in [Fork.Homestead, .SpuriousDragon, .Byzantium, .Istanbul, .Berlin, .London] {
+        // Called by a transaction, called by its code, and the beneficiary of a transaction that pays no tip.
+        for way in 0..3 {
+            for recorded in [false, true] {
+                let code: Vec<u8> = if way == 1 { old_code([0, 0, 0, 0, 0, 0xee, 0], 0xf1) } else { [] }
+                let s = txt_state(100000000, code)
+                s.load_account(at, .Some(txt_account(0, 0, [])))
+                s.load_slot(key, Word.of(9))
+                let env = so_env(fork)
+                if way == 2 { env.beneficiary = at }
+                let tx = txt_tx(if way == 0 { 0xee } else { TXT_TARGET }, 100000, 0)
+                tx.kind = 0
+                if way == 2 {
+                    tx.max_fee = Word.of(0)
+                    env.base_fee = Word.of(0)
+                }
+                if recorded { s.start_record() }
+                provide { StateSource.Absent } { assert so_run(tx, mut env, mut s)?.success }
+                if recorded { let _ = s.end_record() }
+                let kept = fork == .Homestead
+                assert s.account(at)?.is_some() == kept && s.is_wiped(at) != kept
+                assert s.slot(key)?.current == Word.of(if kept { 9 } else { 0 })
+            }
+        }
+    }
+}
+
+test "a contract is destroyed and created again within one record" {
+    let s = wi_listed()
+    s.start_record()
+    provide { StateSource.Absent } { assert wi_is_clean(.Berlin, false, true, false, mut s)? }
+    let _ = s.end_record()
+}
+
+test "a failed transaction does not leave its touch of RIPEMD-160 behind" {
+    let code = old_code([0, 0, 0, 0, 0, 3, 0], 0xf1)
+    code.push(0xfe)
+    let s = txt_state(100000000, code)
+    s.load_account(Word.of(3), .Some(txt_account(0, 0, [])))
+    let env = so_env(.London)
+    let native = Native.with_answers([])
+    let tx = txt_tx(TXT_TARGET, 1000000, 0)
+    tx.kind = 0
+    assert !tx_apply_with(tx, mut env, mut native, mut s)?.success
+    tx = txt_tx(0xdd, 21000, 1)
+    tx.kind = 0
+    tx.nonce = 5
+    assert tx_apply_with(tx, mut env, mut native, mut s)?.success && s.account(Word.of(3))?.is_some()
+}

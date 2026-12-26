@@ -29,7 +29,6 @@ priv fn txt_transition(
 priv fn txt_observed<O: Observer>(
     tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
-    txv_fork(env)?
     let origin = env.origin
     let gas_price = env.gas_price
     env.origin = tx.sender
@@ -40,6 +39,7 @@ priv fn txt_observed<O: Observer>(
         TxUnsupported { reason } => {
             txt_close(mut s, outer, false)
             set_warm_precompiles(mut s, false)
+            s.ripemd_touched = false
             env.origin = origin
             env.gas_price = gas_price
             env.blob_hashes = move blob_hashes
@@ -47,11 +47,13 @@ priv fn txt_observed<O: Observer>(
         }
     }
     txt_close(mut s, outer, true)
+    if s.destroyed.len() != 0 { wipe_destroyed(mut s) }
     s.end_transaction()
     receipt
 }
 
-/// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails.
+/// Everything inside the outer checkpoint. It closes every checkpoint it opens, also when it fails. Inline: see `State.account`.
+@inline(always)
 priv fn txt_run<O: Observer>(
     tx: Tx, plan: TxPlan, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Receipt needs { NativeBackend, StateSource } fails { TxUnsupported } {
@@ -75,7 +77,7 @@ priv fn txt_run<O: Observer>(
     sender.balance = txt_less(sender.balance, txt_fee(tx.gas_limit, plan.gas_price)?)?
     sender.balance = txt_less(sender.balance, plan.blob_fee)?
     txt_store(mut s, tx.sender, sender)?
-    txt_warm(tx, to, env.beneficiary, mut s)
+    txt_warm(tx, to, env, mut s)
     let gas = execution - plan.intrinsic
     let reservoir = tx.gas_limit - execution
     let state_gas = StateGas.of(reservoir)
@@ -100,8 +102,9 @@ priv fn txt_run<O: Observer>(
     }
     if s.refund < 0 { fail TxUnsupported { reason: "negative refund" } }
     let spent = tx.gas_limit - done.gas_left - done.state_gas.left
-    // EIP-3529 caps the refund. EIP-7623 applies its minimum afterwards.
-    let used = std.num.max(spent - std.num.min(spent / 5, s.refund.to_u64()), plan.floor)
+    // EIP-3529 caps the refund at a fifth, and before it the cap was a half. EIP-7623 applies its minimum afterwards.
+    let most = if env.fork < .London { spent / 2 } else { spent / 5 }
+    let used = std.num.max(spent - std.num.min(most, s.refund.to_u64()), plan.floor)
     // Like the specification, never below zero.
     let for_state = (reservoir + done.state_gas.spilled + kept).saturating_sub(done.state_gas.left)
     let execution_gas = if split { std.num.max(spent - for_state, plan.floor) } else { used }
@@ -109,18 +112,22 @@ priv fn txt_run<O: Observer>(
     txt_credit(mut s, tx.sender, txt_fee(tx.gas_limit - used, plan.gas_price)?)?
     let reward = txt_fee(used, plan.tip)?
     txt_credit(mut s, env.beneficiary, reward)?
-    clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
-    // The sender has a nonce by now, and a beneficiary with a reward has a balance.
-    if reward == Word.of(0) { txt_clear_empty(mut s, env.beneficiary)? }
-    // A created account has nonce 1. A collision or a failure leaves the account as it was. Without the gas to start, nothing may
-    // have paid to read the target yet.
-    if tx.to.is_some() && (ready || !is_unknown(s, to)) { txt_clear_empty(mut s, to)? }
-    for i in 0..s.touched.len() {
-        let address = s.touched.items_view()[i]
-        txt_clear_empty(mut s, address)?
+    let success = done.halt is .Stop | .Return
+    if env.fork < .Paris {
+        txo_clear(tx, env, success, mut s)?
+    } else {
+        clear_destroyed(env.fork, mut s) catch { Missing {} => fail TxUnsupported { reason: "missing account" } }
+        // The sender has a nonce by now, and a beneficiary with a reward has a balance.
+        if reward == Word.of(0) { txt_clear_empty(mut s, env.beneficiary)? }
+        // A created account has nonce 1. A collision or a failure leaves the account as it was. Without the gas to start, nothing may
+        // have paid to read the target yet.
+        if tx.to.is_some() && (ready || !is_unknown(s, to)) { txt_clear_empty(mut s, to)? }
+        for i in 0..s.touched.len() {
+            let address = s.touched.items_view()[i]
+            txt_clear_empty(mut s, address)?
+        }
     }
 
-    let success = done.halt is .Stop | .Return
     let output: Vec<u8> = if done.halt is .Return | .Revert { move done.output } else { [] }
     // Nothing can fail from here on, and the end of the transaction clears the logs anyway.
     Receipt { success, gas_used: used, execution_gas, state_gas: for_state, output: move output, logs: std.mem.take(mut s.logs) }
@@ -209,17 +216,20 @@ priv fn txt_create<O: Observer>(
     let ctx = CallContext { address, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.new(gas)
     f.state_gas = state_gas
-    let ran = run_calls(move f, env.fork, tx.data.clone(), ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
+    let ran = run_calls(move f, env.fork, tx.data.clone(), ctx, env, held_limit(env.fork), mut native, mut s, mut o)
     let done = creation_finish(env.fork, address, mark, move ran, mut s)
     watch_end(mut o, 0, done)
     if done.halt is .Unsupported { op } { fail TxUnsupported { reason: "opcode ${txt_hex(op)}" } }
     done
 }
 
+/// Inline: see `State.account`.
+@inline(always)
 priv fn txt_frame<O: Observer>(
     tx: Tx, to: Word, gas: u64, state_gas: StateGas, env: Env, mut native: Native, mut s: State, mut o: O
 ) -> Outcome needs { NativeBackend, StateSource } fails { TxUnsupported } {
     txt_debit(mut s, tx.sender, tx.value)?
+    if env.fork < .SpuriousDragon { txt_exists(mut s, to)? }
     txt_credit(mut s, to, tx.value)?
     log_transfer(env.fork, tx.sender, to, tx.value, mut s)
     // The address in the transaction, not one that EIP-7702 delegates to.
@@ -235,7 +245,7 @@ priv fn txt_frame<O: Observer>(
     }
     watch_logs(mut o, s, 0)
     let code = txt_code(mut s, to)?
-    if delegation_target(code) is .Some(delegate) {
+    if delegation_target(code) is .Some(delegate) && env.fork >= .Prague {
         // EIP-7702: one hop. Osaka warms it at no charge, and Amsterdam already charged for it. A precompile here is only its
         // empty code.
         let _ = s.warm_account(delegate)
@@ -246,17 +256,29 @@ priv fn txt_frame<O: Observer>(
     let ctx = CallContext { address: to, caller: tx.sender, value: tx.value, is_static: false }
     let f = Frame.with_buffers(gas, tx.data.clone(), [])
     f.state_gas = state_gas
-    run_calls(move f, env.fork, move code, ctx, env, CALL_HELD_LIMIT, mut native, mut s, mut o)
+    run_calls(move f, env.fork, move code, ctx, env, held_limit(env.fork), mut native, mut s, mut o)
 }
 
 /// EIP-2929, EIP-2930 and EIP-3651.
-priv fn txt_warm(tx: Tx, to: Word, beneficiary: Word, mut s: State) {
-    set_warm_precompiles(mut s, true)
-    for address in [tx.sender, to, beneficiary] { let _ = s.warm_account(address) }
+priv fn txt_warm(tx: Tx, to: Word, env: Env, mut s: State) {
+    if env.fork >= .Osaka {
+        set_warm_precompiles(mut s, true)
+    } else {
+        // The flag stands for Osaka's precompiles, so an older fork lists its own.
+        for i in 1..=last_precompile(env.fork) { let _ = s.warm_account(Word.of(i)) }
+    }
+    for address in [tx.sender, to] { let _ = s.warm_account(address) }
+    if env.fork >= .Shanghai { let _ = s.warm_account(env.beneficiary) }
     for entry in tx.access_list {
         let _ = s.warm_account(entry.address)
         for slot in entry.slots { let _ = s.warm_slot(StorageKey { address: entry.address, slot }) }
     }
+}
+
+/// `older_create` for an account that the source supplies if the state does not list it.
+priv fn txt_exists(mut s: State, address: Word) needs { StateSource } fails { TxUnsupported } {
+    let _ = txt_found(mut s, address)?
+    older_create(address, 0xf1, mut s) catch { _ => fail TxUnsupported { reason: "missing account" } }
 }
 
 priv fn txt_dead(mut s: State, address: Word) -> bool needs { StateSource } fails { TxUnsupported } {

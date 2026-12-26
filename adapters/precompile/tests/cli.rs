@@ -78,16 +78,25 @@ fn one_gas_less_halts_and_spare_gas_is_not_charged() {
 fn unknown_addresses_and_limits_are_unsupported() {
     let word = "00".repeat(4 << 20);
     let mut requests: Vec<Value> = [0, 18, 0x101].map(|a| request("x", a, 100_000, "")).to_vec();
-    requests.push(request("x", 4, 16_777_217, ""));
     requests.push(request("x", 4, 16_777_216, &format!("{word}00")));
     // 4 MiB is allowed: 15 + 3 * 131072 words.
     requests.push(request("x", 4, 16_777_216, &word));
     let got = replies(&requests);
-    for r in &got[..5] {
+    for r in &got[..4] {
         assert_eq!(r["status"], "unsupported", "{r}");
         assert!(r["reason"].is_string());
     }
-    assert!(got[5] == done("x", 393_231, &word), "4 MiB identity");
+    assert!(got[4] == done("x", 393_231, &word), "4 MiB identity");
+}
+
+#[test]
+fn modexp_that_the_engine_priced_has_no_length_limit() {
+    // 2 ^ 10 mod 1000 is 24. The base has 1025 bytes, one more than EIP-7823 allows.
+    let input = format!("{:064x}{:064x}{:064x}{}020a03e8", 1025, 1, 2, "00".repeat(1024));
+    let got = replies(&[request("x", 5, u64::MAX, &input), request("x", 5, u64::MAX - 1, &input), request("y", 4, u64::MAX, "07")]);
+    assert_eq!((&got[0]["status"], &got[0]["output"]), (&json!("done"), &json!("0x0018")));
+    assert_eq!(got[1]["status"], "halted");
+    assert_eq!(got[2], done("y", 18, "07"));
 }
 
 #[test]
