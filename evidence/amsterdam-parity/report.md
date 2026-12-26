@@ -59,7 +59,7 @@ Read on 26 December 2026. The release is of 20 November (`391d8a05d5cb182542ac7e
 | [7773](https://github.com/ethereum/EIPs/commit/8df5e3ce), the fork's list | In Last Call until 31 December. [Hoodi's time was added](https://github.com/ethereum/EIPs/commit/b8ced4e5). Sepolia has had the fork since 6 October and Hoodi since 15 December. Mainnet still has no time |
 | [2780](https://github.com/ethereum/EIPs/commit/5310a31a) | Says that the floor is the one of EIP-7976 and 7981, and that a delegation's target is no longer warm from the start |
 | [7778](https://github.com/ethereum/EIPs/commit/ade9e9ca) | Drops an example that contradicted the rule. About blocks |
-| [7928](https://github.com/ethereum/EIPs/commits/master/EIPS/eip-7928.md) | Four edits to what a block access list records. BEVM doesn't build one |
+| [7928](https://github.com/ethereum/EIPs/commits/master/EIPS/eip-7928.md) | Four edits to what a block access list records. BEVM didn't build one at this commit, and [does now](../block-access/report.md) |
 | [8024](https://github.com/ethereum/EIPs/commit/31f68107) | Says "exceptional halt" instead of "reverts" for two invalid operands, and [renumbers the steps](https://github.com/ethereum/EIPs/commit/875fcf6d) |
 | [8037](https://github.com/ethereum/EIPs/commit/514f00c3) | Says that a creation at an address with storage only is undone together with its state gas, and that the prices are final |
 | [8038](https://github.com/ethereum/EIPs/commit/b0c9c52b) | Says that `SELFDESTRUCT` pays for writing an account only if the beneficiary is dead |
@@ -90,7 +90,7 @@ bash tools/release/standalone.sh OTHER_NEW_DIR --prepared "$S"    # both forks, 
 
 - **`standalone.sh` did not finish in one run.** GitHub answered a download of its pairing test vectors with 429. That test then passed on its own, and the corpora and tests of the signed program ran on the same binary with `standalone/tests/run.sh`. `tools/release/verify.sh` was not run.
 - Generated Amsterdam transactions are in [their own report](../engine-fuzz/report.md#amsterdam), and not in the counts above.
-- Each case is one transaction on chain 1. Block access lists, block gas totals and builder requests are not covered.
+- Each case is one transaction on chain 1. Block gas totals and builder requests are not covered, and [block access lists](../block-access/report.md) have their own report.
 - The fixtures publish no return data, and no split between ordinary gas and state gas.
 - If a transaction breaks several rules at once, the reason can differ from EELS. The decoder looks for a missing blob or authorization before the engine compares fees and gas. No case in either corpus shows it.
 - `bevm-tx` and REVM use the same precompile library. The fixtures are the independent check.

@@ -63,4 +63,5 @@ Read from the source of REVM at `6b2e655b`, and compared on every case of both c
 
 - Passing the observer through the engine changed what the compiler inlines, and the workloads took up to about 5% more instructions. `@inline(always)` on `State.slot`, `State.warm_slot` and `run_newest` brought them below where they were. An unrelated change can move this again, so count after a merge.
 - An observed run is slower than the fast path. How much was not measured.
-- `watch_call` and `watch_create` work out from the outside why nothing ran, because `start` and `start_create` don't say. If those two get a new reason, these have to learn it. A refused creation is shown with 63 of 64 parts of the gas, which is wrong before EIP-150.
+- `watch_call` and `watch_create` work out from the outside why nothing ran, because `start` and `start_create` don't say. If those two get a new reason, these have to learn it.
+- The state gas in a `CallEnd` is what the call has left. What the caller then repays or gets back shows in its next `Step`, so a profiler can't add these events up.
