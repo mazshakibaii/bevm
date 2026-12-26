@@ -46,15 +46,28 @@ priv layer StateSource.Empty: StateSource {
     fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
 }
 
+/// A source that has what `ba_state` lists, and an account at `so_taken()` with only 1 wei and storage.
+priv layer StateSource.Listed: StateSource {
+    fn account(address: Word) -> Option<Account> fails { Missing } {
+        if address == so_taken() { return .Some(txt_account(0, 1, [])) }
+        let s = ba_state(true)
+        if s.account(address)? is .Some(account) { .Some(account.to_owned()) } else { .None }
+    }
+    fn slot(address: Word, slot: Word) -> Word fails { Missing } { (ba_state(true).slot(StorageKey { address, slot })?).current }
+    fn has_storage(address: Word) -> bool fails { Missing } { address == so_taken() }
+    fn block_hash(number: u64) -> Word fails { Missing } { fail Missing {} }
+}
+
 test "a record has every read and only the changes that last" {
-    for complete in [true, false] {
-        let s = ba_state(complete)
+    // The third state lists nothing, so the source fills it during the record.
+    for (listed, complete) in [(true, true), (true, false), (false, false)] {
+        let s = if listed { ba_state(complete) } else { State.new(false) }
         let env = so_env(.Amsterdam)
         let tx = txt_tx(TXT_TARGET, 1000000, 3)
         // The transaction warms these two, and that is no access.
         tx.access_list = [TxAccess { address: Word.of(0xac), slots: [Word.of(1)] }]
         s.start_record()
-        let r = provide { StateSource.Empty } { so_run(tx, mut env, mut s)? }
+        let r = provide { StateSource.Listed } { so_run(tx, mut env, mut s)? }
         let record = s.end_record()
         assert r.success
         let paid = 10 * r.gas_used + 3
@@ -119,6 +132,14 @@ test "storage from before the record makes a creation collide" {
         let record = s.end_record()
         assert record.accounts.contains(AccountAccess { address: so_taken(), ..ba_read(0) }) && record.slots.is_empty()
     }
+}
+
+test "storage that only the source knows makes a creation collide" {
+    let s = State.new(false)
+    let env = so_env(.Amsterdam)
+    s.start_record()
+    assert !(provide { StateSource.Listed } { so_run(so_create_tx([]), mut env, mut s)? }).success
+    assert s.end_record().accounts.contains(AccountAccess { address: so_taken(), ..ba_read(0) })
 }
 
 test "a refused transaction leaves a record to drop" {
