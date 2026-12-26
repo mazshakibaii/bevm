@@ -64,16 +64,16 @@ priv fn so_answer(fails: u64, ask: Ask) fails { Missing } {
 priv fn so_knows(s: State, ask: Ask) -> bool {
     if ask.what == "account" { return s.accounts.contains(ask.of) }
     if ask.what == "slot" { return s.storage.contains(StorageKey { address: ask.of, slot: Word.of(ask.slot) }) }
-    let .Some(asked) = s.asked else { return false }
-    if ask.what == "storage" { return asked.stored.contains(ask.of) }
-    for known in asked.ancestors { if Word.of(known.number) == ask.of { return true } }
+    if s.rare.is_empty() { return false }
+    if ask.what == "storage" { return s.rare[0].stored.contains(ask.of) }
+    for known in s.rare[0].ancestors { if Word.of(known.number) == ask.of { return true } }
     false
 }
 
 /// Whether the state lists these answers and no others.
 priv fn so_knows_only(s: State, asks: [Ask]) -> bool {
     for ask in asks { if !so_knows(s, ask) { return false } }
-    let others = if s.asked is .Some(asked) { asked.ancestors.len() + asked.stored.len() } else { 0 }
+    let others = if s.rare.is_empty() { 0 } else { s.rare[0].ancestors.len() + s.rare[0].stored.len() }
     s.accounts.len() + s.storage.len() + others == asks.len()
 }
 

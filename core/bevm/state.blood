@@ -70,11 +70,14 @@ pub enum Change {
     Log
 }
 
-priv struct Asked {
-    /// `Env.hashes` comes first.
+/// What only a `StateSource` or a record needs.
+priv struct Rare {
+    /// Hashes that a source gave. `Env.hashes` comes first.
     ancestors: Vec<BlockHash>
-    /// Whether accounts without nonce and code have storage.
+    /// Whether accounts without nonce and code have storage, as a source said.
     stored: Map<Word, bool>
+    /// `.None` unless a record is open. See `State.start_record`.
+    before: Option<Before>
 }
 
 pub struct State {
@@ -100,8 +103,8 @@ pub struct State {
     pub journal: Vec<Change>
     /// Open checkpoints, newest last.
     priv marks: Vec<Mark>
-    /// What only a `StateSource` can say. `.None` until it does, which costs a caller without one nothing.
-    priv asked: Option<Asked> = .None
+    /// Empty, or one entry. An `Option` would make every `State` larger, and each copy of one slower.
+    priv rare: Vec<Rare>
     /// Not state: what KECCAK256 gave before.
     priv hashes: Hashes
     /// Never reused, not even after `end_transaction`.
@@ -125,9 +128,15 @@ pub fn State.new(complete: bool) -> State {
         refund: 0
         journal: []
         marks: []
+        rare: []
         hashes: new_hashes()
         next_id: 0
     }
+}
+
+/// The entry of `State.rare`, made at its first use.
+priv fn make_rare(mut s: State) {
+    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), before: .None }) }
 }
 
 /// Prestate. Not journaled, so no rollback removes it.

@@ -1,0 +1,265 @@
+/// What transactions and system calls read and changed, and the block access list of EIP-7928 that a host builds from it.
+/// See docs/adr/0016-block-access-record.md.
+namespace bevm
+
+/// EIP-7928: a block may have one item in its list for every 2000 gas of its limit. See `BlockAccessList.items`.
+pub const BLOCK_ACCESS_ITEM_GAS: u64 = 2000
+
+/// The state when a record started. It keeps every value that was known then, and what a source has said since.
+/// `State.accounts` and `State.storage` start empty, so they fill with what the record is about.
+priv struct Before {
+    complete: bool
+    accounts: Map<Word, Option<Account>>
+    storage: Map<StorageKey, Slot>
+}
+
+/// Everything that was read during a record, in no order that means anything.
+pub struct AccessRecord {
+    pub accounts: Vec<AccountAccess>
+    pub slots: Vec<SlotAccess>
+}
+
+/// An account that was read. A field is `.None` if it ends as it started, also if it changed on the way.
+/// An absent account counts as one with zeros and no code.
+@derive(Eq)
+pub struct AccountAccess {
+    pub address: Word
+    pub nonce: Option<u64>
+    pub balance: Option<Word>
+    pub code: Option<Vec<u8>>
+}
+
+/// A slot that was read. `value` is `.None` if it ends as it started.
+@derive(Eq)
+pub struct SlotAccess {
+    pub key: StorageKey
+    pub value: Option<Word>
+}
+
+/// Record what is read and changed until `end_record`. Everything with one block access index goes into one record, such as the
+/// system calls before the first transaction. A record that is still open ends, and what it holds is lost.
+///
+/// Until then `State.account`, `State.slot` and the functions that only take a `State` find nothing that the record has not read.
+/// Use `known_account`, and run transactions with `tx_apply_on_demand`, where `StateSource.Absent` serves a state that lists
+/// everything. Load the prestate before.
+pub fn State.start_record(mut s: State) {
+    let _ = s.end_record()
+    make_rare(mut s)
+    s.rare[0].before = .Some(Before {
+        complete: s.complete, accounts: std.mem.take(mut s.accounts), storage: std.mem.take(mut s.storage)
+    })
+    s.complete = false
+}
+
+/// What was read and changed since `start_record`, or nothing without one. The state keeps the changes. If a transaction was
+/// refused, it is not part of the block, so drop its record.
+pub fn State.end_record(mut s: State) -> AccessRecord {
+    let record = AccessRecord { accounts: [], slots: [] }
+    if s.rare.is_empty() { return record }
+    let .Some(before) = std.mem.take(mut s.rare[0].before) else { return record }
+    let Before { complete, accounts, storage } = move before
+    let read = std.mem.replace(mut s.accounts, move accounts).into_entries()
+    let slots = std.mem.replace(mut s.storage, move storage).into_entries()
+    s.complete = complete
+    let none = Account { nonce: 0, balance: Word.of(0), code: [] }
+    for entry in move read {
+        let (address, now) = move entry
+        // Every account that was read is listed, or absent from a complete state.
+        let was = s.account(address) ?? .None
+        let old: view Account = if was is .Some(account) { account } else { none }
+        let new: view Account = if now is .Some(account) { account } else { none }
+        record.accounts.push(account_access(address, old, new))
+        s.accounts.insert(address, move now)
+    }
+    for (key, slot) in slots {
+        // A slot that is not listed was zero.
+        let was = if s.storage.lookup(key) is .Some(old) { old.current } else { Word.of(0) }
+        record.slots.push(SlotAccess { key, value: if slot.current == was { .None } else { .Some(slot.current) } })
+        s.storage.insert(key, slot)
+    }
+    record
+}
+
+priv fn account_access(address: Word, old: Account, new: Account) -> AccountAccess {
+    AccountAccess {
+        address
+        nonce: if old.nonce == new.nonce { .None } else { .Some(new.nonce) }
+        balance: if old.balance == new.balance { .None } else { .Some(new.balance) }
+        code: if old.code == new.code { .None } else { .Some(new.code.clone()) }
+    }
+}
+
+/// `StateSource.account`, unless an open record started with the answer.
+priv fn recall_account(mut s: State, address: Word) -> Option<Account> needs { StateSource } fails { Missing } {
+    if !s.rare.is_empty() && s.rare[0].before is .Some(before) {
+        if before.accounts.get_view(address) is .Some(known) { return known.to_owned() }
+        if before.complete { return .None }
+    }
+    let answer = StateSource.account(address)?
+    if !s.rare.is_empty() && std.mem.take(mut s.rare[0].before) is .Some(before) {
+        before.accounts.insert(address, answer.clone())
+        s.rare[0].before = .Some(move before)
+    }
+    answer
+}
+
+/// `StateSource.slot`, unless an open record started with the answer.
+priv fn recall_slot(mut s: State, key: StorageKey) -> Word needs { StateSource } fails { Missing } {
+    if !s.rare.is_empty() && s.rare[0].before is .Some(before) {
+        if before.storage.lookup(key) is .Some(slot) { return slot.current }
+        if before.complete { return Word.of(0) }
+    }
+    let value = StateSource.slot(key.address, key.slot)?
+    if !s.rare.is_empty() && std.mem.take(mut s.rare[0].before) is .Some(before) {
+        before.storage.insert(key, Slot { original: value, current: value })
+        s.rare[0].before = .Some(move before)
+    }
+    value
+}
+
+/// Whether an open record started with the storage of an account: `.None` if only a source can say.
+priv fn recall_stored(s: State, address: Word) -> Option<bool> {
+    if s.rare.is_empty() { return .None }
+    let .Some(before) = s.rare[0].before else { return .None }
+    for key in before.storage.keys_view() {
+        if key.address == address && before.storage.lookup(key) is .Some(slot) && slot.current != Word.of(0) { return .Some(true) }
+    }
+    if before.complete { .Some(false) } else { .None }
+}
+
+/// One account of a block. Each change has its block access index. A slot without changes was only read.
+priv struct AccountChanges {
+    slots: Map<Word, Vec<(u64, Word)>>
+    balances: Vec<(u64, Word)>
+    nonces: Vec<(u64, Word)>
+    codes: Vec<(u64, Vec<u8>)>
+}
+
+/// The block access list of one block.
+pub struct BlockAccessList {
+    priv accounts: Map<Word, AccountChanges>
+    /// The block access index of the next record.
+    priv next: u64
+}
+
+/// The list of a block in which nothing has run yet.
+pub fn BlockAccessList.new() -> BlockAccessList { BlockAccessList { accounts: Map.new(), next: 0 } }
+
+/// Add the records of a block in order, one for each block access index: the system calls before the first transaction, every
+/// transaction, and then the withdrawals and the system calls after the last one together.
+pub fn BlockAccessList.add(mut list: BlockAccessList, move record: AccessRecord) {
+    let index = list.next
+    list.next += 1
+    for account in move record.accounts {
+        let AccountAccess { address, nonce, balance, code } = move account
+        change_account(mut list, address) { mut to =>
+            if nonce is .Some(value) { to.nonces.push((index, Word.of(value))) }
+            if balance is .Some(value) { to.balances.push((index, value)) }
+            if code is .Some(value) { to.codes.push((index, value.clone())) }
+        }
+    }
+    for access in record.slots {
+        change_account(mut list, access.key.address) { mut to =>
+            let at = to.slots.ensure(access.key.slot, [])
+            if access.value is .Some(value) { to.slots.push_at(at, (index, value)) }
+        }
+    }
+}
+
+priv fn change_account(mut list: BlockAccessList, address: Word, change: (mut AccountChanges) -> ()) {
+    let at = list.accounts.ensure(address, AccountChanges { slots: Map.new(), balances: [], nonces: [], codes: [] })
+    list.accounts.with_value_mut(at, change)
+}
+
+/// The accounts and slots in the list. A block with more than its gas limit / `BLOCK_ACCESS_ITEM_GAS` is invalid.
+pub fn BlockAccessList.items(list: BlockAccessList) -> u64 {
+    let count = list.accounts.len()
+    for account in list.accounts.values_view() { count += account.slots.len() }
+    count
+}
+
+/// The list in RLP, sorted as EIP-7928 says. A block holds the KECCAK256 of these bytes.
+pub fn BlockAccessList.encode(list: BlockAccessList) -> Vec<u8> {
+    let all: Vec<u8> = []
+    for address in sorted_words(list.accounts.keys_view()) {
+        let .Some(account) = list.accounts.get_view(address) else { continue }
+        let changed: Vec<u8> = []
+        let read: Vec<u8> = []
+        for slot in sorted_words(account.slots.keys_view()) {
+            let .Some(changes) = account.slots.get_view(slot) else { continue }
+            if changes.is_empty() {
+                rlp_word(mut read, slot)
+            } else {
+                let entry: Vec<u8> = []
+                rlp_word(mut entry, slot)
+                rlp_changes(mut entry, changes.view_of())
+                rlp_list(mut changed, entry)
+            }
+        }
+        let codes: Vec<u8> = []
+        for change in account.codes {
+            let entry: Vec<u8> = []
+            rlp_word(mut entry, Word.of(change.0))
+            rlp_bytes(mut entry, change.1)
+            rlp_list(mut codes, entry)
+        }
+        let fields: Vec<u8> = [0x94]
+        push_address(mut fields, address)
+        rlp_list(mut fields, changed)
+        rlp_list(mut fields, read)
+        rlp_changes(mut fields, account.balances)
+        rlp_changes(mut fields, account.nonces)
+        rlp_list(mut fields, codes)
+        rlp_list(mut all, fields)
+    }
+    let out: Vec<u8> = []
+    rlp_list(mut out, all)
+    out
+}
+
+priv fn sorted_words(words: [Word]) -> Vec<Word> {
+    let sorted = words.to_vec()
+    sorted.sort_by { x, y => if word_below(x, y) { .Less } else if word_below(y, x) { .Greater } else { .Equal } }
+    sorted
+}
+
+// eth_trie.rlp also encodes. Its package may use standard input, and a project that adds `bevm` would have to grant that.
+priv fn rlp_head(mut out: Vec<u8>, base: u8, size: u64) {
+    if size < 56 {
+        out.push(base + size.to_u8())
+        return
+    }
+    let width = 8 - size.leading_zeros() / 8
+    out.push(base + 55 + width.to_u8())
+    for i in 0..width { out.push((size >> 8 * (width - 1 - i) & 0xff).to_u8()) }
+}
+
+priv fn rlp_bytes(mut out: Vec<u8>, data: [u8]) {
+    if data.len() != 1 || data[0] >= 0x80 { rlp_head(mut out, 0x80, data.len()) }
+    out.push_bytes(data)
+}
+
+/// An integer: big-endian, without zeros in front.
+priv fn rlp_word(mut out: Vec<u8>, w: Word) {
+    let bytes: Vec<u8> = []
+    w.push_to(mut bytes)
+    rlp_bytes(mut out, bytes[leading_zeros(w) / 8..])
+}
+
+/// A list whose items are already encoded in `payload`.
+priv fn rlp_list(mut out: Vec<u8>, payload: [u8]) {
+    rlp_head(mut out, 0xc0, payload.len())
+    out.push_bytes(payload)
+}
+
+/// `[[index, value], ...]`.
+priv fn rlp_changes(mut out: Vec<u8>, changes: [(u64, Word)]) {
+    let all: Vec<u8> = []
+    for change in changes {
+        let entry: Vec<u8> = []
+        rlp_word(mut entry, Word.of(change.0))
+        rlp_word(mut entry, change.1)
+        rlp_list(mut all, entry)
+    }
+    rlp_list(mut out, all)
+}

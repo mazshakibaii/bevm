@@ -33,17 +33,18 @@ priv fn is_unknown(s: State, address: Word) -> bool { !s.complete && !s.accounts
 /// Out of line, like `ask_slot`, so that a state that lists everything pays nothing for it.
 @inline(never)
 priv fn ask_account(mut s: State, address: Word) needs { StateSource } fails { Missing } {
-    s.load_account(address, StateSource.account(address)?)
+    s.load_account(address, recall_account(mut s, address)?)
 }
 
 @inline(never)
 priv fn ask_slot(mut s: State, key: StorageKey) needs { StateSource } fails { Missing } {
     // A creation needs an address without storage, so what it did not write is zero.
-    s.load_slot(key, if s.created.contains(key.address) { Word.of(0) } else { StateSource.slot(key.address, key.slot)? })
+    s.load_slot(key, if s.created.contains(key.address) { Word.of(0) } else { recall_slot(mut s, key)? })
 }
 
-/// `State.account` that asks the source after a miss. `known_slot`, `known_dead` and `known_funds` follow the same pattern.
-priv fn known_account(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing } {
+/// `State.account` that asks the source after a miss. A host uses it while a record is open, for a withdrawal for example, and then
+/// writes with `State.load_account`. `known_slot`, `known_dead` and `known_funds` follow the same pattern.
+pub fn known_account(mut s: State, address: Word) -> Option<view Account> needs { StateSource } fails { Missing } {
     s.account(address) catch {
         Missing {} => {
             ask_account(mut s, address)?
@@ -94,26 +95,23 @@ priv fn known_funds(mut s: State, address: Word) -> Funds needs { StateSource } 
 
 /// `StateSource.has_storage`, asked once.
 priv fn known_stored(mut s: State, address: Word) -> bool needs { StateSource } fails { Missing } {
-    if s.asked is .Some(asked) {
-        if asked.stored.lookup(address) is .Some(answer) { return answer }
-    }
+    if recall_stored(s, address) is .Some(answer) { return answer }
+    if !s.rare.is_empty() && s.rare[0].stored.lookup(address) is .Some(answer) { return answer }
     let answer = StateSource.has_storage(address)?
-    let asked = std.mem.take(mut s.asked) ?? Asked { ancestors: [], stored: Map.new() }
-    asked.stored.insert(address, answer)
-    s.asked = .Some(move asked)
+    make_rare(mut s)
+    s.rare[0].stored.insert(address, answer)
     answer
 }
 
 /// The hash of an ancestor that `Env.hashes` does not list.
 priv fn known_hash_of(mut s: State, number: u64) -> Word needs { StateSource } fails { Missing } {
-    if s.asked is .Some(asked) {
-        for known in asked.ancestors {
+    if !s.rare.is_empty() {
+        for known in s.rare[0].ancestors {
             if known.number == number { return known.hash }
         }
     }
     let hash = StateSource.block_hash(number)?
-    let asked = std.mem.take(mut s.asked) ?? Asked { ancestors: [], stored: Map.new() }
-    asked.ancestors.push(BlockHash { number, hash })
-    s.asked = .Some(move asked)
+    make_rare(mut s)
+    s.rare[0].ancestors.push(BlockHash { number, hash })
     hash
 }
