@@ -34,6 +34,8 @@ Both showed only in the list, never in a result, and both changes are for Amster
 
 ## What a host does
 
+This is for a host that produces blocks. To check one, use `run_block` of [ADR 0017](0017-whole-blocks.md), which does all of it.
+
 1. Load what it knows into the `State`, or give a `StateSource`. A state from `State.new(true)` works too. Load before the record opens, because a value loaded during one looks like a change.
 2. **Index 0:** open a record, make the system calls for the beacon root and the parent hash, end the record and `add` it.
 3. **Each transaction:** a record of its own. Use `tx_apply_on_demand`, with `StateSource.Absent` if there is no source. `tx_apply` finds nothing during a record and reports missing data. If the transaction is refused, end the record and drop it.

@@ -1,0 +1,568 @@
+/// Two transfers of 5 wei, withdrawals and small system contracts, on each fork. Gas, balances, requests, logs and accesses are worked
+/// by hand from the EIPs. The official tests of adapters/block have real contracts and signatures.
+namespace bevm_block
+
+priv const RBT_SENDER: u64 = 0x5e
+priv const RBT_TARGET: u64 = 0xaa
+priv const RBT_BENEFICIARY: u64 = 0xcb
+/// Asks for the hash of block 0, which nobody knows.
+priv const RBT_LOST: u64 = 0xcc
+/// SSTORE(1, 7).
+priv const RBT_START: [u8; 6] = [0x60, 7, 0x60, 1, 0x55, 0x00]
+/// SSTORE(2, 9) and return one byte 0xab.
+priv const RBT_REQUEST: [u8; 15] = [0x60, 9, 0x60, 2, 0x55, 0x60, 0xab, 0x60, 0, 0x53, 0x60, 1, 0x60, 0, 0xf3]
+priv const RBT_BLOBS: BlobParams = BlobParams { target: 2, max: 3, fraction: 5007716 }
+
+priv fn rbt_forks() -> Vec<bevm.Fork> { [.Paris, .Shanghai, .Cancun, .Prague, .Osaka, .Amsterdam] }
+
+/// Transactions here are not real ones: the type, the nonce, what is odd about it and a count of blobs.
+priv layer TxReader.Fake: TxReader {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        let word = bevm.Word.of(0)
+        let tx = bevm.Tx {
+            kind: raw[0], sender: bevm.Word.of(RBT_SENDER), nonce: raw[1].to_u64(), gas_limit: 21000, to: .Some(bevm.Word.of(RBT_TARGET))
+            value: bevm.Word.of(5), data: [], max_fee: bevm.Word.of(10), priority_fee: bevm.Word.of(2), access_list: []
+            max_blob_fee: word, blob_hashes: [], authorizations: []
+        }
+        let fault: Option<str> = .None
+        match raw[2] {
+            1 => {
+                tx.to = .Some(bevm.Word.of(RBT_LOST))
+                tx.gas_limit = 100000
+            }
+            2 => fail bevm.NativeFault {}
+            3 => fail bevm.TxInvalid { name: "RLP_TOO_FEW_ELEMENTS" }
+            4 => {
+                tx.sender = word
+                fault = .Some("INVALID_SIGNATURE_VRS")
+            }
+            // All that is left of 30 million after one transfer, and 1 more.
+            5 => tx.gas_limit = 29979000
+            6 => tx.gas_limit = 29979001
+            7 => tx.gas_limit = 30000000
+            8 => tx.gas_limit = 30000001
+            9 => {
+                tx.sender = word
+                tx.gas_limit = 30000001
+                fault = .Some("INVALID_SIGNATURE_VRS")
+            }
+            10 => {
+                tx.gas_limit = 30000001
+                tx.priority_fee = bevm.Word.of(11)
+            }
+            // To an account that doesn't exist yet, which takes state gas on Amsterdam.
+            12 => {
+                tx.to = .Some(bevm.Word.of(0xef))
+                tx.gas_limit = 1000000
+            }
+            // A rule that the engine doesn't have.
+            11 => fault = .Some("SOMETHING_ELSE")
+            _ => {}
+        }
+        for _ in 0..raw[3].to_u64() { tx.blob_hashes.push(bevm.Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
+        if raw[0] == 3 { tx.max_blob_fee = bevm.Word.of(1) }
+        (move tx, fault)
+    }
+}
+
+/// What the fork's block has already started from: `rbt_state`.
+priv layer Asked: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } {
+        let s = rbt_state()
+        if s.account(address)? is .Some(account) { .Some(account.to_owned()) } else { .None }
+    }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } {
+        (rbt_state().slot(bevm.StorageKey { address, slot })?).current
+    }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { false }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+priv fn rbt_account(nonce: u64, balance: u64, code: [u8]) -> Option<bevm.Account> {
+    .Some(bevm.Account { nonce, balance: bevm.Word.of(balance), code: code.to_vec() })
+}
+
+priv fn rbt_slot(address: bevm.Word, slot: u64) -> bevm.StorageKey { bevm.StorageKey { address, slot: bevm.Word.of(slot) } }
+
+/// The state before the block. The system contracts are there on every fork, but a fork calls only its own.
+priv fn rbt_state() -> bevm.State {
+    let s = bevm.State.new(true)
+    s.load_account(bevm.Word.of(RBT_SENDER), rbt_account(0, 1000000000, []))
+    s.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 1, []))
+    // BLOCKHASH(0).
+    s.load_account(bevm.Word.of(RBT_LOST), rbt_account(1, 0, [0x60, 0, 0x40, 0x00]))
+    for address in [RB_BEACON_ROOTS, RB_HISTORY] { s.load_account(address, rbt_account(1, 0, RBT_START)) }
+    for source in RB_SOURCES { s.load_account(source.address, rbt_account(1, 0, RBT_REQUEST)) }
+    s.load_slot(rbt_slot(RB_HISTORY, 1), bevm.Word.of(3))
+    s
+}
+
+/// The state after the valid block of `rbt_block`.
+priv fn rbt_after(fork: bevm.Fork) -> bevm.State {
+    let s = rbt_state()
+    // Each transfer pays 21000 gas at 9 wei, of which 2 are the tip.
+    s.load_account(bevm.Word.of(RBT_SENDER), rbt_account(2, 1000000000 - 2 * (21000 * 9 + 5), []))
+    s.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, 2 * 21000 * 2, []))
+    s.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, if fork >= .Shanghai { 3000000011 } else { 11 }, []))
+    if fork >= .Cancun { s.load_slot(rbt_slot(RB_BEACON_ROOTS, 1), bevm.Word.of(7)) }
+    if fork >= .Prague { s.load_slot(rbt_slot(RB_HISTORY, 1), bevm.Word.of(7)) }
+    for source in RB_SOURCES { if fork >= source.since { s.load_slot(rbt_slot(source.address, 2), bevm.Word.of(9)) } }
+    s
+}
+
+/// EIP-7708: what Amsterdam logs for a transfer.
+priv fn rbt_receipt(fork: bevm.Fork) -> bevm.Receipt {
+    let logs: Vec<bevm.Log> = []
+    if fork == .Amsterdam {
+        logs.push(bevm.Log {
+            address: bevm.SYSTEM_ADDRESS
+            topics: [rd_word(std.crypto.keccak256("Transfer(address,address,uint256)")), bevm.Word.of(RBT_SENDER), bevm.Word.of(RBT_TARGET)]
+            data: rt_bytes(bevm.Word.of(5))
+        })
+    }
+    bevm.Receipt { success: true, gas_used: 21000, output: [], logs: move logs }
+}
+
+priv fn rbt_requests(fork: bevm.Fork) -> Vec<Vec<u8>> {
+    if fork >= .Amsterdam { [[1, 0xab], [2, 0xab], [3, 0xab], [4, 0xab]] } else if fork >= .Prague { [[1, 0xab], [2, 0xab]] } else { [] }
+}
+
+priv fn rbt_access(address: bevm.Word, nonce: Option<u64>, balance: Option<u64>) -> bevm.AccountAccess {
+    bevm.AccountAccess { address, nonce, balance: if balance is .Some(b) { .Some(bevm.Word.of(b)) } else { .None }, code: .None }
+}
+
+/// EIP-7928: the hash of the list of the valid Amsterdam block.
+priv fn rbt_list() -> bevm.Word {
+    let list = bevm.BlockAccessList.new()
+    let start = bevm.AccessRecord { accounts: [], slots: [] }
+    for address in [RB_BEACON_ROOTS, RB_HISTORY] {
+        start.accounts.push(rbt_access(address, .None, .None))
+        start.slots.push(bevm.SlotAccess { key: rbt_slot(address, 1), value: .Some(bevm.Word.of(7)) })
+    }
+    list.add(move start)
+    for i in 1..3u64 {
+        list.add(bevm.AccessRecord { slots: [], accounts: [
+            rbt_access(bevm.Word.of(RBT_SENDER), .Some(i), .Some(1000000000 - i * 189005))
+            rbt_access(bevm.Word.of(RBT_TARGET), .None, .Some(1 + 5 * i))
+            rbt_access(bevm.Word.of(RBT_BENEFICIARY), .None, .Some(42000 * i))
+        ] })
+    }
+    // The withdrawal of nothing reads its account.
+    let end = bevm.AccessRecord { slots: [], accounts: [
+        rbt_access(bevm.Word.of(RBT_TARGET), .None, .Some(3000000011)), rbt_access(bevm.Word.of(0xee), .None, .None)
+    ] }
+    for source in RB_SOURCES {
+        end.accounts.push(rbt_access(source.address, .None, .None))
+        end.slots.push(bevm.SlotAccess { key: rbt_slot(source.address, 2), value: .Some(bevm.Word.of(9)) })
+    }
+    list.add(move end)
+    header_hash(list.encode())
+}
+
+priv fn rbt_int(w: bevm.Word) -> Vec<u8> {
+    let out: Vec<u8> = []
+    rt_push_word(mut out, w)
+    out
+}
+
+priv fn rbt_bytes(bytes: Vec<u8>) -> Vec<u8> { rd_wrap(0x80, bytes) }
+
+/// The RLP of a header, with the fields that it has.
+priv fn rbt_encode(h: Header) -> Vec<u8> {
+    let nonce: Vec<u8> = rt_bytes(bevm.Word.of(h.nonce))[24..].to_vec()
+    let items: Vec<Vec<u8>> = [
+        rbt_bytes(rt_bytes(h.parent_hash)), rbt_bytes(rt_bytes(h.ommers_hash)), rbt_bytes(rt_bytes(h.beneficiary)[12..].to_vec())
+        rbt_bytes(rt_bytes(h.state_root)), rbt_bytes(rt_bytes(h.transactions_root)), rbt_bytes(rt_bytes(h.receipts_root))
+        rbt_bytes(h.logs_bloom), rbt_int(h.difficulty), rbt_int(bevm.Word.of(h.number)), rbt_int(bevm.Word.of(h.gas_limit))
+        rbt_int(bevm.Word.of(h.gas_used)), rbt_int(bevm.Word.of(h.timestamp)), [0x80], rbt_bytes(rt_bytes(h.prevrandao)), rbt_bytes(nonce)
+        rbt_int(h.base_fee)
+    ]
+    if h.withdrawals_root is .Some(root) { items.push(rbt_bytes(rt_bytes(root))) }
+    for count in [h.blob_gas_used, h.excess_blob_gas] { if count is .Some(n) { items.push(rbt_int(bevm.Word.of(n))) } }
+    for hash in [h.parent_beacon_root, h.requests_hash, h.block_access_list_hash] {
+        if hash is .Some(w) { items.push(rbt_bytes(rt_bytes(w))) }
+    }
+    if h.slot_number is .Some(n) { items.push(rbt_int(bevm.Word.of(n))) }
+    rd_join(items)
+}
+
+/// A block and what it stands on.
+priv struct RbtCase {
+    fork: bevm.Fork
+    header: Header
+    transactions: Vec<Vec<u8>>
+    uncles: Vec<u8>
+    withdrawals: Vec<Vec<u8>>
+    blobs: BlobParams
+    parent: Vec<u8>
+    hashes: Vec<bevm.BlockHash>
+}
+
+priv fn rbt_withdrawal(to: u64, amount: u64) -> Vec<u8> {
+    rd_join([[1], [2], rbt_bytes(rt_bytes(bevm.Word.of(to))[12..].to_vec()), rbt_int(bevm.Word.of(amount))])
+}
+
+/// The parent has half its gas used, so the base fee stays 7.
+priv fn rbt_parent(fork: bevm.Fork, gas_limit: u64) -> Vec<u8> {
+    rbt_encode(Header { gas_limit, gas_used: gas_limit / 2, logs_bloom: Vec.filled(256, 0), ..cht_header(fork, 1) })
+}
+
+/// A valid block: two transfers, and from Shanghai a withdrawal of 3 Gwei and one of nothing to an account that doesn't exist.
+priv fn rbt_block(fork: bevm.Fork) -> RbtCase fails { BlockUnsupported } {
+    let transactions: Vec<Vec<u8>> = [[2, 0, 0, 0], [2, 1, 0, 0]]
+    let withdrawals: Vec<Vec<u8>> = if fork >= .Shanghai { [rbt_withdrawal(RBT_TARGET, 3), rbt_withdrawal(0xee, 0)] } else { [] }
+    let receipt = rbt_receipt(fork)
+    let parent = rbt_parent(fork, 30000000)
+    let header = Header {
+        parent_hash: header_hash(parent)
+        beneficiary: bevm.Word.of(RBT_BENEFICIARY)
+        state_root: state_root(rbt_after(fork))?
+        transactions_root: list_root(transactions)?
+        receipts_root: list_root([encode_receipt(2, 21000, receipt), encode_receipt(2, 42000, receipt)])?
+        logs_bloom: logs_bloom([rbt_receipt(fork)])
+        gas_used: 42000
+        ..cht_header(fork, 2)
+    }
+    if fork >= .Shanghai { header.withdrawals_root = .Some(list_root(withdrawals)?) }
+    if fork >= .Prague { header.requests_hash = .Some(requests_hash(rbt_requests(fork))) }
+    if fork >= .Amsterdam { header.block_access_list_hash = .Some(rbt_list()) }
+    RbtCase { fork, header, transactions, uncles: [0xc0], withdrawals, blobs: RBT_BLOBS, parent, hashes: [] }
+}
+
+/// The block with these transactions instead. Its header still tells of the old ones.
+priv fn rbt_with(fork: bevm.Fork, transactions: Vec<Vec<u8>>) -> RbtCase fails { BlockUnsupported } {
+    RbtCase { transactions: transactions.clone(), ..rbt_block(fork)? }
+}
+
+priv fn rbt_raw(c: RbtCase) -> Vec<u8> {
+    let transactions: Vec<Vec<u8>> = []
+    for tx in c.transactions { transactions.push(if tx[0] >= 0xc0 { tx.clone() } else { rd_wrap(0x80, tx) }) }
+    let parts: Vec<Vec<u8>> = [rbt_encode(c.header), rd_join(transactions), c.uncles.clone()]
+    if c.fork >= .Shanghai { parts.push(rd_join(c.withdrawals)) }
+    rd_join(parts)
+}
+
+priv fn rbt_run(c: RbtCase, mut s: bevm.State) -> BlockRun needs { bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    provide { TxReader.Fake, bevm.NativeBackend.Absent } { run_block(rbt_raw(c), chain, c.fork, c.blobs, mut s)? }
+}
+
+/// Whether both list the same, with original values, and `a` has nothing open.
+priv fn rbt_same(a: bevm.State, b: bevm.State) -> bool {
+    if a.complete != b.complete || a.accounts.len() != b.accounts.len() || a.storage.len() != b.storage.len() { return false }
+    for address in b.accounts.keys_view() {
+        let (.Some(x), .Some(y)) = (a.accounts.get_view(address), b.accounts.get_view(address)) else { return false }
+        if x != y || a.is_wiped(address) { return false }
+    }
+    for key in b.storage.keys_view() { if a.storage.lookup(key) != b.storage.lookup(key) { return false } }
+    a.journal.is_empty() && a.logs.is_empty() && a.refund == 0 && a.transient.len() == 0 && a.warm_accounts.len() == 0
+        && a.warm_slots.len() == 0 && a.touched.len() == 0 && a.created.len() == 0 && a.destroyed.len() == 0
+}
+
+/// The verdict on a block on `s`, or "changed" if a refused block left a trace in it.
+priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
+    let t = s.clone()
+    let verdict = try {
+        let _ = provide { bevm.StateSource.Absent } { rbt_run(c, mut t)? }
+        return "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+    if rbt_same(t, s) { verdict } else { "changed" }
+}
+
+priv fn rbt_verdict(c: RbtCase) -> str { rbt_on(c, rbt_state()) }
+
+test "a valid block of each fork gives its receipts, its requests and the next state" {
+    for fork in rbt_forks() {
+        let c = rbt_block(fork)?
+        let s = rbt_state()
+        let done = provide { bevm.StateSource.Absent } { rbt_run(c, mut s)? }
+        assert done.root_checked && done.requests == rbt_requests(fork)
+        assert done.receipts.len() == 2 && done.receipts[1].gas_used == 21000
+        assert done.block.header_bytes == rbt_encode(c.header) && done.block.hash == header_hash(done.block.header_bytes)
+        assert state_root(s)? == c.header.state_root
+        // A second block can follow, so nothing is left open, and what happened can't be undone.
+        s.undo()
+        assert state_root(s)? == c.header.state_root
+        assert s.logs.is_empty() && s.warm_accounts.len() == 0 && s.account(bevm.Word.of(0xee))?.is_none()
+    }
+}
+
+/// The block with another value in the field of its header that `name` is about.
+priv fn rbt_spoil(valid: RbtCase, name: str) -> RbtCase {
+    let c = valid.clone()
+    let wrong = bevm.Word.of(1)
+    match name {
+        "INVALID_GAS_USED" => c.header.gas_used = 41999
+        "INVALID_TRANSACTIONS_ROOT" => c.header.transactions_root = wrong
+        "INVALID_RECEIPTS_ROOT" => c.header.receipts_root = wrong
+        "INVALID_LOG_BLOOM" => c.header.logs_bloom = Vec.filled(256, 1)
+        "INVALID_STATE_ROOT" => c.header.state_root = wrong
+        "INVALID_WITHDRAWALS_ROOT" => c.header.withdrawals_root = .Some(wrong)
+        "INCORRECT_BLOB_GAS_USED" => c.header.blob_gas_used = .Some(131072)
+        "INVALID_REQUESTS" => c.header.requests_hash = .Some(wrong)
+        "INVALID_BLOCK_ACCESS_LIST" => c.header.block_access_list_hash = .Some(wrong)
+        _ => {}
+    }
+    c
+}
+
+/// Every result is compared with the header, and the first `count` of these are in it.
+priv fn rbt_compared(fork: bevm.Fork, count: u64) fails { BlockUnsupported } {
+    let names = [
+        "INVALID_GAS_USED", "INVALID_TRANSACTIONS_ROOT", "INVALID_RECEIPTS_ROOT", "INVALID_LOG_BLOOM", "INVALID_STATE_ROOT"
+        "INVALID_WITHDRAWALS_ROOT", "INCORRECT_BLOB_GAS_USED", "INVALID_REQUESTS", "INVALID_BLOCK_ACCESS_LIST"
+    ]
+    let c = rbt_block(fork)?
+    for name in names[..count] { assert rbt_verdict(rbt_spoil(c, name)) == name }
+}
+
+test "every result is compared with the header on Paris" { rbt_compared(.Paris, 5)? }
+test "every result is compared with the header on Shanghai" { rbt_compared(.Shanghai, 6)? }
+test "every result is compared with the header on Cancun" { rbt_compared(.Cancun, 7)? }
+test "every result is compared with the header on Prague" { rbt_compared(.Prague, 8)? }
+test "every result is compared with the header on Osaka" { rbt_compared(.Osaka, 8)? }
+test "every result is compared with the header on Amsterdam" { rbt_compared(.Amsterdam, 9)? }
+
+test "a fault in the transactions leaves the state as it was" {
+    let long = "opcode 0x40"
+    for fork in rbt_forks() {
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 9, 0, 0]])?) == "NONCE_MISMATCH_TOO_HIGH"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 1, 0]])?) == long
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "native library failed"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 3, 0]])?) == "RLP_TOO_FEW_ELEMENTS"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 11, 0]])?) == "SOMETHING_ELSE"
+    }
+}
+
+test "a withdrawal that overflows leaves the state as it was" {
+    for fork in rbt_forks() {
+        if fork < .Shanghai { continue }
+        // 2^256 - 1 and 1 Gwei.
+        let rich = rbt_state()
+        let most = bevm.Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+        rich.load_account(bevm.Word.of(0xee), .Some(bevm.Account { nonce: 0, balance: most, code: [] }))
+        let c = RbtCase { withdrawals: [rbt_withdrawal(RBT_TARGET, 3), rbt_withdrawal(0xee, 1)], ..rbt_block(fork)? }
+        assert rbt_on(c, rich) == "balance overflow"
+    }
+}
+
+/// The verdict when the contract of `source` has `code`, or is absent.
+priv fn rbt_source(c: RbtCase, source: RbSource, code: Option<Vec<u8>>) -> str {
+    let s = rbt_state()
+    s.load_account(source.address, if code is .Some(bytes) { rbt_account(1, 0, bytes) } else { .None })
+    rbt_on(c, s)
+}
+
+test "a system contract that is missing or fails leaves the state as it was" {
+    for fork in [bevm.Fork.Prague, .Amsterdam] {
+        let c = rbt_block(fork)?
+        for source in RB_SOURCES {
+            if fork < source.since { continue }
+            assert rbt_source(c, source, .None) == "SYSTEM_CONTRACT_EMPTY"
+            assert rbt_source(c, source, .Some([0xfe])) == "SYSTEM_CONTRACT_CALL_FAILED"
+        }
+    }
+}
+
+test "a system contract of a later fork doesn't matter" {
+    for fork in [bevm.Fork.Cancun, .Osaka] {
+        let c = rbt_block(fork)?
+        for source in RB_SOURCES {
+            if fork >= source.since { continue }
+            // Only the root of the state shows that the contract is another one.
+            assert rbt_source(c, source, .Some([0xfe])) == "INVALID_STATE_ROOT"
+        }
+    }
+}
+
+test "the contracts at the start may be missing or fail, and one without a request gives none" {
+    for address in [RB_BEACON_ROOTS, RB_HISTORY] {
+        let codes: Vec<Vec<u8>> = [[0xfe], []]
+        for code in codes {
+            let s = rbt_state()
+            s.load_account(address, rbt_account(1, 0, code))
+            // The first difference from the header is what the contract didn't write.
+            assert rbt_on(rbt_block(.Osaka)?, s) == "INVALID_STATE_ROOT"
+        }
+    }
+    let quiet = rbt_state()
+    quiet.load_account(RB_SOURCES[0].address, rbt_account(1, 0, [0x00]))
+    let c = rbt_block(.Osaka)?
+    c.header.requests_hash = .Some(requests_hash([[2, 0xab]]))
+    assert rbt_on(c, quiet) == "INVALID_STATE_ROOT"
+}
+
+test "a state on demand is not compared with the root, and a refused block leaves only answers in it" {
+    for fork in rbt_forks() {
+        let c = rbt_block(fork)?
+        c.header.state_root = bevm.Word.of(1)
+        let s = bevm.State.new(false)
+        let done = provide { Asked } { rbt_run(c, mut s)? }
+        assert !done.root_checked && !s.complete
+        let after = rbt_after(fork)
+        for address in s.accounts.keys_view() { assert s.account(address)? == after.account(address)? }
+        for key in s.storage.keys_view() { assert (s.slot(key)?).current == (after.slot(key)?).current }
+
+        c.header.receipts_root = bevm.Word.of(1)
+        let t = bevm.State.new(false)
+        let refused = provide { Asked } {
+            try {
+                let _ = rbt_run(c, mut t)?
+                "valid"
+            } catch {
+                BlockInvalid { name } => name
+                BlockUnsupported { reason } => reason
+            }
+        }
+        assert refused == "INVALID_RECEIPTS_ROOT"
+        let before = rbt_state()
+        assert t.accounts.len() > 2
+        for address in t.accounts.keys_view() { assert t.account(address)? == before.account(address)? }
+        for key in t.storage.keys_view() { assert t.slot(key)? == before.slot(key)? }
+    }
+}
+
+/// What the block with these transactions gives. One with the gas of the old ones gets as far as the root of its transactions.
+priv const RBT_RAN: str = "INVALID_TRANSACTIONS_ROOT"
+
+priv fn rbt_second(fork: bevm.Fork, what: u8) -> str fails { BlockUnsupported } {
+    rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, what, 0]])?)
+}
+
+test "a transaction needs its gas in the rest of the block" {
+    for fork in [bevm.Fork.Paris, .Shanghai, .Cancun, .Prague] {
+        assert rbt_second(fork, 5)? == RBT_RAN
+        assert rbt_second(fork, 6)? == "GAS_ALLOWANCE_EXCEEDED"
+    }
+    // EIP-7825 comes first.
+    assert rbt_second(.Osaka, 6)? == "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    // Of ordinary gas it needs 2^24 at most, and of state gas all, of which a transfer uses nothing.
+    assert rbt_second(.Amsterdam, 7)? == RBT_RAN
+    assert rbt_second(.Amsterdam, 8)? == "GAS_ALLOWANCE_EXCEEDED"
+    assert rbt_verdict(rbt_with(.Amsterdam, [[2, 0, 12, 0], [2, 1, 0, 0]])?) == "INVALID_GAS_USED"
+    assert rbt_verdict(rbt_with(.Amsterdam, [[2, 0, 12, 0], [2, 1, 7, 0]])?) == "GAS_ALLOWANCE_EXCEEDED"
+}
+
+test "the first of two faults gives the name" {
+    // EELS recovers the signer after it has looked at the gas, but on Amsterdam before everything else.
+    assert rbt_second(.Prague, 4)? == "INVALID_SIGNATURE_VRS" && rbt_second(.Prague, 9)? == "GAS_ALLOWANCE_EXCEEDED"
+    assert rbt_second(.Osaka, 9)? == "GAS_LIMIT_EXCEEDS_MAXIMUM"
+    assert rbt_second(.Amsterdam, 4)? == "INVALID_SIGNATURE_VRS" && rbt_second(.Amsterdam, 9)? == "INVALID_SIGNATURE_VRS"
+    // `validate_transaction` comes before the gas of the block.
+    assert rbt_second(.Prague, 10)? == "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+}
+
+test "the blobs of all transactions have to fit" {
+    let over = "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
+    for fork in [bevm.Fork.Cancun, .Prague, .Osaka, .Amsterdam] {
+        assert rbt_verdict(rbt_with(fork, [[3, 0, 0, 1], [3, 1, 0, 2]])?) == RBT_RAN
+        assert rbt_verdict(rbt_with(fork, [[3, 0, 0, 2], [3, 1, 0, 2]])?) == over
+    }
+    // EIP-7594: 6 for each transaction, also where the block has room for 21.
+    for fork in [bevm.Fork.Osaka, .Amsterdam] {
+        for (count, want) in [(6u8, RBT_RAN), (7, "TYPE_3_TX_BLOB_COUNT_EXCEEDED"), (12, "TYPE_3_TX_BLOB_COUNT_EXCEEDED")] {
+            let c = rbt_with(fork, [[2, 0, 0, 0], [3, 1, 0, count]])?
+            c.blobs.max = 21
+            assert rbt_verdict(c) == want
+        }
+    }
+}
+
+test "blob limits that the engine doesn't have are unsupported" {
+    for (fork, most) in [(bevm.Fork.Cancun, 6u64), (.Prague, 9)] {
+        let c = rbt_block(fork)?
+        c.blobs.max = most
+        assert rbt_verdict(c) == "valid"
+        c.blobs.max = most + 1
+        assert rbt_verdict(c) == "more blobs than the fork has"
+    }
+}
+
+test "a block can look up its ancestors" {
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 1, 0]])?
+    assert rbt_verdict(c) == "opcode 0x40"
+    c.hashes = [bevm.BlockHash { number: 0, hash: bevm.Word.of(9) }]
+    // Now it runs, and takes a little more gas than a transfer.
+    assert rbt_verdict(c) == "INVALID_GAS_USED"
+}
+
+test "a legacy transaction of the wrong shape is refused before the header" {
+    // A nonce of 9 bytes, which EELS can hold: 0xc0 + 10 + 8 bytes of other fields.
+    let wide: Vec<u8> = [0xd2, 0x89, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80]
+    for (tx, name) in [([0xc1u8, 0x80].to_vec(), RD_BAD), (wide, "INVALID_BLOCK_NUMBER")] {
+        let c = rbt_with(.Osaka, [tx.clone()])?
+        c.header.number = 3
+        assert rbt_verdict(c) == name
+    }
+}
+
+test "the parent and the uncles" {
+    for fork in rbt_forks() {
+        let c = rbt_block(fork)?
+        c.uncles = [0xc1, 0xc0]
+        assert rbt_verdict(c) == "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS"
+        c.parent = [0xc0]
+        assert rbt_verdict(c).starts_with("header of the parent: ")
+        c.parent = rbt_parent(fork, 30000001)
+        assert rbt_verdict(c) == "UNKNOWN_PARENT"
+    }
+}
+
+test "the access list has to fit in the gas of the block" {
+    // Without a transaction it has 8 accounts and 6 slots: the system contracts, and two targets of withdrawals.
+    for (limit, want) in [(28000u64, RBT_RAN), (27999, "BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED")] {
+        let c = rbt_with(.Amsterdam, [])?
+        c.parent = rbt_parent(.Amsterdam, limit)
+        c.header = Header { parent_hash: header_hash(c.parent), gas_limit: limit, gas_used: 0, ..move c.header }
+        assert rbt_verdict(c) == want
+    }
+}
+
+/// The data of a deposit event by EIP-6110: where each part is, then each part after its length.
+priv fn rbt_deposit() -> Vec<u8> {
+    let out: Vec<u8> = []
+    for at in [160u64, 256, 320, 384, 512] { out.push_bytes(rt_bytes(bevm.Word.of(at))) }
+    for (size, fill) in [(48u64, 1u8), (32, 2), (8, 3), (96, 4), (8, 5)] {
+        out.push_bytes(rt_bytes(bevm.Word.of(size)))
+        for i in 0..(size + 31) / 32 * 32 { out.push(if i < size { fill } else { 0 }) }
+    }
+    out
+}
+
+priv fn rbt_logged(address: bevm.Word, topics: Vec<bevm.Word>, data: Vec<u8>) -> str {
+    let logs: Vec<bevm.Log> = [bevm.Log { address, topics: topics.clone(), data: data.clone() }]
+    try { std.enc.hex_str(rb_deposits([bevm.Receipt { success: true, gas_used: 0, output: [], logs: move logs }])?) } catch {
+        BlockInvalid { name } => name
+    }
+}
+
+test "deposits come from the events of their contract" {
+    let topics: Vec<bevm.Word> = [RB_DEPOSIT_EVENT]
+    let want: Vec<u8> = [0]
+    for (size, fill) in [(48u64, 1u8), (32, 2), (8, 3), (96, 4), (8, 5)] { want.push_bytes(Vec.filled(size, fill)) }
+    assert rbt_logged(RB_DEPOSITS, topics, rbt_deposit()) == std.enc.hex_str(want)
+    // Others are not deposits, whatever is in them.
+    assert rbt_logged(bevm.Word.of(1), topics, []) == "00"
+    assert rbt_logged(RB_DEPOSITS, [], []) == "00" && rbt_logged(RB_DEPOSITS, [bevm.Word.of(1)], []) == "00"
+}
+
+test "a deposit event has one layout" {
+    let bad = "INVALID_DEPOSIT_EVENT_LAYOUT"
+    for size in [0u64, 575, 577] {
+        let data = rbt_deposit()
+        data.push(0)
+        data.truncate(size)
+        assert rbt_logged(RB_DEPOSITS, [RB_DEPOSIT_EVENT], data) == bad
+    }
+    // The last byte of each word that has one value, and the first.
+    for at in [0u64, 32, 64, 96, 128, 160, 256, 320, 384, 512] {
+        for byte in [at, at + 31] {
+            let data = rbt_deposit()
+            data[byte] ^= 1
+            assert rbt_logged(RB_DEPOSITS, [RB_DEPOSIT_EVENT], data) == bad
+        }
+    }
+}
