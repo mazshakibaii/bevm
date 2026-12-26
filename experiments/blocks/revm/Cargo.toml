@@ -1,0 +1,34 @@
+[package]
+name = "revm-blocks"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+# revm 43.0.3 is tag v120, commit 6b2e655b91f2, which parity/data/baselines.json pins. alloy-evm is the block executor that its
+# authors keep for REVM, and the one that Reth uses. The features and the allocator are those of Reth's default build.
+[dependencies]
+revm = { version = "=43.0.3", default-features = false, features = ["std", "secp256k1", "c-kzg", "blst", "portable", "map-foldhash", "asm-keccak"] }
+alloy-evm = "=0.39.0"
+alloy-consensus = { version = "=2.9.1", features = ["secp256k1"] }
+alloy-eips = "=2.9.1"
+alloy-hardforks = "=0.4.13"
+alloy-primitives = { version = "=1.8.1", features = ["map-foldhash", "asm-keccak", "keccak-cache-global", "serde"] }
+alloy-rlp = "=0.3.17"
+alloy-trie = { version = "=0.9.9", features = ["ethereum"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.149"
+tikv-jemallocator = "=0.7.0"
+
+[features]
+# Only for the test of `forget`.
+stats = ["alloy-primitives/keccak-cache-stats"]
+
+# Reth's profile for its published builds, `maxperf`.
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = 3
+panic = "unwind"
+strip = true
