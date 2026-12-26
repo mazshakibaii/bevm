@@ -196,3 +196,12 @@ test "a transfer is validated and applied under Amsterdam's rules" {
     assert r.success && [r.gas_used, r.execution_gas, r.state_gas] == [204600, 21000, 183600]
     assert r.logs.len() == 1 && txt_has(s, TXT_TARGET, 0, Word.of(100))
 }
+
+test "a creation that cannot store its code gives its state gas back" {
+    // Return one zero byte for 8 gas. The hash needs 6 and only 5 are left. Then a first byte of 0xef (EIP-3541).
+    let s = ta_state([])
+    assert ta_run(txt_creation(TA_BOTH, 5, [0x60, 1, 0x5f, 0xf3]), 16777203, false, mut s)? == [16777216, 16777216, 0]
+    let t = ta_state([])
+    let init: Vec<u8> = [0x60, 0xef, 0x5f, 0x53, 0x60, 1, 0x5f, 0xf3]
+    assert ta_run(txt_creation(TA_BOTH, 5, move init), 30000, false, mut t)? == [16777216, 16777216, 0]
+}
