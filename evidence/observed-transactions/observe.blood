@@ -1,0 +1,81 @@
+/// Each signed transaction on stdin, run with an observer. `replies` prints the reply lines of bevm-signed, `counts` one line of
+/// totals and trace hashes for each case, and `steps` every event. compare.sh builds this in place of standalone/signed.
+namespace bevm_signed.cli
+
+priv struct Counts { steps: u64, hash: u64, state: u64, starts: u64, ends: u64, logs: u64, destructs: u64, open: u64, print: bool, events: str }
+
+priv fn fold(hash: u64, n: u64) -> u64 { (hash ^ n).wrapping_mul(0x100000001b3) }
+
+impl bevm.Observer for Counts {
+    fn step(mut o: Counts, at: bevm.Step) {
+        o.steps += 1
+        o.hash = fold(fold(fold(fold(o.hash, at.frame.pc), at.op.to_u64()), at.frame.gas), at.depth)
+        o.state = fold(o.state, at.frame.state_gas.left)
+        // Only the innermost frame runs.
+        assert o.open == at.depth + 1
+        if o.print { o.events.push("step ${at.depth} ${at.frame.pc} ${at.op} ${at.frame.gas} ${at.frame.state_gas.left}\n") }
+    }
+    fn start(mut o: Counts, call: bevm.CallStart, input: [u8]) {
+        assert o.open == call.depth
+        o.starts += 1
+        o.open += 1
+        if o.print { o.events.push("start ${call.depth} ${call.op} ${call.gas} ${call.state_gas}\n") }
+    }
+    fn end(mut o: Counts, call: bevm.CallEnd, output: [u8]) {
+        o.ends += 1
+        o.open -= 1
+        assert o.open == call.depth
+        if o.print { o.events.push("end ${call.depth} ${call.succeeded()} ${call.gas_left} ${call.state_gas}\n") }
+    }
+    fn log(mut o: Counts, log: bevm.Log) {
+        o.logs += 1
+        if o.print { o.events.push("log ${log.topics.len()}\n") }
+    }
+    fn selfdestruct(mut o: Counts, address: bevm.Word, to: bevm.Word, amount: bevm.Word) {
+        o.destructs += 1
+        if o.print { o.events.push("selfdestruct\n") }
+    }
+}
+
+/// `signed_answer` of standalone/signed/signed.blood with an observer.
+priv fn answer(id: str, line: str, mut o: Counts) -> str needs { bevm.NativeBackend, bevm_native.CrLib } {
+    let native = bevm_native.direct()
+    try {
+        let (row, raw) = bevm.signed_row(line)?
+        let world = bevm.signed_world(row, 1, .None)?
+        let tx = bevm_native.signed_tx(raw, 1)?
+        let r = provide { bevm.StateSource.Absent } {
+            bevm.tx_apply_observed(tx, mut world.env, mut native, mut world.state, mut o)?
+        }
+        bevm.tx_accepted(id, r, world.state)
+    } catch {
+        bevm.TxInvalid { name } => bevm.tx_stopped(id, "invalid", name)
+        bevm.TxUnsupported { reason } => bevm.tx_stopped(id, if native.fault { "error" } else { "unsupported" }, reason)
+        _ => bevm.tx_stopped(id, "error", "no result")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let mode = if args.len() == 1 { args[0].clone() } else { "" }
+    if mode != "replies" && mode != "counts" && mode != "steps" {
+        std.sys.Stdio.eprintln("usage: bevm-observe replies|counts|steps < cases.jsonl")
+        return 2
+    }
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch { _ => return 2 }
+    let out = ""
+    for line in text.lines() {
+        let id = bevm.tx_id(line).unwrap_or("?")
+        let o = Counts { steps: 0, hash: 0xcbf29ce484222325, state: 0xcbf29ce484222325, starts: 0, ends: 0, logs: 0, destructs: 0, open: 0, print: mode == "steps", events: "" }
+        let reply = provide { bevm_native.Linked } { answer(id, line, mut o) }
+        if mode == "replies" { out.push(reply) } else {
+            out.push(o.events)
+            out.push("$id ${o.steps} ${o.hash} ${o.state} ${o.starts} ${o.ends} ${o.logs} ${o.destructs}")
+        }
+        out.push("\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}
