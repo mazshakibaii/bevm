@@ -2,6 +2,8 @@
 
 Scores a block engine on every `blockchain_test` from Paris to Amsterdam in EELS `tests@v21.0.3`: 83,611 tests with 103,098 blocks, on 19 networks. They include the blob parameter updates (BPO) and the changes between forks. The [report](../../evidence/block-corpus/report.md) has sizes, times and what the scorer was tested with.
 
+[standalone.sh](../../tools/release/standalone.sh) does all of the below, and CI runs it on each change to the engine. It accepts only the three failures in [known.json](known.json), and only if they are exactly as written there. The [results](../../evidence/block-parity/report.md) say why they fail.
+
 ## Run
 
 From the repository root, with the pinned archive as `~/sprint/fixtures.tar.gz`:

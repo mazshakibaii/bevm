@@ -40,7 +40,7 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 
 ## The workspace
 
-<Src path="workspace.blood">`workspace.blood`</Src> lists `core/*` and `standalone/*` as members. In `standalone`, only `bevm_native` is a package.
+<Src path="workspace.blood">`workspace.blood`</Src> lists `core/*` and `standalone/*` as members. In `standalone`, `bevm_native`, `bevm_block_cli` and `block_example` are packages.
 
 | Package | Role | Source |
 |---|---|---|
@@ -51,7 +51,9 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 | `eth_tx_cli` | The `eth-tx` program. One transaction per JSON line | `core/eth_tx_cli` |
 | `eth_trie` | Merkle Patricia trie, state roots and log hashes | <Src path="core/eth_trie/">`core/eth_trie`</Src> |
 | `eth_trie_cli` | The `eth-trie` program. One post-state per JSON line | `core/eth_trie_cli` |
-| `bevm_block` | Whole blocks: reading them, checking their headers, roots and logs bloom. In progress | `core/bevm_block` |
+| `bevm_block` | [Whole blocks](/blocks) from Paris on, checked against their headers. Newer than v0.2.0 | `core/bevm_block` |
+| `bevm_block_cli` | The program that runs the official block tests | `standalone/block` |
+| `block_example` | The example of the [guide to blocks](/blocks) | `standalone/block_example` |
 | `eth_hash` | RIPEMD-160 and the BLAKE2 F function. Unreviewed | `core/eth_hash` |
 | `eth_modexp` | MODEXP under Osaka rules. Unreviewed | `core/eth_modexp` |
 | `bevm_pure` | An optional precompile backend in Blood, for `0x02` to `0x05` and `0x09` | `core/bevm_pure` |
@@ -76,5 +78,6 @@ Outside `core`, the <Src path="adapters/">`adapters`</Src> directory holds the P
 | A frame carries two gas budgets | <Src path="docs/adr/0010-two-kinds-of-gas.md">ADR 0010</Src> |
 | System calls follow EELS, and a target without code is its own result | <Src path="docs/adr/0011-system-calls.md">ADR 0011</Src> |
 | A transaction carries the checks it skips | <Src path="docs/adr/0012-simulation-switches.md">ADR 0012</Src> |
+| One call runs a whole block, and takes a refused one back | `docs/adr/0017-whole-blocks.md` |
 
 The next four pages follow the layers from the bottom up.

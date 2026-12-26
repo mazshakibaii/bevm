@@ -1,0 +1,106 @@
+---
+title: Run a whole block
+description: Give run_block the bytes of a block and the state before it, and learn whether the block is valid and what it changed.
+---
+
+`bevm_block.run_block` takes a block as it comes over the wire. It checks the header, makes the system calls, runs the transactions, applies the withdrawals and compares every result with the header. A valid block leaves its changes in your state. For an invalid one you get the name of the rule it breaks, and the state is as it was.
+
+It knows the rules from Paris to Amsterdam. **It is newer than v0.2.0, so no release has it yet.** To try it, install from a commit on `main`, with the same commit for all three packages.
+
+```bash
+blood pkg add github:mazshakibaii/bevm --rev COMMIT --path core/bevm
+blood pkg add github:mazshakibaii/bevm --rev COMMIT --path core/bevm_block
+blood pkg add github:mazshakibaii/bevm --rev COMMIT --path standalone/bevm_native --allow-ffi
+```
+
+The third package recovers the signers and answers the precompiles. It runs only on [some systems](/precompiles#in-the-process). `bevm_block` itself has no native code and asks for no capability, so you can use other libraries for both.
+
+## An example
+
+The program in `standalone/block_example/example.blood` runs a synthetic block from the official tests. The block's transaction creates a contract with 1 gwei, and its withdrawal adds 1 gwei more. First it tries a copy with one bit changed. From a checkout of the repository, run it with `blood run block_example.main`.
+
+```text
+Spoiled block: INVALID_STATE_ROOT, and the contract has 0 wei
+Block 1: valid, 53279 gas, and the contract has 2000000000 wei
+```
+
+This is the part that runs the block.
+
+```rust title="standalone/block_example/example.blood"
+let chain = bevm_block.ChainContext { chain_id: 1, parent: std.enc.hex_decode_vec(PARENT)?, hashes: [] }
+let blobs = bevm_block.BlobParams { target: 0, max: 0, fraction: 0 } // Shanghai has none.
+let raw = std.enc.hex_decode_vec(BLOCK)?
+
+provide { bevm_native.Linked, Reader, bevm.StateSource.Absent } {
+    let done = bevm_block.run_block(raw, chain, .Shanghai, blobs, mut state)?
+}
+```
+
+`Reader` connects signer recovery to `bevm_block`. Copy it into your program.
+
+```rust title="standalone/block_example/example.blood"
+layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        bevm_native.read_tx(raw, chain_id, fork)?
+    }
+}
+```
+
+Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in your `package.blood`.
+
+## What you supply
+
+| Input | What it is |
+|---|---|
+| `raw` | The RLP of the block, with its header, transactions, uncles and withdrawals |
+| `chain.parent` | The RLP of the parent's header. BEVM takes the parent to be valid |
+| `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
+| `chain.chain_id` | The chain that transactions must be signed for |
+| `fork` and `blobs` | The rules and the blob parameters at the block's time. Your network's schedule decides both, and BEVM doesn't look at the timestamp |
+| `s` | The state after the parent. From Prague on it needs the system contracts with their code, because a block without them is invalid |
+| `TxReader` | Recovers signers, as above |
+| `NativeBackend` and `StateSource` | Precompiles and missing state, as for [a transaction](/transactions#precompiles). `bevm_native.Linked` and `bevm.StateSource.Absent` will do |
+
+For the next block, `done.block.header_bytes` is the new parent. Add the hash of the old parent to `chain.hashes`, and keep the last 255.
+
+## What is checked
+
+- **The header** against its parent, with the gas limit, base fee, timestamp, number and blob gas.
+- **Each transaction**, with its signature and the gas and blob gas that are left in the block.
+- **The system calls** that the fork makes, and the requests that come out of them.
+- **The results** against the header. They are the gas, the blob gas, the roots of transactions, receipts and withdrawals, the logs bloom, the requests hash, the hash of the access list and last the state root.
+
+You get a `BlockRun` with the decoded block, one receipt for each transaction and the requests.
+
+## When a block is refused
+
+| Failure | Meaning |
+|---|---|
+| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, but a wrong state root always comes last |
+| `BlockUnsupported { reason }` | BEVM can't tell. Data is missing, a library failed or the block reaches an [engine limit](/support#engine-limits). It is never an Ethereum result |
+
+**After either, the state is as before the call.** That covers accounts, storage and everything the transactions did before the fault. Only what a `StateSource` has answered stays, because it is still true. You can go on with another block on the same parent.
+
+A block that was accepted stays. If you may have to go back behind it, keep a copy of the state first.
+
+## State on demand
+
+With `State.new(false)` and a [state source](/state#loading-on-demand), a block loads only what it touches. BEVM can't compute the state root then, because it doesn't have the other accounts. So `done.root_checked` is false, and **the block is valid only if you compute the root yourself and it equals `done.block.header.state_root`**. If it doesn't, throw the state away, because `run_block` has already kept the changes.
+
+## What it costs
+
+- **The state root is computed from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed.
+- **Being able to go back** costs one copy of each account and slot that the block touches.
+- Nobody has published a time for a whole block yet. The [benchmarks](/benchmarks) time a block's transactions only.
+
+## What it doesn't do
+
+- **It builds no blocks.** You can't ask it for the header of a list of transactions.
+- **It chooses no chain.** Fork choice, consensus and networking are yours.
+- **It keeps no database.** The state is in memory, and storing it is yours. [Writing the result back](/state#writing-the-result-back) has one trap.
+- **It knows no fork before Paris**, and it doesn't check blobs against their proofs.
+- **On Cancun and Prague** it allows no more blobs than those forks began with. A network with a higher limit is `unsupported` there.
+
+## How it is tested
+
+The official tests have 83,611 cases with 103,098 blocks from Paris to Amsterdam. BEVM passes **83,608 of 83,611**, and CI runs them on each change to the engine. In the other three BEVM refuses the block as it must, but under another name than the test expects. That name depends on an access list that came beside the block, and `run_block` doesn't take it. The report in `evidence/block-parity/report.md` names the three, and `docs/adr/0017-whole-blocks.md` explains the design.

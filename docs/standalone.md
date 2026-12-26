@@ -106,7 +106,7 @@ On a clean commit, with the [prepared environment](evm-replay.md) in `$S` and `s
 bash tools/release/standalone.sh ../standalone-verified --prepared "$S"
 ```
 
-It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). Then it tests the program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores every state case of the 15 forks from Frontier to Amsterdam with it, 83,559 in all. Only the 12 cases in [unsupported.json](../standalone/tests/unsupported.json) may be `unsupported`, and they must be. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it beside the [release verification](release.md#ci), which it does not replace. The downloads stay in `$S/sources` and `$S/vectors` for the next run.
+It builds the program from an empty store, runs the tests of each library binding, proves that the pinned sources give the committed archive byte for byte, and installs `bevm_native` from a local Git clone into an [outside project](../standalone/consumer/test.sh). It also builds the [block program](../adapters/block/README.md) and runs every official block test from Paris to Amsterdam with it, which must give 83,608 passes and [three known failures](../evidence/block-parity/report.md). The tests take 3.5 GB in `$S/blocks`, which the first run makes in about two minutes. It tests the standalone program with an empty environment under `strace`, which fails the run on a child process, another program or a network call, and scores every state case of the 15 forks from Frontier to Amsterdam with it, 83,559 in all. Only the 12 cases in [unsupported.json](../standalone/tests/unsupported.json) may be `unsupported`, and they must be. Python and Rust serve only the tests. It writes `summary.json` only if everything passed. CI runs it beside the [release verification](release.md#ci), which it does not replace. The downloads stay in `$S/sources` and `$S/vectors` for the next run, like the block tests.
 
 ## Limits
 
@@ -115,7 +115,7 @@ It builds the program from an empty store, runs the tests of each library bindin
 - BLS12-381 and KZG use the same libraries as the Rust backend. Agreement between the two says nothing about that arithmetic. The EELS fixtures are the independent check.
 - The frozen fixtures use chain ID 1 only. Other chain IDs rest on smaller tests.
 - If memory runs out inside evmone, the program ends without a reply. Other library failures give `error`.
-- It checks neither blob proofs nor blocks, and prints no state root.
+- It checks neither blob proofs nor blocks, and prints no state root. To check a block from Blood, use [`run_block`](https://bevm.aorta.network/blocks).
 - It reads all input before the first reply, so memory grows with the input.
 - The first point evaluation of a process loads the KZG setup, which takes about a second.
 - The engine's [memory limits](https://bevm.aorta.network/support) apply and give `unsupported`.

@@ -3,7 +3,7 @@ title: Ecosystem
 description: How BEVM relates to Blood, REVM, Aorta and the two optional projects named Beth and BloodVM.
 ---
 
-BEVM is an independent library. It executes Ethereum transactions and stops there. Several neighbouring names come up in the repository, and they are easy to run together.
+BEVM is an independent library. It executes Ethereum transactions and, after v0.2.0, [checks whole blocks](/blocks). Several neighbouring names come up in the repository, and they are easy to run together.
 
 ## At a glance
 
@@ -35,7 +35,7 @@ The official fixtures remain the oracle for parity. REVM's results aid diagnosis
 
 The <Src path="GLOSSARY.md">glossary</Src> defines both, and <Src path="docs/adr/0001-discovery.md">ADR 0001</Src> keeps them apart on purpose.
 
-**Beth** is the name for an optional Ethereum execution client built around BEVM, which would pair with a consensus client. A client needs networking, a database, block processing and RPC. BEVM has none of those and Beth is not in this repository's library.
+**Beth** is the name for an optional Ethereum execution client built around BEVM, which would pair with a consensus client. A client needs networking, a database, fork choice and RPC. BEVM has none of those and Beth is not in this repository's library.
 
 **BloodVM** is the name for an optional guest runtime with new native resource and permission semantics. The proposed native semantics would be available only in an explicitly opted-in environment, with the Ethereum profile preserving its fork rules.
 

@@ -21,6 +21,7 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 - Legacy and type 1–4 transactions under the rules of the fork that you choose. That is Osaka unless you set another, and the chain ID is 1.
 - [State loaded as it is needed](https://bevm.aorta.network/state#loading-on-demand), [observers](https://bevm.aorta.network/transactions#watch-a-transaction) that see each instruction and call, and [simulations](https://bevm.aorta.network/transactions#simulate-a-transaction) that skip chosen checks.
 - A block's [system calls](https://bevm.aorta.network/transactions#system-calls) and Amsterdam's [block access list](https://bevm.aorta.network/transactions#block-access-lists).
+- After v0.2.0, [whole blocks](https://bevm.aorta.network/blocks) from Paris to Amsterdam: `bevm_block.run_block` runs a block from its bytes, compares the results with its header and takes a refused block back.
 - An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
 - An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, and contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
@@ -57,15 +58,16 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Osaka state tests, including 815 invalid transactions | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md) state tests | 16,907 / 16,907 |
 | [Frontier to Prague](evidence/older-forks-parity/report.md) state tests, 13 forks | 51,976 / 51,988 |
+| [Block tests](evidence/block-parity/report.md) from Paris to Amsterdam, after v0.2.0 | 83,608 / 83,611 |
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 
-The [standalone program](docs/standalone.md) passes the same state tests. The other 12 are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
+The [standalone program](docs/standalone.md) passes the same state tests. The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`. In the other three block tests BEVM refuses the block as it must, but under another name than the test expects.
 
 The [verification report](evidence/release-readiness/report.md) records the tested revisions and [binary hashes](evidence/release-readiness/engine.sha256). See the [fixture breakdown](https://bevm.aorta.network/verification) or [run the suite](docs/evm-replay.md).
 
 ## Where it fits
 
-BEVM is experimental. Use synthetic data. The library executes transactions. It leaves block validation, networking, consensus and persistent storage to the host. [Fork support and limits](https://bevm.aorta.network/support) covers blob handling, precompiles and untested cases.
+BEVM is experimental. Use synthetic data. The library executes transactions and, after v0.2.0, checks whole blocks. It leaves building blocks, choosing between chains, networking, consensus and persistent storage to the host. v0.2.0 itself also leaves block validation to the host. [Fork support and limits](https://bevm.aorta.network/support) covers blob handling, precompiles and untested cases.
 
 For production use, we would want independent security review, sustained differential fuzzing, broader fixture coverage and repeatable benchmarks on representative workloads across machines. BEVM and REVM share precompile arithmetic, so agreement between them cannot independently validate that code.
