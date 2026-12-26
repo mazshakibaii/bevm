@@ -7,7 +7,7 @@ priv const SGN_HALF_ORDER: [u8; 32] = [
     0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0
 ]
 
-/// Decode the bytes of a signed Osaka transaction for `chain_id` and recover its signers. Run it with that chain in `Env`.
+/// Decode the bytes of a signed transaction for `chain_id` and recover its signers. Run it with that chain in `Env`.
 ///
 /// `bevm.NativeFault` means that the library failed, which says nothing about the transaction.
 pub fn signed_tx(raw: [u8], chain_id: u64) -> bevm.Tx needs { CrLib } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {

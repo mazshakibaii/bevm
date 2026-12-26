@@ -3,8 +3,8 @@
 namespace bevm_signed
 
 /// The reply line without its newline. `id` is the one read from `line`. Only `chain_id` can run, and CHAINID returns it.
-/// `blob_fraction` is the update fraction that turns the excess blob gas into a price.
-pub fn signed_answer(id: str, line: str, chain_id: u64, blob_fraction: u64) -> str needs { bevm.NativeBackend, bevm_native.CrLib } {
+/// `blob_fraction` is the update fraction that turns the excess blob gas into a price. `.None` leaves it to the fork of the line.
+pub fn signed_answer(id: str, line: str, chain_id: u64, blob_fraction: Option<u64>) -> str needs { bevm.NativeBackend, bevm_native.CrLib } {
     let native = bevm_native.direct()
     try {
         let (row, raw) = bevm.signed_row(line)?
