@@ -81,6 +81,85 @@ test "an account whose nonce is spent stays refused" {
     }
 }
 
+/// The sender ends with the 7982 unused gas at 10. A balance of 300100 covers the real price but not the maximum fee.
+test "without the balance check the sender gets exactly what is missing" {
+    for (balance, shortfall) in [(0u64, 300100u64), (250000, 50100), (300099, 1), (300100, 0)] {
+        let tx = sk_tx()
+        tx.max_fee = Word.of(20)
+        let env = txt_env(TXT_BENEFICIARY)
+        let s = txt_state(balance, SK_PROBE)
+        assert sk_refusal(tx, mut env, mut s) == "INSUFFICIENT_ACCOUNT_FUNDS"
+        tx.skip.balance = true
+        assert tx_validate(tx, env, s)?.shortfall == Word.of(shortfall)
+        sk_probe(tx, mut env, mut s, 0, 10)?
+        assert txt_has(s, TXT_SENDER, 5, Word.of(79820)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
+    }
+    // A sender who can pay gets nothing.
+    let tx = sk_tx()
+    tx.skip.balance = true
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = txt_state(300101, SK_PROBE)
+    sk_probe(tx, mut env, mut s, 1, 10)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(79821))
+}
+
+/// An absent sender with nonce 0 gets 300100. REVERT costs 4, so 210040 is spent and the value comes back.
+test "a failed call keeps the added ETH, and returns its value to the sender" {
+    let tx = sk_tx()
+    tx.nonce = 0
+    tx.skip.balance = true
+    let env = txt_env(TXT_BENEFICIARY)
+    let s = State.new(true)
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, [0x5f, 0x5f, 0xfd])))
+    let r = tx_apply(tx, mut env, mut s)?
+    assert !r.success && r.gas_used == 21004 && r.logs.is_empty()
+    assert txt_has(s, TXT_SENDER, 1, Word.of(90060)) && txt_has(s, TXT_TARGET, 1, Word.of(0))
+}
+
+/// One blob at a price of 3 and a maximum of 5: 300100 + 131072 * 3.
+test "the added ETH covers the blobs at the block's price" {
+    let tx = sk_tx()
+    tx.kind = 3
+    tx.max_blob_fee = Word.of(5)
+    tx.blob_hashes = [txv_hash(1)]
+    let env = txt_env(TXT_BENEFICIARY)
+    env.blob_base_fee = Word.of(3)
+    let s = txt_state(0, SK_PROBE)
+    assert sk_refusal(tx, mut env, mut s) == "INSUFFICIENT_ACCOUNT_FUNDS"
+    tx.skip.balance = true
+    assert tx_validate(tx, env, s)?.shortfall == Word.of(693316)
+    sk_probe(tx, mut env, mut s, 0, 10)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(79820)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
+    // The other switches leave the blob price alone.
+    tx.skip = sk_all()
+    tx.max_blob_fee = Word.of(2)
+    assert txv_verdict(tx, env, s) == "invalid INSUFFICIENT_MAX_FEE_PER_BLOB_GAS"
+}
+
+/// No balance can cover more than 256 bits, and a sum that passes them stops the run.
+test "without the balance check no sum wraps" {
+    let most = Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
+    let env = txt_env(TXT_BENEFICIARY)
+    let tx = sk_tx()
+    tx.skip = sk_all()
+    // 30000 * 2^252 is 0 modulo 2^256.
+    tx.kind = 0
+    tx.max_fee = Word { a: 1 << 60, b: 0, c: 0, d: 0 }
+    assert sk_refusal(tx, mut env, mut txt_state(5, SK_PROBE)) == "INSUFFICIENT_ACCOUNT_FUNDS"
+    // 30000 + 2^256 - 1.
+    tx.max_fee = Word.of(1)
+    tx.value = most
+    assert sk_refusal(tx, mut env, mut txt_state(5, SK_PROBE)) == "INSUFFICIENT_ACCOUNT_FUNDS"
+    tx.max_fee = Word.of(0)
+    let s = txt_state(5, [])
+    assert tx_validate(tx, env, s)?.shortfall == arith_sub(most, Word.of(5))
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 1, [])))
+    assert sk_refusal(tx, mut env, mut s) == "balance overflow"
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, [])))
+    let r = tx_apply(tx, mut env, mut s)?
+    assert r.success && txt_has(s, TXT_TARGET, 1, most) && txt_has(s, TXT_SENDER, 5, Word.of(0))
+}
+
 /// At 5 a gas: 1000000 - 150100 while the code runs, 1000000 - 110190 afterwards. All of it is burnt.
 test "without the base fee check the sender pays its maximum and the beneficiary gets nothing" {
     for kind in [0u8, 2] {
@@ -136,6 +215,55 @@ test "without the sender code check a contract sends like any other account" {
     sk_probe(tx, mut env, mut s, 699900, 10)?
     assert txt_has(s, TXT_SENDER, 5, Word.of(779720)) && txt_has(s, TXT_BENEFICIARY, 0, Word.of(66054))
     assert txt_code(s, Word.of(TXT_SENDER))? == [0xfe]
+}
+
+/// The sender is a contract with no ETH, and both the nonce and the fee are wrong. The price is 5.
+priv fn sk_wrong(move tx: Tx) -> (Tx, Env, State) {
+    tx.nonce = 99
+    tx.max_fee = Word.of(5)
+    tx.skip = sk_all()
+    let env = txt_env(TXT_BENEFICIARY)
+    env.gas_limit = 1
+    let s = txt_state(0, SK_PROBE)
+    s.load_account(Word.of(TXT_SENDER), .Some(txt_account(4, 0, [0xfe])))
+    (move tx, move env, move s)
+}
+
+/// 150100 added, 110190 spent.
+test "a call runs with every check skipped" {
+    let (tx, env, s) = sk_wrong(sk_tx())
+    assert tx_validate(tx, env, s)?.shortfall == Word.of(150100)
+    sk_probe(tx, mut env, mut s, 0, 5)?
+    assert txt_has(s, TXT_SENDER, 5, Word.of(39910)) && txt_absent(s, TXT_BENEFICIARY)
+}
+
+/// 53000 + 7 * 16 + 2 for the init code, 379 for LOG0 and 208 for the code. 300005 added, 268510 spent.
+test "a creation runs with every check skipped" {
+    let (tx, env, s) = sk_wrong(txt_creation(60000, 5, [0x5f, 0x5f, 0xa0, 0x60, 1, 0x5f, 0xf3]))
+    assert tx_validate(tx, env, s)?.shortfall == Word.of(300005)
+    let r = tx_apply(tx, mut env, mut s)?
+    assert r.success && r.gas_used == 53701 && txt_deployed(s, 1, 5, [0])
+    assert r.logs.len() == 1 && r.logs[0].address == crt_word(TXT_CREATED) && r.logs[0].data.is_empty()
+    assert txt_has(s, TXT_SENDER, 5, Word.of(31495)) && txt_absent(s, TXT_BENEFICIARY)
+}
+
+test "a skipped check never hides missing data" {
+    for fork in [Fork.Osaka, Fork.Amsterdam] {
+        let (tx, env, _) = sk_wrong(sk_tx())
+        env.fork = fork
+        let s = State.new(false)
+        assert sk_refusal(tx, mut env, mut s) == "missing sender account"
+        s.load_account(tx.sender, .None)
+        assert sk_refusal(tx, mut env, mut s) == "missing target account"
+    }
+    // The beneficiary gets no tip, but whether it exists still matters.
+    let (tx, env, _) = sk_wrong(sk_tx())
+    let s = State.new(false)
+    s.load_account(tx.sender, .None)
+    s.load_account(Word.of(TXT_TARGET), .None)
+    assert sk_refusal(tx, mut env, mut s) == "missing account"
+    s.load_account(env.beneficiary, .None)
+    assert sk_refusal(tx, mut env, mut s) == "accepted"
 }
 
 /// Transactions don't run on Amsterdam yet. 24000 for a creation is its cheapest gas limit.
