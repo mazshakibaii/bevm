@@ -27,6 +27,8 @@ blood pkg add github:mazshakibaii/bevm@v0.1.0 --path core/bevm
 
 **Using precompiles from Blood?** `bevm.Native` has two new fields, `in_process` and `fault`. Create it with `Native.off()` or `Native.with_answers()`, which work as before. `eth_tx.decode_on` and `bevm.tx_apply_direct` are new. No function changed its signature.
 
+**Running recent mainnet blocks?** Mainnet has raised the blob update fraction twice since Osaka. From v0.1.1 on, pass the fraction to `bevm.blob_price_with`, or `--blob-fraction` to the standalone program. The default is still Osaka's original. See the [v0.1.1 notes](docs/releases/v0.1.1.md).
+
 **Granting capabilities to `bevm` or `eth_tx`?** From v0.1.0 on neither library asks for any, so you can remove `--caps Env,Stdio` and `caps`. Their programs moved to packages of their own. Build `bevm-frame` from `bevm_frame.cli.main` and `eth-tx` from `eth_tx_cli.cli.main`. Both work as before.
 
 **Upgrading a frame integration?** Direct constructors now need the `scanned` field. The jump destination cache covers only the scanned prefix. See the [migration notes](evidence/performance/build.md#framestarts-and-framescanned).

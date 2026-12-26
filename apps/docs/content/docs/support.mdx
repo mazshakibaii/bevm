@@ -29,7 +29,7 @@ The state test folders have fork names such as `cancun` and `berlin`. Those name
 
 The chain ID is 1 unless you set another, with `eth_tx.decode_on` and `Env.chain_id` in the library or `--chain-id` in the standalone program. The rules stay those of Osaka. The scored corpus uses chain 1 only, and other chain IDs rest on smaller tests.
 
-Mainnet has raised the blob update fraction twice since Osaka, in [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) and [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135). `blob_price` and the programs use Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671: in the library, pass it to `blob_price_with` and put the result in `Env.blob_base_fee`, or pass it as `--blob-fraction` to the standalone program. `blob_price_with` is newer than v0.1.0. With that version, work out the price yourself and set `Env.blob_base_fee`. The scored corpus uses the original value only.
+Mainnet has raised the blob update fraction twice since Osaka, in [EIP-8134](https://eips.ethereum.org/EIPS/eip-8134) and [EIP-8135](https://eips.ethereum.org/EIPS/eip-8135). `blob_price` and the programs use Osaka's original 5007716. For mainnet blocks since 7 January 2026, use 11684671: in the library, pass it to `blob_price_with` and put the result in `Env.blob_base_fee`, or pass it as `--blob-fraction` to the standalone program. `blob_price_with` needs v0.1.1. With v0.1.0, work out the price yourself and set `Env.blob_base_fee`. The scored corpus uses the original value only.
 
 ## Execution features
 

@@ -17,7 +17,7 @@ The signatures below come from the `bevm` namespace in <Src path="core/bevm/">`c
 | `tx_transition` | `(tx: Tx, plan: TxPlan, mut env: Env, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `tx_transition_with` | `(tx: Tx, plan: TxPlan, mut env: Env, mut native: Native, mut s: State) -> Receipt fails { TxUnsupported }` | <Src path="core/bevm/tx_transition.blood">`tx_transition.blood`</Src> |
 | `blob_price` | `(excess: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
-| `blob_price_with`, after v0.1.0 | `(excess: u64, update_fraction: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
+| `blob_price_with`, from v0.1.1 | `(excess: u64, update_fraction: u64) -> Word fails { TxUnsupported }` | <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 
 `tx_apply` runs one transaction. If it raises `TxInvalid` or `TxUnsupported`, the accounts, storage and logs stay as before. A returned receipt can report an accepted transaction that reverted. The `_with` forms take precompile answers from a `Native`. `tx_apply_direct` asks the `NativeBackend` in scope. In `tx_validate_with`, `native` also allows a precompile as the target.
 
