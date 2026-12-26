@@ -5,7 +5,7 @@ description: The engine has no precompile arithmetic of its own. A backend answe
 
 The engine has no precompile arithmetic of its own. It hands the precompiles of the fork to a backend: four on Frontier, and 18 on Osaka and Amsterdam, at `0x01` to `0x11` and `0x100`. Without a backend, a precompile call is `unsupported`.
 
-Before Osaka the engine works out the price of `0x01` to `0x08` itself, because it depends on the fork, and gives the backend all the gas there is. A backend written for v0.1.1 still works, but refuses a MODEXP with lengths over 1,024 bytes, which those forks allow.
+Before Osaka the engine works out the price of `0x01` to `0x08` itself, because it depends on the fork, and gives the backend all the gas there is. So a backend written for v0.1.1 must not refuse a call for having that much gas, or a MODEXP for lengths over 1,024 bytes, which those forks allow.
 
 There are three arrangements.
 

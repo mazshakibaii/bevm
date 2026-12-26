@@ -73,14 +73,12 @@ cd bevm
 | Estimate gas for an account that couldn't pay | [`tx.skip`](https://bevm.aorta.network/transactions#simulate-a-transaction) |
 | Run a block's system calls, or build Amsterdam's block access list | [`system_call` and `BlockAccessList`](https://bevm.aorta.network/transactions#several-transactions-in-one-block) |
 
-These need v0.2.0.
-
 ### Install it in your project
 
 In the directory of your own Blood project:
 
 ```bash
-blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 ```
 
 This installs the [release tag](https://github.com/mazshakibaii/bevm/tags), and `package.lock` records its commit. The [example project](examples/embed) runs the same transfer from outside this repository.
