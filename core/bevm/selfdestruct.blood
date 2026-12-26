@@ -25,6 +25,9 @@ priv fn selfdestruct_op(mut f: Frame, fork: Fork, op: u8, ctx: CallContext, mut 
             }
         }
         transfer(fork, ctx.address, to, balance, op, mut s)?
+    } else if fork == .Amsterdam {
+        // EIP-7928: this reads the beneficiary, also if the frame reverts.
+        let _ = op_account(mut s, op, to)?
     }
     s.touch(to)
     if s.created.contains(ctx.address) {
