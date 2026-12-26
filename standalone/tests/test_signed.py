@@ -215,8 +215,8 @@ class Amsterdam(unittest.TestCase):
         osaka, amsterdam = (rows[0] for rows in self.rows(self.SLOT))
         for row in (dict(osaka, env=amsterdam["env"]), dict(amsterdam, env=osaka["env"])):
             self.assertEqual(reason(*signed([row])), ("error", "malformed input"))
-        for fork in ("Prague", "BPO2", "amsterdam"):
-            self.assertEqual(reason(*signed([dict(amsterdam, fork=fork)])), ("unsupported", "fork is not Osaka or Amsterdam"))
+        for fork in ("BPO2", "amsterdam"):
+            self.assertEqual(reason(*signed([dict(amsterdam, fork=fork)])), ("unsupported", "fork is not supported"))
 
 
 class Precompiles(unittest.TestCase):
@@ -293,7 +293,7 @@ class ExistingSigned(Existing, execution.SignedTransactions):
 
     def test_refusals_carry_no_state(self):
         rows = [execution.case("dynamic fee", 3), execution.case("dynamic fee", 1), execution.case("dynamic fee", 2, balance=189004),
-                dict(execution.case("blob", 0), txbytes=execution.WRAPPER), dict(case("", VECTORS["unprotected"]), fork="Prague")]
+                dict(execution.case("blob", 0), txbytes=execution.WRAPPER), dict(case("", VECTORS["unprotected"]), fork="BPO2")]
         rows = [dict(row, id=str(n)) for n, row in enumerate(rows)]
         replies = signed(rows)
         self.assertEqual([reason(r) for r in replies[:3]], [("invalid", x) for x in (

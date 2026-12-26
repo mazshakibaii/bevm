@@ -118,9 +118,9 @@ def prepare(case, decoded):
 
 def run(args):
     cases = read_cases(sys.stdin.buffer.read().decode())
-    replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not Osaka or Amsterdam"} for c in cases}
-    # The decoder's rules are the same on these two forks. Another one must not reach it.
-    known = [c for c in cases if c["fork"] in ("Osaka", "Amsterdam")]
+    replies = {c["id"]: {"id": c["id"], "status": "unsupported", "reason": "fork is not supported"} for c in cases}
+    # The decoder has the same rules on these forks. Another one must not reach it.
+    known = [c for c in cases if c["fork"] in ("Cancun", "Prague", "Osaka", "Amsterdam")]
     requests = []
     for case, decoded in zip(known, decode(args.decoder, known, args.timeout), strict=True):
         reply, request = prepare(case, decoded)

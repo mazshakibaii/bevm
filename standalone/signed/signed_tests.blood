@@ -182,7 +182,7 @@ test "a malformed line is an error and never a rejection" {
 
 test "what the engine cannot hold is unsupported unless the bytes are invalid anyway" {
     provide { bevm_native.Linked } {
-        assert sg_with("Osaka", "Prague") == sg_stopped("unsupported", "fork is not Osaka or Amsterdam")
+        assert sg_with("Osaka", "BPO1") == sg_stopped("unsupported", "fork is not supported")
         let reason = sg_stopped("unsupported", "currentDifficulty is not zero")
         assert sg_with("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"") == reason
         let other = sg_line(SG_MAINNET).replace("\"currentDifficulty\":\"0x00\"", "\"currentDifficulty\":\"0x01\"")
