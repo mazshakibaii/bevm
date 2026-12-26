@@ -8,7 +8,6 @@ pub const CALL_DEPTH_LIMIT: u64 = 1024
 /// stops the whole run as `Unsupported`.
 pub const CALL_HELD_LIMIT: u64 = 256 << 20
 
-/// The system address of EIP-4788.
 /// keccak256("Transfer(address,address,uint256)").
 priv const TRANSFER_LOG_TOPIC: Word =
     Word { a: 0xddf252ad1be2c89b, b: 0x69c2b068fc378daa, c: 0x952ba7f163c4a116, d: 0x28f55a4df523b3ef }
