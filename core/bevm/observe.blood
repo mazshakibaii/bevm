@@ -1,0 +1,226 @@
+/// Watching a whole transaction as it runs. See docs/adr/0015-observe-transactions.md.
+namespace bevm
+
+/// An instruction that is about to run, with everything that it can read. All of it is only lent.
+@derive(Copy)
+pub struct Step {
+    /// 0 for the call or creation that the transaction makes.
+    pub depth: u64
+    pub op: u8
+    /// The program counter, gas, state gas, stack, memory and return data before the instruction.
+    pub frame: view Frame
+    pub code: [u8]
+    pub ctx: view CallContext
+    /// Also has the refund so far.
+    pub state: view State
+}
+
+/// A call or creation that starts.
+@derive(Eq, Show)
+pub struct CallStart {
+    /// The depth of the frame that starts.
+    pub depth: u64
+    /// CALL 0xf1, CALLCODE 0xf2, DELEGATECALL 0xf4, STATICCALL 0xfa, CREATE 0xf0 or CREATE2 0xf5. A transaction makes a CALL or a CREATE.
+    pub op: u8
+    /// The account that makes it.
+    pub from: Word
+    /// The account that it names, or the address of the new account.
+    pub to: Word
+    /// Zero for DELEGATECALL and STATICCALL, which have none.
+    pub value: Word
+    /// Includes any stipend.
+    pub gas: u64
+    /// Zero before Amsterdam.
+    pub state_gas: u64
+}
+
+/// How a call or creation ended.
+@derive(Copy, Eq, Show)
+pub enum Ending {
+    /// Something ran until this halt. An account without code halts with `Stop`. For a precompile `Return` is success, and
+    /// `OutOfGas` stands for any failure. `Unsupported` ends every open call, and the run has no Ethereum result.
+    Halted { halt: Halt }
+    /// Nothing ran, because the caller is at CALL_DEPTH_LIMIT.
+    TooDeep
+    /// Nothing ran, because the caller has less than the value.
+    NoBalance
+    /// Nothing ran, because the creator's nonce is 2^64 - 1.
+    NonceLimit
+    /// Nothing ran, because the address of the creation is taken. This costs all its gas.
+    AddressTaken
+}
+
+/// A call or creation that ended.
+@derive(Copy, Eq, Show)
+pub struct CallEnd {
+    /// As in its `CallStart`.
+    pub depth: u64
+    pub ending: Ending
+    /// What the caller gets back.
+    pub gas_left: u64
+    pub state_gas: u64
+}
+
+/// Whether the caller sees a success. Only then do the changes and logs stay, unless a caller fails later.
+pub fn CallEnd.succeeded(e: CallEnd) -> bool { e.ending is .Halted { halt: .Stop | .Return } }
+
+/// What a caller of `tx_apply_observed` implements on a type of its own. Each function that it leaves out does nothing.
+///
+/// Every start has one end, and what happens between the two is inside that call.
+pub trait Observer {
+    /// Before each instruction, also the one that fails and the STOP after the end of the code.
+    fn step(mut o: Self, at: Step) {}
+    /// `input` is the call data or the init code.
+    fn start(mut o: Self, call: CallStart, input: [u8]) {}
+    /// `output` is the new account's code after a creation that succeeds.
+    fn end(mut o: Self, call: CallEnd, output: [u8]) {}
+    /// Also the logs that EIP-7708 adds for transfers. A caller that fails later undoes the log.
+    fn log(mut o: Self, log: Log) {}
+    /// A SELFDESTRUCT that succeeded and sent `amount` to `to`. Most accounts stay, because of EIP-6780.
+    fn selfdestruct(mut o: Self, address: Word, to: Word, amount: Word) {}
+    /// Leave this out. False turns the observer off, and then nothing else here is called.
+    fn watches() -> bool { true }
+}
+
+/// The observer of every run that nobody watches.
+@derive(Copy)
+priv struct Unwatched {}
+
+impl Observer for Unwatched {
+    fn watches() -> bool { false }
+}
+
+/// `run_newest` for an observer. The reference executes every instruction, so none goes by unseen.
+priv fn watch_newest<O: Observer>(
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, env: Env, limit: u64, mut native: Native
+    mut s: State, mut o: O
+) -> Halt needs { NativeBackend, StateSource } {
+    loop {
+        let op = run.frame.opcode(run.code)
+        o.step(Step { depth: suspended.len(), op, frame: run.frame, code: run.code, ctx: run.ctx, state: s })
+        try {
+            if is_create_op(op) {
+                run.frame.pc += 1
+                let request = create_op(mut run.frame, fork, op, run.ctx, mut s)?
+                watch_create(mut run, mut suspended, mut held, fork, move request, limit, mut s, mut o)?
+            } else if is_call_op(op) {
+                run.frame.pc += 1
+                let request = call_op(mut run.frame, fork, op, run.ctx, native.on, mut s)?
+                watch_call(mut run, mut suspended, mut held, fork, request, limit, mut native, mut s, mut o)?
+            } else {
+                watch_other(mut run, fork, op, env, mut s, mut o)?
+            }
+        } catch {
+            halt => return halt
+        }
+    }
+}
+
+/// `step_host`, and what it did that an observer wants to know.
+priv fn watch_other<O: Observer>(
+    mut run: ActiveCall, fork: Fork, op: u8, env: Env, mut s: State, mut o: O
+) needs { StateSource } fails { Halt } {
+    let logs = s.logs.len()
+    let ends = op == 0xff && !run.frame.stack.is_empty()
+    // Without a beneficiary or the balance the instruction fails.
+    let to = if ends { run.frame.stack[run.frame.stack.len() - 1] } else { Word.of(0) }
+    let amount = if ends { balance_at(s, run.ctx.address, op)? } else { Word.of(0) }
+    let halted = step_host(mut run.frame, fork, run.code, op, run.ctx, env, mut s)
+    watch_logs(mut o, s, logs)
+    if halted is .Some(halt) {
+        if ends && halt == .Stop { o.selfdestruct(run.ctx.address, Word { a: 0, b: to.b & 0xffffffff, ..to }, amount) }
+        fail halt
+    }
+}
+
+/// `start` between a start and, unless a frame runs next, an end.
+priv fn watch_call<O: Observer>(
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, request: CallRequest, limit: u64
+    mut native: Native, mut s: State, mut o: O
+) needs { NativeBackend, StateSource } fails { Halt } {
+    let depth = suspended.len() + 1
+    let refused = watch_refusal(depth, request.value, run.ctx.address, request.op, s)?
+    let state_gas = run.frame.state_gas.left
+    let gas = run.frame.gas
+    let logs = s.logs.len()
+    let input = run.frame.memory.view_of()[request.input_at..request.input_at + request.input_size]
+    o.start(CallStart {
+        depth, op: request.op, from: run.ctx.address, to: request.target, value: request.value, gas: request.gas, state_gas
+    }, input)
+    start(mut run, mut suspended, mut held, fork, request, limit, mut native, mut s) catch {
+        halt => {
+            o.end(CallEnd { depth, ending: .Halted { halt }, gas_left: 0, state_gas: 0 }, [])
+            fail halt
+        }
+    }
+    watch_logs(mut o, s, logs)
+    if suspended.len() == depth { return }
+    // It has already pushed the result and given back the gas, which a failure adds nothing to but the price of the account.
+    let success = run.frame.stack[run.frame.stack.len() - 1] == Word.of(1)
+    let ran: Halt = if !success { .OutOfGas } else if is_precompile(fork, request.target) { .Return } else { .Stop }
+    let gas_left = if refused.is_some() { request.gas } else if success { run.frame.gas - gas } else { 0 }
+    o.end(CallEnd { depth, ending: refused ?? .Halted { halt: ran }, gas_left, state_gas }, run.frame.returndata)
+}
+
+/// `start_create` in the same way. A creator that cannot pay for the account fails before anything starts.
+priv fn watch_create<O: Observer>(
+    mut run: ActiveCall, mut suspended: Vec<ActiveCall>, mut held: u64, fork: Fork, move request: CreateRequest, limit: u64
+    mut s: State, mut o: O
+) needs { StateSource } fails { Halt } {
+    let depth = suspended.len() + 1
+    let from = run.ctx.address
+    let refused = watch_refusal(depth, request.value, from, request.op, s)?
+    if refused.is_none() && nonce_at(s, from, request.op)? == std.u64.MAX { refused = .Some(.NonceLimit) }
+    let call = CallStart { depth, op: request.op, from, to: request.address, value: request.value, gas: run.frame.gas, state_gas: 0 }
+    let logs = s.logs.len()
+    let init = request.init.clone()
+    start_create(mut run, mut suspended, mut held, fork, move request, limit, mut s)?
+    call.state_gas = run.frame.state_gas.left
+    if suspended.len() == depth {
+        call.gas = run.frame.gas
+        o.start(call, init)
+        watch_logs(mut o, s, logs)
+        return
+    }
+    // A refusal takes no gas, and a taken address takes everything but the 64th that stays with the creator.
+    call.gas -= if refused.is_some() { call.gas / 64 } else { run.frame.gas }
+    o.start(call, init)
+    let gas_left = if refused.is_some() { call.gas } else { 0 }
+    o.end(CallEnd { depth, ending: refused ?? .AddressTaken, gas_left, state_gas: call.state_gas }, [])
+}
+
+/// Why `start` and `start_create` push 0 at once, which they do not say.
+priv fn watch_refusal(depth: u64, value: Word, from: Word, op: u8, s: State) -> Option<Ending> fails { Halt } {
+    if depth > CALL_DEPTH_LIMIT { return .Some(.TooDeep) }
+    if value != Word.of(0) && word_below(balance_at(s, from, op)?, value) { return .Some(.NoBalance) }
+    .None
+}
+
+/// Show the logs after the first `seen`.
+@inline(always)
+priv fn watch_logs<O: Observer>(mut o: O, s: State, seen: u64) {
+    if O.watches() { for i in seen..s.logs.len() { o.log(s.logs[i]) } }
+}
+
+/// Show the end of a frame, or of a call that the transaction makes.
+@inline(always)
+priv fn watch_end<O: Observer>(mut o: O, depth: u64, done: Outcome) {
+    if O.watches() {
+        o.end(CallEnd { depth, ending: .Halted { halt: done.halt }, gas_left: done.gas_left, state_gas: done.state_gas.left }, done.output)
+    }
+}
+
+/// Show the call or creation that the transaction makes.
+@inline(always)
+priv fn watch_root<O: Observer>(mut o: O, tx: Tx, to: Word, gas: u64, state_gas: StateGas) {
+    if O.watches() {
+        let op: u8 = if tx.to.is_some() { 0xf1 } else { 0xf0 }
+        o.start(CallStart { depth: 0, op, from: tx.sender, to, value: tx.value, gas, state_gas: state_gas.left }, tx.data)
+    }
+}
+
+/// End the transaction's creation, whose address is taken.
+@inline(always)
+priv fn watch_taken<O: Observer>(mut o: O, state_gas: StateGas) {
+    if O.watches() { o.end(CallEnd { depth: 0, ending: .AddressTaken, gas_left: 0, state_gas: state_gas.base }, []) }
+}
