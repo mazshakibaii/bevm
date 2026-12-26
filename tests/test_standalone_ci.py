@@ -232,6 +232,24 @@ class Vectors(unittest.TestCase):
         self.assertFalse((self.kept / "a.json").exists())
 
 
+class Downloads(unittest.TestCase):
+    def test_a_kept_file_that_is_not_the_pinned_one_is_fetched_again_and_then_refused(self):
+        """Here `curl` only delivers something else, so each script must ask for its first file once and stop."""
+        for script, setting, first in (("bevm_native/native/build.sh", "BEVM_NATIVE_SOURCES", "libssl.deb"),
+                                       ("crypto/test.sh", "BEVM_VECTORS", "ecRecover.json")):
+            with self.subTest(script), tempfile.TemporaryDirectory() as temp:
+                kept, calls = Path(temp) / "kept", Path(temp) / "calls"
+                kept.mkdir()
+                (kept / first).write_text("kept from another version\n")
+                fake = Path(temp) / "curl"
+                fake.write_text(f'#!/bin/bash\necho x >> "{calls}"\necho wrong > "${{@: -1}}"\n')
+                fake.chmod(0o755)
+                done = subprocess.run(["bash", ROOT / "standalone" / script, Path(temp) / "new"], capture_output=True, text=True,
+                                      env={"PATH": f"{temp}:{os.environ['PATH']}", setting: str(kept)})
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual((calls.read_text(), (kept / first).read_text()), ("x\n", "wrong\n"), done.stderr)
+
+
 class Workflow(unittest.TestCase):
     """What runs when. The release gate requires both parts of the native job."""
 
@@ -282,9 +300,12 @@ class Workflow(unittest.TestCase):
     def test_kept_test_data_is_only_what_a_digest_checks(self):
         """Programs and Python environments are made again in every run. A changed pin must miss the kept copy."""
         kept = re.search(r"\n  DATA: \|\n((?:    .*\n)+)", self.text)[1].split()
-        self.assertEqual(kept, ["/tmp/bevm-env/" + name for name in (
+        self.assertEqual(kept, ["{0}/bevm-env/" + name for name in (
             ".bevm-env", "fixtures.tar.gz", "osaka", "corpus29", "amsterdam", "older", "sources", "vectors")])
-        self.assertIn("\n  S: /tmp/bevm-env\n", self.text)
+        # Under the runner's own directory, because two runners may share a machine.
+        self.assertEqual(self.text.count("path: ${{ format(env.DATA, runner.temp) }}\n"), 3)
+        self.assertEqual(self.text.count(" S: ${{ runner.temp }}/bevm-env\n"), 1)
+        self.assertNotIn("/tmp/", self.text)
         named = re.findall(r"'([^']+)'", re.search(r"hashFiles\((.*?)\) \}\}", self.text, re.S)[1])
         for name in named:
             self.assertTrue(list(ROOT.glob(name)), name)
@@ -346,7 +367,8 @@ class Workflow(unittest.TestCase):
             self.assertIn(line, release)
         self.assertNotIn(" ref:", release)
         self.assertIn("\npermissions:\n  contents: read\n\n", self.text)
-        self.assertIn("    branches: [main]\n", self.text)
+        # A pull request into another branch would be tested against that branch, and GitHub doesn't test it again when it moves to main.
+        self.assertIn("on:\n  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n", self.text)
 
     def test_a_later_merge_cannot_cancel_a_release(self):
         """GitHub keeps only the newest waiting run of a group, so each commit on main needs its own."""

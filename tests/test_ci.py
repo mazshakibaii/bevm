@@ -326,10 +326,11 @@ class Merged(unittest.TestCase):
         self.commit()
         self.git("init", "-q", "--bare", ".git/origin.git")
         self.git("remote", "add", "origin", str(self.root / ".git/origin.git"))
-        # A GitHub that knows one commit and answers with whatever the test sets.
+        # A GitHub that knows the results of the commits the test names, and fails for any other.
         self.write(".git/bin/gh", '''#!/usr/bin/env bash
-[[ $2 == "repos/o/r/commits/$KNOWN/check-runs?check_name=release%20gate&per_page=100" ]] || exit 1
-jq -r "$4" <<< "$ANSWER"
+sha=${2#repos/o/r/commits/}
+[[ $sha == *"/check-runs?check_name=release%20gate&per_page=100" ]] || exit 1
+jq -er --arg sha "${sha%%/*}" '.[$sha] // empty' <<< "$ANSWERS" | jq -r "$4"
 ''')
         (self.root / ".git/bin/gh").chmod(0o755)
         self.git("branch", "before")
@@ -356,10 +357,12 @@ jq -r "$4" <<< "$ANSWER"
         self.git("switch", "-q", "main")
         self.git("merge", "-q", "--no-ff", "-m", "x", "side")
 
-    def merged(self, *gates, before="before", commit="HEAD", known="side", app="github-actions"):
-        answer = json.dumps({"check_runs": [{"app": {"slug": app}, "conclusion": g} for g in gates]})
-        done = run("bash", self.root / "tools/ci/merged.sh", self.git("rev-parse", before), self.git("rev-parse", commit), cwd=self.root,
-                   KNOWN=self.git("rev-parse", known), ANSWER=answer, GITHUB_REPOSITORY="o/r",
+    def merged(self, *gates, before="before", known="side", app="github-actions", main=("success",)):
+        """`gates` are the results for the pull request's commit, and `main` those for the commit that it merged into."""
+        answers = {self.git("rev-parse", name): {"check_runs": [{"app": {"slug": app}, "conclusion": g} for g in found]}
+                   for name, found in ((before, main), (known, gates))}
+        done = run("bash", self.root / "tools/ci/merged.sh", self.git("rev-parse", before), self.git("rev-parse", "HEAD"), cwd=self.root,
+                   ANSWERS=json.dumps(answers), GITHUB_REPOSITORY="o/r",
                    PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -374,7 +377,14 @@ jq -r "$4" <<< "$ANSWER"
             with self.subTest(gates):
                 self.assertEqual(self.merged(*gates), "native=true\n")
         self.assertEqual(self.merged("success", app="someone-else"), "native=true\n")
-        self.assertEqual(self.merged("success", known="before"), "native=true\n", "GitHub does not know the commit")
+        self.assertEqual(self.merged("success", known="main"), "native=true\n", "GitHub does not know the commit")
+
+    def test_main_must_have_passed_before_the_merge(self):
+        """Otherwise a pull request that skipped the native run would hide that main failed, or is still being tested."""
+        self.merge()
+        for main in ((), ("failure",), ("cancelled",), (None,)):
+            with self.subTest(main):
+                self.assertEqual(self.merged("success", main=main), "native=true\n")
 
     def test_a_release_is_always_verified(self):
         self.write("docs/releases/v0.1.0.md", "First.\n")

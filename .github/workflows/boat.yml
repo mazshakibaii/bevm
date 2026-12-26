@@ -1,6 +1,7 @@
 name: BEVM verification
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,18 +21,17 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # Where tools/evm/prepare.sh puts the pinned dependencies, and what of it runs share. Every script checks these files against
-  # a digest in the repository before it uses them. Programs aren't among them, because each run builds its own.
-  S: /tmp/bevm-env
+  # What runs share of the pinned dependencies that tools/evm/prepare.sh makes. Every script checks these files against a digest
+  # in the repository before it uses them. Programs aren't among them, because each run builds its own. {0} is runner.temp.
   DATA: |
-    /tmp/bevm-env/.bevm-env
-    /tmp/bevm-env/fixtures.tar.gz
-    /tmp/bevm-env/osaka
-    /tmp/bevm-env/corpus29
-    /tmp/bevm-env/amsterdam
-    /tmp/bevm-env/older
-    /tmp/bevm-env/sources
-    /tmp/bevm-env/vectors
+    {0}/bevm-env/.bevm-env
+    {0}/bevm-env/fixtures.tar.gz
+    {0}/bevm-env/osaka
+    {0}/bevm-env/corpus29
+    {0}/bevm-env/amsterdam
+    {0}/bevm-env/older
+    {0}/bevm-env/sources
+    {0}/bevm-env/vectors
 
 jobs:
   # Does this change need the native job? See docs/release.md#ci.
@@ -54,7 +54,7 @@ jobs:
         id: data
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
-          path: ${{ env.DATA }}
+          path: ${{ format(env.DATA, runner.temp) }}
           key: >-
             bevm-test-data-${{ hashFiles('parity/data/release.json', 'tools/evm/prepare.sh', 'adapters/state/extract.py',
             'adapters/state/corpus_freeze.py', 'adapters/state/harness.py', 'evidence/state-baseline/manifest.jsonl',
@@ -121,10 +121,11 @@ jobs:
         id: data
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
-          path: ${{ env.DATA }}
+          path: ${{ format(env.DATA, runner.temp) }}
           key: ${{ needs.scope.outputs.data }}
       - name: Verify the ${{ matrix.part }}
         env:
+          S: ${{ runner.temp }}/bevm-env
           PART: ${{ matrix.part }}
           LINKER: ${{ runner.environment == 'github-hosted' && '--pin-linker' || '' }}
         # A change to the engine must also record its new binaries. If only the code generator differs, the message says so.
@@ -145,7 +146,7 @@ jobs:
         if: matrix.part == 'standalone' && steps.data.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
-          path: ${{ env.DATA }}
+          path: ${{ format(env.DATA, runner.temp) }}
           key: ${{ needs.scope.outputs.data }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -162,7 +163,7 @@ jobs:
           if-no-files-found: error
       - name: Remove the fixtures and builds
         if: always() && runner.environment != 'github-hosted'
-        run: rm -rf "$S" "$RUNNER_TEMP/verified"
+        run: rm -rf "$RUNNER_TEMP/bevm-env" "$RUNNER_TEMP/verified"
 
   # Make this the required check. A native job that failed, was cancelled or was skipped without permission fails it.
   gate:

@@ -32,12 +32,12 @@ The [workflow](../.github/workflows/boat.yml) runs these jobs side by side:
 The `scope` job decides whether `native` is needed. In doubt, it is.
 
 - **On a pull request**, [scope.sh](../tools/ci/scope.sh) leaves it out if the only changes are Markdown, `apps/docs`, `examples/embed` and the `version` line of `core/bevm/package.blood`. Other checks cover those.
-- **On `main`**, [merged.sh](../tools/ci/merged.sh) leaves it out if the pull request's own run has already tested exactly the merged files and passed the gate. A merge that publishes a version always gets it.
+- **On `main`**, [merged.sh](../tools/ci/merged.sh) leaves it out if the pull request was up to date and passed the gate, and `main` had passed it before the merge. A merge that publishes a version always gets it.
 - **A manual run** always gets it.
 
 Runs share the pinned test data through GitHub's cache: the fixtures, the cases taken from them, the library sources and the test vectors. Every script checks them against a digest in this repository before it uses them. Programs are never shared, because each run builds its own. Pull requests can only read what `main` kept, so `main` runs `native` whenever nothing is kept. That happens after a change to a pin, or when GitHub drops data that nothing has used for a week.
 
-The site has its own [workflow](../.github/workflows/docs.yml) for pull requests, and Vercel builds it again from `main`.
+A pull request into another branch than `main` gets none of these jobs. If you move it to `main`, push again to start them.
 
 Jobs run on GitHub-hosted runners. The Actions variable `BEVM_RUNNER=boat` moves them to Boat. Deleting it moves them back.
 
