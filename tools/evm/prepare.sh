@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 # Prepare the pinned EVM replay dependencies once under an absolute directory S. See docs/evm-replay.md.
-# Usage: bash tools/evm/prepare.sh S [--archive FIXTURES.tar.gz] [--blood DIR] [--offline] [--older]
-# --older also freezes the corpora of the 13 forks before Osaka under S/older. CI does not use it.
+# Usage: bash tools/evm/prepare.sh S [--archive FIXTURES.tar.gz] [--blood DIR] [--offline]
 # Installs nothing globally. Verifies and keeps finished parts, and refuses to replace anything that differs.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 root=$PWD
 die() { echo "prepare: $*" >&2; exit 2; }
-usage='Usage: prepare.sh ABSOLUTE_DIR [--archive FIXTURES.tar.gz] [--blood DIR] [--offline] [--older]'
+usage='Usage: prepare.sh ABSOLUTE_DIR [--archive FIXTURES.tar.gz] [--blood DIR] [--offline]'
 [[ ${1:-} == /* ]] || die "$usage"
 S=$(realpath -m "$1"); shift
-archive='' blood='' offline='' older=''
+archive='' blood='' offline=''
 while (($#)); do
   case $1 in
     --archive) archive=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --blood) blood=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --offline) offline=--offline; shift ;;
-    --older) older=older; shift ;;
     *) die "$usage" ;;
   esac
 done
@@ -129,7 +127,7 @@ recorded() { # recorded FOLDER PINS
   (cd "$S/$1" && sha256sum --check --quiet "$stage/${1//\//-}.sha256") || die "$S/$1 differs from the recorded corpus"
 }
 
-older() {
+older() { # The 13 forks before Osaka, in one read of the archive.
   if [[ ! -e $S/older ]]; then
     python3 -I -B adapters/state/corpus_freeze.py freeze "$S/fixtures.tar.gz" "$stage/older" --older >/dev/null
     mv -T "$stage/older" "$S/older"
@@ -139,9 +137,9 @@ older() {
   step 'older done'
 }
 
-step "cargo, osaka, corpus29, amsterdam${older:+ and older} together"
+step 'cargo, osaka, corpus29, amsterdam and older together'
 pids=()
-for part in build osaka 'corpus corpus29 Osaka' 'corpus amsterdam Amsterdam' ${older:+"$older"}; do $part & pids+=($!); done
+for part in build osaka 'corpus corpus29 Osaka' 'corpus amsterdam Amsterdam' older; do $part & pids+=($!); done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 ((!failed)) || die 'A part failed. Fix the cause above and rerun. Finished parts are kept'

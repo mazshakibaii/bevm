@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the standalone executable from one clean commit, run all its tests and the whole Osaka and Amsterdam corpora on exactly that file.
+# Build the standalone executable from one clean commit, run all its tests and the whole corpus of every fork on exactly that file.
 # Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
 # It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
 set -euo pipefail
