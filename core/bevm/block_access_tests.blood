@@ -159,6 +159,43 @@ test "withdrawals and system calls after them make one record" {
     }
 }
 
+/// The accounts of a record of `code` at the target, which has 10 wei. 0xa1 delegates to 0xdd.
+priv fn ba_run(code: [u8]) -> AccessRecord fails { TxInvalid, TxUnsupported } {
+    let s = ba_state(true)
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 10, code)))
+    s.load_account(Word.of(DL_AUTHORITY), .Some(txt_account(1, 0, dl_code(DL_CODE.to_u8()))))
+    let env = so_env(.Amsterdam)
+    s.start_record()
+    let _ = provide { StateSource.Absent } { so_run(txt_tx(TXT_TARGET, 1000000, 0), mut env, mut s)? }
+    s.end_record()
+}
+
+test "a delegate is read before the caller turns out to be too poor" {
+    // EIP-7928: both the target and its delegate, also when the call fails its balance check.
+    for op in [0xf1u8, 0xf2] {
+        let code: Vec<u8> = []
+        cl_call(mut code, op, DL_AUTHORITY.to_u8(), 11, 0, 0, 0)
+        let record = ba_run(code)?
+        assert record.accounts.contains(ba_read(DL_AUTHORITY)) && record.accounts.contains(ba_read(DL_CODE))
+    }
+}
+
+test "a SELFDESTRUCT reads its beneficiary even if it has nothing to send and is undone" {
+    // The target calls 0xbb, which destroys itself without a balance. Then it reverts, or runs out of gas.
+    for end in [[0x5fu8, 0x5f, 0xfd], [0x5f, 0x5f, 0xfe]] {
+        let s = ba_state(true)
+        let code: Vec<u8> = []
+        cl_call(mut code, 0xf1, 0xbb, 0, 0, 0, 0)
+        cl_then(mut code, end)
+        s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, code)))
+        s.load_account(Word.of(0xbb), .Some(txt_account(1, 0, [0x60, 0xee, 0xff])))
+        let env = so_env(.Amsterdam)
+        s.start_record()
+        assert !(provide { StateSource.Absent } { so_run(txt_tx(TXT_TARGET, 1000000, 0), mut env, mut s)? }).success
+        assert s.end_record().accounts.contains(ba_read(0xee))
+    }
+}
+
 /// The hex of a list.
 priv fn ba_hex(list: BlockAccessList) -> str { std.enc.hex_str(list.encode()) }
 
