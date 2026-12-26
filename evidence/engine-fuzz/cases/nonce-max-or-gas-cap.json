@@ -1,0 +1,37 @@
+{
+ "difference": "refusal: bevm TransactionException.NONCE_IS_MAX, revm transaction gas limit (N) is greater than the cap (N)",
+ "input": {
+  "id": "101:62850",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x03e8",
+   "currentTimestamp": "0x6b49d200",
+   "currentRandom": "0x8e9620d957a78bb04ac731bccc801f5f2cc6a742f26370d3e5c4da3a3a6d5770",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x03e8",
+   "currentExcessBlobGas": "0x020000"
+  },
+  "pre": {},
+  "txbytes": "0xf85788ffffffffffffffff8203e9840100008b80808025a05bfdd56ebc6fca065dd95c85936af72f539397ca59a0101dcae47032f930c588a0496ac179e7cf81b165849fb7bf40f6c04566450cc0160acb8013719196d66f09"
+ },
+ "bevm": {
+  "id": "101:62850",
+  "status": "invalid",
+  "reason": "TransactionException.NONCE_IS_MAX"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "transaction gas limit (16777355) is greater than the cap (16777216)",
+  "id": "101:62850"
+ },
+ "eels": {
+  "id": "101:62850",
+  "status": "invalid",
+  "reason": "GAS_LIMIT_EXCEEDS_MAXIMUM"
+ },
+ "eelsAgreesWith": [
+  "revm"
+ ]
+}

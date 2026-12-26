@@ -1,0 +1,392 @@
+{
+ "seed": "101",
+ "cases": 100000,
+ "transactions": 121495,
+ "outcomes": {
+  "agrees": {
+   "total": 107322,
+   "failure": 57501,
+   "success": 49821
+  },
+  "refused": {
+   "total": 10760,
+   "INSUFFICIENT_ACCOUNT_FUNDS": 1194,
+   "GAS_LIMIT_EXCEEDS_MAXIMUM": 966,
+   "INVALID_CHAINID": 872,
+   "INVALID_SIGNATURE_VRS": 857,
+   "NONCE_MISMATCH_TOO_HIGH": 847,
+   "INSUFFICIENT_MAX_FEE_PER_GAS": 793,
+   "INTRINSIC_GAS_BELOW_FLOOR_GAS_COST": 785,
+   "NONCE_IS_MAX": 771,
+   "GAS_ALLOWANCE_EXCEEDED": 766,
+   "NONCE_MISMATCH_TOO_LOW": 708,
+   "INTRINSIC_GAS_TOO_LOW": 549,
+   "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS": 545,
+   "INITCODE_SIZE_EXCEEDED": 475,
+   "SENDER_NOT_EOA": 331,
+   "TYPE_4_EMPTY_AUTHORIZATION_LIST": 206,
+   "INSUFFICIENT_MAX_FEE_PER_BLOB_GAS": 28,
+   "TYPE_3_TX_INVALID_BLOB_VERSIONED_HASH": 27,
+   "TYPE_3_TX_ZERO_BLOBS": 25,
+   "TYPE_3_TX_BLOB_COUNT_EXCEEDED": 15
+  },
+  "unsupported": {
+   "total": 1867,
+   "revm: transaction decode: overflow": 846,
+   "bevm: opcode N, revm: hash of block N is not in the input": 551,
+   "revm: code of N: EipN is not N bytes long": 463,
+   "revm: currentBaseFee: exceeds N bits": 4,
+   "bevm: opcode N": 2,
+   "revm: hash of block N is not in the input": 1
+  },
+  "unnamed": {
+   "total": 1086,
+   "bevm TransactionException.TYPE_N_TX_CONTRACT_CREATION, revm transaction decode: unexpected length": 387,
+   "bevm TransactionException.RLP_ERROR_EOF, revm transaction decode: input too short": 236,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: input too short": 105,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: unexpected list": 54,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: trailing or non-canonical bytes": 49,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: unexpected list length (got N, expected N)": 41,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: unexpected string": 38,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: input too short": 23,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: trailing or non-canonical bytes": 21,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: unexpected string": 20,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: unexpected list": 17,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: unexpected list length (got N, expected N)": 17,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: unexpected length": 15,
+   "bevm TransactionException.RLP_INVALID_HEADER, revm transaction decode: unexpected string": 13,
+   "bevm TransactionException.NONCE_IS_MAX, revm transaction decode: unexpected length": 11,
+   "bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: leading zero": 9,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: unexpected length": 9,
+   "bevm TransactionException.RLP_TOO_MANY_ELEMENTS, revm transaction decode: unexpected list length (got N, expected N)": 6,
+   "bevm TransactionException.ADDRESS_TOO_SHORT, revm transaction decode: unexpected length": 3,
+   "bevm TransactionException.RLP_INVALID_NONCE, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.NONCE_IS_MAX, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.RLP_INVALID_SIGNATURE_R, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.RLP_ERROR_SIZE_LEADING_ZEROS, revm transaction decode: non-canonical size": 1,
+   "bevm TransactionException.RLP_INVALID_DATA, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.TYPE_NOT_SUPPORTED, revm transaction decode: unexpected tx type": 1,
+   "bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: non-canonical size": 1,
+   "bevm TransactionException.RLP_INVALID_VALUE, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.RLP_INVALID_TO, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.RLP_INVALID_ACCESS_LIST_ADDRESS_TOO_SHORT, revm transaction decode: unexpected length": 1,
+   "bevm TransactionException.RLP_INVALID_GASLIMIT, revm transaction decode: unexpected list": 1,
+   "bevm TransactionException.RLP_LEADING_ZEROS_GASPRICE, revm transaction decode: leading zero": 1
+  },
+  "differs": {
+   "total": 460,
+   "account with only storage: success gasUsed output post": 34,
+   "refusal: bevm GAS_ALLOWANCE_EXCEEDED, revm gas price is less than basefee": 31,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm transaction gas limit (N) is greater than the cap (N)": 27,
+   "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm gas price is less than basefee": 26,
+   "refusal: bevm TransactionException.INVALID_CHAINID, revm signature: Failed to recover the signer": 22,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm caller gas limit exceeds the block gas limit": 19,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm gas price is less than basefee": 19,
+   "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm gas price is less than basefee": 18,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm invalid chain ID": 17,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm signature: Failed to recover the signer": 16,
+   "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm priority fee is greater than max fee": 15,
+   "refusal: bevm NONCE_MISMATCH_TOO_HIGH, revm reject transactions from senders with deployed code": 14,
+   "refusal: bevm INITCODE_SIZE_EXCEEDED, revm gas price is less than basefee": 14,
+   "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm caller gas limit exceeds the block gas limit": 13,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm priority fee is greater than max fee": 13,
+   "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm priority fee is greater than max fee": 11,
+   "account with only storage: success gasUsed output logs post": 10,
+   "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm caller gas limit exceeds the block gas limit": 10,
+   "refusal: bevm INITCODE_SIZE_EXCEEDED, revm caller gas limit exceeds the block gas limit": 10,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm create initcode size limit": 10,
+   "refusal: bevm NONCE_MISMATCH_TOO_LOW, revm reject transactions from senders with deployed code": 10,
+   "refusal: bevm INSUFFICIENT_ACCOUNT_FUNDS, revm reject transactions from senders with deployed code": 9,
+   "refusal: bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: invalid bool value, must be N or N": 8,
+   "refusal: bevm INITCODE_SIZE_EXCEEDED, revm transaction gas limit (N) is greater than the cap (N)": 8,
+   "account with only storage: success gasUsed post": 7,
+   "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm create initcode size limit": 6,
+   "refusal: bevm INITCODE_SIZE_EXCEEDED, revm priority fee is greater than max fee": 6,
+   "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm priority fee is greater than max fee": 6,
+   "account with only storage: success gasUsed logs post": 6,
+   "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm gas price is less than basefee": 6,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm empty authorization list": 5,
+   "refusal: bevm TransactionException.INVALID_CHAINID, revm transaction decode: invalid bool value, must be N or N": 5,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm transaction decode: invalid bool value, must be N or N": 4,
+   "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, revm transaction gas limit (N) is greater than the cap (N)": 4,
+   "refusal: bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: invalid parity value": 3,
+   "refusal: bevm TYPE_N_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED, revm too many blobs, have N, max N": 3,
+   "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm transaction gas limit (N) is greater than the cap (N)": 3,
+   "refusal: bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: invalid bool value, must be N or N": 2,
+   "refusal: bevm TransactionException.NONCE_IS_MAX, revm empty blobs": 1,
+   "refusal: bevm TransactionException.TYPE_N_TX_INVALID_BLOB_VERSIONED_HASH, revm priority fee is greater than max fee": 1,
+   "bevm broken: crash: exit status N": 1,
+   "refusal: bevm GAS_ALLOWANCE_EXCEEDED, revm blob gas price (N) is greater than max fee per blob gas (N)": 1,
+   "account with only storage: gasUsed logs post": 1,
+   "account with only storage: gasUsed post": 1,
+   "refusal: bevm TYPE_N_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED, revm gas price is less than basefee": 1,
+   "refusal: bevm TransactionException.TYPE_N_TX_INVALID_BLOB_VERSIONED_HASH, revm invalid chain ID": 1,
+   "account with only storage: success output post": 1,
+   "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, revm signature: Failed to recover the signer": 1
+  }
+ },
+ "transactionTypes": {
+  "type 2 accepted": 30671,
+  "type 4 accepted": 30416,
+  "type 1 accepted": 15717,
+  "type 0 accepted": 15346,
+  "type 3 accepted": 15235,
+  "type 2 refused": 3454,
+  "type 4 refused": 3439,
+  "type 3 refused": 1829,
+  "type 1 refused": 1785,
+  "type 0 refused": 1738,
+  "type 2 unsupported": 551,
+  "type 4 unsupported": 513,
+  "type 0 unsupported": 268,
+  "type 1 unsupported": 268,
+  "type 3 unsupported": 265
+ },
+ "accepted": {
+  "call": 99888,
+  "failure": 57501,
+  "success": 49884,
+  "with logs": 13450,
+  "creation": 7497
+ },
+ "eelsSample": {
+  "agrees": 5392,
+  "refused": 561,
+  "unnamed": 81,
+  "differs": 38,
+  "unsupported": 26
+ },
+ "eelsAgreesWith": {
+  "refusal: bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: invalid bool value, must be N or N": {
+   "neither": 8
+  },
+  "refusal: bevm GAS_ALLOWANCE_EXCEEDED, revm gas price is less than basefee": {
+   "bevm": 31
+  },
+  "refusal: bevm NONCE_MISMATCH_TOO_HIGH, revm reject transactions from senders with deployed code": {
+   "bevm": 14
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm create initcode size limit": {
+   "revm": 10
+  },
+  "refusal: bevm TransactionException.INVALID_CHAINID, revm signature: Failed to recover the signer": {
+   "bevm": 22
+  },
+  "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm gas price is less than basefee": {
+   "bevm": 26
+  },
+  "account with only storage: success gasUsed output post": {
+   "revm": 34
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm caller gas limit exceeds the block gas limit": {
+   "bevm": 19
+  },
+  "refusal: bevm INITCODE_SIZE_EXCEEDED, revm priority fee is greater than max fee": {
+   "bevm": 6
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm transaction gas limit (N) is greater than the cap (N)": {
+   "revm": 27
+  },
+  "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm create initcode size limit": {
+   "bevm": 6
+  },
+  "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm priority fee is greater than max fee": {
+   "bevm": 15
+  },
+  "refusal: bevm INITCODE_SIZE_EXCEEDED, revm gas price is less than basefee": {
+   "bevm": 14
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm invalid chain ID": {
+   "bevm": 17
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm signature: Failed to recover the signer": {
+   "bevm": 16
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm priority fee is greater than max fee": {
+   "bevm": 13
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm empty authorization list": {
+   "bevm": 5
+  },
+  "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm priority fee is greater than max fee": {
+   "bevm": 11
+  },
+  "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm gas price is less than basefee": {
+   "bevm": 18
+  },
+  "account with only storage: success gasUsed output logs post": {
+   "revm": 10
+  },
+  "refusal: bevm INITCODE_SIZE_EXCEEDED, revm transaction gas limit (N) is greater than the cap (N)": {
+   "bevm": 8
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm empty blobs": {
+   "bevm": 1
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm transaction decode: invalid bool value, must be N or N": {
+   "bevm": 4
+  },
+  "refusal: bevm INTRINSIC_GAS_TOO_LOW, revm caller gas limit exceeds the block gas limit": {
+   "bevm": 13
+  },
+  "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm priority fee is greater than max fee": {
+   "revm": 5,
+   "neither": 1
+  },
+  "account with only storage: success gasUsed logs post": {
+   "revm": 6
+  },
+  "refusal: bevm NONCE_MISMATCH_TOO_LOW, revm reject transactions from senders with deployed code": {
+   "bevm": 10
+  },
+  "refusal: bevm TransactionException.TYPE_N_TX_INVALID_BLOB_VERSIONED_HASH, revm priority fee is greater than max fee": {
+   "revm": 1
+  },
+  "refusal: bevm TransactionException.INVALID_CHAINID, revm transaction decode: invalid bool value, must be N or N": {
+   "bevm": 5
+  },
+  "refusal: bevm INTRINSIC_GAS_BELOW_FLOOR_GAS_COST, revm caller gas limit exceeds the block gas limit": {
+   "bevm": 10
+  },
+  "refusal: bevm TransactionException.NONCE_IS_MAX, revm gas price is less than basefee": {
+   "bevm": 19
+  },
+  "refusal: bevm TransactionException.RLP_ERROR_SIZE, revm transaction decode: invalid parity value": {
+   "neither": 3
+  },
+  "account with only storage: success gasUsed post": {
+   "revm": 7
+  },
+  "refusal: bevm INITCODE_SIZE_EXCEEDED, revm caller gas limit exceeds the block gas limit": {
+   "bevm": 10
+  },
+  "refusal: bevm TYPE_N_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED, revm too many blobs, have N, max N": {
+   "bevm": 3
+  },
+  "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm transaction gas limit (N) is greater than the cap (N)": {
+   "revm": 3
+  },
+  "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, revm transaction gas limit (N) is greater than the cap (N)": {
+   "revm": 4
+  },
+  "refusal: bevm TransactionException.TYPE_N_INVALID_AUTHORIZATION_FORMAT, revm transaction decode: invalid bool value, must be N or N": {
+   "neither": 2
+  },
+  "refusal: bevm INSUFFICIENT_ACCOUNT_FUNDS, revm reject transactions from senders with deployed code": {
+   "bevm": 9
+  },
+  "bevm broken: crash: exit status N": {
+   "revm": 1
+  },
+  "refusal: bevm GAS_ALLOWANCE_EXCEEDED, revm blob gas price (N) is greater than max fee per blob gas (N)": {
+   "bevm": 1
+  },
+  "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm gas price is less than basefee": {
+   "revm": 6
+  },
+  "account with only storage: gasUsed logs post": {
+   "revm": 1
+  },
+  "account with only storage: gasUsed post": {
+   "revm": 1
+  },
+  "refusal: bevm TYPE_N_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED, revm gas price is less than basefee": {
+   "bevm": 1
+  },
+  "refusal: bevm TransactionException.TYPE_N_TX_INVALID_BLOB_VERSIONED_HASH, revm invalid chain ID": {
+   "revm": 1
+  },
+  "account with only storage: success output post": {
+   "revm": 1
+  },
+  "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, revm signature: Failed to recover the signer": {
+   "revm": 1
+  }
+ },
+ "eelsSampleDifferences": {
+  "refusal: bevm TransactionException.GASLIMIT_OVERFLOW, eels GAS_LIMIT_EXCEEDS_MAXIMUM": 10,
+  "refusal: bevm TransactionException.GASPRICE_OVERFLOW, eels INSUFFICIENT_ACCOUNT_FUNDS": 4,
+  "success gasUsed output post": 3,
+  "refusal: bevm TransactionException.NONCE_IS_MAX, eels GAS_LIMIT_EXCEEDS_MAXIMUM": 3,
+  "success gasUsed output logs post": 2,
+  "refusal: bevm TransactionException.NONCE_IS_MAX, eels INTRINSIC_GAS_BELOW_FLOOR_GAS_COST": 2,
+  "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, eels GAS_LIMIT_EXCEEDS_MAXIMUM": 2,
+  "refusal: bevm TransactionException.INVALID_CHAINID, eels GAS_LIMIT_EXCEEDS_MAXIMUM": 2,
+  "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, eels INTRINSIC_GAS_TOO_LOW": 1,
+  "refusal: bevm TransactionException.INVALID_CHAINID, eels PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS": 1,
+  "refusal: bevm TransactionException.INVALID_SIGNATURE_VRS, eels PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS": 1,
+  "refusal: bevm TransactionException.NONCE_OVERFLOW, eels INITCODE_SIZE_EXCEEDED": 1,
+  "success gasUsed post": 1,
+  "refusal: bevm TransactionException.TYPE_N_TX_ZERO_BLOBS, eels INTRINSIC_GAS_BELOW_FLOOR_GAS_COST": 1,
+  "refusal: bevm TransactionException.INVALID_CHAINID, eels INTRINSIC_GAS_TOO_LOW": 1,
+  "refusal: bevm TransactionException.NONCE_IS_MAX, eels INITCODE_SIZE_EXCEEDED": 1,
+  "refusal: bevm TransactionException.NONCE_IS_MAX, eels INTRINSIC_GAS_TOO_LOW": 1,
+  "refusal: bevm TransactionException.INVALID_SIGNATURE_VRS, eels GAS_ALLOWANCE_EXCEEDED": 1
+ },
+ "reached": {
+  "opcodes": "150 of 150",
+  "precompiles": "18 of 18",
+  "deepestFrame": 491,
+  "precompileCalls": {
+   "256": 9755,
+   "4": 6781,
+   "9": 5768,
+   "14": 4906,
+   "6": 4407,
+   "7": 4395,
+   "10": 4372,
+   "1": 3745,
+   "13": 3622,
+   "16": 3599,
+   "15": 3594,
+   "17": 3468,
+   "8": 3372,
+   "11": 3299,
+   "12": 3276,
+   "2": 3150,
+   "5": 2956,
+   "3": 2032
+  },
+  "frameEnds": {
+   "call OutOfGas": 1926056,
+   "call ReentrancySentryOOG": 453842,
+   "call Return": 312387,
+   "call Stop": 283564,
+   "call StateChangeDuringStaticCall": 238105,
+   "call MemoryOOG": 152972,
+   "call Revert": 66083,
+   "call OutOfFunds": 64093,
+   "create Return": 23434,
+   "call PrecompileOOG": 22572,
+   "call PrecompileError": 20590,
+   "call OpcodeNotFound": 15709,
+   "call SelfDestruct": 15330,
+   "call StackUnderflow": 13900,
+   "create OutOfFunds": 13326,
+   "call InvalidJump": 12913,
+   "call InvalidFEOpcode": 9287,
+   "call CallNotAllowedInsideStatic": 7880,
+   "call InvalidOperandOOG": 6938,
+   "create OutOfGas": 4863,
+   "call OutOfOffset": 4736,
+   "call NotActivated": 2465,
+   "call StackOverflow": 2273,
+   "create CreateContractStartingWithEF": 2134,
+   "create CreateCollision": 732,
+   "call CreateInitCodeSizeLimit": 718,
+   "create ReentrancySentryOOG": 542,
+   "create Revert": 474,
+   "create StackUnderflow": 439,
+   "create OpcodeNotFound": 237,
+   "create CreateContractSizeLimit": 209,
+   "create StackOverflow": 101,
+   "create MemoryOOG": 93,
+   "create OutOfOffset": 51,
+   "create InvalidJump": 50,
+   "create InvalidFEOpcode": 50,
+   "create InvalidOperandOOG": 33,
+   "create CreateInitCodeSizeLimit": 20,
+   "create NotActivated": 14
+  }
+ }
+}

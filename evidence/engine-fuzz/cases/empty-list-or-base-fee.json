@@ -1,0 +1,37 @@
+{
+ "difference": "refusal: bevm TransactionException.TYPE_N_EMPTY_AUTHORIZATION_LIST, revm gas price is less than basefee",
+ "input": {
+  "id": "101:64349",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x01000000",
+   "currentNumber": "0x012c",
+   "currentTimestamp": "0x03e8",
+   "currentRandom": "0x54670dae646402bb110a50fbff0db7ad18558c2f2e0a05864b4e0060eb6cc144",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x09",
+   "currentExcessBlobGas": "0x02faf080"
+  },
+  "pre": {},
+  "txbytes": "0x04f864018001088308573094c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c18080c0c080a009cd6147889b80bdee8a9d50a50268b2d6a1f33dd6744c21952811abfb87af07a02663777b6049dbd55b7cfb232df0fd549e5828d85644c36e9d1e7a04bda0d6ed"
+ },
+ "bevm": {
+  "id": "101:64349",
+  "status": "invalid",
+  "reason": "TransactionException.TYPE_4_EMPTY_AUTHORIZATION_LIST"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "gas price is less than basefee",
+  "id": "101:64349"
+ },
+ "eels": {
+  "id": "101:64349",
+  "status": "invalid",
+  "reason": "INSUFFICIENT_MAX_FEE_PER_GAS"
+ },
+ "eelsAgreesWith": [
+  "revm"
+ ]
+}

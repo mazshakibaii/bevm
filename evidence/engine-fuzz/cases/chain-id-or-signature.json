@@ -1,0 +1,37 @@
+{
+ "difference": "refusal: bevm TransactionException.INVALID_CHAINID, revm signature: Failed to recover the signer",
+ "input": {
+  "id": "101:40238",
+  "fork": "Osaka",
+  "env": {
+   "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+   "currentGasLimit": "0x03938700",
+   "currentNumber": "0x01",
+   "currentTimestamp": "0x6b49d200",
+   "currentRandom": "0x934e8f08dda8b461142923ff84f008e1c24012d817a15671aaaf6a4eb6f4e068",
+   "currentDifficulty": "0x00",
+   "currentBaseFee": "0x01",
+   "currentExcessBlobGas": "0x020000"
+  },
+  "pre": {},
+  "txbytes": "0x02f84380800133832ed3b294c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c18080c08080a05b173d5855774bd3021112c6b64023f66dcd397ae1a556210f2c3d08142c405c"
+ },
+ "bevm": {
+  "id": "101:40238",
+  "status": "invalid",
+  "reason": "TransactionException.INVALID_CHAINID"
+ },
+ "revm": {
+  "status": "invalid",
+  "reason": "signature: Failed to recover the signer",
+  "id": "101:40238"
+ },
+ "eels": {
+  "id": "101:40238",
+  "status": "invalid",
+  "reason": "INVALID_CHAINID"
+ },
+ "eelsAgreesWith": [
+  "bevm"
+ ]
+}

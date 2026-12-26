@@ -17,7 +17,7 @@ bash adapters/fuzz/run.sh BUILD_DIR replay NEW_DIR/01-gasUsed-0-small.json
 | `BEVM_TX=PATH` | Tests this engine instead of the checkout's |
 | `--start N` | Goes on from case `N` of the seed |
 | `--stop` | Ends after the first batch with a difference |
-| `--known REGEX` | Only counts differences that start like this |
+| `--known REGEX` | Counts differences that start like this as `known`: neither saved nor a reason to exit 1 |
 | `--jobs`, `--batch`, `--shrink SECONDS`, `--keep` | Processes, cases per process, time to cut down a difference and saved cases of each kind |
 
 ## Cases
@@ -28,7 +28,9 @@ The fork is a parameter. `FORKS` holds what depends on it, and only Osaka has an
 
 ## Comparison
 
-A case is `agrees`, `refused` (both name the same reason), `unnamed` (both refuse, and one reason has no name in the [tables](../state/README.md#scoring)), `unsupported` or `differs`. The five add up to `transactions`. A crash, a timeout, a missing reply and a malformed one count as `differs`.
+A case is `agrees`, `refused` (both name the same reason), `unnamed` (both refuse, and one reason has no name in the [tables](../state/README.md#scoring)), `unsupported` or `differs`. The five add up to `transactions`. A crash, a timeout, a missing reply and a malformed one count as `differs`. Exit 0 allows `unsupported` cases, so read their count.
+
+Two labels mark what the [report](../../evidence/engine-fuzz/report.md) explains. `refusal:` means that both engines refuse and name different reasons. `account with only storage:` means that the difference goes away once such accounts lose their storage (EIP-7610).
 
 Both engines must give the same status, gas, output, logs, whole allocation and state root. The Blood trie hashes BEVM's state and the Python one REVM's.
 
@@ -54,5 +56,6 @@ uv pip install -p ../env/bin/python ethereum-types==0.4.1 ethereum-rlp==0.1.7 sp
 
 - Both engines use `revm-precompile`, so agreement on a precompile's result proves little. Its gas and its place in a call are BEVM's own.
 - Sender and authority recovery on BEVM's side is Python's, as in [blood.md](../state/blood.md).
+- The bridge runs a transaction again for each new precompile answer. One with hundreds can pass its 200 seconds and then counts as `bevm broken`. One with more than 1,024 is `unsupported`.
 - No input has a block hash. BLOCKHASH of an ancestor is `unsupported` in both engines.
 - REVM checks a transaction with two faults in another order than the specification. Only `EELS` can say which name is right.
