@@ -194,8 +194,8 @@ priv fn watch_create<O: Observer>(
         watch_logs(mut o, s, logs)
         return
     }
-    // A refusal takes no gas, and a taken address takes everything but the 64th that stays with the creator.
-    call.gas -= if refused.is_some() { call.gas / 64 } else { run.frame.gas }
+    // A refusal takes no gas, and a taken address takes everything but the 64th that stays with the creator since EIP-150.
+    call.gas -= if refused.is_none() { run.frame.gas } else if fork < .TangerineWhistle { 0 } else { call.gas / 64 }
     o.start(call, init)
     let gas_left = if refused.is_some() { call.gas } else { 0 }
     o.end(CallEnd { depth, ending: refused ?? .AddressTaken, gas_left, state_gas: call.state_gas }, [])

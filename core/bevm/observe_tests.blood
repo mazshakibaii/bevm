@@ -241,6 +241,22 @@ test "a creation that never runs is shown with the reason" {
     assert ob_create(CO_DEPLOY, 0, 1, true, "AddressTaken gas=0+0 output=0")
 }
 
+test "a creation gets all the gas before EIP-150, also one that never runs" {
+    // 279000 less 9 for the pushes and 32000. 63 of 64 parts of that are 243132.
+    for (fork, gas) in [(Fork.Homestead, 246991u64), (.TangerineWhistle, 243132)] {
+        for (value, taken, end) in [(0u8, false, "Stop gas=$gas+0"), (11, false, "NoBalance gas=$gas+0"), (0, true, "AddressTaken gas=0+0")] {
+            let s = ob_state(old_code([0, 0, value], 0xf0))
+            let made = create_address(Word.of(TXT_TARGET), 1)
+            if taken { s.load_account(made, .Some(txt_account(1, 0, []))) }
+            let tx = txt_tx(TXT_TARGET, 300000, 0)
+            tx.kind = 0
+            let native = Native.off()
+            let o = ob_run(tx, fork, mut native, mut s)
+            assert ob_is(o.lines[1..3], ["1 start 240 00aa ${ob_word(made)} value=$value gas=$gas+0 input=0", "1 $end output=0"])
+        }
+    }
+}
+
 test "a precompile has a start and an end and no instructions" {
     for (to, pre, depth, from, gas) in [(TXT_TARGET, 1u64, 1u64, "00aa", 65535u64), (4, 0, 0, "005e", 100000)] {
         for (result, end) in [
