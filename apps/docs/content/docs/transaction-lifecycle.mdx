@@ -17,7 +17,7 @@ The result is a `Tx` with a `sender`, which is where the engine starts.
 
 ## Validation
 
-<Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> decides whether Osaka accepts the transaction and at what price. It reads the state and changes nothing. The first failure wins.
+<Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> decides whether the fork accepts the transaction and at what price. It reads the state and changes nothing. The first failure wins.
 
 | Order | Check | Failure |
 |---|---|---|
@@ -32,7 +32,7 @@ The result is a `Tx` with a `sender`, which is where the engine starts.
 | 9 | Blob and set-code rules | The type 3 and type 4 names |
 | 10 | Sender's nonce, balance and code | `NONCE_MISMATCH_TOO_LOW`, `NONCE_MISMATCH_TOO_HIGH`, `INSUFFICIENT_ACCOUNT_FUNDS`, `SENDER_NOT_EOA` |
 
-The table groups the checks for reading. The exact order is the source's, and the source follows the Osaka specification.
+The table groups the checks for reading. The exact order is the source's, and the source follows the specification. The numbers on this page are those of Osaka. Older forks lack some of these checks, and Amsterdam [charges state gas](/support#amsterdam) as well.
 
 ### Intrinsic gas
 
@@ -50,7 +50,7 @@ The EIP-7623 floor is 21,000 plus 10 for each zero byte and 40 for each other by
 
 ### The plan
 
-Validation returns a `TxPlan` with the sender's `gas_price`, the beneficiary's `tip`, the `intrinsic` gas, the `floor` and the whole `blob_fee` in wei. The blob fee is burned and never refunded. `blob_price` in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> computes the EIP-4844 price in exact integers at Osaka's update fraction, and `blob_price_with` at any other, with at most 6 blobs in one transaction.
+Validation returns a `TxPlan` with the sender's `gas_price`, the beneficiary's `tip`, the `intrinsic` gas, the `floor` and the whole `blob_fee` in wei. The blob fee is burned and never refunded. `blob_price` in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> computes the EIP-4844 price in exact integers at the update fraction that Prague and Osaka started with, and `blob_price_with` at any other. Osaka allows at most 6 blobs in one transaction.
 
 The sender's balance check compares gas limit times maximum fee, plus blob gas times maximum blob fee, plus value, at full width. A cost over 256 bits cannot wrap round to something affordable.
 

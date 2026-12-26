@@ -1,6 +1,6 @@
 ---
 title: Apply a transaction
-description: Use tx_apply to run one decoded Osaka transaction against a state you supply, and read the receipt or the failure.
+description: Use tx_apply to run one decoded transaction against a state you supply, and read the receipt or the failure.
 ---
 
 `tx_apply` is the entry point most embedders want. It is defined in <Src path="core/bevm/tx_apply.blood">`core/bevm/tx_apply.blood`</Src> and is six lines long, which is a fair summary of the design.
@@ -20,7 +20,7 @@ pub fn tx_apply(tx: Tx, mut env: Env, mut s: State) -> Receipt fails { TxInvalid
 | `env` | <Src path="core/bevm/env.blood">`Env`</Src> | The block's number, timestamp, beneficiary, gas limit, base fee, `prevrandao`, blob base fee and known ancestor hashes |
 | `s` | <Src path="core/bevm/state.blood">`State`</Src> | Every account and storage slot the transaction reads, or a state created as complete |
 
-The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the transaction while it runs. You can leave them at zero and empty, as the [quickstart](/quickstart) does. Leave out `fork` and `slot_number` too: the fork is then Osaka, the only one a transaction can use so far.
+The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the transaction while it runs. You can leave them at zero and empty, as the [quickstart](/quickstart) does. Without `fork` the rules are those of Osaka. For another fork, set it, and on Amsterdam also set `slot_number`. The blob base fee is yours to set for the fork: see [transaction types](/support#transaction-types).
 
 ## The transaction
 
@@ -31,7 +31,7 @@ The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the tra
 | `kind` | `u8` | 0 legacy, 1 access list, 2 EIP-1559, 3 blob, 4 set code. Anything above 4 is unsupported |
 | `sender` | `Word` | The recovered signer |
 | `nonce` | `u64` | Must equal the sender's nonce |
-| `gas_limit` | `u64` | At most 16,777,216 under EIP-7825 |
+| `gas_limit` | `u64` | At most 16,777,216 on Osaka, under EIP-7825, and 4,294,967,295 on Amsterdam. Older forks have no such limit |
 | `to` | `Option<Word>` | `.None` is a creation |
 | `value` | `Word` | Wei to move |
 | `data` | `Vec<u8>` | Call data or init code |
@@ -40,7 +40,7 @@ The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the tra
 | `max_blob_fee`, `blob_hashes` | `Word`, `Vec<Word>` | Zero and empty unless type 3 |
 | `authorizations` | `Vec<TxAuthorization>` | In signed order. Empty unless type 4 |
 
-A `TxAuthorization` carries `chain_id`, `address`, `nonce` and `authority`. The authority is `.None` when the signature names no valid signer. Execution then skips the tuple and still charges for it, as Osaka requires.
+A `TxAuthorization` carries `chain_id`, `address`, `nonce` and `authority`. The authority is `.None` when the signature names no valid signer. Execution then skips the tuple and still charges for it, as Ethereum requires.
 
 ### Chain ID
 
@@ -54,6 +54,8 @@ A `TxAuthorization` carries `chain_id`, `address`, `nonce` and `authority`. The 
 pub struct Receipt {
     pub success: bool
     pub gas_used: u64
+    pub execution_gas: u64 = 0   // Both from v0.2.0. They count towards the block
+    pub state_gas: u64 = 0       // Zero before Amsterdam
     pub output: Vec<u8>
     pub logs: Vec<Log>
 }
@@ -191,7 +193,7 @@ Make one record for the system calls before the first transaction, one for each 
 
 ## Precompiles
 
-With plain `tx_apply`, a call to any of the 18 Osaka precompile addresses makes the whole transaction `TxUnsupported`. Use `tx_apply_with` and a `Native` to supply answers from an outside backend, or `tx_apply_direct` with a backend linked into your program. [Native precompiles](/precompiles) covers both. To start from signed bytes without writing Blood, use the [standalone program](/standalone).
+With plain `tx_apply`, a call to any precompile of the fork makes the whole transaction `TxUnsupported`. Use `tx_apply_with` and a `Native` to supply answers from an outside backend, or `tx_apply_direct` with a backend linked into your program. [Native precompiles](/precompiles) covers both. To start from signed bytes without writing Blood, use the [standalone program](/standalone).
 
 ## State roots
 

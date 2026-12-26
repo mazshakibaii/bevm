@@ -21,7 +21,7 @@ s.end_transaction()                       // read s.logs, s.refund and s.touched
 - **The fork** is the argument, not `Env.fork`, which only a transaction reads. See [ADR 0009](adr/0009-fork-in-the-environment.md). On `.Amsterdam`, state is paid from ordinary gas unless you set `f.state_gas = StateGas.of(amount)`. A destroyed account there keeps its balance: set its nonce to 0 and its code to empty instead of deleting it. See [ADR 0010](adr/0010-two-kinds-of-gas.md).
 - **Refund** is signed and uncapped. The transaction engine applies the EIP-3529 cap.
 - **Gas** in `done.gas_left` excludes the refund. Charge intrinsic gas before `Frame.new`.
-- **`execute_in` does not do:** value transfer, nonces, EIP-7702 delegation, precompiles, CALL and CREATE. SELFDESTRUCT runs, but the caller must delete `State.destroyed` accounts, as `tx_transition` does after the fees and before the EIP-161 pass. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
+- **`execute_in` does not do:** value transfer, nonces, EIP-7702 delegation, precompiles, CALL and CREATE. SELFDESTRUCT runs, but the caller must delete `State.destroyed` accounts, as `tx_transition` does after the fees and before the EIP-161 pass. With partial prestate, the slots of a contract that the current transaction creates are zero. Any other unlisted slot is `Missing`, and it cannot be seen as a collision.
 
 ## Nested calls
 

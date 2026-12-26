@@ -29,9 +29,9 @@ blood pkg add github:mazshakibaii/bevm@v0.1.1 --path core/bevm
 
 **Upgrading from v0.1.1?** Most code compiles as it is. A `match` on `bevm.Fork` needs a default arm, because the type now names every fork, and `bevm_native.signed_tx` leaves more rules to the engine. See the [v0.2.0 notes](docs/releases/v0.2.0.md#upgrading).
 
-**Using precompiles from Blood?** `bevm.Native` has two new fields, `in_process` and `fault`. Create it with `Native.off()` or `Native.with_answers()`, which work as before. `eth_tx.decode_on` and `bevm.tx_apply_direct` are new. No function changed its signature.
+**Using precompiles from Blood?** Create a `bevm.Native` with `Native.off()` or `Native.with_answers()`. Code that lists its fields needs `in_process` and `fault` from v0.1.0 on.
 
-**Running recent mainnet blocks?** Mainnet has raised the blob update fraction twice since Osaka. From v0.1.1 on, pass the fraction to `bevm.blob_price_with`, or `--blob-fraction` to the standalone program. The default for Osaka is still its original. See the [v0.1.1 notes](docs/releases/v0.1.1.md).
+**Running blob transactions on another fork, or on recent mainnet blocks?** `bevm.blob_price` always uses the fraction that Prague and Osaka started with. On Cancun and Amsterdam, pass `bevm.CANCUN_BLOB_FRACTION` or `bevm.AMSTERDAM_BLOB_FRACTION` to `bevm.blob_price_with`. Mainnet has raised the blob update fraction twice since Osaka. For those blocks, pass the new fraction to it, or `--blob-fraction` to the standalone program. See the [v0.2.0 notes](docs/releases/v0.2.0.md#blob-prices) for each value.
 
 **Granting capabilities to `bevm` or `eth_tx`?** From v0.1.0 on neither library asks for any, so you can remove `--caps Env,Stdio` and `caps`. Their programs moved to packages of their own. Build `bevm-frame` from `bevm_frame.cli.main` and `eth-tx` from `eth_tx_cli.cli.main`. Both work as before.
 

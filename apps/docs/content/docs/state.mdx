@@ -14,7 +14,7 @@ description: How State holds accounts and storage, how checkpoints undo changes,
 | `true` | Absent | Zero | You loaded the whole world, as in a test or a synthetic block |
 | `false` | `Missing` | `Missing` | You loaded only what you expect the transaction to read, or a [source](#loading-on-demand) supplies the rest |
 
-`Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
+`Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, the slots of a contract that the current transaction creates are zero. Any other unlisted slot is `Missing`, and it cannot be seen as a collision.
 
 ## Loading prestate
 

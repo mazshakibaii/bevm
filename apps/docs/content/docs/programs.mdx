@@ -71,7 +71,7 @@ The values above show the shape only. `post` holds the state after the transacti
 
 | `status` | `reason` holds | Meaning |
 |---|---|---|
-| `invalid` | The EELS exception name | Osaka rejects the transaction |
+| `invalid` | The EELS exception name | The fork rejects the transaction |
 | `unsupported` | The engine's reason | Never an Ethereum result |
 | `error` | Such as `malformed engine input` | The input line was bad |
 
@@ -92,7 +92,7 @@ Replies have the same shape as those of `bevm-tx`. A transaction signed for anot
 
 ## eth-tx
 
-Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}` with no other field.
+Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}`. From v0.2.0 it can also have a `fork`, spelled as for `bevm-tx`. The decoder then refuses the types and signatures that the fork doesn't have. Without it, the rules are those of Osaka. Any other field is `unsupported`.
 
 | Reply | Shape |
 |---|---|
