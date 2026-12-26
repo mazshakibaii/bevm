@@ -43,7 +43,7 @@ fault refund-amount state_ops.blood 's/if value == zero { refund = 4800 }/if val
 fault warm-slot-survives-revert state.blood 's/let _ = s.warm_slots.remove(key)/let _ = key/'
 fault warm-account-survives-revert state.blood 's/let _ = s.warm_accounts.remove(address)/let _ = address/'
 fault call-keeps-no-64th call_gas.blood 's|let cap = f.gas - f.gas / 64|let cap = f.gas|'
-fault create-keeps-no-64th create_ops.blood 's|let gas = f.gas - f.gas / 64|let gas = f.gas|'
+fault create-keeps-no-64th create_ops.blood 's|let gas = run.frame.gas - run.frame.gas / 64|let gas = run.frame.gas|'
 fault memory-price frame.blood 's|let rest = 3 \* words + words % 512 \* words / 512|let rest = 3 * words|'
 fault log-survives-revert state.blood 's/\.Log => s.logs.truncate(s.logs.len() - 1)/.Log => {}/'
 fault transient-survives-revert state.blood 's/s.transient.insert(key, previous)/let _ = previous/'

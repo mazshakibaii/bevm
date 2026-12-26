@@ -6,6 +6,7 @@ Needs TX_PYTHON, see adapters/tx/README.md. The real run needs TX_DECODE, BEVM_T
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -179,6 +180,25 @@ print(int(sender["balance"], 16) <= g.U256, int(case["env"]["currentBaseFee"], 1
 import generate as g
 print(g.intrinsic({"to": "0x", "data": "0x11ff00"}), g.intrinsic({"to": "0x11", "data": "0x", "accessList": [["", ["", ""]]], "authorizationList": [0]}))""")
         self.assertEqual(lines, ["(53038, 21090) (52200, 21000)"])
+
+
+class Sources(unittest.TestCase):
+    """What run.sh and faults.sh change in a copy of the current sources still fits them."""
+
+    def test_the_coverage_patch_fits_the_reference_adapter(self):
+        done = subprocess.run(["patch", "--dry-run", "--force", "-p1", "-d", ROOT / "adapters/state/revm", "-i", ROOT / "adapters/fuzz/coverage.patch"],
+                              text=True, capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_each_planted_fault_changes_one_line_of_the_engine(self):
+        faults = re.findall(r"^ *fault (\S+) (\S+) '(.*)'$", (ROOT / "adapters/fuzz/faults.sh").read_text(), re.M)
+        self.assertGreaterEqual(len(faults), 12)
+        for name, file, expression in faults:
+            with self.subTest(name):
+                path = ROOT / "core/bevm" / file
+                done = subprocess.run(["sed", expression, path], text=True, capture_output=True, check=True)
+                before, after = path.read_text().splitlines(), done.stdout.splitlines()
+                self.assertEqual((len(after), sum(a != b for a, b in zip(before, after))), (len(before), 1))
 
 
 @unittest.skipUnless(LIBRARIES and all(REAL.values()), "Set TX_DECODE, BEVM_TX, ETH_TRIE, NATIVE_PRECOMPILE and STATE_REFERENCE")

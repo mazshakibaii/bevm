@@ -1,18 +1,19 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -6,9 +6,10 @@
+@@ -6,10 +6,11 @@
  };
  use alloy_eips::eip2718::{Decodable2718, Eip2718Error, Encodable2718};
  use revm::{
 -    Context, Database, DatabaseCommit, ExecuteEvm, MainBuilder, MainContext,
 +    Context, Database, DatabaseCommit, InspectEvm, Inspector, MainBuilder, MainContext,
      context::{BlockEnv, CfgEnv, TxEnv, either::Either, result::EVMError},
+     context_interface::block::BlobExcessGasAndPrice,
      database_interface::DBErrorMarker,
 +    interpreter::{CallInputs, CallOutcome, CreateInputs, CreateOutcome, Interpreter, InstructionResult, interpreter_types::Jumps},
      primitives::{Address, AddressMap, B256, Bytes, U256, hardfork::SpecId, hex},
      state::{Account, AccountInfo, Bytecode},
  };
-@@ -228,6 +229,30 @@
+@@ -272,6 +273,30 @@
      })
  }
  
@@ -43,10 +44,10 @@
  fn execute(line: &str) -> Res<Value> {
      let case: Case = serde_json::from_str(line).or_else(|e| error(format!("input: {e}")))?;
      // Check the whole input first, so that a fault cannot hide behind a rejection.
-@@ -245,17 +270,20 @@
+@@ -284,17 +309,20 @@
  
      let mut cfg = CfgEnv::new_with_spec(spec).with_chain_id(CHAIN_ID);
-     cfg.set_max_blobs_per_tx(MAX_BLOBS_PER_TX);
+     cfg.set_max_blobs_per_tx(blob_rules(spec).0);
 -    let done = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet().transact(tx)
 +    let mut evm = Context::mainnet().with_db(&mut state).with_cfg(cfg).with_block(block).build_mainnet_with_inspector(Seen::default());
 +    let done = evm.inspect_tx(tx)
