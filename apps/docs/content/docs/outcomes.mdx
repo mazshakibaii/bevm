@@ -12,7 +12,7 @@ An incomplete engine meets inputs it cannot judge. If it reported them as a reve
 | Outcome | Meaning | Counts as a pass |
 |---|---|---|
 | Accepted, with success, revert or exception | What Ethereum does with the transaction or frame | If it equals the fixture |
-| Rejected, with a reason | The transaction is invalid under Osaka | If the fixture expects that reason |
+| Rejected, with a reason | The transaction is invalid on its fork | If the fixture expects that reason |
 | `unsupported` | This engine or adapter cannot tell | Never |
 | `error` | The harness, a helper program or a linked library failed, such as a crash, timeout or malformed reply | Never |
 
@@ -24,7 +24,7 @@ These three are easy to blur and expensive to confuse.
 
 | | Revert or halt | Rejection | Unsupported |
 |---|---|---|---|
-| Who decided | The EVM, while running code | The Osaka validity rules | BEVM, about itself |
+| Who decided | The EVM, while running code | The validity rules of the fork | BEVM, about itself |
 | Type in Blood | `Receipt` with `success: false`, or a `Halt` | `TxInvalid { name }` | `TxUnsupported { reason }`, or `Halt.Unsupported { op }` |
 | Gas | The sender pays | Nothing is charged | Nothing is charged |
 | Nonce | Raised | Unchanged | Unchanged |
@@ -89,7 +89,7 @@ After `TxUnsupported` from `tx_apply_direct`, look at `native.fault`. If it is t
 | Creation | `INITCODE_SIZE_EXCEEDED`, `TYPE_3_TX_CONTRACT_CREATION`, `TYPE_4_TX_CONTRACT_CREATION` |
 | Blobs and set code | `TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED`, `TYPE_4_EMPTY_AUTHORIZATION_LIST` and the other blob checks in <Src path="core/bevm/tx_blob.blood">`tx_blob.blood`</Src> |
 
-The first failure wins. What the engine cannot run comes first, then the order of the Osaka specification. The decoder has its own, longer list of encoding errors in the <Src path="core/eth_tx/README.md">`eth_tx` README</Src>.
+The first failure wins. What the engine cannot run comes first, then the order of the specification. The decoder has its own, longer list of encoding errors in the <Src path="core/eth_tx/README.md">`eth_tx` README</Src>.
 
 ## State errors
 

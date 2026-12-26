@@ -14,7 +14,7 @@ description: How State holds accounts and storage, how checkpoints undo changes,
 | `true` | Absent | Zero | You loaded the whole world, as in a test or a synthetic block |
 | `false` | `Missing` | `Missing` | You loaded only what you expect the transaction to read, or a [source](#loading-on-demand) supplies the rest |
 
-`Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, a new account's unlisted slots are `Missing` once it exists, and an unlisted slot cannot be seen as a collision.
+`Missing` is never an EVM result. A read that hits it stops the run as unsupported, so a gap in your prestate cannot quietly pass for a zero balance. With partial prestate, the slots of an account that you listed as absent are zero, and from v0.2.0 so are those of a contract that the current transaction creates. Any other unlisted slot is `Missing`, and it cannot be seen as a collision.
 
 ## Loading prestate
 
@@ -33,10 +33,10 @@ Word { a: 0, b: w.b & 0xffffffff, c: w.c, d: w.d }
 
 ## Loading on demand
 
-You often can't know what a transaction will read before it runs. Newer than v0.1.1, `tx_apply_on_demand` and `system_call_on_demand` ask you for each account and slot when they first need it. Make the state with `State.new(false)` and provide a `StateSource`:
+You often can't know what a transaction will read before it runs. From v0.2.0, `tx_apply_on_demand` and `system_call_on_demand` ask you for each account and slot when they first need it. Make the state with `State.new(false)` and provide a `StateSource`:
 
 ```rust
-layer bevm.StateSource.Demo: bevm.StateSource {
+layer Demo: bevm.StateSource {
     fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } {
         if address != bevm.Word.of(0xa11ce) { return .None }
         .Some(bevm.Account { nonce: 0, balance: bevm.Word.of(1000000), code: [] })
@@ -46,7 +46,7 @@ layer bevm.StateSource.Demo: bevm.StateSource {
     fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
 }
 
-provide { bevm.NativeBackend.Absent, bevm.StateSource.Demo } {
+provide { bevm.NativeBackend.Absent, Demo } {
     bevm.tx_apply_on_demand(tx, mut env, mut native, mut state)?
 }
 ```
@@ -54,7 +54,7 @@ provide { bevm.NativeBackend.Absent, bevm.StateSource.Demo } {
 - **Each value is asked for once** and stays in the `State`, so later transactions on it don't ask again. Anything you loaded first is never asked for.
 - **Answer with the state before the first transaction on that `State`.** The engine keeps later changes itself.
 - **`.None` means the account doesn't exist.** `fail bevm.Missing {}` means that your read failed. The transaction is then `TxUnsupported` and changes nothing, so you can run it again. Note the failure yourself, because `TxUnsupported` doesn't name the cause.
-- **A transaction can delete an account whose storage you still have.** `SELFDESTRUCT` does so before Cancun, and EIP-161 with an empty account before Paris. The engine stops asking you for that storage. When you write the result back, first remove every old slot of each address for which `state.is_wiped(address)` is true. Then write `accounts` and `storage`.
+- **The engine stops asking for the storage of an account that a transaction deleted.** See [writing the result back](#writing-the-result-back).
 
 <Src path="docs/adr/0013-state-on-demand.md">ADR 0013</Src> has the design and the exact order of questions.
 
@@ -108,6 +108,10 @@ Checkpoints close once, newest first. A closed checkpoint, or one with a newer c
 | Choose a block's system calls, block validation, withdrawals | Host | Host | Host |
 
 The order at the end matters. `tx_transition` deletes destroyed accounts after the fees and before the EIP-161 pass, then removes the sender, target, beneficiary and touched accounts that are empty. A caller of `execute_in` or `execute_calls` must do the same before `end_transaction` and before computing a root.
+
+## Writing the result back
+
+A transaction can delete an account whose storage you still have. `SELFDESTRUCT` does so before Cancun, and EIP-161 with an empty account before Paris. `storage` doesn't list those slots. So first remove every old slot of each address for which `state.is_wiped(address)` is true. Then write `accounts` and `storage`. `is_wiped` needs v0.2.0.
 
 ## Touched accounts
 

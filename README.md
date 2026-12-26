@@ -7,11 +7,19 @@
 
 [Documentation](https://bevm.aorta.network/) · [Get started](#get-started) · [Benchmarks](#benchmarks) · [Inside the engine](#inside-the-engine) · [Release notes](RELEASE_NOTES.md) · [Build guide](docs/build.md) · [CI](https://github.com/mazshakibaii/bevm/actions/workflows/boat.yml)
 
-**BEVM is an Ethereum Virtual Machine written in [Blood](https://github.com/anomalyco/blood).** Run a transaction against a starting state, inspect the changes, or step through the bytecode one instruction at a time.
+**BEVM is an Ethereum Virtual Machine written in [Blood](https://github.com/anomalyco/blood).** Run a transaction on any mainnet fork, inspect the changes, or step through the bytecode one instruction at a time.
 
-BEVM passed **[14,664 of 14,664 Osaka state tests](evidence/transactions/performance/report.md#checks)**, including 815 cases that required rejecting an invalid transaction. The replay uses [Python for signer recovery](adapters/tx/README.md) and [Rust for precompiles](docs/precompiles.md).
+It passes the Ethereum specification's state tests:
 
-We recommend BEVM for Osaka simulation, tracing and testing in Blood. It is experimental, so use synthetic data. [Scope and limits](RELEASE_NOTES.md#where-it-fits)
+| Fork | Tests passed |
+|---|---:|
+| [Frontier to Prague](evidence/older-forks-parity/report.md), 13 forks | 51,976 / 51,988 |
+| [Osaka](evidence/transactions/performance/report.md#checks) | 14,664 / 14,664 |
+| [Amsterdam](evidence/amsterdam-parity/report.md), Ethereum's next fork | 16,907 / 16,907 |
+
+The other 12 are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
+
+We recommend BEVM for simulation, tracing and testing in Blood. It is experimental, so use synthetic data. [Scope and limits](RELEASE_NOTES.md#where-it-fits)
 
 ## Get started
 
@@ -55,6 +63,18 @@ cd bevm
 
 </details>
 
+### What else it can do
+
+| If you want to | Use |
+|---|---|
+| Run a transaction on another fork than Osaka | [`env.fork`](https://bevm.aorta.network/support#forks) |
+| Load accounts and storage only when a transaction needs them | [`tx_apply_on_demand`](https://bevm.aorta.network/state#loading-on-demand) |
+| See each instruction, call and log as it happens | [`tx_apply_observed`](https://bevm.aorta.network/transactions#watch-a-transaction) |
+| Estimate gas for an account that couldn't pay | [`tx.skip`](https://bevm.aorta.network/transactions#simulate-a-transaction) |
+| Run a block's system calls, or build Amsterdam's block access list | [`system_call` and `BlockAccessList`](https://bevm.aorta.network/transactions#several-transactions-in-one-block) |
+
+These need v0.2.0.
+
 ### Install it in your project
 
 In the directory of your own Blood project:
@@ -71,7 +91,7 @@ For all 18 precompiles and signer recovery, there is the optional [`bevm_native`
 
 ### Run signed transactions
 
-The optional [standalone program](docs/standalone.md) executes signed transaction bytes in one process, with sender recovery and all 18 Osaka precompiles. It needs no Python or Rust.
+The optional [standalone program](docs/standalone.md) executes signed transaction bytes in one process, with sender recovery and all precompiles of each fork. It needs no Python or Rust.
 
 ```bash
 bash standalone/build.sh ./bevm-signed
@@ -80,7 +100,7 @@ bash standalone/build.sh ./bevm-signed
 
 ## Benchmarks
 
-BEVM was faster than REVM on all four transaction workloads in this test. It executed the 256 transactions of the mixed block in **1.20 ms**. REVM took **1.94 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
+These times are for Osaka, on the engine before v0.2.0. BEVM was faster than REVM on all four transaction workloads. It executed the 256 transactions of the mixed block in **1.20 ms**. REVM took **1.94 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
 
 | Workload | REVM (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
@@ -111,7 +131,7 @@ These speedups use 50 paired runs per program. [Frame results and build settings
 
 </details>
 
-## Run the full Osaka suite
+## Run the Osaka and Amsterdam suites
 
 Check the [replay prerequisites](docs/evm-replay.md#prerequisites), then run these commands from the repository root in a fresh Bash shell. The first run downloads about 945 MB of fixtures.
 
@@ -122,7 +142,7 @@ source "$work/tools/env"
 bash evidence/sprint/replay.sh "$work/replay"
 ```
 
-The [verified run](evidence/transactions/performance/report.md#checks) also passed **94 transaction decoding cases** and matched REVM on **235 individual frames**.
+The [verified Osaka run](evidence/transactions/performance/report.md#checks) also passed **94 transaction decoding cases** and matched REVM on **235 individual frames**.
 
 ## Inside the engine
 

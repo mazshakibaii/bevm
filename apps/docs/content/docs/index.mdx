@@ -1,13 +1,13 @@
 ---
 title: An Ethereum Virtual Machine written in Blood
-description: Run Osaka transactions, trace bytecode and embed the BEVM Ethereum execution library in Blood.
+description: Run Ethereum transactions, trace bytecode and embed the BEVM Ethereum execution library in Blood.
 ---
 
 <Hero />
 
 ## What BEVM does
 
-BEVM takes a decoded transaction with a recovered sender, a block environment and the accounts it needs. It runs the transaction under the rules of Osaka, or of any other mainnet fork from Frontier to the coming Amsterdam. Those are newer than v0.1.1. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
+BEVM takes a decoded transaction with a recovered sender, a block environment and the accounts it needs. It runs the transaction under the rules of Osaka, or of any other mainnet fork from Frontier to the coming Amsterdam. The others need v0.2.0. It returns acceptance or a rejection reason, the gas used, the logs and the resulting state. You can also run a single frame of bytecode, or step through it one instruction at a time.
 
 It is a library written in [Blood](https://github.com/anomalyco/blood). You embed it in a Blood program and supply the state. It has no database, no networking and no opinion about consensus, so the host supplies those pieces.
 
@@ -41,4 +41,4 @@ The suite covers Osaka transaction execution. It excludes block validation. The 
 
 ## Provenance
 
-Source links point to <Src path="README.md">`291ebc4`</Src>. The [verification report](/verification) identifies the exact revisions used for each test.
+Source links all point to <Src path="README.md">one revision</Src>. The [verification report](/verification) identifies the exact revisions used for each test.

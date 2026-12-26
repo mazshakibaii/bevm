@@ -7,7 +7,6 @@ import pathlib
 import resource
 import subprocess
 import sys
-import urllib.request
 
 COMMIT = "b9f3a3d964ed3d31e710ec7dd66da9181477ecb2"  # go-ethereum v1.16.7
 URL = f"https://raw.githubusercontent.com/ethereum/go-ethereum/{COMMIT}/core/vm/testdata/precompiles/"
@@ -32,8 +31,7 @@ def load():
         if cache:
             raw[name] = pathlib.Path(cache, name + ".json").read_bytes()
         else:
-            with urllib.request.urlopen(URL + name + ".json", timeout=60) as r:
-                raw[name] = r.read()
+            raw[name] = subprocess.check_output(["curl", "-fsSL", "--retry", "3", URL + name + ".json"])
     digest = hashlib.sha256(b"".join(raw.values())).hexdigest()
     if digest != DIGEST:
         sys.exit(f"vectors are not the pinned ones: {digest}")

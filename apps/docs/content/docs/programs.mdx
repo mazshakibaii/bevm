@@ -54,7 +54,7 @@ Runs one transaction case per line through `tx_apply`. The input has an `id`, a 
 | Input field | Contents |
 |---|---|
 | `id` | A string. A line with no readable id makes the program exit 2 with no replies |
-| `fork` | A fork from `"Frontier"` to `"Amsterdam"`, spelled as in the fixtures, so Petersburg is `"ConstantinopleFix"`. All but `"Osaka"` are newer than v0.1.1. Another name is `unsupported` with reason `fork is not supported` |
+| `fork` | A fork from `"Frontier"` to `"Amsterdam"`, spelled as in the fixtures, so Petersburg is `"ConstantinopleFix"`. All but `"Osaka"` need v0.2.0. Another name is `unsupported` with reason `fork is not supported` |
 | `env` | The block environment, in the fixture's naming, such as `currentCoinbase`. Each fork needs its own fields and refuses those of later ones. `slotNumber` is only for Amsterdam |
 | `pre` | Accounts by address, each with its balance, nonce, `code` and `storage` |
 | `tx` | `type`, `sender`, `to`, `data`, `accessList` and the fee fields. Type 3 adds `maxFeePerBlobGas` and `blobVersionedHashes`. Type 4 adds `authorizationList` |
@@ -71,7 +71,7 @@ The values above show the shape only. `post` holds the state after the transacti
 
 | `status` | `reason` holds | Meaning |
 |---|---|---|
-| `invalid` | The EELS exception name | Osaka rejects the transaction |
+| `invalid` | The EELS exception name | The fork rejects the transaction |
 | `unsupported` | The engine's reason | Never an Ethereum result |
 | `error` | Such as `malformed engine input` | The input line was bad |
 
@@ -81,7 +81,7 @@ With `--native` each line also carries precompile answers, in the shape <Src pat
 
 ## bevm-signed
 
-Runs one signed transaction per line, with signer recovery and precompiles in the process. The default chain ID is 1 and the default blob update fraction is 5007716. [Run signed transactions](/standalone#run-the-example) explains both options.
+Runs one signed transaction per line, with signer recovery and precompiles in the process. The default chain ID is 1 and the default blob update fraction is the one of the line's `fork`. [Run signed transactions](/standalone#run-the-example) explains both options.
 
 | Input field | Contents |
 |---|---|
@@ -92,12 +92,12 @@ Replies have the same shape as those of `bevm-tx`. A transaction signed for anot
 
 ## eth-tx
 
-Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}` with no other field.
+Decodes transaction bytes. Each input line is `{"txbytes":"0x..."}`. From v0.2.0 it can also have a `fork`, spelled as for `bevm-tx`. The decoder then refuses the types and signatures that the fork doesn't have. Without it, the rules are those of Osaka. Any other field is `unsupported`.
 
 | Reply | Shape |
 |---|---|
 | Decoded | `{"status":"decoded","type":0,...}` with `nonce`, `gasLimit`, `to`, `value`, `data`, `v`, `r`, `s` as raw hex |
-| Invalid | `{"status":"invalid","error":"TransactionException.NAME"}`. Newer than v0.1.1: if the bytes hold a whole transaction that breaks a rule, `tx` has it in the decoded shape |
+| Invalid | `{"status":"invalid","error":"TransactionException.NAME"}`. From v0.2.0: if the bytes hold a whole transaction that breaks a rule, `tx` has it in the decoded shape |
 | Unsupported | `{"status":"unsupported","reason":"..."}` for a malformed input line or a type 3 network wrapper with blobs |
 
 Zero and an empty `to` are `0x`. Typed transactions put the y parity in `v`. Input that is not UTF-8 exits 2 with no output lines.
