@@ -34,7 +34,7 @@ def summary(folder):
     if not night:
         yield "## The run failed\n\nThis is neither a difference nor a clean night. The log of the red step has the reason."
     elif night["new"]:
-        yield f"## {len(night['new'])} new kinds of difference\n\n| Engine | Difference | Transactions | Forks | First | Reduced case |\n|---|---|---:|---|---|---|"
+        yield f"## New differences: {len(night['new'])}\n\n| Engine | Difference | Transactions | Forks | First | Reduced case |\n|---|---|---:|---|---|---|"
         for x in night["new"]:
             yield f"| {code(x['engine'])} | {code(x['difference'])} | {x['transactions']} | {', '.join(x['forks'])} | {code(x['first'])} | {code(x['file'])} |"
     else:

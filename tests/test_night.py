@@ -91,7 +91,7 @@ class Summary(Folder):
     def test_text_from_an_engine_stays_text(self):
         self.night(("geth", EVIL))
         text = self.report("summary")
-        self.assertIn("## 1 new kinds of difference", text)
+        self.assertIn("## New differences: 1", text)
         row = next(line for line in text.splitlines() if "touch" in line)
         # Six cells, and code spans that close.
         self.assertEqual((row.count("|"), row.count("`")), (7, 8))
