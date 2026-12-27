@@ -299,7 +299,7 @@ priv fn rt_seeded(mut seed: u64, rounds: u64, most: u64) -> str fails { BlockUns
         for _ in 0..1 + rt_next(mut seed) % most { rt_disturb(mut s, mut seed) }
         let list = bevm.BlockAccessList.new()
         list.add(s.end_record())
-        let (root, edit) = rt_after(tree, s, rt_touched(list.encode(), s)?)?
+        let (root, edit) = rt_after(tree, s, rt_touched(list.encode())?)?
         assert rt_word(root) == state_root(s)?
         roots.push_bytes(root)
         if rt_next(mut seed) % 4 == 0 {

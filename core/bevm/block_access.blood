@@ -17,7 +17,8 @@ priv struct Before {
 priv struct Undo {
     accounts: Map<Word, Option<Option<Account>>>
     slots: Map<StorageKey, Option<Slot>>
-    wiped: Vec<Word>
+    /// Those that were not `is_wiped` before.
+    wiped: Set<Word>
 }
 
 /// Everything that was read during a record, in no order that means anything.
@@ -69,7 +70,7 @@ pub fn State.end_record(mut s: State) -> AccessRecord {
     let slots = std.mem.replace(mut s.storage, move storage).into_entries()
     s.complete = complete
     let undoes = s.rare[0].undo.is_some()
-    let undo = std.mem.take(mut s.rare[0].undo) ?? Undo { accounts: Map.new(), slots: Map.new(), wiped: [] }
+    let undo = std.mem.take(mut s.rare[0].undo) ?? Undo { accounts: Map.new(), slots: Map.new(), wiped: Set.new() }
     let none = Account { nonce: 0, balance: Word.of(0), code: [] }
     for entry in move read {
         let (address, now) = move entry
@@ -96,7 +97,7 @@ pub fn State.end_record(mut s: State) -> AccessRecord {
 /// copies nothing, but keeps the old entry of every account and slot that a record has read.
 pub fn State.start_undo(mut s: State) {
     make_rare(mut s)
-    s.rare[0].undo = .Some(Undo { accounts: Map.new(), slots: Map.new(), wiped: [] })
+    s.rare[0].undo = .Some(Undo { accounts: Map.new(), slots: Map.new(), wiped: Set.new() })
 }
 
 /// Keep the changes since `start_undo`.
@@ -116,7 +117,7 @@ pub fn State.undo(mut s: State) {
     for (key, old) in slots.into_entries() {
         if old is .Some(slot) { s.storage.insert(key, slot) } else { let _ = s.storage.remove(key) }
     }
-    for address in wiped { let _ = s.rare[0].wiped.remove(address) }
+    for address in wiped.items_view() { let _ = s.rare[0].wiped.remove(address) }
 }
 
 priv fn account_access(address: Word, old: Account, new: Account) -> AccountAccess {

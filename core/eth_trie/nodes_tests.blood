@@ -240,6 +240,85 @@ test "bytes that are no node are a missing node" {
     assert refused > 100
 }
 
+/// What reading a key of 64 times nibble 1 gives, in a trie with these nodes, whose first one is the root.
+priv fn nd_read(encoded: Vec<Vec<u8>>) -> str {
+    let root = std.crypto.keccak256(encoded[0])
+    try {
+        if Nodes.of(encoded.clone()).get(root, [0x11; 32])? is .Some(value) { std.enc.hex_str(value) } else { "nothing" }
+    } catch { MissingNode {} => "missing" }
+}
+
+/// A leaf or an extension with this many times nibble 1 as its path. `item` is encoded.
+priv fn nd_pair(count: u64, leaf: bool, item: [u8]) -> Vec<u8> {
+    let payload: Vec<u8> = []
+    push_path(mut payload, Vec.filled(count, 1u8), leaf)
+    payload.push_bytes(item)
+    rlp.list(payload)
+}
+
+/// A branch with `child`, encoded, at nibble 1.
+priv fn nd_only(child: [u8]) -> Vec<u8> {
+    let payload: Vec<u8> = [0x80]
+    payload.push_bytes(child)
+    for _ in 0..15 { payload.push(0x80) }
+    rlp.list(payload)
+}
+
+priv fn nd_ref(node: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    push_ref(mut out, node)
+    out
+}
+
+// Their hashes are right, so only their shape says that no trie with keys of 32 bytes has them.
+test "a node of the wrong shape is a missing node" {
+    let value: Vec<u8> = Vec.filled(40, 7)
+    let item: Vec<u8> = []
+    rlp.push_bytes(mut item, value)
+    let text = std.enc.hex_str(value)
+    // The right ones: a leaf, one under a path, and one under a branch.
+    let deep = nd_pair(60, true, item)
+    let under = nd_pair(63, true, item)
+    assert nd_read([nd_pair(64, true, item)]) == text
+    assert nd_read([nd_pair(4, false, nd_ref(deep)), deep.clone()]) == text
+    assert nd_read([nd_only(nd_ref(under)), under.clone()]) == text
+
+    // A leaf whose key would be too short or too long.
+    assert nd_read([nd_pair(63, true, item)]) == "missing" && nd_read([nd_pair(65, true, item)]) == "missing"
+    // An extension that uses up the whole key.
+    let none = nd_pair(0, true, item)
+    assert nd_read([nd_pair(64, false, nd_ref(none)), none.clone()]) == "missing"
+    // A branch below the last nibble.
+    let last = nd_only([0x80])
+    assert nd_read([nd_pair(63, false, nd_ref(nd_only(nd_ref(last)))), nd_only(nd_ref(last)), last.clone()]) == "missing"
+    // An extension to nothing.
+    assert nd_read([nd_pair(4, false, [0x80])]) == "missing"
+    // A child that is neither a hash nor a node nor 0x80: a list of 32 bytes, a hash and one more byte, an empty list and a byte.
+    let hash = std.crypto.keccak256(under)
+    let (list, long): (Vec<u8>, Vec<u8>) = ([0xe0], [0xa1])
+    list.push_bytes(hash)
+    long.push_bytes(hash)
+    long.push(0)
+    for child in [move list, move long, [0xc0], [5]] { assert nd_read([nd_only(child), under.clone()]) == "missing" }
+    // Bytes after the node.
+    let long = nd_pair(64, true, item)
+    long.push(0)
+    assert nd_read([move long]) == "missing"
+}
+
+// The caller may know only one of the places where a node stands.
+test "a node that was supplied stays when a place of it is gone" {
+    let seed: u64 = 9
+    let now = nd_some(mut seed)
+    let (whole, at) = nd_made(now)?
+    let n = Nodes.of([node.rlp.clone() for node in whole.kept.values_view()])
+    let edit = NodeEdit.new()
+    n.clear(at, mut edit)
+    n.apply(move edit)
+    assert n.kept.len() == whole.kept.len()
+    for entry in now.entries() { assert n.get(at, nd_hash(entry.0))? == .Some(entry.1.clone()) }
+}
+
 // What an update adds or drops is what it visits, but for one node that can be left alone.
 test "an update visits only the nodes above its changes" {
     for size in [100u64, 800] {

@@ -1,0 +1,25 @@
+namespace state_tree
+
+test "every block changes what RULE.md says" {
+    let now = made(10000)
+    assert now.accounts.len() == 10000 && now.storage.len() == 100000
+    let tree = bevm_block.StateTree.of(now)?
+    let c = chain(Kept { state: now.clone(), tree: move tree }, 3)?
+    let zero = bevm.Word.of(0)
+    for at in 0..3 {
+        let old = now.clone()
+        let _ = on_state(c, at, mut now)?
+        let (paid, fresh): (u64, u64) = (0, 0)
+        for address in now.accounts.keys_view() {
+            let (was, is) = (old.accounts.get_cloned(address) ?? .None, now.accounts.get_cloned(address) ?? .None)
+            if was != is { if was.is_some() { paid += 1 } else { fresh += 1 } }
+        }
+        let (other, gone, new): (u64, u64, u64) = (0, 0, 0)
+        for key in now.storage.keys_view() {
+            let (was, is) = ((old.slot(key)?).current, (now.slot(key)?).current)
+            if was == is { continue }
+            if is == zero { gone += 1 } else if was == zero { new += 1 } else { other += 1 }
+        }
+        assert paid == 410 && fresh == 40 && other == 300 && gone == 100 && new == 100
+    }
+}

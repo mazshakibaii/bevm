@@ -38,7 +38,7 @@ Chosen by this program:
   slotNumber = 0 on amsterdam
 ```
 
-A fork that refuses a transaction gives the rule in the first lines, such as `refused, NONCE_MISMATCH_TOO_LOW`, and the state stays as it was. Balances are in wei. Now change `gasLimit` to `0x5208`, which is 21,000. Osaka still succeeds and Amsterdam fails.
+A fork that refuses a transaction gives the rule in the first lines, such as `refused, NONCE_MISMATCH_TOO_LOW`, and the state stays as it was. Balances are in wei. Output, code or log data of more than 256 bytes is cut to its first 32 bytes, with its size and the Keccak-256 hash of the whole. For code that is the code hash. `--json` never cuts. Now change `gasLimit` to `0x5208`, which is 21,000. Osaka still succeeds and Amsterdam fails.
 
 ### Where these numbers come from
 
@@ -81,7 +81,7 @@ These are the fields of [`bevm-tx`](../core/bevm/tx_wire.blood). The chain ID is
 | `--from FORK`, `--to FORK` | Required. `frontier`, `homestead`, `tangerinewhistle`, `spuriousdragon`, `byzantium`, `petersburg`, `istanbul`, `berlin`, `london`, `paris`, `shanghai`, `cancun`, `prague`, `osaka` or `amsterdam` |
 | `--json` | One JSON object instead of text |
 | `--blob-fraction N` | The fraction for both forks, from 1 to 2^32 - 1 |
-| `--skip CHECK` | Leave out one check of the transaction: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. Repeat it for more |
+| `--skip CHECK` | Leave out one check of the transaction: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. Repeat it for another check. Anything else given twice is refused |
 
 All checks are on unless you skip them. With one off, the result is a simulation and not an Ethereum result, and the output says so. [ADR 0012](adr/0012-simulation-switches.md) says what each one means. Without the balance check, a sender who can't pay gets the missing ETH, and the output shows the amount as `weiGivenToSender`.
 
@@ -109,7 +109,7 @@ All checks are on unless you skip them. With one off, the result is a simulation
 S=PREPARED bash standalone/diff/test.sh NEW_DIR
 ```
 
-`PREPARED` is the [prepared environment](evm-replay.md). The test builds the program and `bevm-signed`, and compares them on 400 cases of the Osaka corpus and 400 of the Amsterdam corpus, spread evenly over each. Half of them run on Osaka and Amsterdam, and the rest pair their own fork with each older one from Spurious Dragon on. Both sides of every comparison must equal the reply of `bevm-signed` for that fork.
+`PREPARED` is the [prepared environment](evm-replay.md). The test builds the program and `bevm-signed`, and compares them on 400 cases of the Osaka corpus and 400 of the Amsterdam corpus, spread evenly over each. Half of them run on Osaka and Amsterdam, and the rest pair their own fork with each older one from Spurious Dragon on. Both sides of every comparison must equal the reply of `bevm-signed` for that fork, and the test works out every difference but the state gas from those replies by itself.
 
 ## Limits
 

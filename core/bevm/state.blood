@@ -393,6 +393,11 @@ pub fn State.end_transaction(mut s: State) {
 /// account can exist again, but of its storage only what `storage` lists is left. A host that writes the state back removes the rest first.
 pub fn State.is_wiped(s: State, address: Word) -> bool { !s.rare.is_empty() && s.rare[0].wiped.contains(address) }
 
+/// Whether an account `is_wiped` only since `start_undo`. If it was so before, the changes since then have all that its storage lost.
+pub fn State.is_newly_wiped(s: State, address: Word) -> bool {
+    !s.rare.is_empty() && s.rare[0].undo is .Some(undo) && undo.wiped.contains(address)
+}
+
 /// Whether `State.undo` would take changes back: `start_undo` was called, and neither `undo` nor `end_undo` since.
 pub fn State.has_undo(s: State) -> bool { !s.rare.is_empty() && s.rare[0].undo.is_some() }
 
@@ -404,7 +409,7 @@ priv fn wipe_destroyed(mut s: State) {
     let fresh: Vec<Word> = []
     for address in s.destroyed.items_view() { if s.rare[0].wiped.insert(address) { fresh.push(address) } }
     if std.mem.take(mut s.rare[0].undo) is .Some(undo) {
-        for address in fresh { undo.wiped.push(address) }
+        for address in fresh { let _ = undo.wiped.insert(address) }
         s.rare[0].undo = .Some(move undo)
     }
     let zero = Word.of(0)

@@ -87,6 +87,7 @@ test "a contract sees the field that the other fork needs, from the file or as z
     let zero = dt_run(text, dt_options("osaka", "amsterdam"))?
     assert zero.chosen.contains(Choice { fork: "amsterdam", field: "slotNumber", value: "0" })
     assert dt_lines(zero).contains("storage $DT_NEW$slot: $old -> $slot")
+    assert bevm_diff.cli.text_of(zero, dt_options("osaka", "amsterdam")).contains("\n  storage $DT_NEW slot $slot: $old -> $slot\n")
     let given = dt_run(text.replace("\"currentNumber\"", "\"slotNumber\":\"0x7\",\"currentNumber\""), dt_options("osaka", "amsterdam"))?
     let seven = "0x${"0".repeat(63)}7"
     assert dt_lines(given).contains("storage $DT_NEW$slot: $old -> $seven")
@@ -107,9 +108,23 @@ test "a fork that refuses the transaction keeps the state" {
 test "one unsupported fork is enough to leave no difference" {
     // SLOTNUM, which fails on Osaka, then BLOCKHASH of a recent block that nobody gave.
     let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x4b505f4000\",\"storage\":{}},"
-    let r = dt_run(DT_FILE.replace("\"pre\": {", "\"pre\": {$code"), dt_options("osaka", "amsterdam"))?
+    let text = DT_FILE.replace("\"pre\": {", "\"pre\": {$code")
+    let r = dt_run(text, dt_options("osaka", "amsterdam"))?
     assert r.verdict == .Unsupported && r.differences.is_empty()
     assert r.from.status == "accepted" && r.to.status == "unsupported"
+    let back = dt_run(text, dt_options("amsterdam", "osaka"))?
+    assert back.verdict == .Unsupported && back.differences.is_empty()
+    assert back.from.status == "unsupported" && back.to.status == "accepted"
+}
+
+test "a library that fails on one fork is enough for an error" {
+    // SLOTNUM, which fails on Osaka, then a STATICCALL of SHA-256, which `Absent` doesn't answer.
+    let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x4b505f5f5f5f60025afa00\",\"storage\":{}},"
+    let text = DT_FILE.replace("\"pre\": {", "\"pre\": {$code")
+    let r = dt_run(text, dt_options("osaka", "amsterdam"))?
+    assert r.verdict == .Broken && r.from.status == "accepted" && r.to.status == "error"
+    let back = dt_run(text, dt_options("amsterdam", "osaka"))?
+    assert back.verdict == .Broken && back.from.status == "error" && back.to.status == "accepted"
 }
 
 test "a check is skipped only when the user asks, and the ETH that this creates is named" {
@@ -121,6 +136,9 @@ test "a check is skipped only when the user asks, and the ETH that this creates 
     let r = dt_run(poor, options)?
     assert r.verdict == .Different
     for fork in ["osaka", "amsterdam"] { assert r.chosen.contains(Choice { fork: fork.clone(), field: "weiGivenToSender", value: "4500000" }) }
+    let json = bevm_diff.cli.json_of(r, options)
+    assert json.contains("\"chosen\":[{\"fork\":\"osaka\",\"field\":\"currentRandom\",\"value\":\"0\"},")
+    assert json.contains("],\"skipped\":[\"balance\"],")
 }
 
 test "each fork has its own blob price unless the user sets the fraction" {
@@ -136,6 +154,86 @@ test "each fork has its own blob price unless the user sets the fraction" {
     options.blob_fraction = .Some(11684671)
     let same = dt_run(text, options)?
     for d in same.differences { assert d.field != "storage" }
+    for c in same.chosen { assert c.field != "blobFraction" }
+    // 2^32 at 2^32 - 1 is just over e, so 2. The low 32 bits alone would give 1.
+    options.blob_fraction = .Some(4294967295)
+    assert dt_run(text.replace("0x98d2c8", "0x100000000"), options)?.from.reply.contains("\"0x${"0".repeat(64)}\":\"0x02\"")
+}
+
+test "an excess that the fork's own price cannot hold runs with the user's fraction" {
+    // `blob_price` first overflows at 811346079. At 11684671 that is e to the 69.4, which fits.
+    let text = DT_FILE.replace("\"currentNumber\"", "\"currentExcessBlobGas\":\"0x305c289f\",\"currentNumber\"")
+    let options = dt_options("osaka", "amsterdam")
+    assert dt_run(text, options)?.from.reason == "blob price is too large"
+    options.blob_fraction = .Some(11684671)
+    let r = dt_run(text, options)?
+    assert result_of(r.from) == "success" && result_of(r.to) == "success"
+    // No fraction helps an excess over 64 bits.
+    let over = dt_run(text.replace("0x305c289f", "0x10000000000000000"), options)?
+    assert over.from.reason == "currentExcessBlobGas is over 64 bits" && over.to.status == "unsupported"
+}
+
+test "Cancun has a blob fraction of its own" {
+    // As above: the excess costs 20 at 3338477, which is e cubed, and 7 at 5007716.
+    let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x4a5f5500\",\"storage\":{}},"
+    let text = DT_FILE.replace("\"pre\": {", "\"pre\": {$code").replace("\"currentNumber\"", "\"currentExcessBlobGas\":\"0x98d2c8\",\"currentNumber\"")
+    let r = dt_run(text, dt_options("cancun", "prague"))?
+    assert dt_lines(r).contains("storage ${DT_NEW}0x${"0".repeat(64)}: 0x${"0".repeat(62)}14 -> 0x${"0".repeat(63)}7")
+    assert r.chosen.contains(Choice { fork: "cancun", field: "blobFraction", value: "3338477" })
+}
+
+test "opcode 0x44 gives the file's difficulty before Paris and its random value since" {
+    let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x445f5500\",\"storage\":{}},"
+    let text = DT_FILE.replace("\"pre\": {", "\"pre\": {$code").replace("\"currentNumber\"", "\"currentDifficulty\":\"0x5\",\"currentRandom\":\"0x9\",\"currentNumber\"")
+    // PUSH0 came with Shanghai, so store with PUSH1.
+    let r = dt_run(text.replace("445f55", "44600055"), dt_options("london", "paris"))?
+    assert dt_lines(r) == ["storage ${DT_NEW}0x${"0".repeat(64)}: 0x${"0".repeat(63)}5 -> 0x${"0".repeat(63)}9"]
+    assert r.chosen.is_empty()
+}
+
+test "each name of --skip turns off its own check in the run" {
+    for (name, from, to, rule) in [
+        ("nonce", "\"nonce\":\"0x0\",\"gasLimit\"", "\"nonce\":\"0x5\",\"gasLimit\"", "NONCE_MISMATCH_TOO_HIGH")
+        ("balance", "0xde0b6b3a7640000", "0x1", "INSUFFICIENT_ACCOUNT_FUNDS")
+        ("base-fee", "\"currentBaseFee\":\"0x7\"", "\"currentBaseFee\":\"0xb\"", "INSUFFICIENT_MAX_FEE_PER_GAS")
+        ("block-gas-limit", "0x3938700", "0x5208", "GAS_ALLOWANCE_EXCEEDED")
+        ("sender-code", "\"balance\":\"0xde0b6b3a7640000\",\"code\":\"0x\"", "\"balance\":\"0xde0b6b3a7640000\",\"code\":\"0x00\"", "SENDER_NOT_EOA")
+    ] {
+        let text = DT_FILE.replace(from, to)
+        for skip in ["nonce", "balance", "base-fee", "block-gas-limit", "sender-code"] {
+            let c = bevm_diff.cli.command_of(["diff", "a", "--from", "osaka", "--to", "amsterdam", "--skip", skip.clone()])?
+            let r = dt_run(text, c.options)?
+            for got in [result_of(r.from), result_of(r.to)] { assert got == if skip == name { "success" } else { "invalid: $rule" } }
+        }
+    }
+}
+
+test "a library that fails is an error and not a limit" {
+    // `Absent` answers no call, as a broken library does. 0x02 is SHA-256.
+    let r = dt_run(DT_FILE.replace(DT_NEW, "0x${"0".repeat(39)}2"), dt_options("osaka", "amsterdam"))?
+    assert r.verdict == .Broken && r.differences.is_empty()
+    assert r.from.status == "error" && r.to.status == "error"
+}
+
+priv fn dt_side(reply: str) -> Side {
+    Side { fork: reply.clone(), reply: reply.clone(), status: "invalid", reason: "", receipt: .None, state: bevm.State.new(true) }
+}
+
+test "an account that only one side has shows everything in it" {
+    let empty = dt_side("a")
+    let full = dt_side("b")
+    let address = bevm.Word.of(0xdd)
+    full.state.load_account(address, .Some(bevm.Account { nonce: 3, balance: bevm.Word.of(4), code: [0x5b] }))
+    full.state.load_slot(bevm.StorageKey { address, slot: bevm.Word.of(1) }, bevm.Word.of(2))
+    let slot = "0x${"0".repeat(63)}1"
+    let differences = differences_of(empty, full)
+    assert dt_lines(Report { verdict: .Different, from: move empty, to: move full, chosen: [], differences: move differences }) == [
+        "account $DT_NEW: none -> exists"
+        "balance $DT_NEW: 0 -> 4"
+        "nonce $DT_NEW: 0 -> 3"
+        "code $DT_NEW: 0x -> 0x5b"
+        "storage $DT_NEW$slot: 0x${"0".repeat(64)} -> 0x${"0".repeat(63)}2"
+    ]
 }
 
 test "bad input names what is wrong" {

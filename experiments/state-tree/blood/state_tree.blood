@@ -1,0 +1,244 @@
+/// Times the same blocks with `run_block` and with `run_block_on_tree`, on states of several sizes. RULE.md says what is timed.
+///
+/// `state-tree N SIZE...` runs N timed blocks after one that is not, on a state of each size, and prints every time in nanoseconds.
+namespace state_tree
+
+priv const BLOBS: bevm_block.BlobParams = bevm_block.BlobParams { target: 3, max: 6, fraction: 3338477 }
+/// EIP-4788. The system call at the start of a block goes here.
+priv const START: bevm.Word = bevm.Word { a: 0, b: 0x000f3df6, c: 0xd732807ef1319fb7, d: 0xb8bb8522d0beac02 }
+priv const CONTRACTS: u64 = 100
+priv const SLOTS: u64 = 1000
+/// The chain takes a new column of slots for each block, of which there are 100.
+priv const MOST: u64 = 98
+
+/// The run can't be used: `reason` says why.
+pub struct Refused { pub reason: str }
+
+/// No block here has a transaction.
+priv layer Nobody: bevm_block.TxReader {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        fail bevm.NativeFault {}
+    }
+}
+
+/// Kind 1 has only a balance, 2 is a contract and 3 is made by a block.
+priv fn who(kind: u64, n: u64) -> bevm.Word { bevm.Word { a: 0, b: 0, c: kind, d: n } }
+
+priv fn bytes_of(w: bevm.Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+/// Ten times SSTORE. In block k they set two slots to zero, six to k and two new ones to k.
+priv fn writes() -> Vec<u8> {
+    let code: Vec<u8> = []
+    for i in 0..10u64 {
+        let base = if i < 8 { 100 * i } else { 5000 + 100 * i }
+        // The value: 0 or NUMBER. The slot: base + NUMBER.
+        if i < 2 { code.push_bytes([0x60, 0]) } else { code.push(0x43) }
+        code.push_bytes([0x43, 0x61, (base >> 8).to_u8(), (base & 255).to_u8(), 0x01, 0x55])
+    }
+    code
+}
+
+/// CALL to the first 50 contracts.
+priv fn calls() -> Vec<u8> {
+    let code: Vec<u8> = []
+    for n in 0..50 {
+        for _ in 0..5 { code.push_bytes([0x60, 0]) }
+        code.push(0x73)
+        code.push_bytes(bytes_of(who(2, n))[12..])
+        code.push_bytes([0x5a, 0xf1, 0x50])
+    }
+    code
+}
+
+/// `size` accounts.
+priv fn made(size: u64) -> bevm.State {
+    let s = bevm.State.new(true)
+    s.load_account(START, .Some(bevm.Account { nonce: 1, balance: bevm.Word.of(0), code: calls() }))
+    for n in 0..size - CONTRACTS - 1 { s.load_account(who(1, n), .Some(bevm.Account { nonce: 1, balance: bevm.Word.of(1000000 + n), code: [] })) }
+    for n in 0..CONTRACTS {
+        s.load_account(who(2, n), .Some(bevm.Account { nonce: 1, balance: bevm.Word.of(0), code: writes() }))
+        for slot in 0..SLOTS { s.load_slot(bevm.StorageKey { address: who(2, n), slot: bevm.Word.of(slot) }, bevm.Word.of(1000 + n + slot)) }
+    }
+    s
+}
+
+priv fn number(n: u64) -> Vec<u8> {
+    let bytes = bytes_of(bevm.Word.of(n))
+    let at: u64 = 0
+    while at < 32 && bytes[at] == 0 { at += 1 }
+    bytes[at..].to_vec()
+}
+
+/// 410 old accounts and 40 new ones. Every block has others.
+priv fn withdrawals(k: u64) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    for n in 0..450 {
+        let to = if n < 410 { who(1, (23 * n + 7 * k) % 9800) } else { who(3, 100 * k + n) }
+        let row: Vec<u8> = []
+        for field in [number(n), number(n), bytes_of(to)[12..].to_vec(), number(1 + n)] { eth_trie.rlp.push_bytes(mut row, field) }
+        out.push(eth_trie.rlp.list(row))
+    }
+    out
+}
+
+/// The header of block `k` with this state root.
+priv fn header(k: u64, parent: bevm.Word, root: bevm.Word, paid: bevm.Word) -> Vec<u8> {
+    let zero = bevm.Word.of(0)
+    let empty = bytes_of(bevm_block.header_hash([0x80]))
+    let fields = [
+        bytes_of(parent), bytes_of(bevm_block.header_hash([0xc0])), bytes_of(zero)[12..].to_vec(), bytes_of(root), empty.clone(), empty.clone()
+        Vec.filled(256, 0), [], number(k), number(30000000), [], number(12 * k), [], bytes_of(zero), Vec.filled(8, 0), number(7), bytes_of(paid)
+        [], [], bytes_of(zero)
+    ]
+    let row: Vec<u8> = []
+    for field in fields { eth_trie.rlp.push_bytes(mut row, field) }
+    eth_trie.rlp.list(row)
+}
+
+priv fn block(head: [u8], body: [u8]) -> Vec<u8> {
+    let out = head.to_vec()
+    out.push_bytes(body)
+    eth_trie.rlp.list(out)
+}
+
+/// A state and its tree, after the same block.
+priv struct Kept { state: bevm.State, tree: bevm_block.StateTree }
+
+/// Blocks on top of each other. `headers` starts with that of the first one's parent, so it has one more.
+priv struct Chain { headers: Vec<Vec<u8>>, blocks: Vec<Vec<u8>> }
+
+priv fn context(c: Chain, at: u64) -> bevm_block.ChainContext {
+    bevm_block.ChainContext { chain_id: 1, parent: c.headers[at].clone(), hashes: [] }
+}
+
+priv fn root_of(s: bevm.State) -> bevm.Word fails { Refused } {
+    bevm_block.state_root(s) catch { bevm_block.BlockUnsupported { reason } => fail Refused { reason } }
+}
+
+/// `count` blocks from `start`. Each root is from a full rebuild.
+priv fn chain(move start: Kept, count: u64) -> Chain fails { Refused } {
+    let at = move start
+    let c = Chain { headers: [header(0, bevm.Word.of(0), root_of(at.state)?, bevm.Word.of(0))], blocks: [] }
+    for k in 1..count + 1 {
+        let parent = bevm_block.header_hash(c.headers[k - 1])
+        let items = withdrawals(k)
+        let paid = bevm_block.list_root(items) catch { bevm_block.BlockUnsupported { reason } => fail Refused { reason } }
+        let body: Vec<u8> = [0xc0, 0xc0]
+        let all: Vec<u8> = []
+        for item in items { all.push_bytes(item) }
+        eth_trie.rlp.push_list(mut body, all)
+        let here = context(c, k - 1)
+        let root = try {
+            let pending = provide { Nobody, bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+                bevm_block.run_block_on_demand(block(header(k, parent, bevm.Word.of(0), paid), body), .None, here, .Cancun, BLOBS, mut at.state)?
+            }
+            let found = try root_of(at.state)
+            pending.discard(mut at.state)
+            found
+        } catch {
+            bevm_block.BlockInvalid { name } => fail Refused { reason: name }
+            bevm_block.BlockUnsupported { reason } => fail Refused { reason }
+        }
+        let root = root?
+        c.headers.push(header(k, parent, root, paid))
+        c.blocks.push(block(c.headers[k], body))
+        let _ = on_tree(c, k - 1, mut at)?
+    }
+    c
+}
+
+/// What `whole` times.
+@inline(never)
+priv fn on_state(
+    c: Chain, at: u64, mut s: bevm.State
+) -> bevm_block.BlockRun fails { Refused } {
+    provide { Nobody, bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+        bevm_block.run_block(c.blocks[at], .None, context(c, at), .Cancun, BLOBS, mut s) catch {
+            bevm_block.BlockInvalid { name } => fail Refused { reason: name }
+            bevm_block.BlockUnsupported { reason } => fail Refused { reason }
+        }
+    }
+}
+
+/// What `tree` and `again` time.
+@inline(never)
+priv fn on_tree(c: Chain, at: u64, mut k: Kept) -> bevm_block.BlockRun fails { Refused } {
+    provide { Nobody, bevm.NativeBackend.Absent, bevm.StateSource.Absent } {
+        bevm_block.run_block_on_tree(c.blocks[at], .None, context(c, at), .Cancun, BLOBS, mut k.tree, mut k.state) catch {
+            bevm_block.BlockInvalid { name } => fail Refused { reason: name }
+            bevm_block.BlockUnsupported { reason } => fail Refused { reason }
+        }
+    }
+}
+
+/// The three cells of one size.
+priv struct Row { size: u64, chain: Chain, whole: bevm.State, tree: Kept, again: Kept, times: Vec<Vec<u64>> }
+
+priv fn row(size: u64, count: u64) -> Row fails { Refused } {
+    let state = made(size)
+    let tree = bevm_block.StateTree.of(state) catch { bevm_block.BlockUnsupported { reason } => fail Refused { reason } }
+    let start = Kept { state: move state, tree: move tree }
+    let made = chain(start.clone(), count)?
+    Row { size, chain: move made, whole: start.state.clone(), tree: start.clone(), again: move start, times: [[], [], []] }
+}
+
+/// Time block `at` in one cell.
+priv fn step(mut r: Row, cell: u64, at: u64) fails { Refused } {
+    let start = std.perf.now_ns()
+    let done = match cell {
+        0 => on_state(r.chain, at, mut r.whole)?
+        1 => on_tree(r.chain, at, mut r.tree)?
+        _ => on_tree(r.chain, at, mut r.again)?
+    }
+    let took = std.perf.now_ns() - start
+    // This also keeps the result until here, so that freeing it isn't timed.
+    if done.block.header.number != at + 1 { fail Refused { reason: "another block ran" } }
+    if at > 0 { r.times[cell].push(took) }
+}
+
+priv fn answer(args: [str]) -> str fails { Refused } {
+    let numbers: Vec<u64> = []
+    for arg in args { numbers.push(std.num.parse_u64(arg) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }) }
+    let right = numbers.len() > 1 && numbers[0] > 0 && numbers[0] <= MOST
+    for i in 1..numbers.len() { right = right && numbers[i] >= 10000 }
+    if !right { fail Refused { reason: "usage: state-tree N SIZE...   N is up to $MOST, and each SIZE at least 10000" } }
+    let count = numbers[0] + 1
+    let rows: Vec<Row> = []
+    for size in numbers[1..] { rows.push(row(size, count)?) }
+    let cells = 3 * rows.len()
+    for at in 0..count {
+        for i in 0..cells {
+            let cell = (at + if at % 2 == 0 { i } else { cells - 1 - i }) % cells
+            step(mut rows[cell / 3], cell % 3, at)?
+        }
+    }
+    let out = "{\"blocks\":${count - 1},\"sizes\":{"
+    for i in 0..rows.len() {
+        let r: view Row = rows[i]
+        let want = root_of(r.whole)?
+        let trees = r.tree.tree.root() == want && r.again.tree.root() == want
+        if !trees || root_of(r.tree.state)? != want || root_of(r.again.state)? != want { fail Refused { reason: "the last roots differ" } }
+        if i > 0 { out.push(",") }
+        out.push("\"${r.size}\":{\"root\":\"0x${std.enc.hex_str(bytes_of(want))}\"")
+        for (name, cell) in [("whole", 0u64), ("tree", 1), ("again", 2)] { out.push(",\"$name\":${std.json.encode(r.times[cell])}") }
+        out.push("}")
+    }
+    out.push("}}")
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let reply = answer(std.os.args()) catch {
+        Refused { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            return 1
+        }
+    }
+    reply.push("\n")
+    std.sys.Stdio.write_out(reply)?
+    0
+}
