@@ -34,7 +34,7 @@
 - **What changed comes from the block access list**, which `bevm_block` builds on every fork. It names the accounts and slots, and their values come from the state. The list has no public fields, so it is read from its RLP. That costs only the caller with a tree.
 - **The tree must be that of the parent.** Its root is compared with the parent's header first, and another tree is `BlockUnsupported`.
 
-**A deleted account on demand.** Before Cancun a contract can delete itself while the state on demand has seen only some of its slots. `State.is_wiped` tells that. If the old tree has storage for such an account, its trie is built again from the slots that the state lists. That looks through all listed slots, once for each such account.
+**A deleted account on demand.** Before Cancun a contract can delete itself while the state on demand has seen only some of its slots. Since EIP-6780 only a contract made in the same transaction can, and the tree has no storage for that. `State.is_newly_wiped` says which accounts this block deleted. If the old tree has storage for one, its trie is built again from the slots that the state lists. That looks through all listed slots, once for each such account. Later blocks change that trie like any other, even if the account is deleted once more: by then the state lists every slot that it has.
 
 ## Cost
 

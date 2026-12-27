@@ -92,7 +92,7 @@ pub fn StateTree.root(tree: StateTree) -> bevm.Word { rt_word(tree.at) }
 priv struct RtTouched { address: bevm.Word, slots: Vec<bevm.Word>, code: bool }
 
 /// The accounts that a block changed, from its own access list `raw`.
-priv fn rt_touched(raw: [u8], s: bevm.State) -> Vec<RtTouched> fails { BlockUnsupported } {
+priv fn rt_touched(raw: [u8]) -> Vec<RtTouched> fails { BlockUnsupported } {
     let out: Vec<RtTouched> = []
     try {
         let accounts = rd_accounts(raw)? ?? Map.new()
@@ -107,8 +107,8 @@ priv fn rt_touched(raw: [u8], s: bevm.State) -> Vec<RtTouched> fails { BlockUnsu
                 slots.push(rd_word(account[slot.start..slot.end]))
             }
             let code = fields[5].len() > 0
-            // An account that was deleted and made again can look the same, but its storage is gone.
-            if !slots.is_empty() || fields[3].len() > 0 || fields[4].len() > 0 || code || s.is_wiped(address) {
+            // The list keeps each change on the way, so it also has one for an account that was deleted and made again as it was.
+            if !slots.is_empty() || fields[3].len() > 0 || fields[4].len() > 0 || code {
                 out.push(RtTouched { address, slots: move slots, code })
             }
         }
@@ -152,9 +152,9 @@ priv fn rt_leaf(
 ) -> Vec<u8> fails { BlockUnsupported, eth_trie.MissingNode, eth_trie.DuplicateKey } {
     let (storage, code_hash) = if old is .Some(leaf) { rt_hashes(leaf)? } else { (eth_trie.EMPTY_ROOT, RT_NO_CODE) }
     // A complete state has set all slots of a deleted account to zero, but one on demand doesn't know those that nobody read.
-    // shortcut: this looks at every slot that the state lists, for each such account that had storage before the block. Only blocks
-    // before Cancun delete one. If that takes too long, `State` should list slots by account.
-    let forgotten = !s.complete && storage != eth_trie.EMPTY_ROOT && s.is_wiped(item.address)
+    // shortcut: this looks at every slot that the state lists, for each account with storage that the block deleted. Since EIP-6780
+    // there is none. If that takes too long, `State` should list slots by account.
+    let forgotten = !s.complete && storage != eth_trie.EMPTY_ROOT && s.is_newly_wiped(item.address)
     let slots = item.slots.clone()
     if forgotten {
         slots.clear()

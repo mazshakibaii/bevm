@@ -656,9 +656,9 @@ test "a state with a pending block takes no other block" {
     assert said == "another block is pending" && kept && rbt_within(s, rbt_state(), true)
 }
 
-/// The block on a parent whose state is `rbt_state`.
-priv fn rbt_rooted(c: RbtCase) -> RbtCase fails { BlockInvalid, BlockUnsupported } {
-    let parent = rbt_encode(Header { state_root: state_root(rbt_state())?, ..read_header(c.parent)? })
+/// The block on a parent with this state.
+priv fn rbt_rooted(c: RbtCase, before: bevm.State) -> RbtCase fails { BlockInvalid, BlockUnsupported } {
+    let parent = rbt_encode(Header { state_root: state_root(before)?, ..read_header(c.parent)? })
     RbtCase { parent: parent.clone(), header: Header { parent_hash: header_hash(parent), ..c.header.clone() }, ..c.clone() }
 }
 
@@ -678,7 +678,7 @@ priv fn rbt_on_tree(c: RbtCase, mut tree: StateTree, mut s: bevm.State) -> str {
 
 priv fn rbt_trees(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported } {
     for fork in forks {
-        let c = rbt_rooted(rbt_block(fork)?)?
+        let c = rbt_rooted(rbt_block(fork)?, rbt_state())?
         let wrong = c.clone()
         wrong.header.state_root = bevm.Word.of(1)
         let tree = StateTree.of(rbt_state())?
@@ -701,45 +701,86 @@ test "a tree gives the root of a block of each fork, and only a valid block chan
 test "a tree gives the root of a block of each fork since Prague, and only a valid block changes it" { rbt_trees(rbt_forks()[3..])? }
 
 test "a block that needs a missing node is unsupported and changes nothing" {
-    let c = rbt_rooted(rbt_block(.Osaka)?)?
+    let c = rbt_rooted(rbt_block(.Osaka)?, rbt_state())?
     let tree = StateTree.from_nodes(state_root(rbt_state())?, [])
     let s = bevm.State.new(false)
     assert rbt_on_tree(c, mut tree, mut s) == "a node of the state tree is missing"
     assert tree.root() == state_root(rbt_state())? && rbt_within(s, rbt_state(), true)
 }
 
-// The contract has a slot that a state on demand never sees, and the withdrawal makes its account again.
-test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
+/// A block on `before` in which `RBT_GONE` deletes itself, and a withdrawal then makes its account again. With the state after it.
+priv fn rbt_wiping(nonce: u8, before: bevm.State) -> (RbtCase, bevm.State) fails { BlockInvalid, BlockUnsupported } {
+    // 21000 for the transaction, 3 for PUSH1, and 5000 and 2600 for a SELFDESTRUCT to an account that is cold.
     let gas: u64 = 28603
-    let c = rbt_with(.Shanghai, [[2, 0, 14, 0]])?
+    let n = nonce.to_u64() + 1
+    let c = rbt_with(.Shanghai, [[2, nonce, 14, 0]])?
     c.withdrawals = [rbt_withdrawal(RBT_GONE, 3)]
     c.header.withdrawals_root = .Some(list_root(c.withdrawals)?)
     c.header.gas_used = gas
     c.header.transactions_root = list_root(c.transactions)?
     c.header.receipts_root = list_root([encode_receipt(2, gas, bevm.Receipt { success: true, gas_used: gas, output: [], logs: [] })])?
-    let after = rbt_state()
-    after.load_account(bevm.Word.of(RBT_SENDER), rbt_account(1, 1000000000 - gas * 9 - 5, []))
-    after.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, gas * 2, []))
-    after.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 6, []))
+    let after = before.clone()
+    after.load_account(bevm.Word.of(RBT_SENDER), rbt_account(n, 1000000000 - n * (gas * 9 + 5), []))
+    after.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, n * gas * 2, []))
+    after.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 1 + n * 5, []))
     after.load_account(bevm.Word.of(RBT_GONE), rbt_account(0, 3000000000, []))
-    let _ = after.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
+    for slot in 1..3 { after.load_slot(rbt_slot(bevm.Word.of(RBT_GONE), slot), bevm.Word.of(0)) }
     c.header.state_root = state_root(after)?
-    let c = rbt_rooted(c)?
+    (rbt_rooted(c, before)?, move after)
+}
+
+// The contract has a slot that a state on demand never sees.
+test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
+    let (c, _) = rbt_wiping(0, rbt_state())?
     for complete in [true, false] {
         let tree = StateTree.of(rbt_state())?
         let s = if complete { rbt_state() } else { bevm.State.new(false) }
         assert rbt_on_tree(c, mut tree, mut s) == "valid" && s.is_wiped(bevm.Word.of(RBT_GONE))
         assert !complete || state_root(s)? == c.header.state_root
-        if complete { continue }
-        // As if a transaction had made the same contract again. The block then changed nothing that its access list shows.
-        let whole = rbt_state()
-        s.load_account(bevm.Word.of(RBT_GONE), whole.accounts.get_cloned(bevm.Word.of(RBT_GONE)) ?? .None)
-        let _ = whole.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
-        let list = bevm.BlockAccessList.new()
-        list.add(bevm.AccessRecord { accounts: [rbt_access(bevm.Word.of(RBT_GONE), .None, .None)], slots: [] })
-        let (root, _) = rt_after(StateTree.of(rbt_state())?, s, rt_touched(list.encode(), s)?)?
-        assert rt_word(root) == state_root(whole)?
     }
+}
+
+test "only the block that deletes an account builds its storage trie again" {
+    let gone = bevm.Word.of(RBT_GONE)
+    let (c, whole) = rbt_wiping(0, rbt_state())?
+    let tree = StateTree.of(rbt_state())?
+    let s = bevm.State.new(false)
+    assert rbt_on_tree(c, mut tree, mut s) == "valid"
+
+    // A block that makes the contract again, with other storage.
+    let again = rbt_account(1, 0, [0x60, 0xaa, 0xff])
+    s.start_undo()
+    s.start_record()
+    s.load_account(gone, again.clone())
+    whole.load_account(gone, move again)
+    for slot in 1..3 {
+        s.load_slot(rbt_slot(gone, slot), bevm.Word.of(slot + 6))
+        whole.load_slot(rbt_slot(gone, slot), bevm.Word.of(slot + 6))
+    }
+    let list = bevm.BlockAccessList.new()
+    list.add(s.end_record())
+    let (root, edit) = rt_after(tree, s, rt_touched(list.encode())?)?
+    s.end_undo()
+    rt_advance(mut tree, root, move edit)
+    assert tree.root() == state_root(whole)?
+
+    // One that only reads it changes no node, and one that pays it changes none of its storage.
+    let list = bevm.BlockAccessList.new()
+    list.add(bevm.AccessRecord { accounts: [rbt_access(gone, .None, .None)], slots: [bevm.SlotAccess { key: rbt_slot(gone, 1), value: .None }] })
+    let (same, edit) = rt_after(tree, s, rt_touched(list.encode())?)?
+    assert same == root && edit.size() == (0, 0)
+    let paid = s.clone()
+    paid.load_account(gone, rbt_account(1, 5, [0x60, 0xaa, 0xff]))
+    list.add(bevm.AccessRecord { accounts: [rbt_access(gone, .None, .Some(5))], slots: [] })
+    let (_, edit) = rt_after(tree, paid, rt_touched(list.encode())?)?
+    // A complete state never builds a trie again.
+    paid.complete = true
+    let (_, want) = rt_after(tree, paid, rt_touched(list.encode())?)?
+    assert edit.size() == want.size()
+
+    // One that deletes it for the second time.
+    let (c, _) = rbt_wiping(1, whole)?
+    assert rbt_on_tree(c, mut tree, mut s) == "valid"
 }
 
 test "one call never accepts a block on a state that isn't complete" {
