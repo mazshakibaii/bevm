@@ -19,7 +19,7 @@ mutant() { # name, file, sed expression, S03 divergences, smoke divergences
   ! cmp -s "core/bevm/$2" "$dir/core/bevm/$2" || { echo "$1 changed nothing"; return 1; }
   (
     cd "$dir"
-    blood_env "$dir"
+    blood_env "$dir.blood"
     "$blood" build bevm_frame.cli.main --release -o "$dir/frame"
   ) > "$dir/build.log" 2>&1 || { cat "$dir/build.log"; return 1; }
   echo "## $1: $2: $3"

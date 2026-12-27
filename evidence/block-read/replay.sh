@@ -6,7 +6,7 @@ corpus=$(realpath "$1"); mkdir "$2"; out=$(realpath "$2")
 mkdir -p "$out/ws/core/readhost"
 cp -r "$root"/core/{bevm,bevm_block,eth_trie,eth_tx} "$out/ws/core/"
 rm -f "$out"/ws/core/*/*_tests.blood
-echo 'Workspace { members: ["core/*"], toolchain: "0.0.22" }' > "$out/ws/workspace.blood"
+cp "$root/workspace.blood" "$out/ws/"
 cp "$here/host.blood" "$out/ws/core/readhost/"
 cat > "$out/ws/core/readhost/package.blood" <<'P'
 Package {

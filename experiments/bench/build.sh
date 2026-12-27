@@ -23,7 +23,7 @@ build_blood() { # directory, binary, optional sed fault
   cp -r core/hosted "$1/core/hosted"
   cp -r adapters/bench/blood "$1/core/bench"
   cd "$1"
-  blood_env "$1"
+  blood_env "$1.blood"
   if [[ -n "${3-}" ]]; then
     echo "fault: $3"
     sed -i "$3" core/bevm/frame.blood

@@ -8,7 +8,7 @@ echo "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24  $S/fixtu
 mkdir -p "$out"/{bin,ws/core/rootshost}
 cp -r "$root"/core/{bevm,bevm_block,bevm_tx,eth_trie,eth_trie_cli,eth_tx,eth_tx_cli} "$out/ws/core/"
 rm -f "$out"/ws/core/*/*_tests.blood
-echo 'Workspace { members: ["core/*"], toolchain: "0.0.22" }' > "$out/ws/workspace.blood"
+cp "$root/workspace.blood" "$out/ws/"
 cp "$here/host.blood" "$out/ws/core/rootshost/"
 cat > "$out/ws/core/rootshost/package.blood" <<'P'
 Package {
