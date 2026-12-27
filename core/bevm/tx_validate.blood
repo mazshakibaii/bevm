@@ -78,9 +78,27 @@ priv fn txv_shape(tx: Tx) fails { TxInvalid } {
 
 priv fn txv_supported(tx: Tx, env: Env, native: bool) fails { TxUnsupported } {
     if tx.kind > 4 { fail TxUnsupported { reason: "transaction type ${tx.kind}" } }
+    txv_fields(tx)?
     if tx.to is .Some(to) {
         if !native && is_precompile(env.fork, to) { fail TxUnsupported { reason: "precompile target" } }
     }
+}
+
+/// Refuses fields of another type. Signed bytes can't have them, but a `Tx` that a caller builds can, and what charges for them and
+/// applies them doesn't look at the type. Types 0 and 1 may have any priority fee, because `txv_price` ignores it.
+priv fn txv_fields(tx: Tx) fails { TxUnsupported } {
+    let extra = if tx.kind == 0 && !tx.access_list.is_empty() {
+        "access list"
+    } else if tx.kind != 3 && !tx.blob_hashes.is_empty() {
+        "blob hashes"
+    } else if tx.kind != 3 && tx.max_blob_fee != Word.of(0) {
+        "blob fee"
+    } else if tx.kind != 4 && !tx.authorizations.is_empty() {
+        "authorizations"
+    } else {
+        return
+    }
+    fail TxUnsupported { reason: "$extra on transaction type ${tx.kind}" }
 }
 
 /// EIP-3860: 2 gas for each word. The floor has no such part.

@@ -34,7 +34,8 @@ pub struct TxSkip {
     pub sender_code: bool = false
 }
 
-/// A decoded call with a recovered sender. For types 0 and 1 both fee fields are the gas price.
+/// A decoded call with a recovered sender. For types 0 and 1 `max_fee` is the gas price and `priority_fee` is ignored.
+/// `tx_validate` refuses a field that the type doesn't have with `TxUnsupported`.
 pub struct Tx {
     pub kind: u8
     pub sender: Word
@@ -46,6 +47,7 @@ pub struct Tx {
     pub data: Vec<u8>
     pub max_fee: Word
     pub priority_fee: Word
+    /// Empty for type 0.
     pub access_list: Vec<TxAccess>
     /// Per unit of blob gas. Zero unless type 3.
     pub max_blob_fee: Word
