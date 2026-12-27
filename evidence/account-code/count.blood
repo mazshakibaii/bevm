@@ -1,0 +1,197 @@
+/// Counts what a source gives while blocks run on demand, and what their code was used for. replay.sh builds it with an engine that
+/// mark.py changed. One line on standard input is one test, as adapters/block/README.md has it, with only its valid blocks.
+namespace bevm_block_cli
+
+/// The state before the first block, with the code of `lies` in place of its own. Each code is copied `copies` more times.
+priv layer Served(world: view bevm.State, lies: view Map<bevm.Word, Vec<u8>>, copies: u64): bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { give(world, lies, copies, address)? }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } {
+        (world.slot(bevm.StorageKey { address, slot })?).current
+    }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { has_slots(world, address) }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+priv fn has_slots(world: bevm.State, address: bevm.Word) -> bool {
+    for key in world.storage.keys_view() {
+        if key.address == address && world.storage.lookup(key) is .Some(slot) && slot.current != bevm.Word.of(0) { return true }
+    }
+    false
+}
+
+priv fn give(world: bevm.State, lies: Map<bevm.Word, Vec<u8>>, copies: u64, address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } {
+    let found = world.account(address)?
+    let .Some(known) = found else { return .None }
+    let account = known.to_owned()
+    if lies.get_view(address) is .Some(lie) { account.code = lie.to_owned() }
+    if !account.code.is_empty() {
+        for _ in 0..copies {
+            let copy = account.code.clone()
+            let _ = copy.len().black_box()
+        }
+    }
+    .Some(move account)
+}
+
+priv struct Work { raw: Vec<u8>, access_list: Option<Vec<u8>>, fork: bevm.Fork, blobs: bevm_block.BlobParams }
+
+/// Blocks, or the transactions of a workload.
+priv struct Test { id: str, chain_id: u64, genesis: Vec<u8>, world: bevm.State, blocks: Vec<Work>, txs: Vec<bevm.TxCase> }
+
+/// A block that failed or that ended in another state, or a transaction with another result than on a complete state.
+priv struct Wrong { reason: str }
+
+priv fn read_test(line: str) -> Test fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(line)
+    let blocks: Vec<Work> = []
+    let list = row.field("blocks")?
+    while list.next_elem()? is .Some(b) {
+        let given = b.field("accessList")?
+        blocks.push(Work {
+            raw: data(b.field("rlp")?.as_str()?)?
+            access_list: if given.kind()? is .Null { .None } else { .Some(data(given.as_str()?)?) }
+            fork: read_fork(b.field("fork")?.as_str()?)?
+            blobs: read_blobs(b.field("blob")?)?
+        })
+    }
+    Test {
+        id: row.field("id")?.as_str()?, chain_id: row.field("chainId")?.as_u64()?, genesis: data(row.field("genesis")?.as_str()?)?
+        world: read_state(row.field("pre")?)?, blocks: move blocks, txs: []
+    }
+}
+
+priv fn run_txs(t: Test, lies: Map<bevm.Word, Vec<u8>>) -> bevm.State needs { bevm.NativeBackend } fails { Wrong } {
+    let s = bevm.State.new(false)
+    let whole = t.world.clone()
+    let env = t.txs[0].env.clone()
+    let other = env.clone()
+    let native = bevm_native.direct()
+    for c in t.txs {
+        try {
+            let got = provide { Served(t.world, lies, 0) } { bevm.tx_apply_on_demand(c.tx, mut env, mut native, mut s)? }
+            let want = bevm.tx_apply(c.tx, mut other, mut whole)?
+            if !got.success || got.gas_used != want.gas_used || got.output != want.output || got.logs != want.logs {
+                fail Wrong { reason: "receipt of ${c.id}" }
+            }
+        } catch {
+            Wrong { reason } => fail Wrong { reason }
+            bevm.TxInvalid { name } => fail Wrong { reason: name }
+            bevm.TxUnsupported { reason } => fail Wrong { reason }
+        }
+    }
+    s
+}
+
+/// The state after the last block. `rooted` compares the state root of each block too.
+priv fn run_blocks(
+    t: Test, lies: Map<bevm.Word, Vec<u8>>, copies: u64, rooted: bool
+) -> bevm.State needs { bevm_block.TxReader, bevm.NativeBackend } fails { Wrong } {
+    let s = bevm.State.new(false)
+    let chain = bevm_block.ChainContext { chain_id: t.chain_id, parent: t.genesis.clone(), hashes: [] }
+    try {
+        let head = bevm_block.header_hash(t.genesis)
+        let number = (bevm_block.read_header(t.genesis)?).number
+        for b in t.blocks {
+            let root = (bevm_block.read_block(b.raw, b.fork)?).header.state_root
+            let pending = provide { Served(t.world, lies, copies) } {
+                bevm_block.run_block_on_demand(b.raw, b.access_list, chain, b.fork, b.blobs, mut s)?
+            }
+            let done = pending.accept(root, mut s)?
+            chain.hashes.push(bevm.BlockHash { number, hash: head })
+            head = done.block.hash
+            number = done.block.header.number
+            chain.parent = done.block.header_bytes.clone()
+            if rooted && root_after(t.world, lies, s)? != root { fail Wrong { reason: "state root" } }
+        }
+    } catch {
+        Wrong { reason } => fail Wrong { reason }
+        bevm_block.BlockInvalid { name } => fail Wrong { reason: name }
+        bevm_block.BlockUnsupported { reason } => fail Wrong { reason: "unsupported: $reason" }
+    }
+    s
+}
+
+/// The root of the state before the blocks with everything in `s` on top.
+priv fn root_after(world: bevm.State, lies: Map<bevm.Word, Vec<u8>>, s: bevm.State) -> bevm.Word fails { bevm_block.BlockUnsupported } {
+    let all = world.clone()
+    for address in s.accounts.keys_view() {
+        let .Some(known) = s.accounts.get_view(address) else { continue }
+        let next: Option<bevm.Account> = known.to_owned()
+        if known is .Some(account) && lies.get_view(address) is .Some(lie) && account.code == lie {
+            next = .Some(bevm.Account { nonce: account.nonce, balance: account.balance, code: code_of(world, address) })
+        }
+        all.load_account(address, move next)
+    }
+    for key in s.storage.keys_view() { if s.storage.lookup(key) is .Some(slot) { all.load_slot(key, slot.current) } }
+    bevm_block.state_root(all)?
+}
+
+priv fn code_of(world: bevm.State, address: bevm.Word) -> Vec<u8> {
+    if world.accounts.get_view(address) is .Some(known) && known is .Some(account) { account.code.clone() } else { [] }
+}
+
+/// The counts of one test as JSON. A code is `[uses, length, place, address]`, where equal codes have the same place. `lies` is how many
+/// codes were false in the second run.
+priv fn count(t: Test) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
+    let needs = bevm.RAN | bevm.COPIED | bevm.MEASURED | bevm.CHECKED
+    let truth: Map<bevm.Word, Vec<u8>> = Map.new()
+    let blocks = t.txs.is_empty()
+    let out = "{\"id\":${std.json.encode(t.id)},\"blocks\":${t.blocks.len()}"
+    try {
+        let s = if blocks { run_blocks(t, truth, 0, true)? } else { run_txs(t, truth)? }
+        out.push(",\"accounts\":${s.asked.len()},\"slots\":${s.asked_slots},\"codes\":[")
+        let once: Set<bevm.Word> = Set.new()
+        let places: Map<Vec<u8>, u64> = Map.new()
+        let lies: Map<bevm.Word, Vec<u8>> = Map.new()
+        for address in s.asked {
+            if !once.insert(address) { fail Wrong { reason: "asked twice" } }
+            let code = code_of(t.world, address)
+            if code.is_empty() { continue }
+            let uses = s.uses.lookup(address) ?? 0
+            let place = places.lookup(code) ?? places.len()
+            if places.len() > 0 { out.push(",") }
+            out.push("[$uses,${code.len()},$place,\"${std.enc.hex_str(bytes_of(address)[12..])}\"]")
+            if uses & (needs | bevm.HASHED) == 0 { lies.insert(address, Vec.filled<u8>(code.len() + 1, 0xfe)) }
+            places.insert(move code, place)
+        }
+        out.push("],\"lies\":${lies.len()}")
+        if lies.len() > 0 { let _ = if blocks { run_blocks(t, lies, 0, true)? } else { run_txs(t, lies)? } }
+        out.push(",\"ok\":true}")
+    } catch {
+        Wrong { reason } => out.push(",\"wrong\":${std.json.encode(reason)}}")
+    }
+    out
+}
+
+/// `count < TESTS`, `count WORKLOAD < CASES`, or `count ROUNDS COPIES < TEST`, which only runs the blocks, for callgrind. There the
+/// source copies every code COPIES more times, which shows what a copy costs.
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.json.Bad, std.Malformed, std.Overflow } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch { _ => return 2 }
+    let args = std.os.args()
+    provide { bevm_native.Linked, Reader } {
+        if args.len() == 2 {
+            let t = read_test(text)?
+            let truth: Map<bevm.Word, Vec<u8>> = Map.new()
+            let copies = std.num.parse_u64(args[1])?
+            for _ in 0..std.num.parse_u64(args[0])? {
+                let _ = run_blocks(t, truth, copies, false) catch { Wrong { reason } => {
+                    std.sys.Stdio.eprintln(reason)
+                    return 1
+                } }
+            }
+            return 0
+        }
+        if args.len() == 1 {
+            let txs: Vec<bevm.TxCase> = []
+            for line in text.lines() { txs.push(bevm.tx_parse(line) catch { bevm.TxUnsupported { .. } => return 3
+                e => fail e }) }
+            let t = Test { id: args[0].clone(), chain_id: 1, genesis: [], world: txs[0].state.clone(), blocks: [], txs: move txs }
+            std.sys.Stdio.write_out("${count(t)}\n")?
+            return 0
+        }
+        for line in text.lines() { std.sys.Stdio.write_out("${count(read_test(line)?)}\n")? }
+    }
+    0
+}
