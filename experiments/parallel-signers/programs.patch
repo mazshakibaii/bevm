@@ -51,14 +51,14 @@
              let paid: u64 = 0
              let receipts: Vec<Vec<u8>> = []
              for n in 0..done.receipts.len() {
-@@ -168,34 +170,23 @@
+@@ -168,34 +170,24 @@
      let _ = memory[round % OTHER_SIZE].black_box()
  }
  
 -/// The time of `rounds` blocks after one that is not timed. `run_block` compares each result with the header. `other_work`,
 -/// copying the state, checking the last root of `rootless` and freeing are outside the timer.
 +/// The time of `rounds` blocks after one that is not timed, which also makes the threads. `run_block` compares each result with the
-+/// header. `other_work`, copying the state and freeing are outside the timer.
++/// header. `other_work`, copying the state, checking the last root and freeing are outside the timer.
  priv fn time(
 -    c: Case, chain: bevm_block.ChainContext, rounds: u64, with_root: bool
 -) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
@@ -83,16 +83,18 @@
 -        }
 +        let got = run(c.blocks[0], chain, mut state)?
          elapsed += std.perf.now_ns() - start
-         // This also keeps the result until here, so that freeing it isn't timed.
+-        // This also keeps the result until here, so that freeing it isn't timed.
++        // These also keep the result and the state until here, so that freeing them isn't timed.
          if got.block.hash != want.block.hash { fail Refused { reason: "another block ran" } }
 -        if round + 1 == rounds {
 -            state.complete = true
 -            if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
 -        }
++        if round + 1 == rounds && bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
      }
      let out = "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"gasUsed\":${want.block.header.gas_used},\"hash\":"
      push_hex(mut out, bytes_of(want.block.hash))
-@@ -203,11 +194,41 @@
+@@ -203,11 +195,43 @@
      out
  }
  
@@ -123,6 +125,8 @@
 +        elapsed += std.perf.now_ns() - start
 +        let now = got.err() ?? "accepted"
 +        if now != why { fail Refused { reason: "refused for $now after $why" } }
++        // This also keeps the state until here.
++        if state.has_undo() { fail Refused { reason: "a refused block is still pending" } }
 +    }
 +    "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"why\":${std.json.encode(why)}}"
 +}
@@ -137,7 +141,7 @@
      }
      let c = load(text) catch {
          std.json.Bad { at, expected, .. } => fail Refused { reason: "bad JSON at byte $at, expected $expected" }
-@@ -215,7 +236,8 @@
+@@ -215,7 +239,8 @@
      }
      let chain = bevm_block.ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
      if part == "check" { return check(c, chain) }
@@ -147,7 +151,7 @@
          Refused { reason } => fail Refused { reason }
          bevm_block.BlockInvalid { name } => fail Refused { reason: name }
          bevm_block.BlockUnsupported { reason } => fail Refused { reason }
-@@ -231,7 +253,7 @@
+@@ -231,7 +256,7 @@
              return 1
          }
      }
