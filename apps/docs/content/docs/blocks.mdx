@@ -76,7 +76,7 @@ You get a `BlockRun` with the decoded block, one receipt for each transaction an
 
 | Failure | Meaning |
 |---|---|
-| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, but a wrong state root always comes last |
+| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, with two exceptions. A wrong state root always comes last, and a blob transaction that still carries its blobs comes before the rules of the header |
 | `BlockUnsupported { reason }` | BEVM can't tell. Data is missing, a library failed or the block reaches an [engine limit](/support#engine-limits). It is never an Ethereum result |
 
 **After either, the state is as before the call.** That covers accounts, storage and everything the transactions did before the fault. Only what a `StateSource` has answered stays, because it is still true. You can go on with another block on the same parent.
@@ -90,7 +90,7 @@ With `State.new(false)` and a [state source](/state#loading-on-demand), a block 
 ## What it costs
 
 - **The state root is computed from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed.
-- **Being able to go back** costs one copy of each account and slot that the block touches.
+- **Being able to go back** costs one copy of each account, with its code, and of each slot that the block touches.
 - **BEVM is slower than REVM on a whole block.** It took 1.18 times as long on a synthetic block of 258 transactions, 12.9 ms against 10.9 ms. [Benchmarks](/benchmarks#whole-blocks) has the figures.
 
 ## What it doesn't do

@@ -30,13 +30,13 @@ After any failure the state is as it was: accounts, slots with their original va
 
 `State.start_undo` starts to keep, `State.undo` puts everything back, and `State.end_undo` forgets it. [ADR 0016](0016-block-access-record.md) already keeps changes apart from the state while a record is open. So `end_record` now moves the old entry into the undo list where it used to drop it. On Amsterdam each index has a record anyway. On older forks one record holds the whole block, only for this.
 
-- **What it costs:** a record copies each account that it reads once, with its code, and each slot once. On older forks that is once for a block. `undo` moves the entries back, newest first.
+- **What it costs:** a record copies each account that it reads once, with its code, and each slot once. On older forks that is once for a block. On Amsterdam it is once for each transaction, but only the oldest entry is kept for `undo`, which moves them back.
 - **Transactions on their own cost the same.** The four workloads take the same number of instructions as before, within 1 for `eth`, `transfer` and `swap` and 20 of 13 million for `block`.
 - **What a `StateSource` answered stays**, after an undo too. It is still true, and the next block would ask again.
 
 ## Consequences
 
-- The malformed legacy transaction that EELS can't decode is refused before the header is checked. Other types are decoded at their turn, so a fault in one comes after those of the transactions before it.
+- The malformed legacy transaction that EELS can't decode is refused before the header is checked. Other types are decoded at their turn, so a fault in one comes after those of the transactions before it. The exception is a blob transaction that still carries its blobs. `read_block` refuses it, so its name comes before that of any other fault.
 - For Cancun and Prague the engine has the blob limits of the forks themselves. A network with higher ones is unsupported there. From Osaka on, any limit works.
 - A header with a wrong access list hash gives `INVALID_BLOCK_ACCESS_LIST`. Three official tests expect another name, which depends on a list that came beside the block. `run_block` doesn't take that list, and the block doesn't contain it.
 - The caller keeps `Block.header_bytes` as the next parent, and the hashes of the last 256 blocks.
