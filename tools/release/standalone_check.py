@@ -23,6 +23,8 @@ CORPORA = {"amsterdam": ("amsterdam", "evidence/amsterdam-corpus/summary.json"),
            **{fork: (f"older/{fork}", f"evidence/older-forks-corpus/{fork}.json") for fork in OLDER}}
 UNSUPPORTED = json.loads((ROOT / "standalone/tests/unsupported.json").read_text())
 BLOCKS = ROOT / "evidence/block-corpus/summary.json"
+# standalone.sh runs some networks with one thread and the others with several.
+BLOCK_REPORTS = ("blocks-one-thread.json", "blocks.json")
 
 
 def digest(path):
@@ -75,13 +77,20 @@ def corpus(out, name, manifest, pins, unsupported=None):
 
 
 def blocks(results):
-    """Every reason why a report of adapters/block/score.py is not a pass of the whole pinned corpus."""
-    got, pins = (json.loads(path.read_text()) for path in (results, BLOCKS))
-    tests = pins["tests"]
-    want = {"pinsSha256": digest(BLOCKS), "pinnedTests": tests, "selected": {"tests": tests, "blocks": pins["blocks"]},
-            "status": {"pass": tests}, "class": {}, "networks": {n: {"pass": p["tests"]} for n, p in pins["networks"].items()},
-            "faults": [], "failures": []}
-    return [f"{key} is {str(got[key])[:2000]} instead of {value}" for key, value in want.items() if got[key] != value]
+    """Every reason why the reports of adapters/block/score.py in a folder are not one pass of the whole pinned corpus."""
+    pins, seen, problems = json.loads(BLOCKS.read_text())["networks"], [], []
+    for name in BLOCK_REPORTS:
+        got = json.loads((results / name).read_text())
+        chosen = {n: pins[n] for n in got["networks"]}
+        seen += chosen
+        tests = sum(p["tests"] for p in chosen.values())
+        want = {"pinsSha256": digest(BLOCKS), "pinnedTests": sum(p["tests"] for p in pins.values()),
+                "selected": {"tests": tests, "blocks": sum(p["blocks"] for p in chosen.values())}, "status": {"pass": tests}, "class": {},
+                "networks": {n: {"pass": p["tests"]} for n, p in chosen.items()}, "faults": [], "failures": []}
+        problems += [f"{name}: {key} is {str(got[key])[:2000]} instead of {value}" for key, value in want.items() if got[key] != value]
+    if sorted(seen) != sorted(pins):
+        problems.append(f"the reports have the networks {sorted(seen)}, not each pinned one once")
+    return problems
 
 
 def main():
@@ -105,7 +114,7 @@ def main():
             problems.append(f"{log.name}: {error}")
     if run:
         try:
-            problems += [f"blocks: {p}" for p in blocks(results / "blocks.json")]
+            problems += [f"blocks: {p}" for p in blocks(results)]
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             problems.append(f"blocks: unreadable: {error!r}")
     if problems:
@@ -125,7 +134,8 @@ def main():
         "binary": {"sha256": digest(binary), "bytes": binary.stat().st_size, "sharedLibraries": re.findall(r"\(NEEDED\).*\[(.+)\]", dynamic)},
         "corpora": {fork: {**{kind: pin["totals"][kind] for kind in ("accepted", "invalid")}, "unsupported": int(fork in known),
                            "results": digest(results / f"{fork}.jsonl")} for fork, pin in pins.items()},
-        "blocks": {**json.loads((results / "blocks.json").read_text())["status"], "program": digest(out / "bevm-block"), "results": digest(results / "blocks.json")},
+        "blocks": {"pass": json.loads(BLOCKS.read_text())["tests"], "program": digest(out / "bevm-block"),
+                   "results": {name: digest(results / name) for name in BLOCK_REPORTS}},
         "tests": tests,
         "seconds": int(seconds),
     }, indent=1))
