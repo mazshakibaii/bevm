@@ -56,8 +56,10 @@ priv fn txo_type(kind: u8) -> Tx {
     let tx = txv_tx()
     tx.kind = kind
     tx.gas_limit = 60000
-    tx.max_blob_fee = Word.of(1)
-    if kind == 3 { tx.blob_hashes.push(Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
+    if kind == 3 {
+        tx.max_blob_fee = Word.of(1)
+        tx.blob_hashes.push(Word { a: 1 << 56, b: 0, c: 0, d: 0 })
+    }
     if kind == 4 { tx.authorizations.push(TxAuthorization { chain_id: Word.of(1), address: Word.of(1), nonce: 0, authority: .None }) }
     tx
 }

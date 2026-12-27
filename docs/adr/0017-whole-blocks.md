@@ -1,6 +1,6 @@
 # ADR 0017 · One call runs a whole block, and takes a refused one back
 
-26 December 2026, for #122 and #124. Amended on 27 December 2026 for #129: `run_block` takes the access list beside a block.
+26 December 2026, for #122 and #124. Amended on 27 December 2026 for #129, `run_block` takes the access list beside a block, and for #135, a block on demand waits for its root.
 
 ## Context
 
@@ -19,13 +19,26 @@ It knows Paris to Amsterdam. The forks differ in a few conditions, as they do in
 
 **The access list beside an Amsterdam block is optional, and only names a fault.** The header has the hash of the right list and BEVM builds that list itself, so another copy can't add anything to the verdict. If it could refuse a block, whoever passed on a wrong copy could make a valid block look invalid. The copy does tell what kind of mistake a wrong hash is, and the official tests have a name for each:
 
-- The copy doesn't have the header's hash: `INVALID_BAL_HASH`.
+- The copy doesn't have the header's hash: `INVALID_BAL_HASH`. A header without that hash gets this name too, with or without a copy.
 - It has, and either isn't a list of items that each start with an address, or has the right accounts in another order or one of them twice: `INCORRECT_BLOCK_FORMAT`. The other fields of an account aren't checked for this name, so a fault in them gives the name below.
 - Anything else, and also without a copy: `INVALID_BLOCK_ACCESS_LIST`.
 
 EELS has no names here, only one comparison of hashes, so the tests are the source. They call a wrong order inside an account, and a wrong order together with an account too many, a wrong list.
 
-**The state root is compared if the state is complete.** With a state on demand nobody but the caller can compute the root. Then `BlockRun.root_checked` is false, and the block is only valid if the caller finds the root in its header.
+**A block whose root nobody has compared is not a result.** With state on demand only the caller can compute the root. At first `run_block` returned such a block with `root_checked: false`. A caller who missed that field took a wrong block for a valid one, and couldn't go back either. Now there are two functions:
+
+| | State | Gives |
+|---|---|---|
+| `run_block` | Complete. It refuses any other as `BlockUnsupported` | A valid block, a `BlockRun`. It compares the root itself |
+| `run_block_on_demand` | Any | A `PendingBlock`, which hides the receipts and the requests |
+
+`PendingBlock.accept` takes the caller's root. If it is the one in the header, the caller gets the `BlockRun`. If not, the block is `BlockInvalid` with `INVALID_STATE_ROOT`, and the state goes back. `PendingBlock.discard` takes the block back without a root.
+
+`PendingBlock` is a `linear struct`, whose values Blood wants used exactly once. We tried what the compiler makes of that beside a `mut State`:
+
+- It refuses a program that ignores the pending block, also with `let _ =`, after an early `return`, and where a `?` in between can fail. Outside `bevm_block` nobody can take it apart or read what it hides.
+- It allows the caller to read the state while the block is pending, which computing the root needs.
+- **It can't tie the block to its state.** A field can't be `mut`. It can be a view, but then no call can take the pending block and `mut` its state together. So `accept` and `discard` take the state again, and giving them another one isn't detected, as with a `Checkpoint`. A second block on a state with a pending one is refused when it runs, because it would lose what the first needs to go back.
 
 ## Taking a block back
 
@@ -36,7 +49,7 @@ After any failure the state is as it was: accounts, slots with their original va
 | **Cost** | Follows what the block touches | Follows the size of the state, for every block | None here, but a copy there |
 | **Changes the engine** | At the end of a record only | No | No |
 
-`State.start_undo` starts to keep, `State.undo` puts everything back, and `State.end_undo` forgets it. [ADR 0016](0016-block-access-record.md) already keeps changes apart from the state while a record is open. So `end_record` now moves the old entry into the undo list where it used to drop it. On Amsterdam each index has a record anyway. On older forks one record holds the whole block, only for this.
+`State.start_undo` starts to keep, `State.undo` puts everything back, and `State.end_undo` forgets it. A pending block leaves it open until its root is there. [ADR 0016](0016-block-access-record.md) already keeps changes apart from the state while a record is open. So `end_record` now moves the old entry into the undo list where it used to drop it. On Amsterdam each index has a record anyway. On older forks one record holds the whole block, only for this.
 
 - **What it costs:** a record copies each account that it reads once, with its code, and each slot once. On older forks that is once for a block. On Amsterdam it is once for each transaction, but only the oldest entry is kept for `undo`, which moves them back.
 - **Transactions on their own cost the same.** The four workloads take the same number of instructions as before, within 1 for `eth`, `transfer` and `swap` and 20 of 13 million for `block`.

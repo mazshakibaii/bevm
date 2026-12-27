@@ -35,12 +35,24 @@ The engine sets `env.origin`, `env.gas_price` and `env.blob_hashes` from the tra
 | `to` | `Option<Word>` | `.None` is a creation |
 | `value` | `Word` | Wei to move |
 | `data` | `Vec<u8>` | Call data or init code |
-| `max_fee`, `priority_fee` | `Word` | For types 0 and 1 both hold the gas price |
-| `access_list` | `Vec<TxAccess>` | Addresses and slots to warm |
+| `max_fee`, `priority_fee` | `Word` | For types 0 and 1 `max_fee` is the gas price, and `priority_fee` is ignored |
+| `access_list` | `Vec<TxAccess>` | Addresses and slots to warm. Empty for type 0 |
 | `max_blob_fee`, `blob_hashes` | `Word`, `Vec<Word>` | Zero and empty unless type 3 |
 | `authorizations` | `Vec<TxAuthorization>` | In signed order. Empty unless type 4 |
 
 A `TxAuthorization` carries `chain_id`, `address`, `nonce` and `authority`. The authority is `.None` when the signature names no valid signer. Execution then skips the tuple and still charges for it, as Ethereum requires.
+
+### Fields of another type
+
+Ethereum has no transaction that mixes the fields of two types, such as a legacy transaction with authorizations. Decoding never makes one, but you could when you build a `Tx` yourself. Every `tx_apply` function refuses it on every fork, before it changes anything, with a `TxUnsupported` whose reason names the field:
+
+| Field that isn't empty or zero | Refused on type |
+|---|---|
+| `access_list` | 0 |
+| `blob_hashes`, `max_blob_fee` | 0, 1, 2 and 4 |
+| `authorizations` | 0, 1, 2 and 3 |
+
+This is newer than v0.2.0, which runs such a mix.
 
 ### Chain ID
 
@@ -90,7 +102,7 @@ let plan = bevm.tx_validate(tx, env, state)?
 let receipt = bevm.tx_transition(tx, plan, mut env, mut state)?
 ```
 
-<Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> changes nothing and returns a `TxPlan` with the gas price, the tip, the intrinsic gas, the EIP-7623 floor and the blob fee. <Src path="core/bevm/tx_transition.blood">`tx_transition`</Src> must then run on the same state, with no open transaction in it. That means no leftover logs, refund or warm entries.
+<Src path="core/bevm/tx_validate.blood">`tx_validate`</Src> changes nothing and returns a `TxPlan` with the gas price, the tip, the intrinsic gas, the EIP-7623 floor and the blob fee. <Src path="core/bevm/tx_transition.blood">`tx_transition`</Src> must then run on the same state, with no open transaction in it. That means no leftover logs, refund or warm entries. It validates nothing again, so give it only a transaction that `tx_validate` accepted. Otherwise it can run one that Ethereum doesn't have.
 
 ## Simulate a transaction
 

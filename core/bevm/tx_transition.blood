@@ -1,7 +1,11 @@
 /// The state transition of one validated call: payment, the frame, refund and fees.
 namespace bevm
 
-/// Run a transaction that `tx_validate` accepted on this same state. `plan` is its result.
+/// Run a transaction that `tx_validate` accepted on this same state and `env`. `plan` is its result.
+///
+/// This validates nothing again. It relies on `tx_validate` for the type and the fields that belong to it, the nonce, the fees and the
+/// size of init code. If they are wrong, it runs a transaction that Ethereum doesn't have: authorizations of a type 0 transaction
+/// would take effect, for example.
 ///
 /// A receipt ends the transaction in `s`. A failure changes neither `s` nor `env`.
 /// `s` must have no open transaction: no logs, refund or warm entries.

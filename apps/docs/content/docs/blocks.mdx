@@ -58,7 +58,7 @@ Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in y
 | `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
 | `chain.chain_id` | The chain that transactions must be signed for |
 | `fork` and `blobs` | The rules and the blob parameters at the block's time. Your network's schedule decides both, and BEVM doesn't look at the timestamp |
-| `s` | The state after the parent. From Prague on it needs the system contracts with their code, because a block without them is invalid |
+| `s` | The state after the parent, with every account. For any other, see [state on demand](#state-on-demand). From Prague on it needs the system contracts with their code, because a block without them is invalid |
 | `TxReader` | Recovers signers, as above |
 | `NativeBackend` and `StateSource` | Precompiles and missing state, as for [a transaction](/transactions#precompiles). `bevm_native.Linked` and `bevm.StateSource.Absent` will do |
 
@@ -85,6 +85,8 @@ An Amsterdam block has only the hash of its access list. The list itself comes s
 | `INVALID_BAL_HASH` | The list that you passed doesn't have the hash in the header |
 | `INCORRECT_BLOCK_FORMAT` | The list has the hash in the header, but it isn't a list of items that each start with an address, or the right accounts are in the wrong order or there twice. BEVM doesn't check the other fields of an account for this name |
 
+Two of these names also have a meaning without any list. `INVALID_BAL_HASH`: the header has no hash of an access list. `INCORRECT_BLOCK_FORMAT`: the block or its header has a part too few or too many.
+
 A valid block is accepted even with a wrong list beside it. If you want to use the list for something else, compare its Keccak-256 with `block_access_list_hash` first.
 
 ## When a block is refused
@@ -100,7 +102,29 @@ A block that was accepted stays. If you may have to go back behind it, keep a co
 
 ## State on demand
 
-With `State.new(false)` and a [state source](/state#loading-on-demand), a block loads only what it touches. BEVM can't compute the state root then, because it doesn't have the other accounts. So `done.root_checked` is false, and **the block is valid only if you compute the root yourself and it equals `done.block.header.state_root`**. If it doesn't, throw the state away, because `run_block` has already kept the changes.
+With `State.new(false)` and a [state source](/state#loading-on-demand), a block loads only what it touches. BEVM can't compute the state root then, because it doesn't have the other accounts. So `run_block` refuses such a state, and `run_block_on_demand` takes the same arguments and gives you a `PendingBlock` instead of a result.
+
+**The block isn't valid until your own root says so.** Compute it from the changes in the state, then give it to the pending block:
+
+```rust
+let pending = bevm_block.run_block_on_demand(raw, .None, chain, fork, blobs, mut state)?
+let root = my_store_root(state) // From your own tree, with the changes in `state`.
+let done = pending.accept(root, mut state)?
+```
+
+| Call | What happens |
+|---|---|
+| `accept` with the root in the header | The changes stay, and you get the `BlockRun` |
+| `accept` with another root | `BlockInvalid` with `INVALID_STATE_ROOT`. The state is as before the block |
+| `discard(mut state)` | The state is as before the block, for example because your store failed |
+
+The state doesn't list the old slots of an account that the block deleted. Remove them from your tree yourself, or your root is wrong and you refuse a valid block. [Writing the result back](/state#writing-the-result-back) says how to find them.
+
+You can't forget it. Blood doesn't compile a program that drops a pending block, not even one where a `?` between the two calls can leave the function. If computing the root can fail, catch that and call `discard` first.
+
+- **Give both calls the state that the block ran on.** BEVM doesn't detect another one.
+- **Change nothing in the state while the block is pending.** Reading is fine.
+- **One block at a time.** Until you accept or discard it, another block on that state is `BlockUnsupported` with "another block is pending".
 
 ## What it costs
 
