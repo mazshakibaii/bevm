@@ -12,7 +12,7 @@
 - The pins, the guides that name the version and the agent skill moved to 0.0.24. Benchmarks and older reports still name the compiler that they used.
 - `blood --version` no longer prints the hash of the release. The package check now asks for the store vintage, `e480e909`.
 - Four comments said that `XDG_CACHE_HOME` doesn't move native objects. In 0.0.24 it does, so they are gone. The scripts still set `BLOOD_OBJ_CACHE`.
-- Blood now refuses a store or cache inside a checkout. Three build scripts in `experiments/` had theirs there and failed, so they moved beside it. They and `experiments/pure-hashes/build.sh` were run again with 0.0.24.
+- Blood now refuses a store or cache inside a checkout. `adapters/mutants.sh` and five build scripts in `experiments/` had theirs there and failed, so they moved beside it. Older scripts that name another compiler in `evidence/` and `experiments/` stay as they were.
 - Blood 0.0.23 and later refuse to work on a project that pins a compiler older than 0.0.23. So `examples/embed` moved to 0.0.24 too. It still takes BEVM `v0.2.0`.
 
 ## Result on the development machine
