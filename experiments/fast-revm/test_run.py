@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
+import tomllib
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -209,6 +211,20 @@ class Fast(unittest.TestCase):
         for hunk in (x for x in lines if x.startswith("@@")):
             at, count = map(int, hunk.split()[1][1:].split(","))
             self.assertTrue(at + count <= start or at > end, hunk)
+
+    def test_the_patch_forgets_hashes_before_every_timed_pass(self):
+        self.assertIn("     for i in 0..iterations {\n+        forget::forget(&others);\n         let (time, evm) = timed(&sequence, &want)?;\n",
+                      (HERE / "revm/main.patch").read_text())
+
+    def test_it_is_built_like_the_program_for_whole_blocks(self):
+        here, blocks = HERE / "revm", HERE.parent / "blocks/revm"
+        fast, whole = (tomllib.loads((x / "Cargo.toml").read_text()) for x in (here, blocks))
+        self.assertEqual(fast["profile"], whole["profile"])
+        whole["dependencies"]["alloy-primitives"]["features"].remove("serde")  # only a whole block needs it
+        for name in ("revm", "alloy-primitives", "tikv-jemallocator"):
+            self.assertEqual(fast["dependencies"][name], whole["dependencies"][name])
+        flags = [re.search("RUSTFLAGS='(.+)'", (x / "build.sh").read_text())[1] for x in (here, blocks)]
+        self.assertEqual(flags[0], flags[1])
 
 
 class Inputs(unittest.TestCase):
