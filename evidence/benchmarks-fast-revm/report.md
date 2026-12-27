@@ -83,7 +83,7 @@ The last row is worked out from the ratios of two comparisons in this session. I
 ## What they don't mean
 
 - **This engine is not a release.** It is v0.2.0 plus later work, built from commit `73d91dd` with another compiler. v0.2.0 itself was not timed against the fast REVM.
-- **These are not whole blocks.** There BEVM took [1.09 times as long](../whole-blocks-hashing/report.md) as REVM, with signatures, receipts and roots. That comparison already used the fast settings.
+- **These are not whole blocks.** There BEVM took [1.09 times as long](../whole-blocks-hashing/report.md) as REVM, with signatures, receipts and roots, and 0.96 times as long with a [newer signature library](../signer-recovery/report.md). That comparison already used the fast settings.
 - They say nothing about cold starts, disk, real chain traffic, arm64, tail latency or memory use. All six workloads are synthetic and run in memory on one VM, and other forks than Osaka were not timed.
 - Some choices favour REVM. It analyses bytecode outside the timer, while BEVM looks for jump destinations inside it. The rows of its hash table are also in the processor's cache when a pass starts.
 - One choice favours BEVM. REVM's table forgets a sequence's hashes before each pass, because every pass is the same. In a running node it would still hold popular entries from earlier blocks.

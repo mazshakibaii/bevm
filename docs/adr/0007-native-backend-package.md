@@ -62,6 +62,6 @@ On 25 December 2026 the owner approved:
 
 On 27 December 2026 the owner approved:
 
-4. **The x86-64-v3 processor.** The archive takes the faster build of libsecp256k1, and programs built for older processors lose the package. The choice was between this build, 4.1% faster than REVM on the mixed block, and one for any x86-64 processor, 1.1% faster.
+4. **The x86-64-v3 processor.** The archive takes the faster build of libsecp256k1, and programs built for older processors lose the package. The choice was between this build, with 4.1% less time than REVM on the mixed block, and one for any x86-64 processor, with 1.1% less.
 
 Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the point that needs one.

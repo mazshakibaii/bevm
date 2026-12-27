@@ -137,7 +137,7 @@ With the archive that ships, `v3`, `tools/release/standalone.sh` passed on the c
 | The archive | A build from the pinned sources gives the committed bytes |
 | `standalone/*/test.sh`: crypto with the signature vectors, direct, curves, pairing, consumer and `bevm diff` | 5,166, 647, 359, 4,525, 1 and 7 passed |
 | The program for signed transactions | 35 tests passed |
-| Transaction corpora of all 15 forks, Osaka and Amsterdam among them | 83,559 cases, the same digest of all results for each fork as in earlier runs with 0.2.0. The same 12 are `unsupported` |
+| Transaction corpora of all 15 forks, Osaka and Amsterdam among them | 83,571 cases, the same digest of all results for each fork as in earlier runs with 0.2.0. 83,559 of them pass, and the same 12 are `unsupported` |
 | Official block tests | All 83,611 passed |
 | `run.py` for whole blocks, before it timed each archive | Geth's results on all three blocks, and the 34 faults refused |
 
