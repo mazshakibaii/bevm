@@ -3,10 +3,10 @@ Lock {
     LockedDep {
       name: "bevm"
       url: "https://github.com/mazshakibaii/bevm.git"
-      version: "0.2.0"
-      ref: "refs/tags/v0.2.0"
-      commit: "264d16be5772c4bc7e050794213f91d4d363eab7"
-      hash: "blake3:64f1aa0119a24d1f9c8cf47ea289719c4207665dc5d6dfe4679c99af191a8ac7"
+      version: "0.3.0"
+      ref: "refs/tags/v0.3.0"
+      commit: "0a67e215704be9f83fe8b63d8524b528a318bc37"
+      hash: "blake3:c2165287e3a82be55666047622750a9dfaffd815c56e7f3a77d1d207f29bc649"
       path: "core/bevm"
     }
   ]
