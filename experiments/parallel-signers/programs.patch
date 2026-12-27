@@ -24,7 +24,7 @@
  /// The run can't be used: `reason` says why.
  pub struct Refused { pub reason: str }
  
-@@ -118,14 +110,24 @@
+@@ -118,14 +110,25 @@
      out.push("}")
  }
  
@@ -33,8 +33,9 @@
 +) -> bevm_block.BlockRun needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
 +    provide { bevm.StateSource.Absent } {
 +        if std.tasks.Tasks.width() < 2 { return bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
-+        let ahead = bevm_block.read_ahead(raw, chain, .Osaka, OSAKA_BLOBS)
-+        provide { bevm_block.TxReader.Ahead(move ahead) } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
++        let work = bevm_block.ahead_work(raw, chain, .Osaka, OSAKA_BLOBS)
++        let reads = std.tasks.for_n_bounded(work.len(), std.tasks.Tasks.width()) { i => work.read(i) }
++        provide { bevm_block.TxReader.Ahead(bevm_block.ReadAhead.of(move reads)) } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
 +    }
 +}
 +
@@ -51,7 +52,7 @@
              let paid: u64 = 0
              let receipts: Vec<Vec<u8>> = []
              for n in 0..done.receipts.len() {
-@@ -168,34 +170,24 @@
+@@ -168,34 +171,24 @@
      let _ = memory[round % OTHER_SIZE].black_box()
  }
  
@@ -94,7 +95,7 @@
      }
      let out = "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"gasUsed\":${want.block.header.gas_used},\"hash\":"
      push_hex(mut out, bytes_of(want.block.hash))
-@@ -203,11 +195,43 @@
+@@ -203,11 +196,43 @@
      out
  }
  
@@ -141,7 +142,7 @@
      }
      let c = load(text) catch {
          std.json.Bad { at, expected, .. } => fail Refused { reason: "bad JSON at byte $at, expected $expected" }
-@@ -215,7 +239,8 @@
+@@ -215,7 +240,8 @@
      }
      let chain = bevm_block.ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
      if part == "check" { return check(c, chain) }
@@ -151,7 +152,7 @@
          Refused { reason } => fail Refused { reason }
          bevm_block.BlockInvalid { name } => fail Refused { reason: name }
          bevm_block.BlockUnsupported { reason } => fail Refused { reason }
-@@ -231,7 +256,7 @@
+@@ -231,7 +257,7 @@
              return 1
          }
      }

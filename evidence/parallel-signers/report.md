@@ -112,7 +112,7 @@ Instructions of the whole block program for one block, counted with Valgrind 3 o
 - **One thread costs nothing new for each block.** The 0.08 million more is the program asking once how many CPUs it has. A caller of `run_block` alone doesn't have that either.
 - **Reading ahead adds about 1%:** the block is read twice, and each transaction is copied once.
 - **A block that its first transaction spoils now costs all its signatures,** 123 million instructions here where it cost one. A block with a wrong header costs none, because the header is checked first.
-- **How bad can that get?** `read_ahead` reads at most one transaction for each 12,000 gas of the block's limit, so 5,000 at 60 million. At 0.48 million instructions each, that is 2.4 billion, spread over the CPUs. Type 4 authorities come on top, as many as fit in the bytes of the block. One such transaction could already ask for as many before this change.
+- **How bad can that get?** `ahead_work` gives at most one transaction for each 12,000 gas of the block's limit, so 5,000 at 60 million. At 0.48 million instructions each, that is 2.4 billion, spread over the CPUs. Type 4 authorities come on top, as many as fit in the bytes of the block. One such transaction could already ask for as many before this change.
 
 ## Replay
 
@@ -135,7 +135,8 @@ For the times, check out `f64559c` and follow [the steps](../../experiments/para
 
 - Two synthetic blocks in memory on one VM with 4 vCPUs, of which two can share a physical core without the VM showing it. Nothing is said about more CPUs, real chain traffic, tail latency, memory use or arm64.
 - The timed engine is `f64559c`. The archive with libsecp256k1 0.4.1 came later, and so did code on demand. Neither was timed with several CPUs.
+- The timed programs called `read_ahead`, which was then in `bevm_block` and started the threads. Since then the program starts them, with `ahead_work` and `AheadWork.read`. The recovery is the same, with one more copy of the bytes of each transaction, and it wasn't timed again.
 - Only recovery is shared. Execution, roots and hashing stay on one thread, and execution starts when the last signature is done. Reth can overlap the two.
 - The race check covers Blood's code and the pool, not the machine code of the native library. If libsecp256k1 changes, its writable data has to be looked at again.
 
-**Next decision.** For the owner: whether the documentation recommends `read_ahead`, although a block that is spoilt early then costs milliseconds, and whether to time two and four CPUs again with libsecp256k1 0.4.1.
+**Next decision.** For the owner: whether the documentation recommends reading ahead, although a block that is spoilt early then costs milliseconds, and whether to time two and four CPUs again with libsecp256k1 0.4.1.
