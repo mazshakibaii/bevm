@@ -59,7 +59,7 @@ The times of one block behind them, as medians of BEVM / REVM:
 | `v3/ours` is faster in part 1 | | Yes, 0.962–0.963 |
 | Interval of `v3` on `mixed` whole wholly below that of `ours` | | Yes |
 
-Both help, and `v3` beats `ours` twice. **So `v3` ships.** The owner could rule it out before the first timed batch, and no such decision is recorded.
+Both help, and `v3` beats `ours` twice. **So `v3` ships.** The rule let the owner rule it out before the first timed batch, but nobody asked then. The owner approved it after the timing, on 27 December 2026, knowing what it takes away.
 
 ## What the times mean
 
