@@ -7,8 +7,8 @@ publish = false
 [workspace]
 
 # revm 43.0.3 is tag v120, commit 6b2e655b91f2, which parity/data/baselines.json pins. alloy-evm is the block executor that its
-# authors keep for REVM, and the one that Reth uses. Reth's documentation names assembly Keccak and jemalloc as
-# on by default. The other features are our choice.
+# authors keep for REVM, and the one that Reth uses. The features for speed and the allocator are in Reth's
+# default build too.
 [dependencies]
 revm = { version = "=43.0.3", default-features = false, features = ["std", "secp256k1", "c-kzg", "blst", "portable", "map-foldhash", "asm-keccak"] }
 alloy-evm = "=0.39.0"
@@ -26,7 +26,7 @@ tikv-jemallocator = "=0.7.0"
 # Only for the test of `forget`.
 stats = ["alloy-primitives/keccak-cache-stats"]
 
-# Full LTO, as Reth's documentation describes `maxperf`, the profile of its releases. The rest is our choice.
+# Reth's profile for its releases, `maxperf`.
 [profile.release]
 codegen-units = 1
 lto = "fat"

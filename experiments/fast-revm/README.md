@@ -12,9 +12,9 @@ The [published transaction timings](../workloads/RULE.md) compare BEVM with a RE
 | Allocator | System | System | jemalloc |
 | Keccak | Blood's `std` | Rust | Assembly |
 | Table of recent hashes | Up to 1,024 rows, in the state | None | 131,072 rows, for the whole process |
-| Hash of a storage key in Rust's maps | — | SipHash | foldhash |
+| Rust's maps with the default hasher | — | SipHash | foldhash |
 
-The settings of `fast` are those of [the whole-block program](../blocks/revm/Cargo.toml). [Reth's documentation](https://reth.rs/installation/source) describes its releases with three of them: full LTO, jemalloc and assembly Keccak. It doesn't state codegen units, a processor, the table of hashes, the maps or whether releases use profile-guided optimisation. `fast` doesn't use that, and the other settings are our choice.
+The settings of `fast` are those of [the whole-block program](../blocks/revm/Cargo.toml). They are those of a Reth release for x86-64 Linux, as [the report](../../evidence/benchmarks-fast-revm/report.md#how-reth-builds-its-releases) shows from Reth's source. The maps of accounts and storage slots use foldhash in both REVM programs.
 
 Both REVM programs are version 43.0.3 and do the same work in the timer. REVM analyses bytecode outside the timer and BEVM looks for jump destinations inside it, which favours REVM.
 

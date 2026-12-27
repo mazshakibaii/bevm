@@ -213,7 +213,7 @@ class Fast(unittest.TestCase):
             self.assertTrue(at + count <= start or at > end, hunk)
 
     def test_the_patch_forgets_hashes_before_every_timed_pass(self):
-        self.assertIn("     for i in 0..iterations {\n+        forget::forget(&others);\n         let (time, evm) = timed(&sequence, &want)?;\n",
+        self.assertIn("\n+    let others = forget::others(&sequence)?;\n     let mut elapsed = Duration::ZERO;\n     for i in 0..iterations {\n+        forget::forget(&others);\n         let (time, evm) = timed(&sequence, &want)?;\n",
                       (HERE / "revm/main.patch").read_text())
 
     def test_it_is_built_like_the_program_for_whole_blocks(self):

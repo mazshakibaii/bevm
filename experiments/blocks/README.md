@@ -11,7 +11,7 @@ How long do BEVM and REVM take for the same whole block? The [earlier timings](.
 - [alloy-evm](https://github.com/alloy-rs/evm) 0.39.0 runs the block. Its `EthBlockExecutor` is maintained next to REVM, and Reth uses it.
 - alloy-consensus and alloy-trie read the block, recover the signers and compute the roots.
 - REVM is 43.0.3, which is tag v120 at the commit that the [parity kit](../../parity/README.md) pins.
-- It is built for speed with full LTO, jemalloc and assembly Keccak, as [Reth's documentation](https://reth.rs/installation/source) describes its releases. One codegen unit, x86-64-v3 and a process-wide table of recent hashes are our choice, because the documentation doesn't state them.
+- It is built with the settings of [a Reth release](../../evidence/benchmarks-fast-revm/report.md#how-reth-builds-its-releases): full LTO, one codegen unit, x86-64-v3, jemalloc, assembly Keccak and a process-wide table of recent hashes.
 - [About 15 lines](revm/src/main.rs) of ours check the header against its parent. Reth has them in a crate that it does not publish.
 
 The state root is part of the comparison, because both sides can compute it in the same way: from every account and slot, with nothing kept from before. Ethereum clients update a stored tree instead, which neither program does. `rootless` therefore times the same block without it.

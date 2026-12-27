@@ -3,7 +3,7 @@ title: Benchmarks
 description: Compare BEVM with REVM on ETH transfers, ERC-20 transfers, swaps and a 256-transaction block.
 ---
 
-BEVM executed the 256-transaction block in **0.74 ms**. REVM, built for speed with full LTO, jemalloc and assembly Keccak, as Reth's documentation describes its releases, took **0.87 ms**. Both matched Geth on all six synthetic workloads. The timer covered in-memory execution and excluded block validation. **On a [whole block](#whole-blocks), with signatures and roots, BEVM is slower than REVM.**
+BEVM executed the 256-transaction block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. Both matched Geth on all six synthetic workloads. The timer covered in-memory execution and excluded block validation. **On a [whole block](#whole-blocks), with signatures and roots, BEVM is slower than REVM.**
 
 ## Scope
 
@@ -151,7 +151,7 @@ Six earlier measurements exist. They used an older engine, compiler or protocol.
 | Fourth transaction test | v0.2.0, built with Blood 0.0.22 | The same four transaction workloads | BEVM faster on all four, from 1.38× to 2.41×. It ran the block 1.70× as fast as REVM, interval 1.69–1.71 |
 | Current transaction test | Newer than v0.2.0, built with Blood 0.0.24 | Six transaction workloads, with a REVM built for speed | The tables above |
 
-The first four transaction tests all used the REVM that wasn't built for speed. The first comparison and the frame timings used a third build, for x86-64-v3 with thin LTO and 16 codegen units.
+The first four transaction tests all used the REVM that wasn't built for speed. The first comparison and the frame timings used a third build, for x86-64-v3 with thin LTO, 16 codegen units and overflow checks on.
 
 The frame timings include frame setup and REVM's bytecode analysis, which may account for some of the difference on tiny frames. Those costs were not isolated.
 
@@ -166,6 +166,7 @@ The first comparison also looked at two things besides speed. The Blood and Rust
 Start in a full clone on a quiet x86-64-v3 Linux machine with the [replay prerequisites](/replay#prerequisites), Rust and Go.
 
 ```bash
+git checkout 73d91dd # The engine of these figures.
 W=$(mktemp -d) d=experiments/fast-revm
 bash $d/geth.sh "$W/geth" && rm -rf "$W/geth/cache"
 bash experiments/workloads/blood/build.sh "$W/bevm"

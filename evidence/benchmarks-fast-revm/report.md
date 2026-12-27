@@ -109,24 +109,24 @@ Each comparison first times its second program against itself. Every 95% interva
 | Check | Result |
 |---|---|
 | Geth v1.17.12 under Osaka rules | All three programs match its receipts, gas, logs, accounts and slots on all six workloads. Every timed batch had to repeat them |
-| Fast REVM's table of hashes | Forgets the sequence before each pass, by [its own test](../../experiments/fast-revm/revm/forget.rs). Since the run, [test_run.py](../../experiments/fast-revm/test_run.py) also checks that the timed program does this before each pass |
+| Fast REVM's table of hashes | Forgets the sequence before each pass, by [its own test](../../experiments/fast-revm/revm/forget.rs). Since the run, [test_run.py](../../experiments/fast-revm/test_run.py) also checks that the patch of the timed program makes this call before each pass |
 | Files during the run | No binary, input or script changed |
 
 Official tests of this engine are in the [Blood 0.0.24 report](../toolchain-0.0.24/report.md) and in CI, not here.
 
-## What we know of Reth's build
+## How Reth builds its releases
 
-The fast REVM is meant to be built like a Reth release. [Reth's documentation](https://reth.rs/installation/source), read on 27 December 2026 with v2.12.1 in its navigation, covers only part of that. The question in RULE.md speaks of "the settings of Reth's published binaries", which goes further than this source. The rule stays as it was before the run.
+After the run we compared the fast REVM with the source of Reth v2.12.1, commit `749867f`, and its release for x86-64 Linux. Every setting that we chose for speed is there:
 
-| Setting of the fast REVM | In that documentation |
+| Setting of the fast REVM | In Reth v2.12.1 |
 |---|---|
-| Full LTO | Yes, in `maxperf`, the default profile for binary releases |
-| jemalloc, assembly Keccak | Yes, on by default |
-| One codegen unit | Not stated |
-| x86-64-v3 | Not stated. We chose what Blood builds for |
-| Table of recent hashes, with 131,072 rows | Not stated |
-| foldhash in the maps | Not stated |
-| No profile-guided optimisation | Not stated. If Reth's releases use it, they could be faster than this build |
+| Full LTO, one codegen unit | Profile `maxperf` in [Cargo.toml](https://github.com/paradigmxyz/reth/blob/v2.12.1/Cargo.toml#L319), which [release.yml](https://github.com/paradigmxyz/reth/blob/v2.12.1/.github/workflows/release.yml#L100) uses |
+| x86-64-v3 | [release.yml](https://github.com/paradigmxyz/reth/blob/v2.12.1/.github/workflows/release.yml#L102), which adds `pclmulqdq`. The fast REVM doesn't |
+| jemalloc, assembly Keccak, process-wide table of recent hashes | On by default in [bin/reth/Cargo.toml](https://github.com/paradigmxyz/reth/blob/v2.12.1/bin/reth/Cargo.toml) |
+| foldhash in maps with the default hasher | `map-foldhash` in [Cargo.toml](https://github.com/paradigmxyz/reth/blob/v2.12.1/Cargo.toml#L458) |
+| No profile-guided optimisation | None in the release workflow, the Makefile or the Dockerfiles |
+
+Two of Reth's default features are not in the fast REVM. `jit` can compile hot contracts, but a node only does so with `--jit`. `gmp` is a library for large numbers. We didn't look at whether Reth uses other versions of REVM's libraries, or check a published file against that workflow.
 
 ## Inputs
 
@@ -136,7 +136,7 @@ The fast REVM is meant to be built like a Reth release. [Reth's documentation](h
 |---|---|
 | Machine | 4 virtual CPUs of an Intel Xeon, pinned to CPU 3, Linux 6.18.44 x86_64. The governor was unavailable |
 | BEVM | Blood 0.0.24 `--release`, x86-64-v3, libLLVM 20.1 |
-| Fast REVM | 43.0.3, x86-64-v3, fat LTO, 1 codegen unit, jemalloc, assembly Keccak, foldhash maps, 131,072 remembered hashes |
+| Fast REVM | 43.0.3, x86-64-v3, fat LTO, 1 codegen unit, jemalloc, assembly Keccak, foldhash in maps with the default hasher, 131,072 remembered hashes |
 | Old REVM | 43.0.3, generic x86-64, thin LTO, system allocator, Rust Keccak, no remembered hashes |
 | Time | 06:56 to 07:17 UTC. The comparisons took 399, 431 and 362 s |
 

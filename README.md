@@ -101,7 +101,7 @@ bash standalone/build.sh ./bevm-signed
 
 ## Benchmarks
 
-BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built for speed with full LTO, jemalloc and assembly Keccak, as Reth's documentation describes its releases, took **0.87 ms**. This BEVM is newer than v0.2.0 and not released yet. Both ran Osaka transactions and matched Geth on gas, logs and every account and slot.
+BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. This BEVM is newer than v0.2.0 and not released yet. Both ran Osaka transactions and matched Geth on gas, logs and every account and slot.
 
 | Workload | REVM, built for speed (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
@@ -125,7 +125,7 @@ Times are medians on one x86-64 cloud VM, with Blood 0.0.24 and REVM 43.0.3. Spe
 <details>
 <summary>Earlier test of standalone frames</summary>
 
-These results are for a previous BEVM engine and have not been repeated. They cover individual frames without contract calls or storage, and include frame setup and REVM bytecode analysis. REVM was a third build here, for x86-64-v3 with thin LTO and 16 codegen units. The first noise check failed and the planned retry passed.
+These results are for a previous BEVM engine and have not been repeated. They cover individual frames without contract calls or storage, and include frame setup and REVM bytecode analysis. REVM was a third build here, for x86-64-v3 with thin LTO, 16 codegen units and overflow checks on. The first noise check failed and the planned retry passed.
 
 | Program | REVM, third build (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
