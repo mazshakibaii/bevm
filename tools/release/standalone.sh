@@ -40,7 +40,8 @@ export BEVM_NATIVE_SOURCES=$S/sources BEVM_VECTORS=$S/vectors
 part build bash standalone/build.sh "$bin"
 [[ -f $bin && -x $bin ]] || die 'The build made no program'
 built=$(sha256sum < "$bin")
-for name in consumer crypto curves direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
+export BEVM_SIGNED=$bin # diff/test.sh compares with it.
+for name in consumer crypto curves diff direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
 pids=()
 engine=$out/bevm-block
 part build-block blood build bevm_block_cli.main --release -o "$engine" & pids+=($!)

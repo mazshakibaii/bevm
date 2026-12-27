@@ -4,6 +4,8 @@
 
 It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as before, and none of them links the native libraries. Use synthetic data.
 
+To see what differs for one transaction between two forks, there is [`bevm diff`](fork-diff.md).
+
 ## Build
 
 You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18` and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18` and `libllvm20`). The build downloads Blood 0.0.24 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
