@@ -463,6 +463,9 @@ test "the right accounts in another order or twice are a wrong form, and other a
         let changed = own.clone()
         changed.insert(at, rd_join([rbt_bytes(rt_bytes(RB_BEACON_ROOTS)[12..].to_vec()), [0xc0], [0xc0], [0xc0], [0xc0], [0xc0]]))?
         assert rbt_beside(rd_join(changed), rd_join(changed))? == "INVALID_BLOCK_ACCESS_LIST"
+        // Two equal copies after it don't make up for it.
+        for item in own { changed.push(item.clone()) }
+        assert rbt_beside(rd_join(changed), rd_join(changed))? == "INVALID_BLOCK_ACCESS_LIST"
     }
 }
 
