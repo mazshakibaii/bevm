@@ -183,6 +183,12 @@ class Driver(unittest.TestCase):
         row = self.go()[1]["times"]["workloads"]["mixed"]["bevm"]
         self.assertEqual((row["slowest"], row["slowestOfTheProgram"], row["slowestPlace"]), (20, 10, 7))
 
+    def test_a_ratio_compares_the_same_rounds_of_both_programs(self):
+        # Each round has its own speed, and BEVM always takes twice as long. Only draws of other rounds could give another ratio.
+        self.block = lambda name, turn, n: (1_000_000 + 100_000 * turn + n) * (2 if name == "bevm" else 1)
+        for key, ratio in self.go()[1]["times"]["workloads"]["mixed"]["ratio"].items():
+            self.assertEqual(ratio, [2, 2, 2], key)
+
     def test_another_input_or_a_changed_script_is_refused(self):
         path = self.temp / "cases/reads.json"
         path.write_text(path.read_text() + " ")
