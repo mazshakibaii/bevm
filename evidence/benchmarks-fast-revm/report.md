@@ -1,8 +1,8 @@
 # Transactions against a REVM built for speed (#136)
 
-27 December 2026 · BEVM after v0.2.0, `core/` tree `4430191144a3` · Blood 0.0.24 · REVM 43.0.3, Rust 1.97.1
+27 December 2026 · BEVM after v0.2.0, commit `73d91dd` · Blood 0.0.24 · REVM 43.0.3, Rust 1.97.1
 
-**Question.** The published timings compare BEVM with a REVM that wasn't built for speed. How much of BEVM's lead is left when REVM is built with the settings of Reth's published binaries?
+**Question.** The published timings compare BEVM with a REVM that wasn't built for speed. How much of BEVM's lead is left when REVM is built for speed?
 
 **Answer.** Less, but BEVM is still faster on all six workloads. **It ran the 256-transaction block 1.17× as fast as the fast REVM, with a 95% interval of 1.16 to 1.17.** Against the REVM of the published figures it was 1.81× in the same session, so REVM's build accounts for about four fifths of that lead. All three comparisons were valid on the first attempt.
 
@@ -20,6 +20,18 @@ This is the comparison to quote. Its primary result is the mixed block.
 | `spread` | 1.05 ms | 0.87 ms | **1.20×** | 1.20–1.21 | 0.832 | 0.828–0.836 |
 
 `crowd` and `spread` are new. They have the 256 steps of the mixed block, but each user comes once instead of 32 users coming back. `spread` also has a pool and two tokens for each four steps instead of one pool for all.
+
+Both engines remember recent hashes. This is how many of a sequence's hashes each finds in its table, counted apart from the timing:
+
+| Workload | Hashes | BEVM | Fast REVM |
+|---|---:|---:|---:|
+| ERC-20 transfer | 3 | 1 | 1 |
+| Token swap | 12 | 6 | 8 |
+| Mixed block | 1,152 | 981 (85%) | 1,055 (92%) |
+| `crowd` | 1,152 | 702 (61%) | 703 (61%) |
+| `spread` | 1,152 | 639 (55%) | 640 (56%) |
+
+An ETH transfer has none. **`crowd` and `spread` lower the hit rate, but they don't show what happens when hits are rare.**
 
 The time ratio is BEVM's time over REVM's, as the rule defines it: the median of 36 paired ratios. The speedup is one over that ratio. Times are medians for one sequence, so dividing them can give a slightly different figure. Raw batches are in [result.json](result.json) and the driver's output is in [timing.log](timing.log).
 
@@ -64,7 +76,7 @@ The last row is worked out from the ratios of two comparisons in this session. I
 ## What the numbers mean
 
 - **Most of the published lead on contracts was a difference in builds.** From 53% to 87% of it goes away. On ETH transfers most of it stays.
-- **BEVM also leads when users don't come back.** BEVM and the fast REVM both remember recent hashes, and the old REVM doesn't. Against the old one, BEVM's lead falls from the block to `crowd` to `spread`. Against the fast one, it is slightly larger on those two than on the block.
+- **BEVM also leads when users don't come back, as far as this was tested.** Even then its table answers 61% and 55% of the hashes. No workload here has rare hits. BEVM and the fast REVM both remember recent hashes, and the old REVM doesn't. Against the old one, BEVM's lead falls from the block to `crowd` to `spread`. Against the fast one, it is slightly larger on those two than on the block.
 - **The swap is close.** A lead of 6% is small enough for another machine or a new build of either program to change it.
 - What each setting of the fast build adds was not measured. Neither was the reason for what is left of the lead.
 
@@ -97,10 +109,24 @@ Each comparison first times its second program against itself. Every 95% interva
 | Check | Result |
 |---|---|
 | Geth v1.17.12 under Osaka rules | All three programs match its receipts, gas, logs, accounts and slots on all six workloads. Every timed batch had to repeat them |
-| Fast REVM's table of hashes | Forgets the sequence before each pass, by [its own test](../../experiments/fast-revm/revm/forget.rs) |
+| Fast REVM's table of hashes | Forgets the sequence before each pass, by [its own test](../../experiments/fast-revm/revm/forget.rs). Since the run, [test_run.py](../../experiments/fast-revm/test_run.py) also checks that the timed program does this before each pass |
 | Files during the run | No binary, input or script changed |
 
 Official tests of this engine are in the [Blood 0.0.24 report](../toolchain-0.0.24/report.md) and in CI, not here.
+
+## What we know of Reth's build
+
+The fast REVM is meant to be built like a Reth release. [Reth's documentation](https://reth.rs/installation/source), read on 27 December 2026 with v2.12.1 in its navigation, covers only part of that. The question in RULE.md speaks of "the settings of Reth's published binaries", which goes further than this source. The rule stays as it was before the run.
+
+| Setting of the fast REVM | In that documentation |
+|---|---|
+| Full LTO | Yes, in `maxperf`, the default profile for binary releases |
+| jemalloc, assembly Keccak | Yes, on by default |
+| One codegen unit | Not stated |
+| x86-64-v3 | Not stated. We chose what Blood builds for |
+| Table of recent hashes, with 131,072 rows | Not stated |
+| foldhash in the maps | Not stated |
+| No profile-guided optimisation | Not stated. If Reth's releases use it, they could be faster than this build |
 
 ## Inputs
 
@@ -126,6 +152,8 @@ Official tests of this engine are in the [Blood 0.0.24 report](../toolchain-0.0.
 
 ## Reproduce
 
-Check out this engine and follow the [commands of the experiment](../../experiments/fast-revm/README.md#run). `git rev-parse HEAD:core` must print `4430191144a3f56c39de32900155e8d14ecd0b6d`. A second build of BEVM, made after the run, had the same SHA-256.
+Check out commit `73d91dd` and follow the [commands of the experiment](../../experiments/fast-revm/README.md#run). There, `git rev-parse HEAD:core` prints `4430191144a3f56c39de32900155e8d14ecd0b6d`. Later commits have another tree, because tests in `core/` changed. All three programs were built again after the run and had the same SHA-256.
+
+BEVM's hash hits come from a copy of that commit with two counters in `known_hash` of `core/bevm/hashes.blood`, one for each call and one for each answer from the table. REVM's come from the test in `forget.rs`.
 
 **Next decision.** Whether the speed work now aims at token swaps, where the lead is smallest, or at signatures, which decide whole blocks. The owners also choose whether later reports keep timing the old REVM build.
