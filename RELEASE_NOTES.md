@@ -62,7 +62,7 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 
-The [standalone program](docs/standalone.md) passes the same state tests. The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`. In the other three block tests BEVM refuses the block as it must, but under another name than the test expects.
+The [standalone program](docs/standalone.md) passes the same state tests. The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
 
 The [verification report](evidence/release-readiness/report.md) records the tested revisions and [binary hashes](evidence/release-readiness/engine.sha256). See the [fixture breakdown](https://bevm.aorta.network/verification) or [run the suite](docs/evm-replay.md).
 

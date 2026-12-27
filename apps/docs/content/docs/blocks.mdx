@@ -83,7 +83,7 @@ An Amsterdam block has only the hash of its access list. The list itself comes s
 |---|---|
 | `INVALID_BLOCK_ACCESS_LIST` | The block has another list. This is also the name if you pass none |
 | `INVALID_BAL_HASH` | The list that you passed doesn't have the hash in the header |
-| `INCORRECT_BLOCK_FORMAT` | The list has the hash in the header, but it isn't a list of accounts, or the right accounts are in the wrong order or there twice |
+| `INCORRECT_BLOCK_FORMAT` | The list has the hash in the header, but it isn't a list of items that each start with an address, or the right accounts are in the wrong order or there twice. BEVM doesn't check the other fields of an account for this name |
 
 A valid block is accepted even with a wrong list beside it. If you want to use the list for something else, compare its Keccak-256 with `block_access_list_hash` first.
 

@@ -42,9 +42,9 @@ The engine is a program. It reads one JSON object on each line of standard input
 | `id` | Names the test in the reply. It is a hash, because the test's own name often says what is wrong |
 | `genesis` | The RLP of the genesis header, the parent of the first block. Its hash is the first of the recent block hashes |
 | `pre` | Every account before the first block |
-| `blocks` | The blocks in order. Some are invalid, and nothing in the input says which |
+| `blocks` | The blocks in order. Some are invalid, and nothing in the input says which, apart from the four without a list below |
 | `rlp` | The whole block as it came: header, transactions, uncles and, from Shanghai, withdrawals. It may not decode |
-| `accessList` | The RLP of the access list that came beside an Amsterdam block, right or wrong. `null` if there was none. The block has only its hash |
+| `accessList` | The RLP of the access list that came beside an Amsterdam block, right or wrong. The block has only its hash. `null` if the fixture gives none. Under Amsterdam's rules that holds for four blocks, and all four are invalid, so an engine must not read anything into it |
 | `fork` | The rules at the block's time: `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka` or `Amsterdam`. The networks BPO1 and BPO2 have Osaka's rules |
 | `blob` | The blob parameters at the block's time, as numbers. `fraction` is `baseFeeUpdateFraction`. `null` before Cancun |
 
