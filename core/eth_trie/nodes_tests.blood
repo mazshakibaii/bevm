@@ -319,6 +319,20 @@ test "a node that was supplied stays when a place of it is gone" {
     for entry in now.entries() { assert n.get(at, nd_hash(entry.0))? == .Some(entry.1.clone()) }
 }
 
+test "a node that was supplied stays when an equal one is added and dropped again" {
+    let seed: u64 = 9
+    let now = nd_some(mut seed)
+    let (whole, at) = nd_made(now)?
+    let n = Nodes.of([node.rlp.clone() for node in whole.kept.values_view()])
+    let edit = NodeEdit.new()
+    assert n.update(EMPTY_ROOT, nd_entries(now), mut edit)? == at
+    n.apply(move edit)
+    let edit = NodeEdit.new()
+    n.clear(at, mut edit)
+    n.apply(move edit)
+    for entry in now.entries() { assert n.get(at, nd_hash(entry.0))? == .Some(entry.1.clone()) }
+}
+
 // What an update adds or drops is what it visits, but for one node that can be left alone.
 test "an update visits only the nodes above its changes" {
     for size in [100u64, 800] {
