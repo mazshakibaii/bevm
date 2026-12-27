@@ -119,4 +119,4 @@ It exits 1 because of the three failures.
 
 ## Next decision
 
-Whether `run_block` should take the access list that comes beside an Amsterdam block. That would give the three their names. Until then they stay as known failures.
+The owner accepted the three as known failures on 27 December 2026. Open is how `run_block` could take the access list that comes beside an Amsterdam block, which would give the three their names. That is #129.
