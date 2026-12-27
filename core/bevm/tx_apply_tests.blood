@@ -35,3 +35,128 @@ test "an unsupported opcode after a write and a log changes nothing" {
     let code: Vec<u8> = [0x60, 1, 0x5f, 0x55, 0x5f, 0x5f, 0xa0, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x60, 1, 0x5a, 0xf1]
     assert txp_refusal(txt_tx(TXT_TARGET, 80000, 5), code) == "opcode 0xf1"
 }
+
+/// `reason` of the `TxUnsupported` that every function gives, after checking that none of them changed anything. "accepted" or the
+/// name of a `TxInvalid` if one doesn't. The last two get an empty state and no source, so they must stop before they ask for anything.
+priv fn txp_unsupported(tx: Tx, fork: Fork) -> str {
+    let first = ""
+    for way in 0u8..5 {
+        // LOG0, so that running it would show.
+        let s = if way < 3 { txt_state(100000000, [0x5f, 0x5f, 0xa0]) } else { State.new(false) }
+        let known = s.accounts.len()
+        let env = txt_env(TXT_BENEFICIARY)
+        env.fork = fork
+        let native = Native.off()
+        let o = ob_new()
+        let reason = try {
+            provide { NativeBackend.Absent, StateSource.Absent } {
+                let _ = match way {
+                    0 => tx_apply(tx, mut env, mut s)?
+                    1 => tx_apply_with(tx, mut env, mut native, mut s)?
+                    2 => tx_apply_direct(tx, mut env, mut native, mut s)?
+                    3 => tx_apply_on_demand(tx, mut env, mut native, mut s)?
+                    _ => tx_apply_observed(tx, mut env, mut native, mut s, mut o)?
+                }
+            }
+            return "accepted"
+        } catch {
+            TxInvalid { name } => return name
+            TxUnsupported { reason } => reason
+        }
+        assert s.accounts.len() == known && s.storage.len() == 0 && s.journal.len() == 0
+        assert way >= 3 || txt_has(s, TXT_SENDER, 4, Word.of(100000000)) && txt_has(s, TXT_TARGET, 1, Word.of(0))
+        assert s.logs.len() == 0 && s.warm_accounts.len() == 0 && o.lines.is_empty() && o.steps.is_empty()
+        assert env.origin == Word.of(0xdead) && env.gas_price == Word.of(0xbeef) && env.blob_hashes.is_empty()
+        if way == 0 { first = reason.clone() }
+        assert reason == first
+    }
+    first
+}
+
+priv fn txp_forks() -> Vec<Fork> {
+    let out: Vec<Fork> = [.Prague, .Osaka, .Amsterdam]
+    for fork in OLD_FORKS { out.push(fork) }
+    out
+}
+
+/// A transaction of this type that has every field its type needs, and enough gas for one field more.
+priv fn txp_type(kind: u8) -> Tx {
+    let tx = txt_tx(TXT_TARGET, 1000000, 0)
+    tx.kind = kind
+    if kind == 3 {
+        tx.max_blob_fee = Word.of(1)
+        tx.blob_hashes = [txv_hash(1)]
+    }
+    if kind == 4 { tx.authorizations = [dl_auth(1, DL_CODE, 0, dl_known())] }
+    tx
+}
+
+test "only type 4 may have authorizations (EIP-7702)" {
+    for fork in txp_forks() {
+        for kind in 0u8..=3 {
+            let tx = txp_type(kind)
+            tx.authorizations = [dl_auth(1, DL_CODE, 0, dl_known())]
+            assert txp_unsupported(tx, fork) == "authorizations on transaction type $kind"
+            // Also one that names no signer, which would only cost gas.
+            tx.authorizations = [dl_auth(1, DL_CODE, 0, .None)]
+            assert txp_unsupported(tx, fork) == "authorizations on transaction type $kind"
+        }
+    }
+}
+
+test "a legacy transaction may not have an access list (EIP-2930)" {
+    for fork in txp_forks() {
+        let tx = txp_type(0)
+        tx.access_list = [TxAccess { address: Word.of(0xd4), slots: [Word.of(1)] }]
+        assert txp_unsupported(tx, fork) == "access list on transaction type 0"
+        tx.access_list = [TxAccess { address: Word.of(0xd4), slots: [] }]
+        assert txp_unsupported(tx, fork) == "access list on transaction type 0"
+    }
+}
+
+test "only type 3 may have blob hashes or a blob fee (EIP-4844)" {
+    for fork in txp_forks() {
+        for kind in [0u8, 1, 2, 4] {
+            let tx = txp_type(kind)
+            tx.blob_hashes = [txv_hash(1)]
+            assert txp_unsupported(tx, fork) == "blob hashes on transaction type $kind"
+            // The fee alone changes nothing, but no such transaction exists either. Each limb counts.
+            for fee in [Word.of(1), Word { a: 1, b: 0, c: 0, d: 0 }] {
+                let priced = txp_type(kind)
+                priced.max_blob_fee = fee
+                assert txp_unsupported(priced, fork) == "blob fee on transaction type $kind"
+            }
+        }
+    }
+}
+
+test "a creation may not have fields of another type" {
+    for fork in txp_forks() {
+        let tx = txp_type(2)
+        tx.to = .None
+        // PUSH0, BLOBHASH, PUSH0, SSTORE.
+        tx.data = [0x5f, 0x49, 0x5f, 0x55]
+        tx.blob_hashes = [txv_hash(1)]
+        assert txp_unsupported(tx, fork) == "blob hashes on transaction type 2"
+    }
+}
+
+/// Types 0 and 1 have one price, `max_fee`. A caller who leaves the priority fee at zero, or sets both, gets the same result.
+test "every type runs with its own fields" {
+    for fork in [Fork.Prague, .Osaka, .Amsterdam] {
+        for kind in 0u8..=4 {
+            let tx = txp_type(kind)
+            if kind != 0 { tx.access_list = [TxAccess { address: Word.of(0xd4), slots: [Word.of(1)] }] }
+            let env = txt_env(TXT_BENEFICIARY)
+            env.fork = fork
+            assert txv_verdict(tx, env, txt_state(100000000, [])) == "ok"
+            if kind < 2 {
+                for fee in [0u64, 10, 11] {
+                    tx.priority_fee = Word.of(fee)
+                    let plan = tx_validate(tx, env, txt_state(100000000, []))?
+                    assert plan.gas_price == Word.of(10) && plan.tip == Word.of(3)
+                }
+            }
+        }
+    }
+}
