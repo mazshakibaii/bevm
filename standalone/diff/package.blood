@@ -1,0 +1,11 @@
+/// The program that runs one transaction under two forks and shows what differs. See docs/fork-diff.md.
+Package {
+    name: "bevm_diff"
+    version: "0.0.1"
+    entry: "bevm_diff.cli.main"
+    deps: [
+        Dep { name: "bevm" }
+        Dep { name: "bevm_native", allow_ffi: true }
+    ]
+    caps: [.Env, .Fs, .Stdio]
+}

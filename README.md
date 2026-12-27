@@ -92,7 +92,7 @@ For all 18 precompiles and signer recovery, there is the optional [`bevm_native`
 
 ### Run signed transactions
 
-The optional [standalone program](docs/standalone.md) executes signed transaction bytes in one process, with sender recovery and all precompiles of each fork. It needs no Python or Rust.
+The optional [standalone program](docs/standalone.md) executes signed transaction bytes in one process, with sender recovery and all precompiles of each fork. It needs no Python or Rust. [`bevm diff`](docs/fork-diff.md) shows what a new fork changes for one transaction.
 
 ```bash
 bash standalone/build.sh ./bevm-signed

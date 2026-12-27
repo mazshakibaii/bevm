@@ -35,6 +35,7 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 | `standalone/` | The optional [standalone program](docs/standalone.md) and its tests |
 | `standalone/bevm_native` | The installable [package](docs/adr/0007-native-backend-package.md) of linked precompiles and signer recovery. `native/libbevm_native.a` is a prebuilt binary for x86-64 Linux. Whoever changes `native/`, or a library in it, must [rebuild it](standalone/bevm_native/README.md#the-archive) in the same commit. The release check stops if it does not match its sources |
 | `standalone/block` | The program that runs the official [block tests](adapters/block/README.md) in `standalone.sh`. Build it with `blood build bevm_block_cli.main --release -o engine` |
+| `standalone/diff` | [`bevm diff`](docs/fork-diff.md), which runs one transaction under two forks and shows what differs. `standalone.sh` runs its `test.sh` |
 | `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring, [generated transactions](adapters/fuzz/README.md) |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |

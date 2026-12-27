@@ -1,0 +1,60 @@
+namespace bevm_diff.cli
+
+priv fn refusal(args: [str]) -> str {
+    try {
+        let _ = command_of(args)?
+        "accepted"
+    } catch { BadUse { why } => why }
+}
+
+test "the options may come in any order" {
+    for args in [
+        ["diff", "a.json", "--from", "osaka", "--to", "amsterdam", "--json", "--skip", "nonce", "--skip", "balance", "--blob-fraction", "8346193"]
+        ["diff", "--skip", "balance", "--json", "--to", "amsterdam", "--blob-fraction", "8346193", "--skip", "nonce", "--from", "osaka", "a.json"]
+    ] {
+        let c = command_of(args)?
+        assert c.file == "a.json" && c.options.json && c.options.blob_fraction == .Some(8346193)
+        assert bevm_diff.FORKS[c.options.from].0 == "osaka" && bevm_diff.FORKS[c.options.to].0 == "amsterdam"
+        assert skipped(c.options.skip) == ["nonce", "balance"]
+    }
+}
+
+test "every check is on without --skip, and each name turns one off" {
+    assert skipped(command_of(["diff", "a", "--from", "paris", "--to", "osaka"])?.options.skip).is_empty()
+    for name in ["nonce", "balance", "base-fee", "block-gas-limit", "sender-code"] {
+        assert skipped(command_of(["diff", "a", "--from", "paris", "--to", "osaka", "--skip", name.clone()])?.options.skip) == [name.clone()]
+    }
+}
+
+test "any other arguments are refused" {
+    assert refusal([]) == USAGE
+    assert refusal(["run", "a"]) == USAGE
+    assert refusal(["diff", "--from", "paris", "--to", "osaka"]) == USAGE
+    assert refusal(["diff", "a", "--to", "osaka"]).starts_with("--from is missing")
+    assert refusal(["diff", "a", "--from", "osaka"]).starts_with("--to is missing")
+    assert refusal(["diff", "a", "--from"]).starts_with("--from needs a value")
+    assert refusal(["diff", "a", "b"]).starts_with("one file at a time, not also b")
+    assert refusal(["diff", "a", "--fast"]).starts_with("unknown option --fast")
+    assert refusal(["diff", "a", "--from", "osaka", "--to", "osaka"]) == "--from and --to are the same fork"
+    assert refusal(["diff", "a", "--from", "Osaka"]).starts_with("unknown fork Osaka. The forks are frontier, homestead,")
+    assert refusal(["diff", "a", "--skip", "gas"]).starts_with("--skip takes nonce,")
+    for text in ["", "0", "-1", "0x1", "4294967296"] { assert refusal(["diff", "a", "--blob-fraction", text.clone()]).starts_with("--blob-fraction takes") }
+}
+
+test "a value over 256 bytes is cut to its start, its size and the Keccak hash of its bytes" {
+    // The hashes are from eth-hash, in Python: 300 bytes of 0x5b, and 257 of 0x11.
+    let whole = "0x${"5b".repeat(256)}"
+    assert short(whole) == whole
+    assert short("0x${"5b".repeat(300)}") == "0x${"5b".repeat(32)}... (300 bytes, keccak256 0x4a3754a7c2e5aa7429355456c2f3667d397f2941ed4fc05ec33ed1c2dccfee2b)"
+    // Of a log only the data is cut.
+    let log = "from 0x01 topics [0x02] data 0x"
+    assert short("$log${"11".repeat(257)}") == "$log${"11".repeat(32)}... (257 bytes, keccak256 0x4b77e7be50b85b0a2712591bee0f1a45cb6b0303cb5f37ab325a1a85e1874e2d)"
+    for text in ["none", "success", "123", "invalid: NONCE_IS_MAX", log.clone()] { assert short(text) == text }
+}
+
+test "every verdict has its own word and exit status" {
+    assert word_of(.Same) == "same" && code_of(.Same) == 0
+    assert word_of(.Different) == "different" && code_of(.Different) == 1
+    assert word_of(.Unsupported) == "unsupported" && code_of(.Unsupported) == 3
+    assert word_of(.Broken) == "error" && code_of(.Broken) == 4
+}
