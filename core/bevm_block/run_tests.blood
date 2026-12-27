@@ -572,15 +572,15 @@ test "a block on demand waits for the caller's root, and a wrong one takes it ba
         let pending = rbt_start(c, mut s)?
         // The caller computes the root of this.
         let ran = rbt_within(s, after, false)
-        let wrong = try {
-            let _ = pending.accept(bevm.Word.of(1), mut s)?
-            "valid"
-        } catch { BlockInvalid { name } => name }
-        assert ran && wrong == "INVALID_STATE_ROOT" && rbt_within(s, before, true)
+        pending.discard(mut s)
+        assert ran && rbt_within(s, before, true)
 
-        let dropped = rbt_start(c, mut s)?
-        dropped.discard(mut s)
-        assert rbt_within(s, before, true)
+        // Each differs from the right one in one part.
+        let root = c.header.state_root
+        for wrong in [
+            bevm.Word { a: root.a ^ 1, ..root }, bevm.Word { b: root.b ^ 1, ..root }, bevm.Word { c: root.c ^ 1, ..root }
+            bevm.Word { d: root.d ^ 1, ..root }
+        ] { assert rbt_settle(c, wrong, mut s) == "INVALID_STATE_ROOT" && rbt_within(s, before, true) }
 
         let done = (rbt_start(c, mut s)?).accept(c.header.state_root, mut s)?
         assert done.requests == rbt_requests(fork) && done.receipts.len() == 2 && done.block.hash == header_hash(rbt_encode(c.header))
@@ -629,6 +629,20 @@ test "a wrong root brings back an account that the block deleted" {
     }
     assert rbt_settle(c, c.header.state_root, mut s) == "valid"
     assert s.is_wiped(gone) && rbt_within(s, after, false)
+}
+
+test "a pending block can't be accepted on a state without one" {
+    let c = rbt_block(.Osaka)?
+    let (s, other) = (bevm.State.new(false), bevm.State.new(false))
+    let pending = rbt_start(c, mut s)?
+    let said = try {
+        let _ = pending.accept(c.header.state_root, mut other)?
+        "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+    assert said == "no block is pending on this state" && other.accounts.len() == 0
 }
 
 test "a state with a pending block takes no other block" {

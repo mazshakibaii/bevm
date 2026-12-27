@@ -122,7 +122,7 @@ The state doesn't list the old slots of an account that the block deleted. Remov
 
 You can't forget it. Blood doesn't compile a program that drops a pending block, not even one where a `?` between the two calls can leave the function. If computing the root can fail, catch that and call `discard` first.
 
-- **Give both calls the state that the block ran on.** BEVM doesn't detect another one.
+- **Give both calls the state that the block ran on.** `accept` refuses a state on which no block is pending, with `BlockUnsupported`. BEVM detects no other mix-up.
 - **Change nothing in the state while the block is pending.** Reading is fine.
 - **One block at a time.** Until you accept or discard it, another block on that state is `BlockUnsupported` with "another block is pending".
 
