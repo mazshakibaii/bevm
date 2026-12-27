@@ -16,11 +16,20 @@ All others are secondary. Everything is published whatever it shows.
 ## Memory
 
 - **Peak** is the largest resident memory of the process, as Linux reports it when the process ends (`ru_maxrss`).
-- **Two modes.** `load` reads the input, builds the state and stops. `once` does the same and then runs the block once on that state, without a copy. The input is JSON in memory, which is 200 MB for `reads`, so a report always shows both.
-- **Runs:** 7 of each program, mode and workload, in turns, each a new process. The report gives the median, the smallest and the largest.
-- **Control:** Linux starts a child's peak at that of the process that started it. So a small process of its own starts each program, and `/bin/true` started the same way must stay under 16 MB. Otherwise the memory figures are `invalid`.
-- **The old figures:** 1,171 MB and 671 MB came from the block test program on commits `e7f5417` and `59df70e`, built with Blood 0.0.22, one run each. The same two programs run `reads` 7 times. An old figure counts as repeated if the new median is within 5% of it.
+- **Two modes.** `load` reads the input, builds the state and stops. `once` does the same and then runs the block once on that state, without a copy. Both make Linux forget the peak just before that point, which is that of reading JSON. So `load` is what the process holds before a block, and `once` minus `load` is what the block adds. The JSON itself stays in memory in both, which is 197 MB for `reads`.
+- **Runs:** 7 of each program, mode and workload, in turns, each a new process. Four are started by a short name such as `./bevm-blocks` and three by one of over 64 letters, because a program copies its name and that can move everything after it in memory. The report gives the median, the smallest and the largest.
+- **Control:** Linux starts a program's peak at that of the process that started it. So [a small C program](starter.c) starts each one, and `/bin/true` started the same way must stay under 2 MB. Otherwise the memory figures are `invalid`.
+- **The old figures:** 1,171 MB and 671 MB came from the block test program on commits `e7f5417` and `59df70e`, built with Blood 0.0.22, one run each. They include reading the JSON. The same two programs run `reads` 7 times, and also `refused`: the same block with a header that says that no gas was used, as in the old measurement. An old figure counts as repeated if it lies between the smallest and the largest peak for `refused`, give or take 1%.
 - Other work on the machine doesn't change a peak, so this part needs no quiet machine.
+
+**Changed after a first run of the memory part and before any timing,** because that run showed flaws in the measurement. The report has its figures too.
+
+| First | Now | Why |
+|---|---|---|
+| The peak included reading the JSON | It starts after that | The peak of `load` was that of reading, so nobody could tell what the block adds |
+| A small Python process started each program, under 16 MB | A C program, under 2 MB | Its own 6.2 MB hid the memory of `mixed` |
+| Every run had the same name | Short and long names | One old program takes 671 MB by a short name and 734 MB by a long one |
+| The old programs ran only `reads`, and a figure within 5% counted | Also `refused`, and the range counts | The old block was refused for its gas, before its roots |
 
 ## Times
 
@@ -43,7 +52,7 @@ All others are secondary. Everything is published whatever it shows.
 
 **Pauses of the machine** are told apart from the program's in two ways:
 
-1. **Fixed work.** Between two blocks both programs already hash and write 16 MiB, four times over, so that each block starts with cold caches. Each quarter is always the same amount of work and lasts about as long as the longest block. So its spread is that of the machine. The report puts its 99th percentile over its median beside that of the blocks. The first round of each process is left out, because its memory is new.
+1. **Fixed work.** Between two blocks both programs already hash and write 16 MiB, four times over, so that each block starts with cold caches. Each quarter is always the same amount of work: 131,072 hashes and 16 MiB. It was chosen to last about as long as a block of `large`, and a longer piece meets more pauses, not fewer. So its spread is that of the machine. The report puts its 99th percentile over its median beside that of the blocks. The first round of each process is left out, because its memory is new.
 2. **Position.** The n-th block of a process does the same work in all 10 processes. A pause of the program, such as a table that grows, comes back at the same n. A pause of the machine doesn't. So the median over the 10 processes for each n is the program without the machine. Of the 20 blocks above the 99th percentile, those whose n has a median above the 95th percentile of all blocks count as the program's, and the rest as chance or the machine.
 
 No sample is dropped for either reason.

@@ -28,7 +28,9 @@ OSAKA = blocks.WORKLOADS
 READS = "reads"
 SIDES = {"A": "bevm", "B": "revm"}
 OLD = {"before": 1171, "after": 671}
-MEMORY_RUNS, FLOOR_KB = 7, 16_000
+# The two blocks for the old programs, and the start of the right answer to each.
+OLD_REPLIES = {"old": '[{"status":"accepted"}]', "refused": '[{"status":"invalid","name":"INVALID_GAS_USED"}]'}
+MEMORY_RUNS, FLOOR_KB = 7, 2_000
 PROCESSES, ROUNDS, QUARTERS = 10, 200, 4
 LIMIT = 1200
 BANDS = {"median": 0.05, "p99": 0.10}
@@ -36,23 +38,15 @@ FIXED_BAND, OTHERS = 1.05, 0.10
 RESAMPLES, SEED = 5000, 20261223
 MEANING = ("Four synthetic blocks, one at a time, by two programs on one VM and one CPU. A ratio over 1 means BEVM (A) took longer than REVM (B). "
            "No real traffic, disk or long-lived process. Not an adoption result.")
-# Linux starts the peak of a child at that of the process that starts it, which here may have read 400 MB. So this small one stands between.
-# The alarm outlives the exec, so it ends the program itself.
-STARTER = """import os, signal, sys
-pid = os.fork()
-if not pid:
-    signal.alarm(int(sys.argv[1]))
-    os.execv(sys.argv[2], sys.argv[2:])
-_, status, used = os.wait4(pid, 0)
-os.write(2, b"\\n%d %d" % (used.ru_maxrss, used.ru_nivcsw))
-sys.exit(status != 0)"""
 
 
-def process(exe, args, path, limit=LIMIT):
-    """One run with the file as its input. Returns the first MB of its output, its peak in kB, its forced switches and the time around it."""
+def process(starter, exe, args, path, long=False, limit=LIMIT):
+    """One run with the file as its input. Returns the first MB of its output, its peak in kB, its forced switches and the time around it.
+    `long` gives the program a name of over 64 letters, which can move everything that it puts in memory."""
     with open(path, "rb") as source, tempfile.TemporaryFile() as out:
         start = time.monotonic_ns()
-        r = subprocess.run([sys.executable, "-I", "-S", "-c", STARTER, str(limit), str(exe), *args], stdin=source, stdout=out, stderr=subprocess.PIPE)
+        r = subprocess.run([str(starter), str(limit), "./" * (32 if long else 1) + exe.name, *args], cwd=exe.parent, stdin=source, stdout=out,
+                           stderr=subprocess.PIPE)
         wall = time.monotonic_ns() - start
         said, _, used = r.stderr.rpartition(b"\n")
         check(r.returncode == 0, f"{exe} {' '.join(args)}: failed. {said[-400:].decode(errors='replace')}")
@@ -62,7 +56,7 @@ def process(exe, args, path, limit=LIMIT):
 
 def pinned(folder):
     listed = [line.split("  ") for line in (HERE / "geth/SHA256SUMS").read_text().splitlines()]
-    check({n for _, n in listed} == {f"{READS}{end}" for end in (".json", ".geth.json", ".old.json")}, "SHA256SUMS lists other files")
+    check({n for _, n in listed} == {f"{READS}{end}" for end in (".json", ".geth.json", ".old.json", ".refused.json")}, "SHA256SUMS lists other files")
     for want, name in listed:
         check(digest(folder / name) == want, f"{name} is not the pinned input")
 
@@ -82,10 +76,11 @@ def preflight(exes, folder):
     for w, fact in facts.items():  # One block in each mode, so that a broken program stops here. Its time is thrown away.
         for name in runners(w):
             for mode in ("load", "once"):
-                peak_of(exes[name], mode, folder, w, fact)
-            timed(exes[name], folder, w, fact, 1)
+                peak_of(exes, name, mode, folder, w, fact)
+            timed(exes, name, folder, w, fact, 1)
     for name in OLD:
-        peak_of(exes[name], "old", folder, READS, facts[READS])
+        for mode in OLD_REPLIES:
+            peak_of(exes, name, mode, folder, READS, facts[READS])
     return facts, reply[0]["why"]
 
 
@@ -93,46 +88,47 @@ def runners(workload):
     return ("bevm",) if workload == READS else tuple(SIDES.values())
 
 
-def peak_of(exe, mode, folder, workload, fact):
+def peak_of(exes, name, mode, folder, workload, fact, long=False):
     """The peak of one new process in kB."""
-    if mode == "old":
-        out, peak, _, _ = process(exe, [], folder / f"{workload}.old.json")
-        check(out.startswith(f'{{"id":"{workload}","blocks":[{{"status":"accepted"}}],"head":"{fact["hash"]}",'.encode()), f"{exe}: another result")
+    if mode in OLD_REPLIES:
+        out, peak, _, _ = process(exes["starter"], exes[name], [], folder / f"{workload}.{mode}.json", long)
+        want = f'{{"id":"{workload}","blocks":{OLD_REPLIES[mode]},' + (f'"head":"{fact["hash"]}",' if mode == "old" else "")
+        check(out.startswith(want.encode()), f"{name} {mode}: another result")
     else:
-        out, peak, _, _ = process(exe, [mode], folder / f"{workload}.json")
-        check(parse(out) == ({} if mode == "load" else fact), f"{exe} {workload} {mode}: another result")
+        out, peak, _, _ = process(exes["starter"], exes[name], [mode], folder / f"{workload}.json", long)
+        check(parse(out) == ({} if mode == "load" else fact), f"{name} {workload} {mode}: another result")
     return peak
 
 
 def memory(exes, folder, facts, found, save):
-    plan = [(name, mode, w) for w in facts for name in runners(w) for mode in ("load", "once")] + [(name, "old", READS) for name in OLD]
+    plan = [(name, mode, w) for w in facts for name in runners(w) for mode in ("load", "once")] + [(name, mode, READS) for name in OLD for mode in OLD_REPLIES]
     found.update({"starterKb": [], "rows": [{"program": n, "mode": m, "workload": w, "peakKb": []} for n, m, w in plan]})
-    for _ in range(MEMORY_RUNS):
-        found["starterKb"].append(process("/bin/true", [], os.devnull)[1])
+    for i in range(MEMORY_RUNS):
+        found["starterKb"].append(process(exes["starter"], Path("/bin/true"), [], os.devnull)[1])
         check(found["starterKb"][-1] < FLOOR_KB, f"The starter alone shows {found['starterKb'][-1]} kB, so no peak can be trusted")
         for row in found["rows"]:
-            row["peakKb"].append(peak_of(exes[row["program"]], row["mode"], folder, row["workload"], facts[row["workload"]]))
+            row["peakKb"].append(peak_of(exes, row["program"], row["mode"], folder, row["workload"], facts[row["workload"]], long=i % 2 == 1))
         save()
     for row in found["rows"]:
         kb = row["peakKb"]
         row["medianMb"], row["minMb"], row["maxMb"] = (round(x / 1024, 1) for x in (statistics.median(kb), min(kb), max(kb)))
         text = f"{row['workload']} {row['program']} {row['mode']}: {row['medianMb']} MB, {row['minMb']} to {row['maxMb']}"
-        if row["mode"] == "old":
-            row["repeated"] = abs(row["medianMb"] / OLD[row["program"]] - 1) <= 0.05
+        if row["mode"] == "refused":
+            row["repeated"] = row["minMb"] * 0.99 <= OLD[row["program"]] <= row["maxMb"] * 1.01
             text += f", old figure {OLD[row['program']]} {'repeated' if row['repeated'] else 'not repeated'}"
         say("memory", text)
     save()
 
 
-def timed(exe, folder, workload, fact, rounds):
+def timed(exes, name, folder, workload, fact, rounds):
     """The time of each of `rounds` blocks and of the fixed work before it, in one new process."""
-    out, _, switches, wall = process(exe, ["whole", str(rounds)], folder / f"{workload}.json")
+    out, _, switches, wall = process(exes["starter"], exes[name], ["whole", str(rounds)], folder / f"{workload}.json")
     t = parse(out)
     check(set(t) == {"gasUsed", "hash", "blockNs", "fixedNs"}, f"Bad timing line {sorted(t)}")
-    check({k: t[k] for k in fact} == fact, f"{exe} {workload}: another block ran")
-    for name, count in (("blockNs", rounds), ("fixedNs", rounds * QUARTERS)):
-        check(len(t[name]) == count and all(type(x) is int and x > 0 for x in t[name]), f"{exe} {workload}: {name} needs {count} times")
-    check(sum(t["blockNs"]) + sum(t["fixedNs"]) <= wall, f"{exe} {workload}: the times do not fit in that of the process")
+    check({k: t[k] for k in fact} == fact, f"{name} {workload}: another block ran")
+    for part, count in (("blockNs", rounds), ("fixedNs", rounds * QUARTERS)):
+        check(len(t[part]) == count and all(type(x) is int and x > 0 for x in t[part]), f"{name} {workload}: {part} needs {count} times")
+    check(sum(t["blockNs"]) + sum(t["fixedNs"]) <= wall, f"{name} {workload}: the times do not fit in that of the process")
     return {"blockNs": t["blockNs"], "fixedNs": t["fixedNs"], "forcedSwitches": switches}
 
 
@@ -173,7 +169,7 @@ def times(exes, folder, facts, found, save, core):
     for i in range(PROCESSES):
         for w, fact in facts.items():
             for name in runners(w)[::-1 if i % 2 else 1]:
-                raw[w][name].append(timed(exes[name], folder, w, fact, ROUNDS))
+                raw[w][name].append(timed(exes, name, folder, w, fact, ROUNDS))
         save()
         minutes = (time.monotonic() - start) / 60
         say("times", f"round {i + 1} of {PROCESSES}, about {minutes / (i + 1) * (PROCESSES - i - 1):.0f} minutes left")
@@ -206,8 +202,8 @@ def times(exes, folder, facts, found, save, core):
 
 
 def measure(exes, folder, out, core):
-    files = {**exes, **{f"{p.parent.name}/{p.name}": p for p in (HERE / "run.py", HERE / "RULE.md", HERE / "samples.patch", Path(blocks.__file__), blocks.SHARED)},
-             **{p.name: p for p in (*(folder / f"{w}.json" for w in (*OSAKA, READS)), folder / f"{READS}.old.json")}}
+    files = {**exes, **{f"{p.parent.name}/{p.name}": p for p in (HERE / "run.py", HERE / "RULE.md", HERE / "samples.patch", HERE / "starter.c", Path(blocks.__file__), blocks.SHARED)},
+             **{p.name: p for p in (*(folder / f"{w}.json" for w in (*OSAKA, READS)), *(folder / f"{READS}.{mode}.json" for mode in OLD_REPLIES))}}
     hashes = lambda: {k: digest(p) for k, p in files.items()}
     result = {"status": "running", "primary": {"memory": "reads bevm once, medianMb", "times": "mixed ratio p99"}, "meaning": MEANING, **blocks.commit(),
               "machine": {**shared.machine(core or "cpu0"), "core": core, "hugePages": Path("/sys/kernel/mm/transparent_hugepage/enabled").read_text().strip()},
@@ -250,7 +246,7 @@ def main(argv=None):
     if not args.check_only and args.results is None:
         parser.error("NEW_RESULTS_DIR is required")
     try:
-        paths = {**{n: args.build / f"{n}/{n}-blocks" for n in SIDES.values()}, **{n: args.old / n for n in OLD}}
+        paths = {**{n: args.build / f"{n}/{n}-blocks" for n in SIDES.values()}, **{n: args.old / n for n in OLD}, "starter": args.build / "starter"}
         exes = {n: p.resolve(strict=True) for n, p in paths.items()}
         check(len({digest(p) for p in exes.values()}) == len(exes), "Two of the programs are the same binary")
         folder = args.cases.resolve(strict=True)

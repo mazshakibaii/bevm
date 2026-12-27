@@ -4,7 +4,9 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -34,19 +36,20 @@ class Driver(unittest.TestCase):
         self.busy = 0.0
         (self.temp / "cases").mkdir()
         (self.temp / "tool/geth").mkdir(parents=True)
-        for path in ("build/bevm/bevm-blocks", "build/revm/revm-blocks", "old/before", "old/after"):
+        for path in ("build/bevm/bevm-blocks", "build/revm/revm-blocks", "build/starter", "old/before", "old/after"):
             (self.temp / path).parent.mkdir(parents=True, exist_ok=True)
             (self.temp / path).write_text(path)
         for name in WORKLOADS:
             (self.temp / f"cases/{name}.json").write_text(json.dumps({"id": name}))
             (self.temp / f"cases/{name}.geth.json").write_text(json.dumps(geth(name)))
-        (self.temp / "cases/reads.old.json").write_text(json.dumps({"id": "reads"}))
+        for end in ("old", "refused"):
+            (self.temp / f"cases/reads.{end}.json").write_text(json.dumps({"id": "reads"}))
         (self.temp / "tool/geth/SHA256SUMS").write_text("".join(
-            f"{hashlib.sha256((self.temp / 'cases' / n).read_bytes()).hexdigest()}  {n}\n" for n in ("reads.json", "reads.geth.json", "reads.old.json")))
+            f"{hashlib.sha256((self.temp / 'cases' / n).read_bytes()).hexdigest()}  {n}\n" for n in ("reads.json", "reads.geth.json", "reads.old.json", "reads.refused.json")))
 
-        def process(exe, args, path, limit=0):
+        def process(starter, exe, args, path, long=False, limit=0):
             name, workload = Path(exe).name.removesuffix("-blocks"), Path(path).name.split(".")[0]
-            mode = args[0] if args else "true" if name == "true" else "old"
+            mode = args[0] if args else "true" if name == "true" else Path(path).name.split(".")[1]
             self.log.append((name, workload, mode))
             out, wall = {}, 1
             if mode == "once":
@@ -59,8 +62,10 @@ class Driver(unittest.TestCase):
                 wall = sum(out["blockNs"] + out["fixedNs"])
             if mode == "old":
                 out = {"id": "reads", "blocks": [{"status": "accepted"}], "head": "0xreads", "post": {}}
+            if mode == "refused":
+                out = {"id": "reads", "blocks": [{"status": "invalid", "name": "INVALID_GAS_USED"}], "head": "0x00", "post": {}}
             text = json.dumps(self.spoil((name, workload, mode), out), separators=(",", ":"))
-            peak = {"true": 5000, "before": 1171 * 1024, "after": 900 * 1024}.get(name, 100_000 + 1000 * (len(self.log) % 7))
+            peak = {"true": 1300, "before": 1171 * 1024, "after": (734 if long else 600) * 1024}.get(name, 100_000 + 1000 * (len(self.log) % 7))
             return text.encode(), self.spoil((name, workload, "peak"), peak), 0, wall
 
         def execute(exe, data, limit, *args):
@@ -79,7 +84,7 @@ class Driver(unittest.TestCase):
             patch = mock.patch.object(target, name, new)
             patch.start()
             self.addCleanup(patch.stop)
-        for name in ("run.py", "RULE.md", "samples.patch"):
+        for name in ("run.py", "RULE.md", "samples.patch", "starter.c"):
             (self.temp / "tool" / name).write_text(name)
 
     def go(self, *options, out="out"):
@@ -94,9 +99,10 @@ class Driver(unittest.TestCase):
         code, got = self.go()
         self.assertEqual((code, got["status"]), (0, "valid"), self.said)
         rows = got["memory"]["rows"]
-        # Two modes for two programs on three blocks, for BEVM on `reads`, and the two old programs.
-        self.assertEqual((len(rows), {len(r["peakKb"]) for r in rows}), (16, {7}))
-        self.assertEqual({r["program"]: r["repeated"] for r in rows if r["mode"] == "old"}, {"before": True, "after": False})
+        # Two modes for two programs on three blocks and for BEVM on `reads`, and two blocks for the two old programs.
+        self.assertEqual((len(rows), {len(r["peakKb"]) for r in rows}), (18, {7}))
+        self.assertEqual({r["program"]: (r["minMb"], r["maxMb"], r["repeated"]) for r in rows if r["mode"] == "refused"},
+                         {"before": (1171, 1171, True), "after": (600, 734, True)})
         self.assertEqual({w: list(x) for w, x in got["times"]["raw"].items()}, {w: ["bevm"] if w == "reads" else ["bevm", "revm"] for w in WORKLOADS})
         for programs in got["times"]["raw"].values():
             for runs in programs.values():
@@ -123,6 +129,7 @@ class Driver(unittest.TestCase):
             (("bevm", "reads", "check"), first(status="refused")), (("revm", "reads", "check"), first(status="accepted")),
             (("bevm", "reads", "once"), change(gasUsed=1)), (("revm", "mixed", "once"), change(hash="0x00")), (("revm", "large", "load"), change(extra=1)),
             (("after", "reads", "old"), change(blocks=[{"status": "invalid"}])), (("before", "reads", "old"), change(head="0x00")),
+            (("after", "reads", "refused"), change(blocks=[{"status": "accepted"}])),
             (("bevm", "spread", "whole"), change(gasUsed=1)), (("revm", "spread", "whole"), change(hash="0x00")), (("bevm", "mixed", "whole"), change(extra=1)),
             (("bevm", "mixed", "whole"), lambda v: {**v, "blockNs": v["blockNs"][1:]}), (("revm", "mixed", "whole"), lambda v: {**v, "fixedNs": v["fixedNs"][1:]}),
             (("bevm", "large", "whole"), lambda v: {**v, "blockNs": [0] + v["blockNs"][1:]}), (("bevm", "large", "whole"), lambda v: {**v, "blockNs": [1.5] + v["blockNs"][1:]}),
@@ -149,7 +156,7 @@ class Driver(unittest.TestCase):
             self.assertEqual(self.go()[1]["status"], "invalid")
 
     def test_a_high_starting_peak_makes_the_memory_invalid(self):
-        self.spoil = lambda key, value: 300_000 if key[0] == "true" and key[2] == "peak" else value
+        self.spoil = lambda key, value: 3_000 if key[0] == "true" and key[2] == "peak" else value
         code, got = self.go("--memory-only")
         self.assertEqual((code, got["status"]), (1, "invalid"))
         self.assertIn("starter", got["error"])
@@ -195,19 +202,30 @@ class Figures(unittest.TestCase):
 
 
 class Starter(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.exe = Path(temp.name) / "starter"
+        subprocess.run([os.environ.get("BLOOD_CC", "clang-18"), "-O2", "-o", cls.exe, HERE / "starter.c"], check=True)
+
     def test_a_peak_is_that_of_the_program_alone(self):
         ballast = bytearray(b"\1" * (200 << 20))
-        self.assertLess(run.process("/bin/true", [], "/dev/null")[1], run.FLOOR_KB)
-        out, peak, _, wall = run.process(sys.executable, ["-I", "-S", "-c", "x = bytearray(b'\\1' * (64 << 20)); print(input())"], __file__)
+        self.assertLess(run.process(self.exe, Path("/bin/true"), [], "/dev/null")[1], run.FLOOR_KB)
+        out, peak, _, wall = run.process(self.exe, Path(sys.executable), ["-I", "-S", "-c", "x = bytearray(b'\\1' * (64 << 20)); print(input())"], __file__)
         self.assertEqual(out.decode().rstrip("\n"), Path(__file__).read_text().splitlines()[0])
         self.assertTrue(64 << 10 < peak < 180 << 10, peak)
         self.assertEqual(len(ballast), 200 << 20)
 
     def test_a_program_that_fails_or_hangs_is_refused(self):
         with self.assertRaisesRegex(ValueError, "failed. .*why"):
-            run.process("/bin/sh", ["-c", "echo why >&2; exit 3"], "/dev/null")
+            run.process(self.exe, Path("/bin/sh"), ["-c", "echo why >&2; exit 3"], "/dev/null")
         with self.assertRaisesRegex(ValueError, "failed"):
-            run.process("/bin/sleep", ["30"], "/dev/null", limit=1)
+            run.process(self.exe, Path("/bin/sleep"), ["30"], "/dev/null", limit=1)
+
+    def test_a_long_name_is_over_64_letters(self):
+        names = [run.process(self.exe, Path("/bin/sh"), ["-c", "echo $0"], "/dev/null", long)[0] for long in (False, True)]
+        self.assertEqual(names, [b"./sh\n", b"./" * 32 + b"sh\n"])
 
 
 if __name__ == "__main__":

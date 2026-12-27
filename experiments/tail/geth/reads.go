@@ -2,7 +2,8 @@
 //
 // It is an Amsterdam block of eight transactions. Each one asks for the balance of the same 4,000 accounts, and each of those has 24 KB
 // of code. So every transaction reads 98 MB of code that nothing needs. reads.json and reads.geth.json are like the files of the other
-// workloads. reads.old.json is the same block for the block test program of `e7f5417` and `59df70e`, which has another protocol.
+// workloads. reads.old.json is the same block for the block test program of `e7f5417` and `59df70e`, which has another protocol, and
+// reads.refused.json is the same with a header that says that no gas was used.
 package main
 
 import (
@@ -84,6 +85,12 @@ func main() {
 	raw := must(rlp.EncodeToBytes(block))
 	chain, b, err := load(genesis, raw)
 	ensure(err == nil, "reads: %v", err)
+	// The block that gave the old figures said that it used no gas.
+	refused := must(rlp.EncodeToBytes(changed(block, func(h *types.Header, body *types.Body) {
+		h.GasUsed, body.Withdrawals = 0, []*types.Withdrawal{}
+	})))
+	_, _, wrong := load(genesis, refused)
+	ensure(wrong != nil && strings.Contains(wrong.Error(), "invalid gas used"), "reads without gas: %v", wrong)
 	defer chain.Stop()
 	ensure(chain.CurrentBlock().Hash() == block.Hash(), "reads is not the head")
 	ensure(b.Header().BlockAccessListHash != nil && b.Header().SlotNumber != nil, "reads is not an Amsterdam block")
@@ -112,7 +119,9 @@ func main() {
 	save(filepath.Join(dir, "reads.json"), input{ID: "reads", Parent: parent, Pre: pre, Blocks: []string{hexutil.Encode(raw)}})
 	save(filepath.Join(dir, "reads.geth.json"), out)
 	blobs := config.BlobConfig(config.LatestFork(b.Time()))
-	save(filepath.Join(dir, "reads.old.json"), map[string]any{"id": "reads", "chainId": 1, "genesis": parent, "pre": pre, "blocks": []any{map[string]any{
-		"rlp": hexutil.Encode(raw), "fork": "Amsterdam", "blob": map[string]any{"target": blobs.Target, "max": blobs.Max, "fraction": blobs.UpdateFraction}}}})
+	for name, raw := range map[string][]byte{"old": raw, "refused": refused} {
+		save(filepath.Join(dir, "reads."+name+".json"), map[string]any{"id": "reads", "chainId": 1, "genesis": parent, "pre": pre, "blocks": []any{map[string]any{
+			"rlp": hexutil.Encode(raw), "fork": "Amsterdam", "blob": map[string]any{"target": blobs.Target, "max": blobs.Max, "fraction": blobs.UpdateFraction}}}})
+	}
 	fmt.Printf("reads: %d accounts, %d transactions, %d gas, %d bytes\n", len(pre), len(receipts), b.GasUsed(), len(raw))
 }
