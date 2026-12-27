@@ -237,8 +237,7 @@ def batch(job):
     if args.end and first > args.start and time.monotonic() > args.end:
         return None
     engines = {name: Engines(args, name) for name in ("revm", "geth", "eels") if getattr(args, name)}
-    # The second pair of counters is for the transactions that may not be shown.
-    counts, seens, unreached = (Counter(), Counter()), (Counter(), Counter()), 0
+    count, seen, hidden, unreached = Counter(), Counter(), False, 0
     cases = [generate.make(args.seed, n, args.fork, args.faults) for n in range(first, last)]
     kept = []
     for again in (True, False):
@@ -273,12 +272,12 @@ def batch(job):
                 if outcome == "differs":
                     item = {"case": case, "input": row, "engine": name, "engines": [name], "difference": detail, "bevm": ours, name: other}
                     hits.append(judged(args, item, replies))
-            held = args.public and not all(x["ours"] for x in hits)
             if hits and all(x["ours"] for x in hits):
                 # One bug of BEVM, however many engines show it.
                 hits = [{**hits[0], "engines": [x["engine"] for x in hits]}]
-            kept += [] if held else hits
-            count, seen = counts[held], seens[held]
+            elif hits and args.public:
+                hits, hidden = [], True
+            kept += hits
             count.update(told)
             revm = replies["revm"]
             kind = case["tx"]["type"]
@@ -295,12 +294,12 @@ def batch(job):
                 require(plain(reply) == revm, f"the coverage build answers {case['id']} differently")
         if not again or not args.edges:
             break
-        rng = random.Random(f"{args.seed}:{first}:edges")
-        cases = [edges(rng, c, results[c["id"]][3]) for c in cases
-                 if results[c["id"]][3]["status"] == "accepted" and "damage" not in c["tx"] and rng.random() < args.edges]
+        # Each case has its own stream, so that its follow-up doesn't depend on the cases before it.
+        cases = [edges(rng, c, results[c["id"]][3]) for c in cases if results[c["id"]][3]["status"] == "accepted" and "damage" not in c["tx"]
+                 and (rng := random.Random(f"{c['id']}:edges")).random() < args.edges]
         if not cases:
             break
-    return last - first, counts, seens, kept, unreached
+    return last - first, count, seen, kept, hidden, unreached
 
 
 def smaller(case):
@@ -429,8 +428,8 @@ def reduce(args, folder, kept, files, shrinking):
             write(folder / files[kind], small)
 
 
-def write(path, value):
-    with path.open("x") as out:
+def write(path, value, mode="x"):
+    with path.open(mode) as out:
         json.dump(value, out, indent=1)
         out.write("\n")
 
@@ -458,23 +457,22 @@ def tally(count, engine):
 
 
 def fuzz(args):
-    """(report, the cases that differ, the counts of what must not be shown)"""
+    """(report, the cases that differ). `args.hidden` turns true as soon as a batch had a difference that may not be shown. Then nor may the counts."""
     jobs = [(args, n, min(n + args.batch, args.start + args.cases)) for n in range(args.start, args.start + args.cases, args.batch)]
-    generated, counts, seens, kept, unreached = 0, (Counter(), Counter()), (Counter(), Counter()), [], 0
+    generated, count, seen, kept, unreached = 0, Counter(), Counter(), [], 0
     with Pool(args.jobs) as pool:
         # Batches start in order, so those that ran before the time was up are the first ones.
         for part in pool.imap(batch, jobs):
             if part is None:
                 break
             generated += part[0]
-            for held in (0, 1):
-                counts[held].update(part[1][held])
-                seens[held].update(part[2][held])
+            count += part[1]
+            seen += part[2]
             kept += part[3]
-            unreached += part[4]
+            args.hidden |= part[4]
+            unreached += part[5]
             if args.stop and kept:
                 break
-    (count, held), seen = counts, seens[0]
     outcomes = tally(count, "revm")
     total = sum(x["total"] for x in outcomes.values())
     report = {"seed": args.seed, "start": args.start, "generated": generated, "fork": args.fork, "faults": args.faults, "transactions": total,
@@ -496,12 +494,12 @@ def fuzz(args):
             sides.setdefault(difference(item), Counter())[" and ".join(item["eelsAgreesWith"]) or "neither"] += 1
         report["eelsAgreesWith"] = sides
         report["eelsSample"] = tally(count, "eels")
-    return report, kept, held
+    return report, kept
 
 
 def run(args):
     args.out.mkdir()
-    report, kept, _ = fuzz(args)
+    report, kept = fuzz(args)
     write(args.out / "summary.json", report)
     files = save(args.out, kept, args.keep)
     reduce(args, args.out, kept, files, lambda left: args.shrink)
@@ -512,8 +510,8 @@ def run(args):
 def night(args):
     """Every fork for its share of the time. night.json holds the range, the commit, the counts and one small case for each bug of BEVM's own.
 
-    All that it writes or prints can be public. A difference that may not be BEVM's alone only leaves look-privately.json, and its transaction
-    is in no count. `--again` runs the same cases without a limit and shows them all."""
+    All that it writes or prints can be public. A difference that may not be BEVM's alone only leaves look-privately.json. The counts would show
+    its fork, so then every fork has its range alone. `--again` runs the same cases without a limit and shows them all."""
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=STATE, text=True, capture_output=True, check=True).stdout.strip()
     old = {}
     if args.again:
@@ -530,10 +528,10 @@ def night(args):
         os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
     try:
         return compare_forks(args, commit, old)
-    except Uncompared:
-        raise
     except Exception as exc:
-        if args.public:
+        if args.hidden:
+            raise Stop("The night failed, and before that it hid a difference. See adapters/fuzz/README.md#a-private-look") from None
+        if args.public and not isinstance(exc, Uncompared):
             raise Stop(f"{args.fork}: {type(exc).__name__}. Its text may hold a case. To see it: run --fork {args.fork} --seed {args.seed} --batch 50") from None
         raise
 
@@ -542,7 +540,8 @@ def compare_forks(args, commit, old):
     args.known, start, spent = "|".join(re.escape(f"{name}: ") for name in KNOWN), time.monotonic(), 0
     # Osaka and Amsterdam are what a node runs. The 13 others get as much as those two together.
     shares = {fork: 13 if fork in ("Osaka", "Amsterdam") else 2 for fork in generate.FORKS if fork in old or not old}
-    result, kept, files, hidden = {"commit": commit, "seed": args.seed, "forks": {}, "new": []}, [], {}, False
+    result, kept, files = {"commit": commit, "seed": args.seed, "forks": {}, "new": []}, [], {}
+    brief = lambda report: {key: report[key] for key in ("commit", "seed", "fork", "generated")}
     try:
         for args.fork, part in shares.items():
             if old:
@@ -552,21 +551,23 @@ def compare_forks(args, commit, old):
                 args.end = start + args.seconds * spent / sum(shares.values())
                 # What is under way may take an eighth of the time longer. A fork has at least a minute, for its first batch.
                 args.limit = max(args.end + args.seconds / 8, time.monotonic() + 60)
-            report, more, held = fuzz(args)
-            report = {"commit": commit, **report}
-            hidden |= bool(held)
-            # At once, so that a night that fails later still has its range and its cases.
-            write(args.out / f"{args.fork}.json", report)
+            report, more = fuzz(args)
+            result["forks"][args.fork] = report = {"commit": commit, **report}
+            # At once, so that a night that fails later still has its range and its cases. The counts come at the end.
+            write(args.out / f"{args.fork}.json", brief(report))
             files = save(args.out, more, args.keep, f"{args.fork}-") | files
             kept += more
             for name, key in (("revm", "outcomes"), ("geth", "geth"), ("eels", "eelsSample")):
                 if key in report:
-                    check_compared(args.fork, name, tally(held, name), report[key])
-            result["forks"][args.fork] = report
+                    check_compared(args.fork, name, report[key])
     finally:
         # Last, because the time of the file would name the fork.
-        if hidden:
+        if args.hidden:
+            result["forks"] = {fork: brief(report) for fork, report in result["forks"].items()}
             write(args.out / "look-privately.json", {"commit": commit, "seed": args.seed})
+        else:
+            for fork, report in result["forks"].items():
+                write(args.out / f"{fork}.json", report, "w")
     # Cutting down ends when a quarter more than the time to compare is over, however many kinds there are.
     end = start + args.seconds * 1.25 if args.public else math.inf
     reduce(args, args.out, kept, files, lambda left: min(args.shrink, (end - time.monotonic()) / left))
@@ -576,20 +577,18 @@ def compare_forks(args, commit, old):
                               "first": items[0]["case"]["id"], "file": files[kind]})
     write(args.out / "night.json", result)
     print(json.dumps(result, indent=1))
-    return int(bool(kept or hidden))
+    return int(bool(kept) or args.hidden)
 
 
 class Uncompared(Stop):
-    """Its text can be public."""
+    """Its text can be public if nothing was hidden."""
 
 
-def check_compared(fork, name, *parts):
+def check_compared(fork, name, outcomes):
     """An engine that mostly breaks or says `unsupported` has compared nothing. That is a failed run, neither a clean one nor a difference."""
-    lost, total = Counter(), 0
-    for outcomes in parts:
-        total += sum(x["total"] for x in outcomes.values())
-        lost.update({k: n for k, n in outcomes.get("unsupported", {}).items() if k != "total"})
-        lost.update({k: n for k, n in outcomes.get("differs", {}).items() if re.match(r"\w+ (broken|error): ", k)})
+    total = sum(x["total"] for x in outcomes.values())
+    lost = Counter({k: n for k, n in outcomes.get("unsupported", {}).items() if k != "total"})
+    lost.update({k: n for k, n in outcomes.get("differs", {}).items() if re.match(r"\w+ (broken|error): ", k)})
     # A few cases of the sample say nothing about the specification as a whole.
     if total > 2 * lost.total() or name == "eels" and total < 10:
         return
@@ -644,7 +643,7 @@ def main():
     r.add_argument("--stop", action="store_true", help="Stop after the first batch with a difference")
     r.add_argument("--known", help="Regular expression for the start of differences that are only counted, not saved or failed")
     r.set_defaults(end=None)
-    p.set_defaults(limit=math.inf, public=False)
+    p.set_defaults(limit=math.inf, public=False, hidden=False)
     n.add_argument("--seed", help="Must be new, or the night repeats another one")
     n.add_argument("--seconds", type=float, help="Time to compare. Cutting down takes up to a quarter more")
     n.add_argument("--again", type=Path, metavar="DIR", help="In place of both: repeat the night that wrote DIR and show every difference. The result is private")

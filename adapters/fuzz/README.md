@@ -64,7 +64,7 @@ To add a cause, write its check into `cause` in [fuzz.py](fuzz.py), its name int
 
 [generated.yml](../../.github/workflows/generated.yml) runs `night` on `main` at 02:23 UTC, and when somebody starts it. It compares for 35 minutes on a hosted runner of GitHub, which is free for a public repository. Osaka and Amsterdam get a quarter of the time each, and the 13 older forks share the rest. BEVM meets REVM and Geth on every transaction, and the specification on every 50th and on every difference.
 
-**The night only shows bugs of BEVM.** A difference can also be a consensus bug in REVM or Geth that their maintainers don't know, and a ready example would tell everybody first. So a case appears only if it is `ours`, as [above](#comparison). If the specification sides with BEVM, with nobody or gives no answer, the files, the summary, the log and the issue say only that a night needs a private look. No count has that transaction. This can also hide a bug of BEVM, when REVM or Geth is wrong in the same transaction for a known cause. The log also leaves out what the engines print.
+**The night only shows bugs of BEVM.** A difference can also be a consensus bug in REVM or Geth that their maintainers don't know, and a ready example would tell everybody first. So a case appears only if it is `ours`, as [above](#comparison). If the specification sides with BEVM, with nobody or gives no answer, the files, the summary, the log and the issue say only that a night needs a private look. All counts would show on which fork, so that night publishes only its commit, its seed and the range of each fork. This can also hide a bug of BEVM, when REVM or Geth is wrong in the same transaction for a known cause. The log also leaves out what the engines print.
 
 This only avoids handing out an example. **The seed is public**, like the rest of the range, so anyone can run the same cases and find it.
 
@@ -76,18 +76,20 @@ This only avoids handing out an example. **The seed is public**, like the rest o
 | The run failed | The job `compare` is red, its summary starts with "The run failed", and no issue is opened. The files have the cases of BEVM's bugs that it found before, and the summary says if something needs a private look |
 
 - **Range.** The seed is `night-RUN-ATTEMPT`, with the id that GitHub gives to one run only, so no range comes twice. The summary of the run and `night.json` have the commit, the seed and the number of cases on each fork. The files stay for 90 days.
-- **Not compared.** The summary counts every `unsupported` transaction by its reason. If an engine breaks or gives no verdict on half of a fork's transactions, the run has failed.
+- **Not compared.** Unless something was hidden, the summary counts every `unsupported` transaction by its reason. If an engine breaks or gives no verdict on half of a fork's transactions, the run has failed.
 - **Same cause** means the same differing fields, whichever engines show them. Two causes with the same fields share an issue, so look at every saved case. A closed issue doesn't count: the next one links to it. One night opens five issues at most, and the one for a private look.
 - **An engine that never ends** can't use up the night. Every program's time is capped by what is left, and the cases that were on their way when it ran out are counted as not compared.
 - GitHub stops scheduled workflows of a public repository after 60 days without a commit. Start it by hand or enable it again on the Actions page.
 
 ### A private look
 
-The issue has the commands. On the commit of that night, with the files of its run in `NIGHT`, this makes the same cases on every fork, without a time limit, and saves every difference:
+The issue has the commands. On the commit of that night, with the files of its run in `NIGHT`, this makes the same cases and follow-ups on every fork, without a time limit, and saves every difference. It also runs those that the night had no time for:
 
 ```sh
 GETH=1 EELS=DIR bash adapters/fuzz/run.sh BUILD_DIR night NEW_DIR --again NIGHT
 ```
+
+A night that failed may lack the file of its last fork. For the first one without a file, use `run --fork FORK --seed SEED --batch 50` with a `--cases` of your own.
 
 `NEW_DIR` is private. If the bug is in REVM, Geth or the specification, report it to that project privately, by its security policy, and write nothing about it in this repository until that project has published it. If it is BEVM's after all, open an issue with the case.
 

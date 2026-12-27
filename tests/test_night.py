@@ -92,6 +92,16 @@ class Summary(Folder):
         (self.folder / "look-privately.json").write_text("{}")
         self.assertIn("needs a private look", self.report("summary"))
 
+    def test_a_night_that_hid_something_shows_its_range_alone(self):
+        self.night(private=True)
+        brief = {"commit": "c0ffee", "seed": "s", "fork": "Osaka", "generated": 1500}
+        (self.folder / "Osaka.json").write_text(json.dumps(brief))
+        (self.folder / "night.json").write_text(json.dumps({"commit": "c0ffee", "seed": "s", "forks": {"Osaka": brief}, "new": []}))
+        text = self.report("summary")
+        self.assertTrue(text.endswith("| Fork | Cases |\n|---|---:|\n| Osaka | 0 to 1,499 |\n"), text)
+        (self.folder / "night.json").unlink()
+        self.assertTrue(self.report("summary").endswith("| Osaka | 0 to 1,499 |\n"))
+
     def test_a_night_that_never_started_has_failed(self):
         self.folder.rmdir()
         self.assertIn("## The run failed", self.report("summary"))

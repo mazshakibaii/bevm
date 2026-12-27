@@ -42,10 +42,14 @@ def summary(folder):
     elif not (folder / PRIVATE).exists():
         yield "## No new difference"
     if (folder / PRIVATE).exists():
-        yield "\n## A difference needs a private look\n\nIt may be a bug of another project, so nothing here says more, and no count below has its transaction."
+        yield "\n## A difference needs a private look\n\nIt may be a bug of another project, so nothing here says more, and the counts are left out."
     if night:
         yield f"\nCommit {code(night['commit'])}, seed {code(night['seed'])}. The same cases again: `night NEW_DIR --again DIR`, with the files of this run in `DIR`."
     if not forks:
+        return
+    if not all("outcomes" in report for report in forks.values()):
+        # Something was hidden, or the night was cut off before it knew.
+        yield "\n| Fork | Cases |\n|---|---:|\n" + "\n".join(f"| {fork} | 0 to {report['generated'] - 1:,} |" for fork, report in forks.items())
         return
     yield f"\n| Fork | Cases | Compared with | {' | '.join(COLUMNS)} |\n|---|---:|---|{'---:|' * len(COLUMNS)}"
     known, limits = Counter(), Counter()

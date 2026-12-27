@@ -56,6 +56,8 @@ for line in sys.stdin:
         time.sleep(2)
     if mode == "limit":
         reply = {"id": row["id"], "status": "unsupported", "reason": word}
+    if mode == "mostly" and row["id"][-1] != "0":
+        reply = {"id": row["id"], "status": "error", "reason": word}
     if mode == "status" and row["id"].endswith("7"):
         reply = {"id": row["id"], "status": word.split(":")[0], "reason": word.split(":")[1]}
     if mode == "crash" and row["id"].endswith(word):
@@ -69,7 +71,10 @@ for line in sys.stdin:
 ROOTS = """
 import json, sys
 for line in sys.stdin:
-    print(json.dumps({"id": json.loads(line)["id"], "stateRoot": "0x" + sys.argv[1] * 32, "logsHash": "0x" + "00" * 32}))
+    reply = json.dumps({"id": json.loads(line)["id"], "stateRoot": "0x" + sys.argv[1][-2:] * 32, "logsHash": "0x" + "00" * 32})
+    print(reply)
+    if sys.argv[1] == "twice-00" and json.loads(line)["id"].endswith(":60"):
+        print(reply)
 """
 
 
@@ -313,12 +318,73 @@ print(cause("eels", "TransactionException.NONCE_OVERFLOW", "SENDER_NOT_EOA", {"n
                 self.assertNotRegex(text, r"a night:\d|gasUsed|differs|broken|crash|txbytes")
                 night = json.loads((self.temp / "out/night.json").read_text())
                 self.assertEqual(night["new"], [])
-                # A total that is one short, or a count of transactions that is not, would name the engine or the fork.
-                for report in night["forks"].values():
-                    total = sum(x["total"] for x in report["outcomes"].values())
-                    self.assertEqual({total, sum(x["total"] for x in report["geth"].values()), sum(report["transactionTypes"].values())}, {report["transactions"]})
+                # Any count next to the range would show that something is missing, and on which fork.
+                for fork, report in night["forks"].items():
+                    self.assertEqual(report, {"commit": night["commit"], "seed": "a night", "fork": fork, "generated": 20})
+                    self.assertEqual(json.loads((self.temp / f"out/{fork}.json").read_text()), report)
                 self.assertEqual({p.name for p in (self.temp / "out").iterdir()}, {f"{f}.json" for f in night["forks"]} | {"night.json", "look-privately.json"})
                 shutil.rmtree(self.temp / "out")
+
+    def test_a_night_that_fails_after_it_hid_something_says_only_that(self):
+        for name, engines in {
+            "Geth breaks on most cases": {"geth": ("mostly", "why"), "judge": "same"},
+            "a program fails in a later batch": {"geth": ("gas", "a4"), "judge": "same", "root": "twice-00"},
+        }.items():
+            with self.subTest(name):
+                done = self.start("night", self.commands(**engines), self.temp / "out", "--seed", "a night", "--seconds", 300, "--cases", 70, "--edges", 0)
+                self.assertEqual((done.returncode, done.stdout, done.stderr),
+                                 (2, "", "ERROR Stop The night failed, and before that it hid a difference. See adapters/fuzz/README.md#a-private-look\n"))
+                self.assertTrue((self.temp / "out/look-privately.json").exists())
+                self.assertNotRegex(self.everything(done), r"a night:\d|gasUsed|outcomes|transactions")
+                shutil.rmtree(self.temp / "out")
+
+    def test_a_night_that_fails_does_not_print_the_text_of_the_error(self):
+        # The root program's answer comes twice for case 60, and the harness names it.
+        text = self.night(2, "--seconds", 300, "--cases", 70, root="twice-00")
+        self.assertIn("Frontier: Stop. Its text may hold a case", text)
+        self.assertNotIn("a night:60", text)
+
+    def judge(self, bevm, revm, geth, eels, engine="revm"):
+        """Is it BEVM's bug? Each reply is a status and a reason."""
+        lines = self.script(f"""
+import types
+import fuzz
+replies = {{name: {{"id": "a", "status": x[0], "reason": x[1], "success": True, "gasUsed": 1, "output": "0x", "logs": [], "post": {{}}}}
+           for name, x in zip(("bevm", "revm", "geth", "eels"), {(bevm, revm, geth, eels)})}}
+args = types.SimpleNamespace(eels="eels", revm="revm", geth="geth")
+print(fuzz.judged(args, {{"input": {{"id": "a"}}, "engine": {engine!r}, "bevm": replies["bevm"], {engine!r}: replies[{engine!r}]}}, replies)["ours"])""")
+        return lines == ["True"]
+
+    def test_an_engine_without_a_verdict_is_not_taken_for_right(self):
+        accepted, refused = ("accepted", ""), ("invalid", "NONCE_IS_MAX")
+        self.assertTrue(self.judge(accepted, refused, refused, refused))
+        self.assertFalse(self.judge(accepted, refused, ("unsupported", "why"), refused))
+
+    def test_the_specification_must_agree_with_the_engine_that_differs(self):
+        # Geth has the specification's reason and REVM has words that no table knows. REVM's difference isn't confirmed, and Geth's is.
+        replies = ("accepted", ""), ("invalid", "no such name"), ("invalid", "NONCE_IS_MAX"), ("invalid", "NONCE_IS_MAX")
+        self.assertFalse(self.judge(*replies, engine="revm"))
+        self.assertTrue(self.judge(*replies, engine="geth"))
+
+    def test_a_case_has_the_same_follow_up_whatever_ran_before_it(self):
+        lines = self.script("""
+import json, types
+import fuzz
+asked = {}
+def execute(command, rows, timeout):
+    asked.update({r["id"]: r["txbytes"] for r in rows if r["id"].endswith(":gas")})
+    return "ok", "".join(json.dumps({"id": r["id"], "status": "accepted", "output": "0x", "gasUsed": 30000, "success": True, "logs": [], "post": {}}) + "\\n" for r in rows)
+fuzz.execute, fuzz.hashes = execute, lambda command, rows, timeout: {r["id"]: "00" for r in rows}
+args = types.SimpleNamespace(bevm="b", revm="r", geth=None, eels=None, coverage=None, roots="r", check_roots="c", timeout=9, limit=float("inf"), end=None,
+                             start=0, seed="s", fork="Osaka", faults=0, known=None, public=False, judge_every=50, edges=0.5)
+found = []
+for ranges in ([(0, 60)], [(0, 7), (7, 60)]):
+    asked.clear()
+    for first, last in ranges:
+        fuzz.batch((args, first, last))
+    found.append(dict(asked))
+print(len(found[0]) > 10, found[0] == found[1])""")
+        self.assertEqual(lines, ["True True"])
 
     def test_a_bug_of_bevm_shows_next_to_a_hidden_one_with_the_same_fields(self):
         # LOG4 costs BEVM one gas more and LOG3 costs Geth one more. Only cases without LOG3 may show.
@@ -448,7 +514,7 @@ for name in ("revm", "eels"):
         self.assertEqual(lines, ["empty account 3: post", "gas limit over 32 bits", "post", "bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, eels accepted"])
 
     def test_a_night_without_a_comparison_has_failed(self):
-        for fakes in ({"revm": "limit"}, {"geth": "limit"}, {"mode": "crash", "word": "a night:0"}):
+        for fakes in ({"revm": "limit"}, {"geth": "limit"}, {"mode": "crash", "word": "a night:0", "judge": "same"}):
             with self.subTest(fakes):
                 self.assertIn("were compared", self.night(2, "--seconds", 300, "--cases", 1, **fakes))
                 shutil.rmtree(self.temp / "out")
