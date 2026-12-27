@@ -259,15 +259,19 @@ test "undo keeps the old value of an account and a slot once, however many recor
 
 test "undo keeps the answers of a source and end_undo keeps the changes" {
     let s = State.new(false)
+    assert !s.has_undo()
     s.start_undo()
     provide { StateSource.Wiped } { un_run(mut s)? }
+    assert s.has_undo()
     s.undo()
+    assert !s.has_undo()
     assert s.account(Word.of(TXT_SENDER))? is .Some(sender) && sender.nonce == 4
     assert s.account(wi_contract())?.is_some() && !s.is_wiped(wi_contract())
     s.start_undo()
     provide { StateSource.Wiped } { un_run(mut s)? }
     let _ = s.end_record()
     s.end_undo()
+    assert !s.has_undo()
     s.undo()
     assert s.account(Word.of(TXT_SENDER))? is .Some(sender) && sender.nonce == 7
 }

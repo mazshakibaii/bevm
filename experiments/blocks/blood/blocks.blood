@@ -13,8 +13,7 @@ priv layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
     }
 }
 
-/// For `rootless`: a source that knows that everything the state does not list is absent. A state that says it is complete always
-/// gets its root compared.
+/// For `rootless`, which runs like a block on state on demand: a source that knows that everything the state does not list is absent.
 priv layer Nothing: bevm.StateSource {
     fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { .None }
     fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { bevm.Word.of(0) }
@@ -184,9 +183,13 @@ priv fn time(
         let state = c.state.clone()
         state.complete = with_root
         let start = std.perf.now_ns()
-        let got = provide { Nothing } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
+        // Without a root of its own, `rootless` accepts the block with the one in the header. The last round checks that it is right.
+        let _ = provide { Nothing } {
+            if with_root { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? } else {
+                (bevm_block.run_block_on_demand(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)?).accept(want.block.header.state_root, mut state)?
+            }
+        }
         elapsed += std.perf.now_ns() - start
-        if got.root_checked != with_root { fail Refused { reason: "the wrong part ran" } }
         if round + 1 == rounds {
             state.complete = true
             if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }

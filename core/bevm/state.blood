@@ -393,6 +393,9 @@ pub fn State.end_transaction(mut s: State) {
 /// account can exist again, but of its storage only what `storage` lists is left. A host that writes the state back removes the rest first.
 pub fn State.is_wiped(s: State, address: Word) -> bool { !s.rare.is_empty() && s.rare[0].wiped.contains(address) }
 
+/// Whether `State.undo` would take changes back: `start_undo` was called, and neither `undo` nor `end_undo` since.
+pub fn State.has_undo(s: State) -> bool { !s.rare.is_empty() && s.rare[0].undo.is_some() }
+
 /// Remember the accounts that a transaction has deleted, because a source still has their storage. An open record has what was
 /// listed before it, and gets the slots that had a value as changes to zero.
 @inline(never)
