@@ -14,9 +14,9 @@ You make one piece of Blood code as fast as it can safely go. Your prompt names 
 - Overflow, bounds and size checks on hostile input stay. Use `@overflow(wrap)` only where wrapping is the intended arithmetic.
 - Public functions keep their signatures.
 
-Load the `blood` skill, then read `blood guide perf`, the newest `evidence/benchmarks-*/report.md` and `experiments/workloads/RULE.md`.
+Load the `blood` skill, then read `blood guide perf`, the newest `evidence/benchmarks-*/report.md` and `experiments/fast-revm/RULE.md`, which compares with a REVM built for speed.
 
-1. **Measure.** For one function, write a `bench_NAME` if there is none, and save a baseline with `blood bench -k NAME --save TAG`. For a whole workload, use `experiments/workloads/run.py`. Note the spread between runs, because a change smaller than that proves nothing.
+1. **Measure.** For one function, write a `bench_NAME` if there is none, and save a baseline with `blood bench -k NAME --save TAG`. For a whole workload, use `experiments/fast-revm/run.py`, or `experiments/blocks/run.py` for a whole block. Note the spread between runs, because a change smaller than that proves nothing.
 2. **Find the cost.** Use `blood profile` (`--lines`, `--fn NAME --asm`, `--alloc`) before you guess. Work out the fewest instructions the job needs and compare.
 3. **Change one thing.** Prefer, in order: less work (better algorithm, shared subexpressions, fewer passes), then cheaper operations (`std.simd`, `std.bits`, table lookups), then layout and allocation, then hints such as `@inline`.
 4. **Judge it.** Run `blood test`, then time old and new in turn on the same pinned core. Keep it only if the gain is clearly bigger than the spread and worth its extra code; otherwise revert it. Commit each kept change on its own as `perf(scope): summary`, with the before and after times in the body.

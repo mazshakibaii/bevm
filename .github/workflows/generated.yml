@@ -1,0 +1,109 @@
+name: Generated transactions
+# New transactions through BEVM, REVM, Geth and the specification, every night. See adapters/fuzz/README.md#every-night.
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Two runs never overlap, and neither is cut short. No pull request uses this group.
+  group: bevm-generated-transactions
+  cancel-in-progress: false
+
+env:
+  # The test data that boat.yml keeps, with the same path and key, or the cache isn't found. tests/test_night.py compares them.
+  DATA: |
+    {0}/bevm-env/.bevm-env
+    {0}/bevm-env/fixtures.tar.gz
+    {0}/bevm-env/osaka
+    {0}/bevm-env/corpus29
+    {0}/bevm-env/amsterdam
+    {0}/bevm-env/older
+    {0}/bevm-env/sources
+    {0}/bevm-env/vectors
+
+jobs:
+  # Red only if the run itself failed. A difference makes the next job red.
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    outputs:
+      new: ${{ steps.compare.outputs.new }}
+      artifact: night-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the native tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-18 libllvm20
+          rustup toolchain install 1.97.1 --profile minimal
+          echo RUSTUP_TOOLCHAIN=1.97.1 >> "$GITHUB_ENV"
+          python3 -m pip install --break-system-packages --only-binary :all: --require-hashes -r tools/ci/uv.txt
+      - name: Fetch the kept test data
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ format(env.DATA, runner.temp) }}
+          key: >-
+            bevm-test-data-${{ hashFiles('parity/data/release.json', 'tools/evm/prepare.sh', 'adapters/state/extract.py',
+            'adapters/state/corpus_freeze.py', 'adapters/state/harness.py', 'evidence/state-baseline/manifest.jsonl',
+            'evidence/*-corpus/*.json', 'standalone/bevm_native/native/build.sh', 'standalone/crypto/test.sh',
+            'standalone/pairing/tests/check.py') }}
+      - name: Prepare the engines and the specification
+        run: |
+          bash tools/evm/prepare.sh "$RUNNER_TEMP/bevm-env"
+          bash adapters/fuzz/eels.sh "$RUNNER_TEMP/eels"
+      # The id of a run is never used again in this repository, and starting it once more raises the attempt. So no seed comes twice.
+      - name: Compare new transactions
+        id: compare
+        run: |
+          . "$RUNNER_TEMP/bevm-env/env"
+          code=0
+          GETH=1 EELS=$RUNNER_TEMP/eels bash adapters/fuzz/run.sh "$RUNNER_TEMP/build" night "$RUNNER_TEMP/night" \
+            --seed "night-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --seconds 2100 --shrink 120 --jobs 4 || code=$?
+          # The night writes night.json last. Without it, exit 1 is a crash and not a difference.
+          if [[ $code == 1 && -f $RUNNER_TEMP/night/night.json ]]; then
+            echo new=true >> "$GITHUB_OUTPUT"
+          elif [[ $code != 0 ]]; then
+            echo "::error::The run failed with exit $code. This is not a difference between the engines."
+            exit 2
+          fi
+      - name: Show the summary
+        if: always()
+        run: python3 -B adapters/fuzz/report.py summary "$RUNNER_TEMP/night" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: night-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/night
+          retention-days: 90
+          if-no-files-found: warn
+
+  difference:
+    name: new difference
+    needs: compare
+    if: ${{ !cancelled() && needs.compare.outputs.new == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.compare.outputs.artifact }}
+          path: ${{ runner.temp }}/night
+      - name: Open an issue for each cause that has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B adapters/fuzz/report.py issues "$RUNNER_TEMP/night"
+      - name: Fail, because the engines differ
+        run: exit 1
