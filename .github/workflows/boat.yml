@@ -43,6 +43,8 @@ jobs:
       checks: read
     outputs:
       native: ${{ steps.scope.outputs.native }}
+      reuse: ${{ steps.scope.outputs.reuse }}
+      quick: ${{ steps.scope.outputs.quick || '["tools/ci/verify.sh", "tools/blood/check.sh", "tools/ci/embed.sh"]' }}
       data: ${{ steps.data.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -67,25 +69,26 @@ jobs:
           BEFORE: ${{ github.event.before }}
           DATA_KEPT: ${{ steps.data.outputs.cache-hit }}
           GH_TOKEN: ${{ github.token }}
-        # A pull request is checked out as a merge commit, and its first parent is the base. A new pull request can only read test
-        # data that a run on main kept, so main runs in full when it has none.
+        # A pull request is checked out as a merge commit, and its first parent is the base. Only a pull request can reuse a result.
+        # A new one can only read test data that a run on main kept, so main runs in full when it has none.
         run: |
           if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-            bash tools/ci/scope.sh HEAD^1 HEAD
+            bash tools/ci/plan.sh HEAD^1 "$BEFORE" HEAD
           elif [[ $GITHUB_EVENT_NAME == push && $DATA_KEPT == true ]]; then
             bash tools/ci/merged.sh "$BEFORE" "$GITHUB_SHA"
           else
             echo native=true
           fi | tee -a "$GITHUB_OUTPUT"
 
-  # Quick checks. They do not build the engine.
+  # Quick checks. They do not build the engine. A change to documents alone needs only the first.
   verify:
+    needs: scope
     runs-on: ${{ inputs.runner || (vars.BEVM_RUNNER == 'boat' && 'boat') || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        script: [tools/ci/verify.sh, tools/blood/check.sh, tools/ci/embed.sh]
+        script: ${{ fromJSON(needs.scope.outputs.quick) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,11 +131,12 @@ jobs:
           S: ${{ runner.temp }}/bevm-env
           PART: ${{ matrix.part }}
           LINKER: ${{ runner.environment == 'github-hosted' && '--pin-linker' || '' }}
+          REUSE: ${{ needs.scope.outputs.reuse }}
         # A change to the engine must also record its new binaries. If only the code generator differs, the message says so.
         run: |
           case $PART in
             engine)
-              bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$S" --expect evidence/release-readiness/engine.sha256 $LINKER ;;
+              bash tools/release/verify.sh "$RUNNER_TEMP/verified" --prepared "$S" --expect evidence/release-readiness/engine.sha256 $LINKER ${REUSE:+--reuse "$REUSE"} ;;
             standalone)
               bash tools/evm/prepare.sh "$S"
               bash tools/release/standalone.sh "$RUNNER_TEMP/verified" --prepared "$S" ;;

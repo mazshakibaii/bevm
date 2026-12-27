@@ -311,7 +311,7 @@ class Workflow(unittest.TestCase):
 
     def test_every_check_runs_and_none_can_hide_a_failure(self):
         self.assertEqual(set(self.jobs), {"scope", "verify", "native", "gate", "release"})
-        self.assertIn("        script: [tools/ci/verify.sh, tools/blood/check.sh, tools/ci/embed.sh]\n", self.jobs["verify"])
+        self.assertIn("        script: ${{ fromJSON(needs.scope.outputs.quick) }}\n", self.jobs["verify"])
         self.assertIn("        part: [engine, standalone]\n", self.jobs["native"])
         for name, job in self.jobs.items():
             with self.subTest(name):
@@ -319,7 +319,8 @@ class Workflow(unittest.TestCase):
         for name in ("verify", "native"):
             self.assertIn("      fail-fast: false\n", self.jobs[name])
         self.assertIn("      - run: bash ${{ matrix.script }}\n", self.jobs["verify"])
-        self.assertNotIn("needs:", self.jobs["verify"])
+        # Without `if`, so a scope that fails skips it, and the gate accepts nothing but its success.
+        self.assertIn("    needs: scope\n    runs-on:", self.jobs["verify"])
         self.assertIn("    needs: scope\n    if: needs.scope.outputs.native == 'true'\n", self.jobs["native"])
 
     def test_each_part_runs_its_own_verification(self):
@@ -332,13 +333,14 @@ class Workflow(unittest.TestCase):
             fake.write_text('#!/bin/sh\necho "$@"\n[ "$FAILS" != "$1" ]\n')
             fake.chmod(0o755)
 
-            def call(part, fails=""):
+            def call(part, fails="", reuse=""):
                 done = subprocess.run(["/bin/bash", "-e", "-c", script], capture_output=True, text=True, env={
-                    "PATH": f"{temp}:{os.environ['PATH']}", "RUNNER_TEMP": "/t", "S": "/s", "PART": part, "LINKER": "--pin-linker", "FAILS": fails})
+                    "PATH": f"{temp}:{os.environ['PATH']}", "RUNNER_TEMP": "/t", "S": "/s", "PART": part, "LINKER": "--pin-linker", "FAILS": fails, "REUSE": reuse})
                 return done.returncode, done.stdout.splitlines()
             engine = "tools/release/verify.sh /t/verified --prepared /s --expect evidence/release-readiness/engine.sha256 --pin-linker"
             alone = ["tools/evm/prepare.sh /s", "tools/release/standalone.sh /t/verified --prepared /s"]
             self.assertEqual(call("engine"), (0, [engine]))
+            self.assertEqual(call("engine", reuse="abc"), (0, [engine + " --reuse abc"]))
             self.assertEqual(call("standalone"), (0, alone))
             self.assertNotEqual(call("other")[0], 0)
             for part, fails in (("engine", "tools/release/verify.sh"), ("standalone", "tools/evm/prepare.sh"), ("standalone", "tools/release/standalone.sh")):
@@ -384,7 +386,7 @@ class Workflow(unittest.TestCase):
             fake.write_text('#!/bin/sh\necho "$@" >&2\necho "${ANSWER-native=false}"\n')
             fake.chmod(0o755)
             for event, ref, data, ran, want in (
-                    ("pull_request", "refs/pull/1/merge", "", "tools/ci/scope.sh HEAD^1 HEAD", "native=false"),
+                    ("pull_request", "refs/pull/1/merge", "", "tools/ci/plan.sh HEAD^1 old HEAD", "native=false"),
                     ("push", "refs/heads/main", "true", "tools/ci/merged.sh old new", "native=false"),
                     ("push", "refs/heads/main", "", "", "native=true"),  # This run then keeps the data for the pull requests after it.
                     ("push", "refs/heads/main", "false", "", "native=true"),

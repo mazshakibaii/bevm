@@ -102,7 +102,9 @@ class Refusals(unittest.TestCase):
     def test_the_release_check_refuses_before_it_builds(self):
         script = ROOT / "tools/release/verify.sh"
         with tempfile.TemporaryDirectory() as temp:
-            for args, why in (([], "Usage"), ([temp], "exists"), ([ROOT / "new"], "outside"), ([Path(temp) / "x", "--fast"], "Usage")):
+            for args, why in (([], "Usage"), ([temp], "exists"), ([ROOT / "new"], "outside"), ([Path(temp) / "x", "--fast"], "Usage"),
+                              ([Path(temp) / "x", "--build-only", "--expect", script], "tests nothing"),
+                              ([Path(temp) / "x", "--build-only", "--reuse", "HEAD"], "tests nothing")):
                 with self.subTest(args):
                     done = run("bash", script, *args)
                     self.assertNotEqual(done.returncode, 0)
@@ -313,15 +315,15 @@ class Pending(unittest.TestCase):
         self.assertEqual(self.pending(), "refused")
 
 
-class Merged(unittest.TestCase):
-    """Which pushes to main may skip the native run: a merge whose own pull request verified exactly these files."""
+class Gates(unittest.TestCase):
+    """A repository with a branch to merge, and a GitHub that knows which commits passed the gate."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.git("init", "-q", "-b", "main")
-        for name in ("tools/ci/merged.sh", "tools/release/pending.sh"):
+        for name in ("tools/ci/merged.sh", "tools/ci/passed.sh", "tools/release/pending.sh"):
             self.write(name, (ROOT / name).read_text())
         self.write("core/bevm/package.blood", 'Package {\n    name: "bevm"\n    version: "0.1.0"\n}\n')
         self.commit()
@@ -357,6 +359,10 @@ jq -er --arg sha "${sha%%/*}" '.[$sha] // empty' <<< "$ANSWERS" | jq -r "$4"
     def merge(self):
         self.git("switch", "-q", "main")
         self.git("merge", "-q", "--no-ff", "-m", "x", "side")
+
+
+class Merged(Gates):
+    """Which pushes to main may skip the native run: a merge whose own pull request verified exactly these files."""
 
     def merged(self, *gates, before="before", known="side", app="github-actions", main=("success",)):
         """`gates` are the results for the pull request's commit, and `main` those for the commit that it merged into."""
@@ -419,6 +425,158 @@ jq -er --arg sha "${sha%%/*}" '.[$sha] // empty' <<< "$ANSWERS" | jq -r "$4"
         self.merge()
         self.assertEqual(self.merged("success", before="before"), "native=true\n")
         self.assertEqual(self.merged("success", before="HEAD^1"), "native=false\n")
+
+
+class Plan(Gates):
+    """What a pull request runs. GitHub checks it out as a merge of its branch into main, which `head` makes."""
+    ALL = "tools/ci/verify.sh tools/blood/check.sh tools/ci/embed.sh"
+
+    def setUp(self):
+        super().setUp()
+        for name in ("plan.sh", "scope.sh"):
+            self.write(f"tools/ci/{name}", (ROOT / "tools/ci" / name).read_text())
+        self.commit()
+        self.git("branch", "-f", "before")
+        self.git("branch", "-f", "main")
+
+    def plan(self, before="", **gates):
+        """`gates` has the results of `main` and of `pushed`, the commit that the branch had before its last push."""
+        known = {self.git("rev-parse", name): {"check_runs": [{"app": {"slug": "github-actions"}, "conclusion": g} for g in found]}
+                 for name, found in gates.items()}
+        self.git("switch", "-q", "--detach", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "x", "side")
+        done = run("bash", self.root / "tools/ci/plan.sh", "HEAD^1", before and self.git("rev-parse", before), "HEAD", cwd=self.root,
+                   ANSWERS=json.dumps(known), GITHUB_REPOSITORY="o/r", PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}")
+        self.git("switch", "-q", "side")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        rows = dict(line.split("=", 1) for line in done.stdout.splitlines())
+        self.assertEqual(list(rows), ["native", "reuse", "quick"])
+        return rows["native"], rows["reuse"], " ".join(json.loads(rows["quick"]))
+
+    def push(self, *paths):
+        """The branch as it was gets the name `pushed`, and a new commit changes `paths`."""
+        self.git("branch", "-f", "pushed")
+        for path in paths:
+            self.write(path, f"{self.git('rev-parse', 'HEAD')}\n")
+        self.commit()
+
+    def test_a_first_push_is_compared_with_main(self):
+        self.push("core/a.blood")
+        main = self.git("rev-parse", "main")
+        self.assertEqual(self.plan(main=["success"]), ("true", main, self.ALL))
+        self.assertEqual(self.plan(main=["failure"]), ("true", "", self.ALL))
+        self.assertEqual(self.plan(), ("true", "", self.ALL))
+
+    def test_a_later_push_is_compared_with_the_last_one_that_passed(self):
+        self.push("core/a.blood")
+        self.push("evidence/x/report.md", "apps/docs/a.mdx")
+        self.assertEqual(self.plan("pushed", main=["success"], pushed=["success"]),
+                         ("false", self.git("rev-parse", "pushed"), "tools/ci/verify.sh"))
+        self.push("tests/a.py")
+        self.assertEqual(self.plan("pushed", main=["success"], pushed=["success"]),
+                         ("true", self.git("rev-parse", "pushed"), self.ALL))
+
+    def test_a_push_that_proves_nothing_is_ignored(self):
+        self.push("core/a.blood")
+        self.push("README.md")
+        main = self.git("rev-parse", "main")
+        for gates in ((), ("failure",), ("cancelled",), (None,), ("skipped",), ("success", "failure")):
+            with self.subTest(gates):
+                self.assertEqual(self.plan("pushed", main=["success"], pushed=gates), ("true", main, self.ALL))
+        # Its gate can have skipped the native run because main was the same, and main has not passed.
+        self.assertEqual(self.plan("pushed", main=["failure"], pushed=["success"]), ("true", "", self.ALL))
+        self.assertEqual(self.plan("pushed", pushed=["success"]), ("true", "", self.ALL))
+
+    def test_main_moved_on_since_the_last_push(self):
+        self.push("core/a.blood")
+        self.push("README.md")
+        self.git("switch", "-q", "main")
+        self.write("core/b.blood", "other\n")
+        self.commit()
+        self.git("switch", "-q", "side")
+        main = self.git("rev-parse", "main")
+        self.assertEqual(self.plan("pushed", main=["success"], pushed=["success"]), ("true", main, self.ALL))
+
+    def test_an_unknown_last_push(self):
+        self.push("core/a.blood")
+        for before in ("0" * 40, "f" * 40, "pushed", "--help", "$(id)"):
+            with self.subTest(before):
+                done = run("bash", ROOT / "tools/ci/plan.sh", "main", before, "side", cwd=self.root, GITHUB_REPOSITORY="o/r",
+                           PATH=f"{self.root / '.git/bin'}:{os.environ['PATH']}", ANSWERS=json.dumps(
+                               {self.git("rev-parse", "main"): {"check_runs": [{"app": {"slug": "github-actions"}, "conclusion": "success"}]}}))
+                self.assertEqual(done.stdout.splitlines()[:2], ["native=true", f"reuse={self.git('rev-parse', 'main')}"])
+
+    def test_documents_alone_need_only_the_documents_checks(self):
+        self.git("branch", "-f", "main")
+        self.push("README.md", "apps/docs/content/a.mdx")
+        self.assertEqual(self.plan(main=["success"])[::2], ("false", "tools/ci/verify.sh"))
+        self.assertEqual(self.plan(main=["failure"])[::2], ("false", self.ALL))
+        for path in ("examples/embed/main.blood", "docs/x.md.py", "core/bevm/package.blood", "apps/other/a.ts"):
+            with self.subTest(path):
+                self.git("branch", "-f", "main")
+                self.push("README.md", path)
+                self.assertEqual(self.plan(main=["success"])[2], self.ALL)
+
+
+class Reuse(Gates):
+    """When a replay takes the results of an earlier commit: only for the same engine and the same everything else that it reads."""
+    ENGINE = "".join(f"{n * 64}  {name}\n" for n, name in zip("1234", ("bevm-frame", "bevm-tx", "eth-trie", "eth-tx")))
+
+    def reusable(self, commit="main", built=None):
+        text = (ROOT / "evidence/sprint/replay.sh").read_text()
+        used = re.search(r"^used=.*$", text, re.M)[0]
+        function = re.search(r"^reusable\(\) \{.*?^\}$", text, re.M | re.S)[0]
+        (self.root / ".git/out").mkdir(exist_ok=True)
+        (self.root / ".git/out/binaries.sha256").write_text((built or self.ENGINE) + f"{'5' * 64}  native-precompile\n{'6' * 64}  revm-frame (prebuilt)\n")
+        return run("bash", "-c", f'set -euo pipefail\nout=.git/out\n{used}\n{function}\nif reusable "$1"; then echo yes; else echo no; fi', "_", commit,
+                   cwd=self.root).stdout
+
+    def setUp(self):
+        super().setUp()
+        self.write("evidence/release-readiness/engine.sha256", "# commit x\n" + self.ENGINE)
+        for name in ("adapters/state/a.py", "adapters/block/a.py", "tests/a.py", "standalone/a.sh", "README.md"):
+            self.write(name, "old\n")
+        self.commit()
+        self.git("branch", "-f", "main")
+
+    def test_the_same_engine(self):
+        self.assertEqual(self.reusable(), "yes\n")
+        for path in ("core/a.blood", "adapters/block/a.py", "tests/a.py", "standalone/a.sh", "README.md", "adapters/state/README.md"):
+            self.write(path, "changed\n")
+        self.commit()
+        self.assertEqual(self.reusable(), "yes\n")
+
+    def test_any_difference_that_the_replay_can_see(self):
+        self.assertEqual(self.reusable(built=self.ENGINE.replace("1", "7", 1)), "no\n")
+        self.assertEqual(self.reusable(built=self.ENGINE.split("\n", 1)[1]), "no\n")
+        for path in ("adapters/state/a.py", "adapters/block.py", "parity/data/release.json", "tools/evm/prepare.sh", "tools/release/verify.sh",
+                     "workspace.blood", "evidence/osaka-corpus/summary.json", "evidence/amsterdam-corpus/summary.json",
+                     "evidence/transactions/results.jsonl", "evidence/sprint/replay.sh", ".github/workflows/boat.yml"):
+            with self.subTest(path):
+                self.write(path, "changed\n")
+                self.commit()
+                self.assertEqual(self.reusable(), "no\n")
+                self.git("reset", "-q", "--hard", "HEAD~1")
+
+    def test_a_commit_that_says_nothing(self):
+        self.assertEqual(self.reusable("absent"), "no\n")
+        self.git("rm", "-q", "evidence/release-readiness/engine.sha256")
+        self.commit()
+        self.assertEqual(self.reusable("HEAD"), "no\n")
+
+
+class Workflow(unittest.TestCase):
+    def test_only_a_pull_request_reuses_a_result(self):
+        text = (ROOT / ".github/workflows/boat.yml").read_text()
+        scope = text.split("  scope:\n")[1].split("\n  verify:")[0]
+        self.assertEqual(text.count("plan.sh"), 1)
+        self.assertIn("if [[ $GITHUB_EVENT_NAME == pull_request ]]; then\n            bash tools/ci/plan.sh HEAD^1 \"$BEFORE\" HEAD\n", scope)
+        self.assertIn("reuse: ${{ steps.scope.outputs.reuse }}", scope)
+        self.assertIn("quick: ${{ steps.scope.outputs.quick || '[\"tools/ci/verify.sh\", \"tools/blood/check.sh\", \"tools/ci/embed.sh\"]' }}", scope)
+
+    def test_a_new_description_alone_checks_no_message_again(self):
+        text = (ROOT / ".github/workflows/commits.yml").read_text()
+        self.assertIn("if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.base", text)
 
 
 class Environment(unittest.TestCase):

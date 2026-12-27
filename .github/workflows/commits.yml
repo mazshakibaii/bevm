@@ -8,6 +8,8 @@ permissions:
 
 jobs:
   commitlint:
+    # A new description alone changes nothing that this checks.
+    if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.base
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

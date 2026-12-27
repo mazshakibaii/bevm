@@ -9,8 +9,8 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 | Documents, Python adapters or tests | `bash tools/ci/verify.sh`. It names every native test that it skips | 1 to 2 minutes |
 | Blood code | `. "$S/env"`, then `blood test FILE_tests.blood --engine native`. Before a commit `blood check`, `blood lint` and `blood test` | Seconds, the last under a minute |
 | An opcode | Also `framebuild` and `python3 -B -m unittest tests.test_vm_random tests.test_frames`, against REVM | Seconds |
-| `core/`, `adapters/`, `tools/` or `tests/`, before a review | `bash tools/release/verify.sh NEW_DIR` on a clean commit | About 3 minutes once prepared |
-| `standalone/` or the engine, before a review | Also `bash tools/release/standalone.sh NEW_DIR --prepared "$S"` on a clean commit | See the [guide](docs/standalone.md#test) |
+| `core/`, before a review | Also `bash tools/release/verify.sh NEW_DIR --prepared "$S" --build-only` on a clean commit. Copy its `engine.sha256` to `evidence/release-readiness/` and commit it | About a minute once prepared |
+| Anything but documents | CI runs `tools/release/verify.sh` and [`tools/release/standalone.sh`](docs/standalone.md#test) in full on the pull request. Run them yourself to look into a failure | About 11 minutes in CI |
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes four to five minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
@@ -18,7 +18,7 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 
 **A skipped test is not a pass.** The quick checks skip the native tests. Only the release verification proves that they ran. CI requires it for every pull request [in its scope](docs/release.md#ci).
 
-If the binary hashes change, check the [toolchain](docs/release.md#ci) first. For an intentional change to the binaries, follow the [verification steps](docs/release.md#verify) and include the updated hashes in the pull request.
+If the binary hashes change, check the [toolchain](docs/release.md#ci) first. For an intentional change to the binaries, record the new hashes as in the table above.
 
 ## Where things are
 

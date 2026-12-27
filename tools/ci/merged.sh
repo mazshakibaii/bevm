@@ -6,11 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 before=${1:-} commit=${2:-}
-passed() { # COMMIT
-  local gates
-  gates=$(gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?check_name=release%20gate&per_page=100" \
-    --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion // "none"] | unique | join(" ")') && [[ $gates == success ]]
-}
+. tools/ci/passed.sh
 tested() {
   local tag branch
   [[ -n $before && $(git rev-parse -q --verify "$commit^1") == "$before" ]] && branch=$(git rev-parse -q --verify "$commit^2") &&
