@@ -82,7 +82,7 @@ def access_list(accounts):
 
 
 def split(test, path, case):
-    """Return a test's input and its answers. The input shows neither which block is invalid nor any expected value."""
+    """Return a test's input and its answers. The input shows neither which block is invalid, apart from the four in README.md, nor any expected value."""
     network, schedule = case["network"], case["config"].get("blobSchedule", {})
     head, blocks, answers = case["genesisBlockHeader"]["hash"], [], []
     for block in case["blocks"]:

@@ -19,7 +19,7 @@ It knows Paris to Amsterdam. The forks differ in a few conditions, as they do in
 
 **The access list beside an Amsterdam block is optional, and only names a fault.** The header has the hash of the right list and BEVM builds that list itself, so another copy can't add anything to the verdict. If it could refuse a block, whoever passed on a wrong copy could make a valid block look invalid. The copy does tell what kind of mistake a wrong hash is, and the official tests have a name for each:
 
-- The copy doesn't have the header's hash: `INVALID_BAL_HASH`.
+- The copy doesn't have the header's hash: `INVALID_BAL_HASH`. A header without that hash gets this name too, with or without a copy.
 - It has, and either isn't a list of items that each start with an address, or has the right accounts in another order or one of them twice: `INCORRECT_BLOCK_FORMAT`. The other fields of an account aren't checked for this name, so a fault in them gives the name below.
 - Anything else, and also without a copy: `INVALID_BLOCK_ACCESS_LIST`.
 
