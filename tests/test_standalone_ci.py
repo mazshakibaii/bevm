@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -125,35 +126,60 @@ class Corpus(unittest.TestCase):
 
 
 class Blocks(unittest.TestCase):
-    """Reports of the block tests, built from the committed pins."""
+    """The two reports of the block tests, built from the committed pins: every network with one thread, and again with four."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name) / "blocks.json"
+        self.dir = Path(temp.name)
         pins = json.loads(check.BLOCKS.read_text())
         networks = {n: {"pass": p["tests"]} for n, p in pins["networks"].items()}
         self.report = {"engine": "any", "pinsSha256": hashlib.sha256(check.BLOCKS.read_bytes()).hexdigest(), "pinnedTests": 83611,
                        "selected": {"tests": 83611, "blocks": 103098}, "status": {"pass": 83611}, "class": {},
                        "networks": networks, "faults": [], "failures": []}
 
-    def problems(self, **change):
-        self.path.write_text(json.dumps(self.report | change))
-        return check.blocks(self.path)
+    def problems(self, one=None, **change):
+        for name, report in zip(check.BLOCK_REPORTS, (self.report | (one or {}), self.report | change), strict=True):
+            (self.dir / name).write_text(json.dumps(report))
+        return check.blocks(self.dir)
 
     def test_every_test_has_to_pass(self):
         self.assertEqual(self.problems(), [])
         # The totals hide the failure here, so that only the list can give it away.
         self.assertIn("failures is", " ".join(self.problems(failures=[{"id": "0" * 16, "class": "wrong-exception"}])))
+        self.assertIn("faults is", " ".join(self.problems({"faults": [{}]})))
 
     def test_a_run_of_less_or_with_other_totals_is_refused(self):
         networks = self.report["networks"]
         for change in ({"selected": {"tests": 83610, "blocks": 103098}}, {"selected": {"tests": 83611, "blocks": 103097}}, {"pinnedTests": 83610},
                        {"status": {"pass": 83610, "error": 1}}, {"status": {"pass": 83610}}, {"class": {"post": 1}},
-                       {"networks": {n: c for n, c in networks.items() if n != "Paris"}}, {"networks": networks | {"Paris": {"pass": 4382}}},
+                       {"networks": networks | {"Paris": {"pass": 4382}}}, {"networks": {n: c for n, c in networks.items() if n != "Paris"}},
                        {"faults": [{}]}, {"pinsSha256": "0"}):
             with self.subTest(change):
+                # Each of the two reports has to cover everything.
                 self.assertEqual(len(self.problems(**change)), 1)
+                self.assertEqual(len(self.problems(change)), 1)
+
+    def test_every_network_runs_with_one_thread_and_with_several(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            text = SCRIPT.read_text()
+            lines = text[text.index("# The block program recovers signers"):text.index("[[ $(sha256sum < \"$bin\")")]
+            (root / "adapters/block").mkdir(parents=True)
+            (root / "adapters/block/score.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+            (root / "evidence/block-corpus").mkdir(parents=True)
+            (root / "evidence/block-corpus/summary.json").write_bytes(check.BLOCKS.read_bytes())
+            script = 'set -euo pipefail\npart() { shift; "$@"; }\nS=/s out=/o engine="/a b/engine"\n' + lines
+            done = subprocess.run(["bash", "-c", script], cwd=root, check=True, capture_output=True, text=True)
+        runs = {}
+        for line in done.stdout.splitlines():
+            args = json.loads(line)
+            engine = shlex.split(args[args.index("--engine") + 1])
+            self.assertEqual((engine[0], engine[2]), ("env", "/a b/engine"))
+            runs[engine[1], args[args.index("--out") + 1]] = [a.removeprefix("--network=") for a in args if a.startswith("--network=")]
+        one, several = (f"/o/tests/{name}" for name in check.BLOCK_REPORTS)
+        # No --network is every network.
+        self.assertEqual(runs, {("BLOOD_THREADS=1", one): [], ("BLOOD_THREADS=4", several): []})
 
 
 class Prepared(unittest.TestCase):
@@ -229,7 +255,7 @@ class Run(unittest.TestCase):
                                   ("tests/run.sh", "exit 1", "test-signed-transactions failed"), ("tests/run.sh", "echo x >> \"$1\"", "program changed"),
                                   ("crypto/test.sh", "touch left-over", "checkout changed"), ("tests/run.sh", "echo ok 1 passed", "REFUSED"),
                                   ("../bin/blood", "#!/bin/sh\nexit 1", "build-block failed"), ("../adapters/block/freeze.py", "raise SystemExit(2)", "freeze-blocks failed"),
-                                  ("../adapters/block/score.py", "raise SystemExit(1)", "blocks failed"), ("../adapters/block/score.py", "", "blocks: unreadable")):
+                                  ("../adapters/block/score.py", "raise SystemExit(1)", "blocks-one-thread failed"), ("../adapters/block/score.py", "", "blocks: unreadable")):
             with self.subTest(name=name, script=script):
                 self.assertIn(why, self.run_with(**{name: script}))
 

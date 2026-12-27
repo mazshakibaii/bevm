@@ -23,7 +23,7 @@ The [whole verification](https://github.com/mazshakibaii/bevm/actions/runs/52065
 |---|---|---|
 | Osaka transactions | 14,664 of 14,664 | The same, `33667809...` |
 | Amsterdam transactions | 16,907 of 16,907 | The same, `38b57327...` |
-| `bevm-signed` on all 15 forks | 83,571 cases, 12 of them `unsupported` as before | The same for each fork |
+| `bevm-signed` on all 15 forks | 83,559 cases, 12 of them `unsupported` as before | The same for each fork |
 | Block tests | 83,611 of 83,611 | The same, `e8c195fc...` |
 
 The first run, on `65bfb49`, failed in the planted faults for the reason above. The logs of the precompile bridge differ in their times and in nothing else.

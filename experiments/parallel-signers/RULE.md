@@ -1,0 +1,17 @@
+# Rule for timing blocks whose signers are recovered on several CPUs (#138), written before any timed block
+
+**Question.** How long do BEVM (A, Blood) and a program around REVM (B, Rust) take for the same whole Osaka block on 1, 2 and 4 CPUs, if both may recover the signers of a block on all of them?
+
+Everything that this rule doesn't name is as in the [rule for whole blocks](../blocks/RULE.md): what is timed, the untimed work between two blocks, equal work first, the size of a batch, the pilot, 36 alternating pairs, the statistic, the records, and what `valid`, `invalid` and `inconclusive` mean.
+
+- **Three runs, one for each count of CPUs:** CPU 3 alone, CPUs 2 and 3, and all four. The runner and both programs are pinned to the same CPUs. Each run has its own pilot, control and verdict, so one can be valid without the others.
+- **Both sides do the same with the CPUs.** After the header is checked and before the first transaction runs, they recover the signers of all transactions, type 4 authorities included, on as many threads as they have CPUs. BEVM uses `read_ahead` on Blood's `PoolTasks`, and REVM's side a parallel iterator of `rayon`, as Reth's `recover_signers` does. Everything else runs on one thread. **On one CPU both recover each signer at its turn, as in the earlier runs.**
+- **The threads exist before the timer starts,** because the untimed first block of each batch makes them. A client keeps its threads too.
+- **Workloads:** `mixed` and `spread`, whole blocks with the state root. `large` is left out: it is about the root.
+- **Primary: `mixed` on 4 CPUs.** The other five results are secondary. All are published whatever they show.
+- **Control:** REVM against itself, on the CPUs of that run. Every 95% interval must lie inside 0.95 to 1.05. Several threads on a shared machine can fail this. Then that run is repeated once, and after that it is `inconclusive`.
+- **Quiet machine:** for 3 s every CPU must be under 15% busy, within 15 s, or timing does not start.
+- **With one CPU, is BEVM as fast as before?** The run on one CPU also compares BEVM (A) with BEVM before this change (B), for both workloads and with the same N and 36 pairs. BEVM counts as slower if the whole 95% interval is over 1.
+- **What does an invalid block cost?** `early` is `mixed` with a transaction first whose nonce is too high, so no other signature is needed to refuse it. `header` is `mixed` with a wrong base fee, so none is. After a valid comparison each run times 36 alternating pairs of batches of 20 such blocks for both programs. Their floor of 50 ms doesn't hold, because one refusal can take microseconds and the untimed work between two of them far longer. So only the medians and quartiles for one block are published, with no ratio and no claim about which program is faster.
+- **Expected:** 80% of the instructions for `mixed` are signatures. If they spread evenly and nothing else changes, a block takes 60% of its time on 2 CPUs and 40% on 4. Both sides should gain about the same, so their ratio should stay near the one on one CPU. `early` should cost all signatures of the block on 2 and 4 CPUs, and one of them on 1.
+- **Meaning:** a `valid` result compares two programs on two synthetic blocks on one VM with 4 vCPUs, of which two can share a physical core without the VM showing it. It says nothing about recovery that overlaps with execution, which Reth also has, nor about anything else that the first rule excludes.

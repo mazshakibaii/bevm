@@ -44,8 +44,21 @@ priv layer Listed: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend } {
     }
 }
 
+/// The reply with each signer recovered at its turn, which has to be the same with all of them recovered before the block.
 priv fn reply(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
-    try { provide { Listed } { answer(line)? } } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
+    let one = once(line, { _, _, _, _ => [] })
+    let ahead = once(line, { raw, chain, fork, blobs => read_all(bevm_block.ahead_work(raw, chain, fork, blobs)) })
+    if ahead == one { one } else { "differs" }
+}
+
+priv fn read_all(work: bevm_block.AheadWork) -> Vec<bevm_block.AheadRead> needs { bevm_block.TxReader } {
+    let reads: Vec<bevm_block.AheadRead> = []
+    for i in 0..work.len() { reads.push(work.read(i)) }
+    reads
+}
+
+priv fn once(line: str, readers: |[u8], bevm_block.ChainContext, bevm.Fork, bevm_block.BlobParams| -> Vec<bevm_block.AheadRead>) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
+    try { provide { Listed } { answer(line, readers)? } } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
 }
 
 test "a block runs on the state after the one before it, and an invalid one changes nothing" {
