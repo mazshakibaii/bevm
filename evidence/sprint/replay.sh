@@ -103,7 +103,7 @@ sha256sum < "$REVM_FRAME" | sed 's/-$/revm-frame (prebuilt)/' >> "$out/binaries.
 # The binaries stand for core/. Documents and the scorer of the block tests aren't part of a replay.
 reusable() { # COMMIT
   local rest=()
-  mapfile -t rest < <(printf '%s\n' "${used[@]}" evidence/sprint/replay.sh .github/workflows | grep -vx core)
+  mapfile -t rest < <(printf '%s\n' "${used[@]}" evidence/sprint/replay.sh .github/workflows .cargo rust-toolchain{,.toml} | grep -vx core)
   git diff --quiet "$1" HEAD -- "${rest[@]}" ':(exclude)*.md' ':(exclude)adapters/block' &&
     diff <(git show "$1:evidence/release-readiness/engine.sha256" | grep -v '^#') <(grep -E '  (bevm-frame|bevm-tx|eth-trie|eth-tx)$' "$out/binaries.sha256") > /dev/null
 }

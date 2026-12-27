@@ -569,7 +569,8 @@ class Reuse(Gates):
         self.assertEqual(self.reusable(built=self.ENGINE.split("\n", 1)[1]), "no\n")
         for path in ("adapters/state/a.py", "adapters/block.py", "parity/data/release.json", "tools/evm/prepare.sh", "tools/release/verify.sh",
                      "workspace.blood", "evidence/osaka-corpus/summary.json", "evidence/amsterdam-corpus/summary.json",
-                     "evidence/transactions/results.jsonl", "evidence/sprint/replay.sh", ".github/workflows/boat.yml"):
+                     "evidence/transactions/results.jsonl", "evidence/S02/a.json", "evidence/state-baseline/manifest.jsonl", "evidence/sprint/replay.sh",
+                     ".github/workflows/boat.yml", ".cargo/config.toml", "rust-toolchain", "rust-toolchain.toml"):
             with self.subTest(path):
                 self.write(path, "changed\n")
                 self.commit()

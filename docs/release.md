@@ -50,7 +50,7 @@ The standalone program is not part of the package below, and CI does not compare
 
 `native (engine)` always builds the four Blood binaries. It takes the results of the two full corpora from that commit if it recorded the same binaries and the scripts, data and pins that the [replay](../evidence/sprint/replay.sh) reads are the same too. The other native tests, the sample, the planted faults and the frames still run. The summary then names the commit in `corporaReusedFrom`, and [the packer](#pack) refuses it.
 
-A run on `main` and a manual run never reuse a result, so a published version is always tested in full.
+A manual run, and any run of `native` on `main`, tests everything. A merge that publishes a version always gets such a run, so a published version is always tested in full.
 
 ## Tag
 
