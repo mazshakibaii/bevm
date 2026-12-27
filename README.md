@@ -120,6 +120,8 @@ Times are medians on one x86-64 cloud VM, with Blood 0.0.24 and REVM 43.0.3. Spe
 
 **On a whole block BEVM's lead is 4%, and it comes from a C library.** With signatures, receipts and roots, the mixed block took 10.50 ms against 10.93 ms, or 0.96 times as long. Most of that time is signatures. Both programs use libsecp256k1 0.4.1 for them, but only BEVM's copy is compiled for x86-64-v3. That REVM was built for speed too, with the same settings. The timed engine is the one before the [state tree](evidence/state-tree/report.md). [Whole-block results](evidence/signer-recovery/report.md)
 
+**Peak memory for a whole block** was 5.7 MB for BEVM against 7.8 MB for the REVM program on the mixed block, and 12.9 MB against 35.0 MB with 10,000 more accounts. An Amsterdam block that reads 4,000 large contracts eight times took BEVM 478 MB, and the REVM program can't run it. These are synthetic blocks, each run once in a new process on one VM. The two programs use different allocators, and REVM's figures include its hash table of up to 16 MB. Details are in `evidence/tail/report.md`.
+
 [Results, limits and reproduction](evidence/benchmarks-fast-revm/report.md) · [v0.2.0 against the older REVM build](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 
 <details>

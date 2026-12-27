@@ -1,6 +1,6 @@
 # Peak memory and the slowest blocks
 
-The [whole-block timings](../blocks/README.md) give a median of batches. This measures what they hide: how much memory a program needs for one block, and how long its slowest blocks take. [RULE.md](RULE.md) says how, and the [report](../../evidence/tail/report.md) has the results so far.
+The [whole-block timings](../blocks/README.md) give a median of batches. This measures what they hide: how much memory a program needs for one block, and how long its slowest blocks take. [RULE.md](RULE.md) says how, and the [report](../../evidence/tail/report.md) has the results.
 
 | File | What it does |
 |---|---|
