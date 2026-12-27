@@ -22,10 +22,10 @@ The state root is part of the comparison, because both sides can compute it in t
 |---|---|
 | BEVM can take a refused block back and keeps what that needs. After an error the REVM program's state is lost | REVM |
 | REVM analyses bytecode when the state is loaded, outside the timer. BEVM looks for jump destinations while it runs | REVM |
-| REVM keeps the hash of each account's code. BEVM hashes all code again for a state root | REVM |
-| REVM's table of recent hashes has 131,072 entries and serves every input up to 87 bytes. BEVM's has up to 1,024 and serves only 64-byte inputs of the KECCAK256 instruction. About 1 in 50 of REVM's entries survives from one block to the next | REVM |
+| REVM keeps the hash of each account's code. BEVM hashes the code again for a state root, but only once for up to eight different ones | REVM |
+| BEVM hashes eight keys or leaves of a trie at a time, in the vector registers of one CPU. alloy hashes them one by one | BEVM |
+| REVM's table of recent hashes has 131,072 entries and serves every input up to 87 bytes. BEVM's has up to 1,024 and serves only 64-byte inputs of the KECCAK256 instruction. For the logs bloom it remembers 256 addresses and topics of the block. About 1 in 50 of REVM's entries survives from one block to the next | REVM |
 | REVM links libsecp256k1 0.4.1, BEVM 0.2.0 | Probably REVM |
-| BEVM computes the logs bloom of each receipt twice, REVM once | REVM |
 | BEVM hashes the transactions as they came. alloy encodes them again | BEVM |
 | Without the root, BEVM asks a source for each account and slot that its state doesn't list | REVM |
 | Reth can also compile hot contracts, recover signers on several CPUs and update its state root in parallel. Those are not in REVM's library, and everything here runs on one CPU | BEVM |
