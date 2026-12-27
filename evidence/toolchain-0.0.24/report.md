@@ -1,0 +1,52 @@
+# Blood 0.0.24
+
+27 December 2026 · base `1e1e1b0`
+
+**Question.** Can Blood 0.0.24 build BEVM in place of 0.0.22 without changing a result?
+
+**Answer.** Every check that ran on the development machine passed, and no source of BEVM changed. The official tests run in CI, which tests the four binaries below. This report has no result of theirs until that run is linked here.
+
+## What changed
+
+- `core/` and `standalone/` have no edit for the new compiler. `blood rewrite --to 0.0.24 --from 0.0.22` would change no file.
+- The pins, the guides that name the version and the agent skill moved to 0.0.24. Benchmarks and older reports still name the compiler that they used.
+- `blood --version` no longer prints the hash of the release. The package check now asks for the store vintage, `e480e909`.
+- Four comments said that `XDG_CACHE_HOME` doesn't move native objects. In 0.0.24 it does, so they are gone. The scripts still set `BLOOD_OBJ_CACHE`.
+- Blood 0.0.23 and later refuse to work on a project that pins a compiler older than 0.0.23. So `examples/embed` moved to 0.0.24 too. It still takes BEVM `v0.2.0`.
+
+## Result on the development machine
+
+| Check | Result |
+|---|---|
+| `blood check`, `blood lint` | Clean |
+| Blood tests, native and in the VM | 736 of 736 each |
+| `bash tools/ci/verify.sh` | Passed |
+| `bash tools/ci/embed.sh`, projects outside the workspace | Passed |
+| Two builds of the four binaries from empty stores | The same digests |
+
+## Binaries
+
+| Program | Blood 0.0.22 | Blood 0.0.24 |
+|---|---|---|
+| `bevm-frame` | `9bd3bb32...` | `dc407f19...` |
+| `bevm-tx` | `c5b049a4...` | `716c340a...` |
+| `eth-trie` | `8f446b17...` | `981bd432...` |
+| `eth-tx` | `9bc66144...` | `0a2302dc...` |
+
+[engine.sha256](../release-readiness/engine.sha256) has the whole digests. Later changes to the engine replace that file.
+
+## Environment
+
+| Item | Value |
+|---|---|
+| Blood | 0.0.24 (store vintage `e480e909`), linux-x86_64 archive `e17a8736...`, linux-arm64 archive `668b100f...`. Both match `SHA256SUMS.txt` of the release |
+| Code generation | Ubuntu clang 18.1.3, GNU ld and the GCC 13 files of `--pin-linker`, libLLVM 20.1 (`4b93481b...`) |
+| Machine | Cloud container, 4 virtual CPUs, Linux x86_64 |
+
+## Limits
+
+- The arm64 archive is pinned by its published digest and was not run.
+- Nothing was timed. The published benchmarks used 0.0.22 or 0.0.21.
+- The frozen kit still names 0.0.21, per [ADR 0006](../../docs/adr/0006-compiler-pin.md).
+
+**Next decision.** None.
