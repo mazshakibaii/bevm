@@ -118,7 +118,7 @@ The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 sw
 
 Times are medians on one x86-64 cloud VM, with Blood 0.0.24 and REVM 43.0.3. Speedups come from the median ratio of 36 paired runs, so they can differ from the ratio of the two times. Both engines remember recent hashes, and both start each run of a sequence without them. BEVM then finds 85% of the block's hashes in its table, and 61% and 55% in the last two rows. No row shows what happens when that is rare.
 
-**On a whole block BEVM is slower than REVM.** With signatures, receipts and roots, the mixed block took 11.87 ms against 10.91 ms, or 1.09 times as long. That REVM was built for speed too, with the same settings. [Whole-block results](evidence/whole-blocks-hashing/report.md)
+**On a whole block BEVM's lead is 4%, and it comes from a C library.** With signatures, receipts and roots, the mixed block took 10.50 ms against 10.93 ms, or 0.96 times as long. Most of that time is signatures. Both programs use libsecp256k1 0.4.1 for them, but only BEVM's copy is compiled for x86-64-v3. That REVM was built for speed too, with the same settings. [Whole-block results](evidence/signer-recovery/report.md)
 
 [Results, limits and reproduction](evidence/benchmarks-fast-revm/report.md) · [v0.2.0 against the older REVM build](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 

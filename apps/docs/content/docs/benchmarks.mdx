@@ -3,7 +3,7 @@ title: Benchmarks
 description: Compare BEVM with REVM on ETH transfers, ERC-20 transfers, swaps and a 256-transaction block.
 ---
 
-BEVM executed the 256-transaction block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. Both matched Geth on all six synthetic workloads. The timer covered in-memory execution and excluded block validation. **On a [whole block](#whole-blocks), with signatures and roots, BEVM is slower than REVM.**
+BEVM executed the 256-transaction block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. Both matched Geth on all six synthetic workloads. The timer covered in-memory execution and excluded block validation. **On a [whole block](#whole-blocks), with signatures and roots, BEVM's lead is only 4%, and it comes from a C library.**
 
 ## Scope
 
@@ -80,23 +80,24 @@ Each batch starts a process, makes one untimed pass, then times a number of pass
 
 ## Whole blocks
 
-A second test times everything from the bytes of a block to a checked result: signatures, transactions, system calls, withdrawals, receipts and roots. REVM runs transactions only, so `alloy-evm`, which Reth uses, runs the block around it. This REVM was built for speed too, with the same settings as above. **BEVM took 1.09 times as long on the main one.**
+A second test times everything from the bytes of a block to a checked result: signatures, transactions, system calls, withdrawals, receipts and roots. REVM runs transactions only, so `alloy-evm`, which Reth uses, runs the block around it. This REVM was built for speed too, with the same settings as above. **BEVM took 0.96 times as long on the main one.**
 
 | Block | REVM, built for speed (Rust) | BEVM (Blood) | BEVM / REVM | 95% interval |
 |---|---:|---:|---:|---:|
-| **The mixed block above, signed** | **10.91 ms** | **11.87 ms** | **1.09** | **1.088–1.090** |
-| Each sender and receiver used once | 14.26 ms | 14.58 ms | 1.02 | 1.020–1.024 |
-| The mixed block with 10,000 more accounts in the state | 34.65 ms | 24.92 ms | 0.72 | 0.719–0.726 |
+| **The mixed block above, signed** | **10.93 ms** | **10.50 ms** | **0.96** | **0.957–0.965** |
+| Each sender and receiver used once | 14.39 ms | 13.26 ms | 0.92 | 0.920–0.928 |
+| The mixed block with 10,000 more accounts in the state | 34.84 ms | 23.60 ms | 0.68 | 0.676–0.680 |
 
-Over 1 means that BEVM took longer. BEVM leads on the last block because of the state root, which here covers every account. An Ethereum client updates a stored tree instead. Without the root, BEVM took 1.10 to 1.13 times as long on all three.
+Over 1 means that BEVM took longer. BEVM leads on the last block because of the state root, which here covers every account. An Ethereum client updates a stored tree instead. Without the root, BEVM took 0.97, 0.99 and 1.00 times as long.
 
 - Both programs matched Geth v1.17.12 on every receipt, root and account, and refused the same 34 faulty blocks.
-- The run was valid on the first attempt, with 36 pairs for each block. REVM against itself stayed within 0.998 to 1.006.
-- Signatures are 80% of BEVM's instructions on the mixed block. Both programs use the C library libsecp256k1 for them, in different releases.
-- An earlier run had ratios of 1.18, 1.23 and 1.16, before BEVM was changed to hash less. Its report is in `evidence/whole-blocks/report.md`.
+- The run was valid on the first attempt, with 36 pairs for each block. REVM against itself stayed within 0.998 to 1.003.
+- **The lead on the mixed block comes from a library and not from Blood.** Signatures take most of the time, and both programs use the C library libsecp256k1 0.4.1 for them. BEVM's copy is compiled for x86-64-v3. The Rust crate compiles REVM's for any x86-64 processor.
+- With libsecp256k1 0.2.0, which BEVM used before, the ratios in the same session were 1.08, 1.01 and 0.71.
+- The engine has changed since. It can now keep a [state tree](/blocks#a-state-root-from-what-changed), and it was not timed against REVM again.
 - These are three synthetic blocks in memory on one VM, and not block import times.
 
-The report is in `evidence/whole-blocks-hashing/report.md` and the rule in `experiments/blocks/RULE.md`.
+The report is in `evidence/signer-recovery/report.md` and the rule in `experiments/blocks/RULE.md`. Two earlier runs are in `evidence/whole-blocks-hashing/report.md` and `evidence/whole-blocks/report.md`.
 
 ## Uncertainty
 
