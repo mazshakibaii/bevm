@@ -75,4 +75,20 @@ X
 got=$("$bin/blood" run)
 [[ $got == $'Spoiled block: INVALID_STATE_ROOT, and the contract has 0 wei\nBlock 1: valid, 53279 gas, and the contract has 2000000000 wei' ]] ||
   { echo "Unexpected output: $got" >&2; exit 1; }
+
+# A block on demand that nobody accepts or discards must not compile. The same program with `discard` must.
+pending() { # LAST_LINE
+  cat > pending.blood <<X
+namespace block_example
+
+fn pending(raw: [u8], chain: bevm_block.ChainContext, mut s: bevm.State) needs { bevm_block.TxReader, bevm.NativeBackend, bevm.StateSource } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+    let block = bevm_block.run_block_on_demand(raw, .None, chain, .Osaka, bevm_block.BlobParams { target: 6, max: 9, fraction: 5007716 }, mut s)?
+    $1
+}
+X
+  "$bin/blood" check 2>&1
+}
+pending 'block.discard(mut s)' > "$temp/kept" || { cat "$temp/kept" >&2; exit 1; }
+! pending '' > "$temp/ignored" || { echo 'An ignored PendingBlock compiles' >&2; exit 1; }
+grep -q 'linear' "$temp/ignored" || { cat "$temp/ignored" >&2; exit 1; }
 echo "ok: bevm $tag, eth_tx, eth_trie, bevm_pure, bevm_block and bevm_native install and run outside the workspace"
