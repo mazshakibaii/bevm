@@ -69,7 +69,7 @@ Subagents commit locally and never push or merge. Tell the user what merged.
 
 ## Performance
 
-The newest `evidence/benchmarks-*/report.md` records how BEVM compares with REVM. To make a workload faster, start one `performance-optimiser` subagent per benchmark, with the benchmark, the files it may edit and its worktree. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/performance-optimiser.md`. Run one at a time, because parallel runs spoil each other's timings. Its own timings only guide the work. Publish a figure only from a valid run under `experiments/workloads/RULE.md`, in a new evidence report.
+The newest `evidence/benchmarks-*/report.md` records how BEVM compares with REVM. To make a workload faster, start one `performance-optimiser` subagent per benchmark, with the benchmark, the files it may edit and its worktree. If that agent type isn't listed, use a `general-purpose` agent with `model: "opus"` and tell it to follow `.claude/agents/performance-optimiser.md`. Run one at a time, because parallel runs spoil each other's timings. Its own timings only guide the work. Publish a figure only from a valid run under `experiments/fast-revm/RULE.md`, or `experiments/blocks/RULE.md` for whole blocks, in a new evidence report.
 
 ## Evidence
 
