@@ -57,6 +57,11 @@ priv fn fields(c: std.json.Cursor, at: str, needed: Vec<str>, optional: Vec<str>
     }
 }
 
+/// `engine_line` has read the whole file once, so all that can be wrong here is the type.
+priv fn string(c: std.json.Cursor, at: str) -> str fails { BadInput } {
+    c.as_str() catch { std.json.Bad { .. } => fail BadInput { why: "$at must be a string of 0x and hex digits" } }
+}
+
 /// The digits after `0x`.
 priv fn digits(text: str, at: str) -> str fails { BadInput } {
     let good = text.starts_with("0x")
@@ -66,15 +71,15 @@ priv fn digits(text: str, at: str) -> str fails { BadInput } {
 }
 
 /// A number of up to 256 bits, as whole bytes.
-priv fn number(c: std.json.Cursor, at: str) -> str fails { BadInput, std.json.Bad } {
-    let hex = digits(c.as_str()?, at)?
+priv fn number(c: std.json.Cursor, at: str) -> str fails { BadInput } {
+    let hex = digits(string(c, at)?, at)?
     if hex.len() > 64 { fail BadInput { why: "$at is over 256 bits" } }
     if hex.is_empty() { "0x00" } else if hex.len() % 2 == 1 { "0x0$hex" } else { "0x$hex" }
 }
 
 /// Whole bytes. `size` is the only length it may have, and `.None` allows any.
-priv fn bytes(c: std.json.Cursor, at: str, size: Option<u64>) -> str fails { BadInput, std.json.Bad } {
-    let hex = digits(c.as_str()?, at)?
+priv fn bytes(c: std.json.Cursor, at: str, size: Option<u64>) -> str fails { BadInput } {
+    let hex = digits(string(c, at)?, at)?
     if hex.len() % 2 == 1 { fail BadInput { why: "$at has an odd number of hex digits" } }
     if size is .Some(n) {
         if hex.len() != 2 * n { fail BadInput { why: "$at must have $n bytes, not ${hex.len() / 2}" } }
@@ -152,7 +157,7 @@ priv fn key(f: std.json.Field, at: str, size: u64, mut seen: Set<str>) -> str fa
 /// The fields of `bevm-tx`, whatever the type: types 0 and 1 have the gas price in both fees.
 priv fn tx_json(c: std.json.Cursor) -> str fails { BadInput, std.json.Bad } {
     let kind: u64 = 5
-    if c.get_field("type")? is .Some(given) { kind = given.as_u64()? }
+    if c.get_field("type")? is .Some(given) { kind = given.as_u64() ?? 5 }
     if kind > 4 { fail BadInput { why: "tx needs a type from 0 to 4, as a number" } }
     let numbers = ["nonce", "gasLimit", "value", "maxFeePerGas", "maxPriorityFeePerGas"]
     let names: Vec<str> = ["type", "sender", "to", "data", "accessList"]
@@ -164,7 +169,7 @@ priv fn tx_json(c: std.json.Cursor) -> str fails { BadInput, std.json.Bad } {
     if kind == 4 { names.push("authorizationList") }
     fields(c, "a tx of type $kind", names, [])?
     let to = c.field("to")?
-    let target = if to.as_str()? == "0x" { "0x" } else { bytes(to, "tx.to", .Some(20))? }
+    let target = if string(to, "tx.to")? == "0x" { "0x" } else { bytes(to, "tx.to", .Some(20))? }
     let out = "{\"type\":$kind,\"sender\":\"${bytes(c.field("sender")?, "tx.sender", .Some(20))?}\",\"to\":\"$target\""
     out.push(",\"data\":\"${bytes(c.field("data")?, "tx.data", .None)?}\"")
     for name in numbers { out.push(",\"$name\":\"${number(c.field(name)?, "tx.$name")?}\"") }
@@ -183,7 +188,7 @@ priv fn tx_json(c: std.json.Cursor) -> str fails { BadInput, std.json.Bad } {
             let at = "an entry of tx.authorizationList"
             fields(entry, at, ["chainId", "address", "nonce", "authority"], [])?
             let signer = entry.field("authority")?
-            let authority = if signer.as_str()? == "0x" { "0x" } else { bytes(signer, "$at: authority", .Some(20))? }
+            let authority = if string(signer, "$at: authority")? == "0x" { "0x" } else { bytes(signer, "$at: authority", .Some(20))? }
             let address = bytes(entry.field("address")?, "$at: address", .Some(20))?
             let chain = number(entry.field("chainId")?, "$at: chainId")?
             "{\"chainId\":\"$chain\",\"address\":\"$address\",\"nonce\":\"${number(entry.field("nonce")?, "$at: nonce")?}\",\"authority\":\"$authority\"}"

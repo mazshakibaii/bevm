@@ -148,6 +148,8 @@ test "bad input names what is wrong" {
         ("\"value\":\"0x1\"", "\"value\":\"0x1${"0".repeat(64)}\"", "tx.value is over 256 bits")
         ("\"data\":\"0x\"", "\"data\":\"0x123\"", "tx.data has an odd number of hex digits")
         ("\"type\":2", "\"type\":5", "tx needs a type from 0 to 4, as a number")
+        ("\"value\":\"0x1\"", "\"value\":1", "tx.value must be a string of 0x and hex digits")
+        ("\"type\":2", "\"type\":\"0x2\"", "tx needs a type from 0 to 4, as a number")
         ("\"type\":2,", "", "tx needs a type from 0 to 4, as a number")
         ("00dd\"", "dd\"", "tx.to must have 20 bytes, not 19")
         ("\"currentNumber\":\"0x1\",", "", "env needs the field currentNumber")
@@ -161,7 +163,7 @@ test "bad input names what is wrong" {
     assert dt_refusal("") == "the file must have one JSON object"
     assert dt_refusal("$DT_FILE{}") == "the file must have one JSON object"
     assert dt_refusal("{\"env\":").starts_with("the JSON is wrong at byte ")
-    assert dt_refusal(DT_FILE.replace("\"value\":\"0x1\"", "\"value\":1")).starts_with("the JSON is wrong at byte ")
+    assert dt_refusal(DT_FILE.replace("\"pre\": {", "\"pre\": [")).starts_with("the JSON is wrong at byte ")
 }
 
 test "a word prints as a decimal" {
