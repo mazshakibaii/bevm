@@ -38,7 +38,18 @@ test "any other arguments are refused" {
     assert refusal(["diff", "a", "--from", "osaka", "--to", "osaka"]) == "--from and --to are the same fork"
     assert refusal(["diff", "a", "--from", "Osaka"]).starts_with("unknown fork Osaka. The forks are frontier, homestead,")
     assert refusal(["diff", "a", "--skip", "gas"]).starts_with("--skip takes nonce,")
-    for text in ["", "0", "-1", "0x1", "4294967296"] { assert refusal(["diff", "a", "--blob-fraction", text.clone()]).starts_with("--blob-fraction takes") }
+    for text in ["", "0", "-1", "+5", " 5", "5_0", "0x1", "4294967296"] { assert refusal(["diff", "a", "--blob-fraction", text.clone()]).starts_with("--blob-fraction takes") }
+}
+
+test "an option may come only once, but --skip once for each check" {
+    let whole = ["diff", "a", "--from", "osaka", "--to", "amsterdam", "--json", "--skip", "nonce", "--blob-fraction", "5"]
+    assert refusal(whole) == "accepted"
+    for (option, value) in [("--from", "osaka"), ("--to", "amsterdam"), ("--blob-fraction", "5"), ("--json", ""), ("--skip", "nonce")] {
+        let args = whole.to_vec()
+        args.push(option.clone())
+        if !value.is_empty() { args.push(value.clone()) }
+        assert refusal(args).starts_with("$option${if option == "--skip" { " nonce" } else { "" }} is there twice")
+    }
 }
 
 test "a value over 256 bytes is cut to its start, its size and the Keccak hash of its bytes" {
