@@ -20,7 +20,7 @@
 Over 1 means that BEVM took longer. Times are medians for one block. Each ratio is the median of 36 paired ratios, so it can differ from the ratio of the two times. All raw batches are in [revm.json](revm.json).
 
 - **The gain on `large` comes from the state root,** which here covers every account. Ethereum clients update a stored tree instead, so they would not see it. Without the root, BEVM is slower on all three blocks.
-- The REVM program, the workloads, the rule and the machine are those of the first run. Its times moved by less than 1%.
+- The REVM program, the workloads and the rule are those of the first run. The VM is of the same kind, with a newer build of the same kernel (`fc-v5796` instead of `fc-v5705`). REVM's times moved by less than 1%. Each ratio compares two programs in one run, so only the last column spans both VMs.
 
 ## What changed in BEVM
 
@@ -31,7 +31,7 @@ Over 1 means that BEVM took longer. Times are medians for one block. Each ratio 
 | A state root hashes the same code once, for up to eight different ones | [roots.blood](../../core/bevm_block/roots.blood) |
 | The signer code allocates less | [crypto.blood](../../standalone/bevm_native/crypto.blood) |
 
-What a block can be taken back to is also kept once for each account and slot, no longer once for each transaction. On an Amsterdam block of eight transactions that each read 4,000 accounts with 24 KB of code, peak memory fell from 1,171 MB to 671 MB. That is one run of each program, and Osaka stayed at 639 MB.
+What a block can be taken back to is also kept once for each account and slot, no longer once for each transaction. On an Amsterdam block of eight transactions that each read 4,000 accounts with 24 KB of code, peak memory fell from 1,171 MB to 671 MB. That is one run of each program, and Osaka stayed at 639 MB. The block and the script aren't in this repository, so take these three figures as a rough guide.
 
 ## Where the work goes
 

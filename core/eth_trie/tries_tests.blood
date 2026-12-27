@@ -96,6 +96,24 @@ test "a list has the root that it has alone" {
     }
 }
 
+// Around each length where the header of the value or of its leaf gets longer.
+test "a value of any size gives the root that it has alone" {
+    let tries: Vec<Vec<(Vec<u8>, Vec<u8>)>> = []
+    for size in [15u64, 16, 17, 18, 19, 20, 21, 22, 23, 51, 52, 53, 54, 55, 56, 57, 58, 251, 252, 253, 254, 255, 256, 257] {
+        tries.push([([0x80u8], Vec.filled(size, 7u8))])
+        tries.push([([1u8], Vec.filled(size, 7u8)), ([0x21u8], Vec.filled(size, 8u8))])
+    }
+    assert ts_together(tries)? == ts_alone(tries)?
+}
+
+test "a trie past the count is left out" {
+    let t = Tries.new(2)
+    t.push(0, [1], [1])
+    let one = t.clone().roots(1)?
+    t.push(1, [1], [2])
+    assert t.roots(1)? == one
+}
+
 test "the same key twice is refused only in the same trie" {
     let key: [u8] = [7u8; 32]
     let t = Tries.new(3)
