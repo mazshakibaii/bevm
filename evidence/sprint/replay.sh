@@ -104,13 +104,13 @@ sha256sum < "$REVM_FRAME" | sed 's/-$/revm-frame (prebuilt)/' >> "$out/binaries.
 reusable() { # COMMIT
   local rest=()
   mapfile -t rest < <(printf '%s\n' "${used[@]}" evidence/sprint/replay.sh .github/workflows | grep -vx core)
-  git rev-parse -q --verify "$1^{commit}" > /dev/null &&
-    git diff --quiet "$1" HEAD -- "${rest[@]}" ':(exclude)*.md' ':(exclude)adapters/block' &&
+  git diff --quiet "$1" HEAD -- "${rest[@]}" ':(exclude)*.md' ':(exclude)adapters/block' &&
     diff <(git show "$1:evidence/release-readiness/engine.sha256" | grep -v '^#') <(grep -E '  (bevm-frame|bevm-tx|eth-trie|eth-tx)$' "$out/binaries.sha256") > /dev/null
 }
 reused=''
 if [[ -n ${REUSE:-} ]]; then
-  if reusable "$REUSE"; then reused=$REUSE; else echo "Not reused: the engine or its replay differs from $REUSE" | tee -a "$out/reuse.log"; fi
+  if ! git cat-file -e "$REUSE^{commit}" 2> /dev/null; then step "not reused: $REUSE is not in this clone"
+  elif reusable "$REUSE"; then reused=$REUSE; else step "not reused: the engine or its replay differs from $REUSE"; fi
 fi
 
 export TX=$out/bin/eth-tx BEVM_TX=$out/bin/bevm-tx TRIE=$out/bin/eth-trie NATIVE_PRECOMPILE=$out/bin/native-precompile

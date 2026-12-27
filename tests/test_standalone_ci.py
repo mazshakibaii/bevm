@@ -386,7 +386,7 @@ class Workflow(unittest.TestCase):
             fake.write_text('#!/bin/sh\necho "$@" >&2\necho "${ANSWER-native=false}"\n')
             fake.chmod(0o755)
             for event, ref, data, ran, want in (
-                    ("pull_request", "refs/pull/1/merge", "", "tools/ci/plan.sh HEAD^1 old HEAD", "native=false"),
+                    ("pull_request", "refs/pull/1/merge", "", "tools/ci/plan.sh HEAD^1 HEAD", "native=false"),
                     ("push", "refs/heads/main", "true", "tools/ci/merged.sh old new", "native=false"),
                     ("push", "refs/heads/main", "", "", "native=true"),  # This run then keeps the data for the pull requests after it.
                     ("push", "refs/heads/main", "false", "", "native=true"),

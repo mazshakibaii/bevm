@@ -3,7 +3,7 @@
 # Usage: bash tools/release/verify.sh NEW_DIR [--prepared S] [--expect SHA256SUMS] [--pin-linker] [--offline] [prepare.sh options]
 # It prepares the pinned dependencies in S and sets every path itself. Exit 0 and NEW_DIR/summary.json only if all of it
 # ran and passed. --expect also requires the four Blood binaries to have the listed digests. See docs/release.md.
-# --build-only builds those four, writes NEW_DIR/engine.sha256 and tests nothing. --reuse COMMIT is for CI: it leaves out the two
+# --build-only builds those four as CI does, so with --pin-linker, writes NEW_DIR/engine.sha256 and tests nothing. --reuse COMMIT is for CI: it leaves out the two
 # full corpora if the replay of COMMIT passed on the same engine, and the summary then says so and can't be packaged.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -20,7 +20,7 @@ while (($#)); do
     --expect) expect=$(realpath -e "${2:?$usage}"); shift 2 ;;
     --archive | --blood) prepare+=("$1" "${2:?$usage}"); shift 2 ;;
     --pin-linker) pin_linker=true; shift ;;
-    --build-only) build_only=true; shift ;;
+    --build-only) build_only=true pin_linker=true; shift ;;
     --reuse) reuse=${2:?$usage}; shift 2 ;;
     --offline) offline=true; prepare+=("$1"); shift ;;
     *) echo "$usage" >&2; exit 2 ;;

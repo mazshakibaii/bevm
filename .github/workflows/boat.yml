@@ -73,7 +73,7 @@ jobs:
         # A new one can only read test data that a run on main kept, so main runs in full when it has none.
         run: |
           if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
-            bash tools/ci/plan.sh HEAD^1 "$BEFORE" HEAD
+            bash tools/ci/plan.sh HEAD^1 HEAD
           elif [[ $GITHUB_EVENT_NAME == push && $DATA_KEPT == true ]]; then
             bash tools/ci/merged.sh "$BEFORE" "$GITHUB_SHA"
           else
@@ -108,9 +108,11 @@ jobs:
       matrix:
         part: [engine, standalone]
     steps:
+      # The whole history, because the replay compares itself with the commit in REUSE.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       # Boat runners bring these tools. If one is missing or has another version, the next step stops and names it.
       - name: Install the native tools
         if: runner.environment == 'github-hosted'
