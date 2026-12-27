@@ -51,7 +51,7 @@
              let paid: u64 = 0
              let receipts: Vec<Vec<u8>> = []
              for n in 0..done.receipts.len() {
-@@ -168,32 +170,21 @@
+@@ -168,34 +170,23 @@
      let _ = memory[round % OTHER_SIZE].black_box()
  }
  
@@ -64,7 +64,7 @@
 -) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
 -    let raw: [u8] = c.blocks[0]
 +    c: Case, chain: bevm_block.ChainContext, rounds: u64
-+) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
++) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
      let first = c.state.clone()
 -    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut first)? }
 +    let want = run(c.blocks[0], chain, mut first)?
@@ -76,13 +76,15 @@
 -        state.complete = with_root
          let start = std.perf.now_ns()
 -        // Without a root of its own, `rootless` accepts the block with the one in the header. The last round checks that it is right.
--        let _ = provide { Nothing } {
+-        let got = provide { Nothing } {
 -            if with_root { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? } else {
 -                (bevm_block.run_block_on_demand(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)?).accept(want.block.header.state_root, mut state)?
 -            }
 -        }
-+        let _ = run(c.blocks[0], chain, mut state)?
++        let got = run(c.blocks[0], chain, mut state)?
          elapsed += std.perf.now_ns() - start
+         // This also keeps the result until here, so that freeing it isn't timed.
+         if got.block.hash != want.block.hash { fail Refused { reason: "another block ran" } }
 -        if round + 1 == rounds {
 -            state.complete = true
 -            if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
@@ -90,19 +92,18 @@
      }
      let out = "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"gasUsed\":${want.block.header.gas_used},\"hash\":"
      push_hex(mut out, bytes_of(want.block.hash))
-@@ -201,11 +192,41 @@
+@@ -203,11 +194,41 @@
      out
  }
  
 -priv fn answer(args: [str], text: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused } {
-+/// Why the first block is refused, or "accepted".
-+priv fn refusal(c: Case, chain: bevm_block.ChainContext, mut state: bevm.State) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
++/// Why the first block is refused. If it isn't, this returns its result, so that freeing that isn't timed.
++priv fn refusal(c: Case, chain: bevm_block.ChainContext, mut state: bevm.State) -> Result<bevm_block.BlockRun, str> needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
 +    try {
-+        let _ = run(c.blocks[0], chain, mut state)?
-+        "accepted"
++        .Ok(run(c.blocks[0], chain, mut state)?)
 +    } catch {
-+        bevm_block.BlockInvalid { name } => name
-+        bevm_block.BlockUnsupported { reason } => reason
++        bevm_block.BlockInvalid { name } => .Err(name)
++        bevm_block.BlockUnsupported { reason } => .Err(reason)
 +    }
 +}
 +
@@ -111,7 +112,7 @@
 +    c: Case, chain: bevm_block.ChainContext, rounds: u64
 +) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { Refused } {
 +    let first = c.state.clone()
-+    let why = refusal(c, chain, mut first)
++    let why = refusal(c, chain, mut first).err() ?? "accepted"
 +    let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
 +    let elapsed: u64 = 0
 +    for round in 0..rounds {
@@ -120,7 +121,8 @@
 +        let start = std.perf.now_ns()
 +        let got = refusal(c, chain, mut state)
 +        elapsed += std.perf.now_ns() - start
-+        if got != why { fail Refused { reason: "refused for $got after $why" } }
++        let now = got.err() ?? "accepted"
++        if now != why { fail Refused { reason: "refused for $now after $why" } }
 +    }
 +    "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"why\":${std.json.encode(why)}}"
 +}
@@ -135,18 +137,17 @@
      }
      let c = load(text) catch {
          std.json.Bad { at, expected, .. } => fail Refused { reason: "bad JSON at byte $at, expected $expected" }
-@@ -213,8 +234,8 @@
+@@ -215,7 +236,8 @@
      }
      let chain = bevm_block.ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
      if part == "check" { return check(c, chain) }
 -    time(c, chain, rounds, part == "whole") catch {
--        Refused { reason } => fail Refused { reason }
 +    if part == "refused" { return time_refused(c, chain, rounds)? }
 +    time(c, chain, rounds) catch {
+         Refused { reason } => fail Refused { reason }
          bevm_block.BlockInvalid { name } => fail Refused { reason: name }
          bevm_block.BlockUnsupported { reason } => fail Refused { reason }
-     }
-@@ -229,7 +250,7 @@
+@@ -231,7 +253,7 @@
              return 1
          }
      }
@@ -295,8 +296,8 @@
  
 +/// `time` for a block that is refused.
 +fn time_refused(case: &Case, spec: &Osaka, start: &InMemoryDB, rounds: u64) -> Res<serde_json::Value> {
-+    let refusal = |db: &mut InMemoryDB| run(black_box(&case.blocks[0]), &case.parent, spec, db, true).err();
-+    let words = |e: Option<Box<dyn Error>>| e.map_or("accepted".into(), |e| e.to_string());
++    let refusal = |db: &mut InMemoryDB| run(black_box(&case.blocks[0]), &case.parent, spec, db, true);
++    let words = |r: Res<_>| r.err().map_or("accepted".into(), |e| e.to_string());
 +    let why = words(refusal(&mut start.clone()));
 +    let mut elapsed = Duration::ZERO;
 +    for round in 0..rounds {
