@@ -35,7 +35,7 @@ It knows Paris to Amsterdam. The forks differ in a few conditions, as they do in
 | **Reads the block twice** | Yes, about 0.3% of the instructions | No | Yes |
 | **What stays on one thread** | All but the signatures | All but the signatures | Execution, but it starts before the last signature is done |
 
-Recovery while the block runs would gain more on many CPUs. It needs waiting between threads, and it can come later behind the same layer.
+Recovery while the block runs would gain more on many CPUs. It needs waiting between threads, and it can come later.
 
 **The access list beside an Amsterdam block is optional, and only names a fault.** The header has the hash of the right list and BEVM builds that list itself, so another copy can't add anything to the verdict. If it could refuse a block, whoever passed on a wrong copy could make a valid block look invalid. The copy does tell what kind of mistake a wrong hash is, and the official tests have a name for each:
 
