@@ -103,6 +103,8 @@ priv fn rbt_state() -> bevm.State {
     for address in [RB_BEACON_ROOTS, RB_HISTORY] { s.load_account(address, rbt_account(1, 0, RBT_START)) }
     for source in RB_SOURCES { s.load_account(source.address, rbt_account(1, 0, RBT_REQUEST)) }
     s.load_slot(rbt_slot(RB_HISTORY, 1), bevm.Word.of(3))
+    // No block reads this one.
+    s.load_slot(rbt_slot(RB_HISTORY, 2), bevm.Word.of(4))
     s
 }
 
@@ -632,6 +634,92 @@ test "a state with a pending block takes no other block" {
     pending.discard(mut s)
     // The refusal took nothing from the first block, which could still be taken back.
     assert said == "another block is pending" && kept && rbt_within(s, rbt_state(), true)
+}
+
+/// The block on a parent whose state is `rbt_state`.
+priv fn rbt_rooted(c: RbtCase) -> RbtCase fails { BlockInvalid, BlockUnsupported } {
+    let parent = rbt_encode(Header { state_root: state_root(rbt_state())?, ..read_header(c.parent)? })
+    RbtCase { parent: parent.clone(), header: Header { parent_hash: header_hash(parent), ..c.header.clone() }, ..c.clone() }
+}
+
+/// The verdict on a block with the root from a tree. The state gets what it lacks from `rbt_state`.
+priv fn rbt_on_tree(c: RbtCase, mut tree: StateTree, mut s: bevm.State) -> str {
+    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    try {
+        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, Asked } {
+            run_block_on_tree(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut tree, mut s)?
+        }
+        "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+}
+
+priv fn rbt_trees(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported } {
+    for fork in forks {
+        let c = rbt_rooted(rbt_block(fork)?)?
+        let wrong = c.clone()
+        wrong.header.state_root = bevm.Word.of(1)
+        let tree = StateTree.of(rbt_state())?
+        for complete in [true, false] {
+            let s = if complete { rbt_state() } else { bevm.State.new(false) }
+            let now = tree.clone()
+            // A refused block changes neither, so the right one can follow.
+            assert rbt_on_tree(wrong, mut now, mut s) == "INVALID_STATE_ROOT" && now.root() == tree.root()
+            assert if complete { rbt_same(s, rbt_state()) } else { rbt_within(s, rbt_state(), true) }
+            assert rbt_on_tree(c, mut now, mut s) == "valid" && now.root() == c.header.state_root && !s.has_undo()
+            assert if complete { state_root(s)? == c.header.state_root } else { rbt_within(s, rbt_after(fork), false) }
+            // The tree has moved on from the parent.
+            assert rbt_on_tree(c, mut now, mut s) == "the state tree isn't that of the parent"
+        }
+    }
+}
+
+test "a tree gives the root of a block of each fork, and only a valid block changes it" { rbt_trees(rbt_forks()[..3])? }
+
+test "a tree gives the root of a block of each fork since Prague, and only a valid block changes it" { rbt_trees(rbt_forks()[3..])? }
+
+test "a block that needs a missing node is unsupported and changes nothing" {
+    let c = rbt_rooted(rbt_block(.Osaka)?)?
+    let tree = StateTree.from_nodes(state_root(rbt_state())?, [])
+    let s = bevm.State.new(false)
+    assert rbt_on_tree(c, mut tree, mut s) == "a node of the state tree is missing"
+    assert tree.root() == state_root(rbt_state())? && rbt_within(s, rbt_state(), true)
+}
+
+// The contract has a slot that a state on demand never sees, and the withdrawal makes its account again.
+test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
+    let gas: u64 = 28603
+    let c = rbt_with(.Shanghai, [[2, 0, 14, 0]])?
+    c.withdrawals = [rbt_withdrawal(RBT_GONE, 3)]
+    c.header.withdrawals_root = .Some(list_root(c.withdrawals)?)
+    c.header.gas_used = gas
+    c.header.transactions_root = list_root(c.transactions)?
+    c.header.receipts_root = list_root([encode_receipt(2, gas, bevm.Receipt { success: true, gas_used: gas, output: [], logs: [] })])?
+    let after = rbt_state()
+    after.load_account(bevm.Word.of(RBT_SENDER), rbt_account(1, 1000000000 - gas * 9 - 5, []))
+    after.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, gas * 2, []))
+    after.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 6, []))
+    after.load_account(bevm.Word.of(RBT_GONE), rbt_account(0, 3000000000, []))
+    let _ = after.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
+    c.header.state_root = state_root(after)?
+    let c = rbt_rooted(c)?
+    for complete in [true, false] {
+        let tree = StateTree.of(rbt_state())?
+        let s = if complete { rbt_state() } else { bevm.State.new(false) }
+        assert rbt_on_tree(c, mut tree, mut s) == "valid" && s.is_wiped(bevm.Word.of(RBT_GONE))
+        assert !complete || state_root(s)? == c.header.state_root
+        if complete { continue }
+        // As if a transaction had made the same contract again. The block then changed nothing that its access list shows.
+        let whole = rbt_state()
+        s.load_account(bevm.Word.of(RBT_GONE), whole.accounts.get_cloned(bevm.Word.of(RBT_GONE)) ?? .None)
+        let _ = whole.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
+        let list = bevm.BlockAccessList.new()
+        list.add(bevm.AccessRecord { accounts: [rbt_access(bevm.Word.of(RBT_GONE), .None, .None)], slots: [] })
+        let (root, _) = rt_after(StateTree.of(rbt_state())?, s, rt_touched(list.encode(), s)?)?
+        assert rt_word(root) == state_root(whole)?
+    }
 }
 
 test "one call never accepts a block on a state that isn't complete" {
