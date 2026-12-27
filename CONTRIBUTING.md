@@ -12,7 +12,7 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 | `core/`, before a review | Also `bash tools/release/verify.sh NEW_DIR --prepared "$S" --build-only` on a clean commit. Copy its `engine.sha256` to `evidence/release-readiness/` and commit it | About a minute once prepared |
 | Anything but documents | CI runs `tools/release/verify.sh` and [`tools/release/standalone.sh`](docs/standalone.md#test) on the pull request, without [what an earlier push already proved](docs/release.md#what-ci-doesnt-repeat). Run them yourself to look into a failure | About 11 minutes in CI |
 
-Every night a [workflow](adapters/fuzz/README.md#every-night) also compares new generated transactions with REVM, Geth and the specification, apart from any pull request. A difference that no known cause explains makes it red and opens an issue with a small case.
+Every night a [workflow](adapters/fuzz/README.md#every-night) also compares new generated transactions with REVM, Geth and the specification, apart from any pull request. A difference that no known cause explains makes it red. A bug of BEVM gets an issue with a small case, and anything that could be another project's bug only gets a request to [look at it privately](adapters/fuzz/README.md#a-private-look).
 
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes four to five minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 

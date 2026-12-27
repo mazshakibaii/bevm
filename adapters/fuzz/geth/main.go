@@ -375,7 +375,22 @@ func execute(line []byte) (reply *Reply, err error) {
 		reply.Logs = append(reply.Logs, Log{hexutil.Encode(l.Address[:]), l.Topics, l.Data})
 	}
 	reply.Post, err = allocation(s, db, rules)
+	if wipesStorageOnly(err, c.Pre) {
+		return nil, unsupported("the storage of an account without nonce and code would be wiped")
+	}
 	return reply, err
+}
+
+// wipesStorageOnly is Geth's refusal, from Cancun on, to end a new contract at an address that had only storage. Issue 111 asks what
+// is right there. With a nonce or code the same error would be a fault of Geth.
+func wipesStorageOnly(err error, pre map[string]Account) bool {
+	for name, a := range pre {
+		if err != nil && err.Error() == fmt.Sprintf("unexpected storage wiping, %x", common.HexToAddress(name)) {
+			nonce, _ := small(a.Nonce, "")
+			return nonce == 0 && a.Code == "0x"
+		}
+	}
+	return false
 }
 
 func main() {
