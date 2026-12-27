@@ -2,6 +2,6 @@
 Package {
     name: "embed"
     entry: "embed.main"
-    toolchain: "0.0.22"
+    toolchain: "0.0.24"
     deps: [Dep { name: "bevm", source: .Git { url: "https://github.com/mazshakibaii/bevm.git", tag: "v0.2.0", path: "core/bevm" } }]
 }

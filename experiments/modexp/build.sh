@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the MODEXP benchmark twice, as NEW_DIR/pure (core/eth_modexp) and NEW_DIR/native (standalone/bevm_native).
-# Usage: build.sh NEW_DIR. Needs Blood 0.0.22 on PATH, or source the env from tools/evm/prepare.sh. The native
+# Usage: build.sh NEW_DIR. Needs Blood 0.0.24 on PATH, or source the env from tools/evm/prepare.sh. The native
 # side links the prebuilt archive of the package. Do not measure while this runs.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mkdir -- "${1:?Usage: build.sh NEW_DIR}"
 out=$(cd "$1" && pwd)
-[[ $(blood --version) == 'blood 0.0.22 '* ]] || { echo 'Put Blood 0.0.22 on PATH' >&2; exit 2; }
+[[ $(blood --version) == 'blood 0.0.24 '* ]] || { echo 'Put Blood 0.0.24 on PATH' >&2; exit 2; }
 
 side() { # NAME DEPS PACKAGE_FIELDS
   local d=$out/$1-ws
@@ -21,8 +21,8 @@ side() { # NAME DEPS PACKAGE_FIELDS
 side pure 'Dep { name: "eth_modexp" }'
 side native 'Dep { name: "bevm" }, Dep { name: "bevm_native", allow_ffi: true }' ', ffi: Ffi {}'
 for name in pure native; do
-  # One store for each side. A shared one builds the first side twice.
-  (cd "$out/$name-ws" && export BLOOD_DB=$out/$name-ws/store BLOOD_OBJ_CACHE=$out/$name-ws/objs &&
+  # One store for each side. A shared one builds the first side twice. Blood refuses a store inside a checkout.
+  (cd "$out/$name-ws" && export BLOOD_DB=$out/$name-store BLOOD_OBJ_CACHE=$out/$name-objs &&
     blood build modexp_bench.main --release -o "$out/$name")
 done
 ! cmp -s "$out/pure" "$out/native" || { echo 'Both sides are the same program' >&2; exit 1; }

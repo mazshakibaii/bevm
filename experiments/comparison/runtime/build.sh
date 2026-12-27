@@ -17,7 +17,7 @@ copy() { # step
   cp -r workspace.blood core "$out/$1/"
   cp -r adapters/bench/blood "$out/$1/core/bench"
   cd "$out/$1"
-  blood_env "$out/$1"
+  blood_env "$out/$1.blood"
 }
 good() { copy good; "$blood" check; "$blood" build bench.cli.main --release -o "$out/bevm-bench"; }
 lint() { copy lint; "$blood" lint; }
