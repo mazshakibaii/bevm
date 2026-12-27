@@ -138,13 +138,15 @@ class Command(unittest.TestCase):
         self.assertEqual(diff(self.example(), "osaka", "amsterdam").returncode, 1)
         with open("/dev/full", "w") as full:
             self.assertEqual(diff(self.example(), "osaka", "amsterdam", stdout=full).returncode, 4)
-        # BLOCKHASH of block 0 from block 1. The file has no block hashes.
+        # SLOTNUM, which fails on Osaka, then BLOCKHASH of block 0 from block 1. The file has no block hashes.
         case = json.loads(EXAMPLE.read_text())
-        case["pre"][case["tx"]["to"]] = {"nonce": "0x1", "balance": "0x0", "code": "0x5f4000", "storage": {}}
+        case["pre"][case["tx"]["to"]] = {"nonce": "0x1", "balance": "0x0", "code": "0x4b505f4000", "storage": {}}
         self.path.write_text(json.dumps(case))
         limit = diff(self.path, "osaka", "amsterdam")
         self.assertEqual((limit.returncode, limit.stderr), (3, ""))
         self.assertIn("No comparison", limit.stdout)
+        self.assertIn("amsterdam: unsupported", limit.stdout)
+        self.assertNotIn("osaka:", limit.stdout)
         self.assertNotIn("->", limit.stdout)
 
     def test_bad_input_prints_no_result(self):

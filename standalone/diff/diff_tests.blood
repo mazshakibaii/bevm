@@ -104,12 +104,12 @@ test "a fork that refuses the transaction keeps the state" {
     assert r.from.reply == "{\"id\":\"berlin\",\"status\":\"invalid\",\"reason\":\"TYPE_2_TX_PRE_FORK\"}"
 }
 
-test "an unsupported fork leaves no difference" {
-    // BLOCKHASH of a recent block that nobody gave.
-    let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x5f4000\",\"storage\":{}},"
+test "one unsupported fork is enough to leave no difference" {
+    // SLOTNUM, which fails on Osaka, then BLOCKHASH of a recent block that nobody gave.
+    let code = "\"$DT_NEW\": {\"nonce\":\"0x1\",\"balance\":\"0x0\",\"code\":\"0x4b505f4000\",\"storage\":{}},"
     let r = dt_run(DT_FILE.replace("\"pre\": {", "\"pre\": {$code"), dt_options("osaka", "amsterdam"))?
     assert r.verdict == .Unsupported && r.differences.is_empty()
-    assert r.from.status == "unsupported" && r.to.status == "unsupported"
+    assert r.from.status == "accepted" && r.to.status == "unsupported"
 }
 
 test "a check is skipped only when the user asks, and the ETH that this creates is named" {
