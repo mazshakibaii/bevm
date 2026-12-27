@@ -64,7 +64,7 @@ To add a cause, write its check into `cause` in [fuzz.py](fuzz.py), its name int
 
 [generated.yml](../../.github/workflows/generated.yml) runs `night` on `main` at 02:23 UTC, and when somebody starts it. It compares for 35 minutes on a hosted runner of GitHub, which is free for a public repository. Osaka and Amsterdam get a quarter of the time each, and the 13 older forks share the rest. BEVM meets REVM and Geth on every transaction, and the specification on every 50th and on every difference.
 
-**The night only shows bugs of BEVM.** A difference can also be a consensus bug in REVM or Geth that their maintainers don't know, and a ready example would tell everybody first. So a case appears only if it is `ours`, as [above](#comparison). If the specification sides with BEVM, with nobody or gives no answer, the files, the summary, the log and the issue say only that a night needs a private look. No count has that transaction. The log also leaves out what the engines print.
+**The night only shows bugs of BEVM.** A difference can also be a consensus bug in REVM or Geth that their maintainers don't know, and a ready example would tell everybody first. So a case appears only if it is `ours`, as [above](#comparison). If the specification sides with BEVM, with nobody or gives no answer, the files, the summary, the log and the issue say only that a night needs a private look. No count has that transaction. This can also hide a bug of BEVM, when REVM or Geth is wrong in the same transaction for a known cause. The log also leaves out what the engines print.
 
 This only avoids handing out an example. **The seed is public**, like the rest of the range, so anyone can run the same cases and find it.
 

@@ -405,10 +405,10 @@ print(code, clock[0])""")
         self.assertEqual(list((self.temp / "out").glob("*-small.json")), [])
 
     def test_the_specification_has_time_to_answer_when_a_fork_ends(self):
-        # LOG4 costs BEVM one gas more. The specification needs 5 seconds to start, and a batch of every engine takes 3.
+        # LOG4 costs BEVM one gas more. The specification needs 15 seconds for a question, on a loaded machine.
         code, _ = self.clocked("""
             def execute(command, rows, timeout):
-                seconds = 5 if command == "eels" else 1.5
+                seconds = 15 if command == "eels" else 1.5
                 return late(timeout) if timeout < seconds else on_time(rows, seconds, lambda row: 1 + (command == "bevm" and has(row, "a4")))
             """, "--timeout", 120, "--seconds", 900, "--shrink", 0, "--cases", 2000)
         self.assertEqual((code, (self.temp / "out/look-privately.json").exists()), (1, False))

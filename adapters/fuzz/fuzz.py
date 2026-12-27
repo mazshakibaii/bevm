@@ -140,8 +140,8 @@ class Engines:
     def ask(self, command, rows):
         # One program may use two thirds of the time that is left, so that the next ones can still answer.
         now = time.monotonic()
-        # The specification always gets half a minute, or a bug of BEVM would be hidden for want of an answer.
-        end = now + max(30 if command == self.args.eels else 0, (self.args.limit - now) * 2 / 3)
+        # The specification always gets a minute, or a bug of BEVM would be hidden for want of an answer.
+        end = now + max(60 if command == self.args.eels else 0, (self.args.limit - now) * 2 / 3)
         return {i: plain(r) for i, r in answers(command, rows, self.args.timeout, end).items()}
 
     def pairs(self, rows, bevm=None):
