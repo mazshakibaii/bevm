@@ -1,4 +1,5 @@
-/// The commitments in a header: trie roots, the logs bloom and the requests hash. Each trie is rebuilt from all of its entries.
+/// The commitments in a header: trie roots, the logs bloom and the requests hash. Each trie is rebuilt from all of its entries, except
+/// in a `StateTree`.
 namespace bevm_block
 
 /// The root of all accounts and their storage. Only a `complete` state says that it holds them all. Accounts that are absent or
@@ -55,6 +56,154 @@ pub fn state_root(s: bevm.State) -> bevm.Word fails { BlockUnsupported } {
         all.push(0, places[32 * i..32 * i + 32], eth_trie.rlp.list(row))
     }
     rt_root(move all)?
+}
+
+/// The state trie and the storage tries of a state, as nodes in memory. `run_block_on_tree` keeps it at the state after the last block,
+/// so a root costs what the block changed. See docs/adr/0018-state-tree.md.
+pub struct StateTree {
+    priv at: [u8; 32]
+    priv nodes: eth_trie.Nodes
+}
+
+/// The tree of a `complete` state. This takes longer than `state_root`, so do it once.
+pub fn StateTree.of(s: bevm.State) -> StateTree fails { BlockUnsupported } {
+    if !s.complete { fail BlockUnsupported { reason: "state root of a state that is not complete" } }
+    let slots: Map<bevm.Word, Vec<bevm.Word>> = Map.new()
+    for key in s.storage.keys_view() { slots.push_entry(key.address, key.slot) }
+    let all = [RtTouched { address, slots: slots.remove(address) ?? [], code: true } for address in s.accounts.keys_view()]
+    // Slots without an account.
+    for address in slots.keys_view() { all.push(RtTouched { address, slots: slots.get_cloned(address) ?? [], code: true }) }
+    let tree = StateTree.from_nodes(rt_word(eth_trie.EMPTY_ROOT), [])
+    let (root, edit) = rt_after(tree, s, all)?
+    rt_advance(mut tree, root, move edit)
+    tree
+}
+
+/// The tree with this root, of which only some nodes are known, such as those that come with a block as its witness. `nodes` has their
+/// RLP in any order. A block that needs another is `BlockUnsupported`. After an accepted block that can also be one that an account
+/// you didn't supply shares with one of yours.
+pub fn StateTree.from_nodes(root: bevm.Word, move nodes: Vec<Vec<u8>>) -> StateTree {
+    StateTree { at: rt_bytes(root), nodes: eth_trie.Nodes.of(move nodes) }
+}
+
+/// The state root.
+pub fn StateTree.root(tree: StateTree) -> bevm.Word { rt_word(tree.at) }
+
+/// An account that a block may have changed, the slots that it may have changed there, and whether its code can be another one.
+priv struct RtTouched { address: bevm.Word, slots: Vec<bevm.Word>, code: bool }
+
+/// The accounts that a block changed, from its own access list `raw` and the state after it.
+///
+/// The list has each slot that a transaction set to something else, and a complete state also puts every slot of a deleted account there.
+/// Only a state on demand can lose storage that is in no list: slots that nobody read, with a deletion. The first deletion of an
+/// account is newly wiped, and after it the state has set all that the account stores, so a later one is in the list.
+priv fn rt_touched(raw: [u8], s: bevm.State) -> Vec<RtTouched> fails { BlockUnsupported } {
+    let out: Vec<RtTouched> = []
+    try {
+        let accounts = rd_accounts(raw)? ?? Map.new()
+        for address in accounts.keys_view() {
+            let .Some(known) = accounts.get_view(address) else { continue }
+            // The address, the changed slots, the slots that were only read, and the changes of balance, nonce and code.
+            let account = known.view_of()
+            let fields = rt_items(account, eth_tx.rlp.next(account, 0, account.len())?)?
+            let slots: Vec<bevm.Word> = []
+            for change in rt_items(account, fields[1])? {
+                let slot = (rt_items(account, change)?)[0]
+                slots.push(rd_word(account[slot.start..slot.end]))
+            }
+            let code = fields[5].len() > 0
+            // Before Amsterdam a block has one record, without a change for an account that was deleted and made again as it was.
+            if !slots.is_empty() || fields[3].len() > 0 || fields[4].len() > 0 || code || s.is_newly_wiped(address) {
+                out.push(RtTouched { address, slots: move slots, code })
+            }
+        }
+    } catch { _ => fail BlockUnsupported { reason: "the access list can't be read back" } }
+    out
+}
+
+/// The items of a list.
+priv fn rt_items(raw: [u8], list: eth_tx.rlp.Item) -> Vec<eth_tx.rlp.Item> fails { eth_tx.rlp.Fault } {
+    let out: Vec<eth_tx.rlp.Item> = []
+    let at = list.start
+    while at < list.end {
+        out.push(eth_tx.rlp.next(raw, at, list.end)?)
+        at = out[out.len() - 1].end
+    }
+    out
+}
+
+/// The root after `touched` changed to what `s` holds now, and the nodes that this changes. The tree stays as it is.
+priv fn rt_after(tree: StateTree, s: bevm.State, touched: [RtTouched]) -> ([u8; 32], eth_trie.NodeEdit) fails { BlockUnsupported } {
+    let edit = eth_trie.NodeEdit.new()
+    let root = try {
+        let leaves: Vec<eth_trie.Entry> = []
+        for item in touched {
+            let key = std.crypto.keccak256(rt_bytes(item.address)[12..])
+            leaves.push(eth_trie.Entry.new(key, rt_leaf(tree, s, item, tree.nodes.get(tree.at, key)?, mut edit)?))
+        }
+        tree.nodes.update(tree.at, move leaves, mut edit)?
+    } catch {
+        eth_trie.MissingNode {} => fail BlockUnsupported { reason: "a node of the state tree is missing" }
+        eth_trie.DuplicateKey {} => fail BlockUnsupported { reason: "duplicate trie key" }
+        e => fail e
+    }
+    (root, move edit)
+}
+
+/// The value of an account in the state trie after its storage trie is updated, or nothing if the account doesn't exist. `old` is its
+/// value in the tree.
+priv fn rt_leaf(
+    tree: StateTree, s: bevm.State, item: RtTouched, old: Option<Vec<u8>>, mut edit: eth_trie.NodeEdit
+) -> Vec<u8> fails { BlockUnsupported, eth_trie.MissingNode, eth_trie.DuplicateKey } {
+    let (storage, code_hash) = if old is .Some(leaf) { rt_hashes(leaf)? } else { (eth_trie.EMPTY_ROOT, RT_NO_CODE) }
+    // A complete state has set all slots of a deleted account to zero, but one on demand doesn't know those that nobody read.
+    // shortcut: this looks at every slot that the state lists, for each account with storage that the block deleted. Since EIP-6780
+    // there is none. If that takes too long, `State` should list slots by account.
+    let forgotten = !s.complete && storage != eth_trie.EMPTY_ROOT && s.is_newly_wiped(item.address)
+    let slots = item.slots.clone()
+    if forgotten {
+        slots.clear()
+        for key in s.storage.keys_view() { if key.address == item.address { slots.push(key.slot) } }
+    }
+    let entries: Vec<eth_trie.Entry> = []
+    let has_storage = false
+    for slot in slots {
+        let value: Vec<u8> = []
+        if s.storage.lookup(bevm.StorageKey { address: item.address, slot }) is .Some(now) && now.current != bevm.Word.of(0) {
+            rt_push_word(mut value, now.current)
+            has_storage = true
+        }
+        entries.push(eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(slot)), move value))
+    }
+
+    let absent: Option<bevm.Account> = .None
+    let now: view Option<bevm.Account> = if s.accounts.get_view(item.address) is .Some(known) { known } else { absent }
+    let exists = rt_exists(now)
+    if !exists && has_storage { fail BlockUnsupported { reason: "storage without an account" } }
+    if !exists || forgotten { tree.nodes.clear(storage, mut edit) }
+    let .Some(account) = now else { return [] }
+    if !exists { return [] }
+    let root = tree.nodes.update(if forgotten { eth_trie.EMPTY_ROOT } else { storage }, move entries, mut edit)?
+    let row: Vec<u8> = []
+    rt_push_word(mut row, bevm.Word.of(account.nonce))
+    rt_push_word(mut row, account.balance)
+    eth_trie.rlp.push_bytes(mut row, root)
+    let codes: Vec<RtCode> = []
+    eth_trie.rlp.push_bytes(mut row, if item.code { rt_code_hash(mut codes, account.code) } else { code_hash })
+    eth_trie.rlp.list(row)
+}
+
+/// The storage root and the code hash at the end of an account in the state trie.
+priv fn rt_hashes(leaf: [u8]) -> ([u8; 32], [u8; 32]) fails { BlockUnsupported } {
+    let n = leaf.len()
+    if n < 69 || leaf[n - 66] != 0xa0 || leaf[n - 33] != 0xa0 { fail BlockUnsupported { reason: "the state tree has something else than an account" } }
+    (rt_bytes(rd_word(leaf[n - 65..n - 33])), rt_bytes(rd_word(leaf[n - 32..])))
+}
+
+/// Keep the nodes of `rt_after`.
+priv fn rt_advance(mut tree: StateTree, root: [u8; 32], move edit: eth_trie.NodeEdit) {
+    tree.nodes.apply(move edit)
+    tree.at = root
 }
 
 /// No place in a list.

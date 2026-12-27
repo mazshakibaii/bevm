@@ -1,0 +1,366 @@
+/// Merkle Patricia tries that are kept as nodes, so that a change costs only the nodes above it. See docs/adr/0018-state-tree.md.
+/// Every key is a hash, so it has 32 bytes and none is the start of another.
+namespace eth_trie
+
+/// A node that a trie needs isn't there, or isn't one of a trie with such keys. The root is then not known.
+@derive(Copy, Eq)
+pub struct MissingNode {}
+
+@derive(Eq)
+priv struct NdKept {
+    rlp: Vec<u8>
+    /// The places in all tries where it stands, because equal parts of tries are equal nodes. 0 is one that `Nodes.of` got, for
+    /// which nobody has counted. It stays.
+    places: u64
+}
+
+@derive(Copy, Eq)
+priv struct NdHash { bytes: [u8; 32] }
+
+/// The bytes are a hash already.
+impl Hash for NdHash {
+    fn hash(v: NdHash) -> u64 { std.bytes.load_u64_le(v.bytes, 0) }
+}
+
+/// Nodes of any number of tries, by their hash. A root names a trie. So what is found is right, and what was lost is missing.
+pub struct Nodes { priv kept: Map<NdHash, NdKept> }
+
+/// What an update adds to `Nodes` and drops from them, one entry for each place. Until `Nodes.apply` it changes nothing.
+pub struct NodeEdit {
+    priv added: Vec<(NdHash, Vec<u8>)>
+    priv dropped: Vec<NdHash>
+}
+
+pub fn NodeEdit.new() -> NodeEdit { NodeEdit { added: [], dropped: [] } }
+
+/// How many nodes it adds and drops.
+pub fn NodeEdit.size(edit: NodeEdit) -> (u64, u64) { (edit.added.len(), edit.dropped.len()) }
+
+pub fn Nodes.new() -> Nodes { Nodes { kept: Map.new() } }
+
+/// The nodes with these encodings, in any order, from tries that may lack others.
+pub fn Nodes.of(move encoded: Vec<Vec<u8>>) -> Nodes {
+    let n = Nodes.new()
+    for rlp in move encoded {
+        let hash = NdHash { bytes: std.crypto.keccak256(rlp) }
+        n.kept.insert(hash, NdKept { rlp: move rlp, places: 0 })
+    }
+    n
+}
+
+pub fn Nodes.apply(mut n: Nodes, move edit: NodeEdit) {
+    let NodeEdit { added, dropped } = move edit
+    for entry in move added {
+        let (hash, rlp) = move entry
+        let known = n.kept.modify(hash) { mut node => if node.places > 0 { node.places += 1 } }
+        if !known { n.kept.insert(hash, NdKept { rlp: move rlp, places: 1 }) }
+    }
+    for hash in dropped {
+        let last = false
+        let _ = n.kept.modify(hash) { mut node =>
+            last = node.places == 1
+            if node.places > 1 { node.places -= 1 }
+        }
+        if last { let _ = n.kept.remove(hash) }
+    }
+}
+
+/// The value of a key, or `.None` if the trie doesn't have it.
+pub fn Nodes.get(n: Nodes, root: [u8; 32], key: [u8; 32]) -> Option<Vec<u8>> fails { MissingNode } {
+    let nibbles = Entry.new(key, []).key
+    let depth: u64 = 0
+    let next = NdRef.root(root)
+    loop {
+        match n.load(next, depth)? {
+            .Nothing => return .None
+            .Leaf { path, value } => return if path == nibbles[depth..] { .Some(value.clone()) } else { .None }
+            .Path { path, child } => {
+                if !nibbles[depth..].starts_with(path) { return .None }
+                depth += path.len()
+                next = child
+            }
+            .Branch { children } => {
+                next = children[nibbles[depth].to_u64()]
+                depth += 1
+            }
+        }
+    }
+}
+
+/// The root after `entries`, in any order, are set in the trie of `root`. An empty value removes its key. The nodes that this changes
+/// go into `edit`, and only `Nodes.apply` changes `n`. So update each trie at most once with an edit.
+pub fn Nodes.update(
+    n: Nodes, root: [u8; 32], move entries: Vec<Entry>, mut edit: NodeEdit
+) -> [u8; 32] fails { MissingNode, DuplicateKey } {
+    if entries.is_empty() { return root }
+    entries.sort_by { a, b => std.bytes.cmp(a.key, b.key) }
+    for i in 1..entries.len() { if entries[i].key == entries[i - 1].key { fail DuplicateKey {} } }
+    let old = NdRef.root(root)
+    let node = n.load(old, 0)?
+    edit.drop(old)
+    let new = edit.keep(n.change(move node, entries, 0, mut edit)?, true)
+    if new.hash() is .Some(hash) { hash.bytes } else { EMPTY_ROOT }
+}
+
+/// Drop every node of the trie of `root`, as far as it is there.
+pub fn Nodes.clear(n: Nodes, root: [u8; 32], mut edit: NodeEdit) { n.clear_at(NdRef.root(root), 0, mut edit) }
+
+priv fn Nodes.clear_at(n: Nodes, at: NdRef, depth: u64, mut edit: NodeEdit) {
+    let node = n.load(at, depth) catch { MissingNode {} => return }
+    edit.drop(at)
+    match node {
+        .Path { path, child } => n.clear_at(child, depth + path.len(), mut edit)
+        .Branch { children } => for child in children { n.clear_at(child, depth + 1, mut edit) }
+        _ => {}
+    }
+}
+
+/// How a node stands in its parent: `size` bytes, which are 0x80 for no node, 0xa0 and its hash, or the node itself if it has under 32.
+@derive(Copy)
+priv struct NdRef { bytes: [u8; 33], size: u64 }
+
+priv const ND_NONE: NdRef = NdRef { bytes: [0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], size: 1 }
+
+/// `bytes` has at most 33 of them.
+priv fn NdRef.of(bytes: [u8]) -> NdRef {
+    let out: [u8; 33] = [0; 33]
+    let _ = std.slice.copy_bytes(mut out, bytes)
+    NdRef { bytes: out, size: bytes.len() }
+}
+
+priv fn NdRef.hashed(hash: [u8; 32]) -> NdRef {
+    let bytes: Vec<u8> = [0xa0]
+    bytes.push_bytes(hash)
+    NdRef.of(bytes)
+}
+
+priv fn NdRef.root(root: [u8; 32]) -> NdRef { if root == EMPTY_ROOT { ND_NONE } else { NdRef.hashed(root) } }
+
+/// `.None` if the parent has the node itself, or there is none.
+priv fn NdRef.hash(r: NdRef) -> Option<NdHash> {
+    if r.size < 33 { return .None }
+    let out: [u8; 32] = [0; 32]
+    let _ = std.slice.copy_bytes(mut out, r.bytes[1..33])
+    .Some(NdHash { bytes: out })
+}
+
+/// A decoded node. A path is nibbles, one per byte.
+priv enum NdNode {
+    Nothing
+    Leaf { path: Vec<u8>, value: Vec<u8> }
+    /// An extension. While an update is under way its path can be empty, and then it is only its child.
+    Path { path: Vec<u8>, child: NdRef }
+    Branch { children: [NdRef; 16] }
+}
+
+/// The node that `r` names, whose key so far has `depth` nibbles.
+priv fn Nodes.load(n: Nodes, r: NdRef, depth: u64) -> NdNode fails { MissingNode } {
+    if r.size == 1 { return .Nothing }
+    let .Some(hash) = r.hash() else { return nd_decode(r.bytes[..r.size], depth)? }
+    let .Some(node) = n.kept.get_view(hash) else { fail MissingNode {} }
+    nd_decode(node.rlp, depth)?
+}
+
+/// `node`, which stands at `depth`, after `entries`. They are sorted and distinct, and their keys start with that of the node.
+priv fn Nodes.change(
+    n: Nodes, move node: NdNode, entries: [Entry], depth: u64, mut edit: NodeEdit
+) -> NdNode fails { MissingNode } {
+    if entries.is_empty() { return node }
+    let first = entries[0].key[depth..]
+    let last = entries[entries.len() - 1].key[depth..]
+    match move node {
+        .Nothing => {
+            if entries.len() == 1 { return nd_leaf(first, entries[0].value) }
+            let same = nd_same(first, last)
+            nd_under(first[..same], n.fork([ND_NONE; 16], .None, entries, depth + same, mut edit)?, mut edit)
+        }
+        .Leaf { path, value } => {
+            let same = std.num.min(nd_same(path, first), nd_same(path, last))
+            // The keys are distinct, so this is the only one.
+            if same == path.len() { return nd_leaf(path, entries[0].value) }
+            let rest = NdNode.Leaf { path: path.slice(same + 1, path.len()), value: move value }
+            nd_under(path[..same], n.fork([ND_NONE; 16], .Some((path[same].to_u64(), move rest)), entries, depth + same, mut edit)?, mut edit)
+        }
+        .Path { path, child } => {
+            let same = std.num.min(nd_same(path, first), nd_same(path, last))
+            if same == path.len() {
+                let below = n.load(child, depth + same)?
+                edit.drop(child)
+                return nd_under(path, n.change(move below, entries, depth + same, mut edit)?, mut edit)
+            }
+            let rest = NdNode.Path { path: path.slice(same + 1, path.len()), child }
+            nd_under(path[..same], n.fork([ND_NONE; 16], .Some((path[same].to_u64(), move rest)), entries, depth + same, mut edit)?, mut edit)
+        }
+        .Branch { children } => n.fork(children, .None, entries, depth, mut edit)?
+    }
+}
+
+/// `change` for a branch at `depth`. `open` is a child that isn't among `children`, because it has no encoding yet. The result is
+/// only a branch if two children are left.
+priv fn Nodes.fork(
+    n: Nodes, before: [NdRef; 16], move open: Option<(u64, NdNode)>, entries: [Entry], depth: u64, mut edit: NodeEdit
+) -> NdNode fails { MissingNode } {
+    let children = before
+    let changed: Vec<(u64, NdNode)> = []
+    let (open_at, open_node) = move open ?? (16, NdNode.Nothing)
+    let from: u64 = 0
+    for nibble in 0..16 {
+        let to = from
+        while to < entries.len() && entries[to].key[depth].to_u64() == nibble { to += 1 }
+        if to == from && nibble != open_at { continue }
+        let old = if nibble == open_at { std.mem.replace(mut open_node, NdNode.Nothing) } else { n.load(children[nibble], depth + 1)? }
+        edit.drop(children[nibble])
+        children[nibble] = ND_NONE
+        let new = n.change(move old, entries[from..to], depth + 1, mut edit)?
+        if !(new is .Nothing) { changed.push((nibble, move new)) }
+        from = to
+    }
+    let others: u64 = 0
+    let other: u64 = 0
+    for nibble in 0..16 {
+        if children[nibble].size == 1 { continue }
+        others += 1
+        other = nibble
+    }
+    if others + changed.len() > 1 {
+        for entry in move changed {
+            let (nibble, node) = move entry
+            children[nibble] = edit.keep(move node, false)
+        }
+        return .Branch { children }
+    }
+    if changed.try_pop() is .Some(entry) {
+        let (nibble, node) = move entry
+        return nd_under([nibble.to_u8()], move node, mut edit)
+    }
+    if others == 0 { return .Nothing }
+    // No entry goes to the one child that is left. What it is decides how it joins with the path above it.
+    let child = children[other]
+    let node = n.load(child, depth + 1)?
+    if node is .Branch { .. } { return .Path { path: [other.to_u8()], child } }
+    edit.drop(child)
+    nd_under([other.to_u8()], move node, mut edit)
+}
+
+/// How many nibbles are the same at the start.
+priv fn nd_same(a: [u8], b: [u8]) -> u64 {
+    let at: u64 = 0
+    while at < a.len() && at < b.len() && a[at] == b[at] { at += 1 }
+    at
+}
+
+priv fn nd_leaf(path: [u8], value: [u8]) -> NdNode {
+    if value.is_empty() { .Nothing } else { .Leaf { path: path.to_vec(), value: value.to_vec() } }
+}
+
+/// `node` with `path` above it.
+priv fn nd_under(path: [u8], move node: NdNode, mut edit: NodeEdit) -> NdNode {
+    if path.is_empty() { return node }
+    let joined = path.to_vec()
+    match move node {
+        .Nothing => .Nothing
+        .Leaf { path: rest, value } => {
+            joined.push_bytes(rest)
+            .Leaf { path: move joined, value: move value }
+        }
+        .Path { path: rest, child } => {
+            joined.push_bytes(rest)
+            .Path { path: move joined, child }
+        }
+        .Branch { children } => .Path { path: move joined, child: edit.keep(.Branch { children }, false) }
+    }
+}
+
+/// The node at this place is replaced or gone. One without a hash goes with its parent.
+priv fn NodeEdit.drop(mut edit: NodeEdit, r: NdRef) { if r.hash() is .Some(hash) { edit.dropped.push(hash) } }
+
+/// Encode a node, and keep it if it has a hash, as a root always does.
+priv fn NodeEdit.keep(mut edit: NodeEdit, move node: NdNode, is_root: bool) -> NdRef {
+    let payload: Vec<u8> = []
+    match node {
+        .Nothing => return ND_NONE
+        .Leaf { path, value } => {
+            push_path(mut payload, path, true)
+            rlp.push_bytes(mut payload, value)
+        }
+        .Path { path, child } => {
+            if path.is_empty() { return child }
+            push_path(mut payload, path, false)
+            payload.push_bytes(child.bytes[..child.size])
+        }
+        .Branch { children } => {
+            for child in children { payload.push_bytes(child.bytes[..child.size]) }
+            // No key ends here.
+            payload.push(0x80)
+        }
+    }
+    let encoded = rlp.list(payload)
+    if encoded.len() < 32 && !is_root { return NdRef.of(encoded) }
+    let hash = std.crypto.keccak256(encoded)
+    edit.added.push((NdHash { bytes: hash }, move encoded))
+    NdRef.hashed(hash)
+}
+
+/// An RLP item: where it starts, where its content does, and where it ends.
+@derive(Copy)
+priv struct NdItem { at: u64, start: u64, end: u64, list: bool }
+
+/// The item at `at`. The hash of a node vouches for its bytes, so this only makes sure that nothing is read past the end.
+priv fn nd_item(raw: [u8], at: u64) -> NdItem fails { MissingNode } {
+    if at >= raw.len() { fail MissingNode {} }
+    let head = raw[at].to_u64()
+    if head < 0x80 { return NdItem { at, start: at, end: at + 1, list: false } }
+    let list = head >= 0xc0
+    let size = head & 0x3f
+    let start = at + 1
+    if size > 55 {
+        let width = size - 55
+        if width > raw.len() - start { fail MissingNode {} }
+        size = 0
+        for i in 0..width { size = size << 8 | raw[start + i].to_u64() }
+        start += width
+    }
+    if size > raw.len() - start { fail MissingNode {} }
+    NdItem { at, start, end: start + size, list }
+}
+
+priv fn nd_decode(raw: [u8], depth: u64) -> NdNode fails { MissingNode } {
+    let whole = nd_item(raw, 0)?
+    if !whole.list || whole.end != raw.len() || depth > 64 { fail MissingNode {} }
+    let items: Vec<NdItem> = []
+    let at = whole.start
+    while at < whole.end && items.len() < 18 {
+        items.push(nd_item(raw, at)?)
+        at = items[items.len() - 1].end
+    }
+    if items.len() == 17 && depth < 64 && raw[items[16].at] == 0x80 {
+        let children: [NdRef; 16] = [ND_NONE; 16]
+        for i in 0..16 { children[i] = nd_child(raw, items[i])? }
+        return .Branch { children }
+    }
+    if items.len() != 2 || items[0].list || items[0].start == items[0].end { fail MissingNode {} }
+    let packed = raw[items[0].start..items[0].end]
+    let path: Vec<u8> = if packed[0] & 0x10 == 0 { [] } else { [packed[0] & 15] }
+    for byte in packed[1..] {
+        path.push(byte >> 4)
+        path.push(byte & 15)
+    }
+    let left = 64 - depth
+    match packed[0] >> 4 {
+        0 | 1 if !path.is_empty() && path.len() < left => {
+            let child = nd_child(raw, items[1])?
+            if child.size == 1 { fail MissingNode {} }
+            .Path { path: move path, child }
+        }
+        2 | 3 if path.len() == left && !items[1].list && items[1].end > items[1].start =>
+            .Leaf { path: move path, value: raw[items[1].start..items[1].end].to_vec() }
+        _ => fail MissingNode {}
+    }
+}
+
+priv fn nd_child(raw: [u8], item: NdItem) -> NdRef fails { MissingNode } {
+    let size = item.end - item.at
+    let fits = if item.list { size > 1 && size < 32 } else { size == 33 || raw[item.at] == 0x80 }
+    if !fits { fail MissingNode {} }
+    NdRef.of(raw[item.at..item.end])
+}
