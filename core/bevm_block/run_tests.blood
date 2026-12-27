@@ -572,15 +572,15 @@ test "a block on demand waits for the caller's root, and a wrong one takes it ba
         let pending = rbt_start(c, mut s)?
         // The caller computes the root of this.
         let ran = rbt_within(s, after, false)
-        let wrong = try {
-            let _ = pending.accept(bevm.Word.of(1), mut s)?
-            "valid"
-        } catch { BlockInvalid { name } => name }
-        assert ran && wrong == "INVALID_STATE_ROOT" && rbt_within(s, before, true)
+        pending.discard(mut s)
+        assert ran && rbt_within(s, before, true)
 
-        let dropped = rbt_start(c, mut s)?
-        dropped.discard(mut s)
-        assert rbt_within(s, before, true)
+        // Each differs from the right one in one part.
+        let root = c.header.state_root
+        for wrong in [
+            bevm.Word { a: root.a ^ 1, ..root }, bevm.Word { b: root.b ^ 1, ..root }, bevm.Word { c: root.c ^ 1, ..root }
+            bevm.Word { d: root.d ^ 1, ..root }
+        ] { assert rbt_settle(c, wrong, mut s) == "INVALID_STATE_ROOT" && rbt_within(s, before, true) }
 
         let done = (rbt_start(c, mut s)?).accept(c.header.state_root, mut s)?
         assert done.requests == rbt_requests(fork) && done.receipts.len() == 2 && done.block.hash == header_hash(rbt_encode(c.header))
@@ -631,6 +631,20 @@ test "a wrong root brings back an account that the block deleted" {
     assert s.is_wiped(gone) && rbt_within(s, after, false)
 }
 
+test "a pending block can't be accepted on a state without one" {
+    let c = rbt_block(.Osaka)?
+    let (s, other) = (bevm.State.new(false), bevm.State.new(false))
+    let pending = rbt_start(c, mut s)?
+    let said = try {
+        let _ = pending.accept(c.header.state_root, mut other)?
+        "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+    assert said == "no block is pending on this state" && other.accounts.len() == 0
+}
+
 test "a state with a pending block takes no other block" {
     let c = rbt_block(.Osaka)?
     let s = bevm.State.new(false)
@@ -642,9 +656,9 @@ test "a state with a pending block takes no other block" {
     assert said == "another block is pending" && kept && rbt_within(s, rbt_state(), true)
 }
 
-/// The block on a parent whose state is `rbt_state`.
-priv fn rbt_rooted(c: RbtCase) -> RbtCase fails { BlockInvalid, BlockUnsupported } {
-    let parent = rbt_encode(Header { state_root: state_root(rbt_state())?, ..read_header(c.parent)? })
+/// The block on a parent with this state.
+priv fn rbt_rooted(c: RbtCase, before: bevm.State) -> RbtCase fails { BlockInvalid, BlockUnsupported } {
+    let parent = rbt_encode(Header { state_root: state_root(before)?, ..read_header(c.parent)? })
     RbtCase { parent: parent.clone(), header: Header { parent_hash: header_hash(parent), ..c.header.clone() }, ..c.clone() }
 }
 
@@ -664,7 +678,7 @@ priv fn rbt_on_tree(c: RbtCase, mut tree: StateTree, mut s: bevm.State) -> str {
 
 priv fn rbt_trees(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported } {
     for fork in forks {
-        let c = rbt_rooted(rbt_block(fork)?)?
+        let c = rbt_rooted(rbt_block(fork)?, rbt_state())?
         let wrong = c.clone()
         wrong.header.state_root = bevm.Word.of(1)
         let tree = StateTree.of(rbt_state())?
@@ -687,44 +701,329 @@ test "a tree gives the root of a block of each fork, and only a valid block chan
 test "a tree gives the root of a block of each fork since Prague, and only a valid block changes it" { rbt_trees(rbt_forks()[3..])? }
 
 test "a block that needs a missing node is unsupported and changes nothing" {
-    let c = rbt_rooted(rbt_block(.Osaka)?)?
+    let c = rbt_rooted(rbt_block(.Osaka)?, rbt_state())?
     let tree = StateTree.from_nodes(state_root(rbt_state())?, [])
     let s = bevm.State.new(false)
     assert rbt_on_tree(c, mut tree, mut s) == "a node of the state tree is missing"
     assert tree.root() == state_root(rbt_state())? && rbt_within(s, rbt_state(), true)
 }
 
-// The contract has a slot that a state on demand never sees, and the withdrawal makes its account again.
-test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
+/// A block on `before` in which `RBT_GONE` deletes itself, and a withdrawal then makes its account again. With the state after it.
+priv fn rbt_wiping(nonce: u8, before: bevm.State) -> (RbtCase, bevm.State) fails { BlockInvalid, BlockUnsupported } {
+    // 21000 for the transaction, 3 for PUSH1, and 5000 and 2600 for a SELFDESTRUCT to an account that is cold.
     let gas: u64 = 28603
-    let c = rbt_with(.Shanghai, [[2, 0, 14, 0]])?
+    let n = nonce.to_u64() + 1
+    let c = rbt_with(.Shanghai, [[2, nonce, 14, 0]])?
     c.withdrawals = [rbt_withdrawal(RBT_GONE, 3)]
     c.header.withdrawals_root = .Some(list_root(c.withdrawals)?)
     c.header.gas_used = gas
     c.header.transactions_root = list_root(c.transactions)?
     c.header.receipts_root = list_root([encode_receipt(2, gas, bevm.Receipt { success: true, gas_used: gas, output: [], logs: [] })])?
-    let after = rbt_state()
-    after.load_account(bevm.Word.of(RBT_SENDER), rbt_account(1, 1000000000 - gas * 9 - 5, []))
-    after.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, gas * 2, []))
-    after.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 6, []))
+    let after = before.clone()
+    after.load_account(bevm.Word.of(RBT_SENDER), rbt_account(n, 1000000000 - n * (gas * 9 + 5), []))
+    after.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, n * gas * 2, []))
+    after.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 1 + n * 5, []))
     after.load_account(bevm.Word.of(RBT_GONE), rbt_account(0, 3000000000, []))
-    let _ = after.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
+    for slot in 1..3 { after.load_slot(rbt_slot(bevm.Word.of(RBT_GONE), slot), bevm.Word.of(0)) }
     c.header.state_root = state_root(after)?
-    let c = rbt_rooted(c)?
+    (rbt_rooted(c, before)?, move after)
+}
+
+// The contract has a slot that a state on demand never sees.
+test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
+    let (c, _) = rbt_wiping(0, rbt_state())?
+    let key = std.crypto.keccak256(rt_bytes(bevm.Word.of(RBT_GONE))[12..])
     for complete in [true, false] {
         let tree = StateTree.of(rbt_state())?
+        let (storage, _) = rt_hashes(tree.nodes.get(tree.at, key)? ?? [])?
+        assert (tree.nodes.get(storage, key)?).is_none()
         let s = if complete { rbt_state() } else { bevm.State.new(false) }
         assert rbt_on_tree(c, mut tree, mut s) == "valid" && s.is_wiped(bevm.Word.of(RBT_GONE))
         assert !complete || state_root(s)? == c.header.state_root
-        if complete { continue }
-        // As if a transaction had made the same contract again. The block then changed nothing that its access list shows.
-        let whole = rbt_state()
-        s.load_account(bevm.Word.of(RBT_GONE), whole.accounts.get_cloned(bevm.Word.of(RBT_GONE)) ?? .None)
-        let _ = whole.storage.remove(rbt_slot(bevm.Word.of(RBT_GONE), 1))
-        let list = bevm.BlockAccessList.new()
-        list.add(bevm.AccessRecord { accounts: [rbt_access(bevm.Word.of(RBT_GONE), .None, .None)], slots: [] })
-        let (root, _) = rt_after(StateTree.of(rbt_state())?, s, rt_touched(list.encode(), s)?)?
-        assert rt_word(root) == state_root(whole)?
+        // Its old nodes are gone too.
+        assert (try tree.nodes.get(storage, key)).is_err()
+    }
+}
+
+test "only the block that deletes an account builds its storage trie again" {
+    let gone = bevm.Word.of(RBT_GONE)
+    let (c, whole) = rbt_wiping(0, rbt_state())?
+    let tree = StateTree.of(rbt_state())?
+    let s = bevm.State.new(false)
+    assert rbt_on_tree(c, mut tree, mut s) == "valid"
+
+    // A block that makes the contract again, with other storage.
+    let again = rbt_account(1, 0, [0x60, 0xaa, 0xff])
+    s.start_undo()
+    s.start_record()
+    s.load_account(gone, again.clone())
+    whole.load_account(gone, move again)
+    for slot in 1..3 {
+        s.load_slot(rbt_slot(gone, slot), bevm.Word.of(slot + 6))
+        whole.load_slot(rbt_slot(gone, slot), bevm.Word.of(slot + 6))
+    }
+    let list = bevm.BlockAccessList.new()
+    list.add(s.end_record())
+    let (root, edit) = rt_after(tree, s, rt_touched(list.encode(), s)?)?
+    s.end_undo()
+    rt_advance(mut tree, root, move edit)
+    assert tree.root() == state_root(whole)?
+
+    // One that only reads it changes no node, and one that pays it changes none of its storage.
+    let list = bevm.BlockAccessList.new()
+    list.add(bevm.AccessRecord { accounts: [rbt_access(gone, .None, .None)], slots: [bevm.SlotAccess { key: rbt_slot(gone, 1), value: .None }] })
+    let (same, edit) = rt_after(tree, s, rt_touched(list.encode(), s)?)?
+    assert same == root && edit.size() == (0, 0)
+    let paid = s.clone()
+    paid.load_account(gone, rbt_account(1, 5, [0x60, 0xaa, 0xff]))
+    list.add(bevm.AccessRecord { accounts: [rbt_access(gone, .None, .Some(5))], slots: [] })
+    let (_, edit) = rt_after(tree, paid, rt_touched(list.encode(), paid)?)?
+    // A complete state never builds a trie again.
+    paid.complete = true
+    let (_, want) = rt_after(tree, paid, rt_touched(list.encode(), paid)?)?
+    assert edit.size() == want.size()
+
+    // One that deletes it for the second time.
+    let (c, _) = rbt_wiping(1, whole)?
+    assert rbt_on_tree(c, mut tree, mut s) == "valid"
+}
+
+/// Makes the contract at `rbt_made` again as it was. With 64 bytes of data the contract sets a slot, and without it deletes itself.
+priv const RBT_MAKER: u64 = 0xf0
+/// SSTORE(CALLDATALOAD(0), CALLDATALOAD(32)), or a SELFDESTRUCT to `RBT_TARGET`.
+priv const RBT_MADE: [u8; 16] = [0x36, 0x60, 7, 0x57, 0x60, 0xaa, 0xff, 0x5b, 0x60, 32, 0x35, 0x60, 0, 0x35, 0x55, 0x00]
+/// Makes a contract that sets a slot and deletes itself before it has any code, which EIP-6780 still allows.
+priv const RBT_FLEETING: u64 = 0xf1
+priv const RBT_FLEETING_INIT: [u8; 8] = [0x60, 5, 0x60, 1, 0x55, 0x60, 0xaa, 0xff]
+priv const RBT_SALTS: u64 = 3
+
+/// Leaves `RBT_MADE` as the code: MSTORE(0, RBT_MADE), RETURN(16, 16).
+priv fn rbt_init() -> Vec<u8> {
+    let init: Vec<u8> = [0x6f]
+    init.push_bytes(RBT_MADE)
+    init.push_bytes([0x60, 0, 0x52, 0x60, 16, 0x60, 16, 0xf3])
+    init
+}
+
+/// MSTORE(0, `init`), CREATE2 with the salt in CALLDATALOAD(0).
+priv fn rbt_maker(init: [u8]) -> Vec<u8> {
+    let size = init.len().to_u8()
+    let code: Vec<u8> = [0x5f + size]
+    code.push_bytes(init)
+    code.push_bytes([0x60, 0, 0x52, 0x60, 0, 0x35, 0x60, size, 0x60, 32 - size, 0x60, 0, 0xf5, 0x00])
+    code
+}
+
+/// EIP-1014: the address of a contract from `RBT_MAKER`.
+priv fn rbt_made(salt: u64) -> bevm.Word {
+    let raw: Vec<u8> = [0xff]
+    raw.push_bytes(rt_bytes(bevm.Word.of(RBT_MAKER))[12..])
+    raw.push_bytes(rt_bytes(bevm.Word.of(salt)))
+    raw.push_bytes(std.crypto.keccak256(rbt_init()))
+    rd_word((std.crypto.keccak256(raw))[12..])
+}
+
+/// Contracts that a block can delete and make again, each with four slots.
+priv fn rbt_making() -> bevm.State {
+    let s = bevm.State.new(true)
+    s.load_account(bevm.Word.of(RBT_SENDER), rbt_account(0, 1000000000, []))
+    s.load_account(bevm.Word.of(RBT_TARGET), rbt_account(0, 1, []))
+    s.load_account(bevm.Word.of(RBT_MAKER), rbt_account(1, 0, rbt_maker(rbt_init())))
+    s.load_account(bevm.Word.of(RBT_FLEETING), rbt_account(1, 0, rbt_maker(RBT_FLEETING_INIT)))
+    for salt in 0..RBT_SALTS {
+        let address = rbt_made(salt)
+        s.load_account(address, rbt_account(1, 0, RBT_MADE))
+        for slot in 1..5 { s.load_slot(rbt_slot(address, slot), bevm.Word.of(salt + slot)) }
+    }
+    s
+}
+
+/// Answers from `rbt_making`.
+priv layer Making: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { rbt_making().accounts.get_cloned(address) ?? .None }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } {
+        if rbt_making().storage.lookup(bevm.StorageKey { address, slot }) is .Some(known) { known.current } else { bevm.Word.of(0) }
+    }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } {
+        rbt_making().storage.contains(rbt_slot(address, 1))
+    }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+/// Transactions on `rbt_making`: the type, the nonce, what to do with which contract, and a slot with its new value.
+@derive(Copy)
+priv enum RbtDo { Delete, Store, Make, Pay, Fleet }
+
+priv fn rbt_do(nonce: u8, what: RbtDo, salt: u64, slot: u64, value: u64) -> Vec<u8> {
+    let kind: u8 = match what {
+        .Delete => 0
+        .Store => 1
+        .Make => 2
+        .Pay => 3
+        .Fleet => 4
+    }
+    [2, nonce, kind * 16 + salt.to_u8(), (slot * 16 + value).to_u8()]
+}
+
+priv layer TxReader.Making: TxReader {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        let (kind, salt) = (raw[2] >> 4, bevm.Word.of((raw[2] & 15).to_u64()))
+        let data: Vec<u8> = []
+        if kind == 1 { for half in [raw[3] >> 4, raw[3] & 15] { data.push_bytes(rt_bytes(bevm.Word.of(half.to_u64()))) } }
+        if kind == 2 || kind == 4 { data.push_bytes(rt_bytes(salt)) }
+        let to = if kind == 2 { bevm.Word.of(RBT_MAKER) } else if kind == 4 { bevm.Word.of(RBT_FLEETING) } else { rbt_made(salt.d) }
+        let zero = bevm.Word.of(0)
+        let tx = bevm.Tx {
+            kind: 2, sender: bevm.Word.of(RBT_SENDER), nonce: raw[1].to_u64(), gas_limit: 200000, to: .Some(to)
+            value: bevm.Word.of(if kind == 3 { 7 } else { 0 }), data, max_fee: bevm.Word.of(10), priority_fee: bevm.Word.of(2)
+            access_list: [], max_blob_fee: zero, blob_hashes: [], authorizations: []
+        }
+        (move tx, .None)
+    }
+}
+
+/// The verdict on a block after `rbt_making`, on a complete state or on demand, and with a tree or without one.
+priv fn rbt_making_run(c: RbtCase, complete: bool, on_tree: bool) -> str {
+    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
+    let s = if complete { rbt_making() } else { bevm.State.new(false) }
+    try {
+        provide { TxReader.Making, bevm.NativeBackend.Absent, Making } {
+            if on_tree {
+                let tree = StateTree.of(rbt_making())?
+                let _ = run_block_on_tree(rbt_raw(c), .None, chain, c.fork, c.blobs, mut tree, mut s)?
+                assert tree.root() == c.header.state_root
+            } else {
+                let _ = run_block(rbt_raw(c), .None, chain, c.fork, c.blobs, mut s)?
+            }
+        }
+        "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+}
+
+/// A block after `rbt_making` whose transactions use `gas` each, and that leaves the first contract as it was or deleted. Its storage is
+/// gone, but a root that still has it must not be right.
+priv fn rbt_loses_storage(fork: bevm.Fork, transactions: [Vec<u8>], gas: [u64], remade: bool) fails { BlockInvalid, BlockUnsupported } {
+    let c = rbt_rooted(rbt_with(fork, transactions.to_vec())?, rbt_making())?
+    c.withdrawals = []
+    if fork >= .Shanghai { c.header.withdrawals_root = .Some(list_root([])?) }
+    c.header.transactions_root = list_root(transactions)?
+    let receipts: Vec<Vec<u8>> = []
+    let used: u64 = 0
+    for one in gas {
+        used += one
+        receipts.push(encode_receipt(2, used, bevm.Receipt { success: true, gas_used: one, output: [], logs: [] }))
+    }
+    c.header.gas_used = used
+    c.header.receipts_root = list_root(receipts)?
+
+    let old = rbt_making()
+    old.load_account(bevm.Word.of(RBT_SENDER), rbt_account(transactions.len(), 1000000000 - used * 9, []))
+    old.load_account(bevm.Word.of(RBT_BENEFICIARY), rbt_account(0, used * 2, []))
+    if remade { old.load_account(bevm.Word.of(RBT_MAKER), rbt_account(2, 0, rbt_maker(rbt_init()))) }
+    let right = old.clone()
+    if !remade { right.load_account(rbt_made(0), .None) }
+    for slot in 1..5 { right.load_slot(rbt_slot(rbt_made(0), slot), bevm.Word.of(0)) }
+    for (root, want) in [(state_root(right)?, "valid"), (state_root(old)?, "INVALID_STATE_ROOT")] {
+        c.header.state_root = root
+        assert rbt_making_run(c, true, false) == want
+        for complete in [true, false] { assert rbt_making_run(c, complete, true) == want }
+    }
+}
+
+// 21000, and 2 + 3 + 10 + 3 for CALLDATASIZE, PUSH1, JUMPI and PUSH1, and 5000 + 2600 for a SELFDESTRUCT to a cold account.
+priv const RBT_DELETE_GAS: u64 = 21000 + 18 + 7600
+// 21000 and 4 for each zero byte of data, 3 for each of 8 PUSHes, CALLDATALOAD and MSTORE with 1 word of memory, and 32000 + 6 for a
+// CREATE2 that hashes 1 word. Then 18 for the initialisation code, and 200 for each byte of the code.
+priv const RBT_MAKE_GAS: u64 = 21000 + 32 * 4 + 27 + 32006 + 18 + 16 * 200
+// 4 for each of 62 zero bytes of data and 16 for the others. The code jumps to the SSTORE, which is cold.
+priv const RBT_STORE_GAS: u64 = 21000 + 62 * 4 + 2 * 16 + 2 + 3 + 10 + 1 + 12 + 5000
+
+// Before Amsterdam the block has one access list record, so the account is there without a change. Nobody reads its slots.
+test "a contract that is made again as it was in the block that deletes it loses its storage" {
+    let transactions: Vec<Vec<u8>> = [rbt_do(0, .Delete, 0, 0, 0), rbt_do(1, .Make, 0, 0, 0)]
+    rbt_loses_storage(.Paris, transactions, [RBT_DELETE_GAS, RBT_MAKE_GAS], true)?
+    // EIP-3860: 2 for each word of initialisation code.
+    rbt_loses_storage(.Shanghai, transactions, [RBT_DELETE_GAS, RBT_MAKE_GAS + 2], true)?
+}
+
+test "a contract loses a slot that the block set before it deletes the contract" {
+    let transactions: Vec<Vec<u8>> = [rbt_do(0, .Store, 0, 1, 5), rbt_do(1, .Delete, 0, 0, 0), rbt_do(2, .Make, 0, 0, 0)]
+    rbt_loses_storage(.Paris, transactions[..2], [RBT_STORE_GAS, RBT_DELETE_GAS], false)?
+    rbt_loses_storage(.Paris, transactions, [RBT_STORE_GAS, RBT_DELETE_GAS, RBT_MAKE_GAS], true)?
+}
+
+/// Run `transactions` as one block does, and give its list.
+priv fn rbt_making_block(c: RbtCase, parent: Header, transactions: [Vec<u8>], mut s: bevm.State) -> bevm.BlockAccessList
+needs { bevm.StateSource } fails { BlockUnsupported, bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
+    let env = rb_env(c.header, chain, bevm.BlockHash { number: parent.number, hash: c.header.parent_hash }, c.fork, c.blobs)?
+    let used = RbTotals { gas: 0, state: 0, blobs: 0, paid: 0 }
+    let encoded: Vec<Vec<u8>> = []
+    let blooms = rt_blooms(RT_BLOOM_ROWS)
+    s.start_undo()
+    s.start_record()
+    for raw in transactions {
+        let _ = provide { TxReader.Making, bevm.NativeBackend.Absent } {
+            rb_transaction(raw, c.blobs, mut used, mut encoded, mut blooms, mut env, mut s)?
+        }
+    }
+    let list = bevm.BlockAccessList.new()
+    list.add(s.end_record())
+    list
+}
+
+/// Random blocks after `rbt_making`, on a complete state and on demand, each with its tree. One block in four is taken back. Returns
+/// how many blocks deleted a contract that has storage in the tree.
+priv fn rbt_making_seeded(fork: bevm.Fork, mut seed: u64, blocks: u64) -> u64
+fails { BlockInvalid, BlockUnsupported, bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let c = rbt_with(fork, [])?
+    let parent = read_header(c.parent)?
+    let whole = rbt_making()
+    let part = bevm.State.new(false)
+    let tree = StateTree.of(whole)?
+    let asked = tree.clone()
+    let nonce: u8 = 0
+    let deleted: u64 = 0
+    for _ in 0..blocks {
+        let transactions: Vec<Vec<u8>> = []
+        for _ in 0..1 + rt_next(mut seed) % 5 {
+            let what = [RbtDo.Delete, .Delete, .Store, .Store, .Make, .Make, .Pay, .Fleet][rt_next(mut seed) % 8]
+            let salt = rt_next(mut seed) % RBT_SALTS
+            transactions.push(rbt_do(nonce + transactions.len().to_u8(), what, salt, 1 + rt_next(mut seed) % 5, rt_next(mut seed) % 3))
+        }
+        let list = provide { bevm.StateSource.Absent } { rbt_making_block(c, parent, transactions, mut whole)? }
+        // It lists no slot that nobody read, so it isn't the same list.
+        let shorter = provide { Making } { rbt_making_block(c, parent, transactions, mut part)? }
+        let want = state_root(whole)?
+        let (root, edit) = rt_after(tree, whole, rt_touched(list.encode(), whole)?)?
+        assert rt_word(root) == want
+        let (root, other) = rt_after(asked, part, rt_touched(shorter.encode(), part)?)?
+        assert rt_word(root) == want
+        for salt in 0..RBT_SALTS { if part.is_newly_wiped(rbt_made(salt)) { deleted += 1; break } }
+        if rt_next(mut seed) % 4 == 0 {
+            whole.undo()
+            part.undo()
+            continue
+        }
+        whole.end_undo()
+        part.end_undo()
+        rt_advance(mut tree, root, move edit)
+        rt_advance(mut asked, root, move other)
+        nonce += transactions.len().to_u8()
+    }
+    deleted
+}
+
+test "a state on demand and its tree follow contracts that are deleted and made again" {
+    let seed: u64 = 1
+    // Since EIP-6780 these contracts stay.
+    for (fork, deletes) in [(bevm.Fork.Paris, true), (.Shanghai, true), (.Cancun, false)] {
+        let deleted: u64 = 0
+        for _ in 0..4 { deleted += rbt_making_seeded(fork, mut seed, 4)? }
+        assert (deleted > 0) == deletes
     }
 }
 

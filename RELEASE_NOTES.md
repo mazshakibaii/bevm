@@ -23,12 +23,14 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 - A block's [system calls](https://bevm.aorta.network/transactions#system-calls) and Amsterdam's [block access list](https://bevm.aorta.network/transactions#block-access-lists).
 - After v0.2.0, [whole blocks](https://bevm.aorta.network/blocks) from Paris to Amsterdam: `bevm_block.run_block` runs a block from its bytes, compares the results with its header and takes a refused block back.
 - An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
-- An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, and contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
+- An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. After v0.2.0 it also needs an x86-64-v3 processor, which Blood builds for by default. It contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
 - All precompiles of each fork, 18 on Osaka, through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.
 
 **Upgrading from v0.1.1?** Most code compiles as it is. A `match` on `bevm.Fork` needs a default arm, because the type now names every fork, and `bevm_native.signed_tx` leaves more rules to the engine. See the [v0.2.0 notes](docs/releases/v0.2.0.md#upgrading).
+
+**Building a `Tx` yourself?** After v0.2.0, every `tx_apply` function refuses fields of another transaction type with `TxUnsupported`, such as an access list on type 0. v0.2.0 ran them. [See which fields each type may have](https://bevm.aorta.network/transactions#fields-of-another-type).
 
 **Using precompiles from Blood?** Create a `bevm.Native` with `Native.off()` or `Native.with_answers()`. Code that lists its fields needs `in_process` and `fault` from v0.1.0 on.
 
@@ -40,9 +42,11 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-These times are for v0.2.0 on Osaka, measured after its release. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+After v0.2.0, BEVM ran a mixed block of 256 synthetic transactions in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**, so BEVM was **1.17×** as fast. On a token swap it was 1.06× as fast. [Compare both REVM builds](evidence/benchmarks-fast-revm/report.md).
 
-| Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
+v0.2.0 itself was only timed against a REVM that wasn't built for speed, which makes its speedups larger. A faster build of REVM runs the mixed block 1.55× as fast as that one. Both engines matched Geth on gas, logs, state roots and receipt roots.
+
+| Workload | BEVM v0.2.0 (Blood) | REVM, not built for speed (Rust) | BEVM speedup |
 |---|---:|---:|---:|
 | ETH transfer | 0.38 µs | 0.91 µs | 2.41× |
 | ERC-20 transfer | 1.94 µs | 2.91 µs | 1.50× |

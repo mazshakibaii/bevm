@@ -1,0 +1,12 @@
+/// The timed program. build.sh copies it into a workspace of its own.
+Package {
+    name: "state_tree"
+    version: "0.0.1"
+    entry: "state_tree.main"
+    deps: [
+        Dep { name: "bevm" }
+        Dep { name: "bevm_block" }
+        Dep { name: "eth_trie" }
+    ]
+    caps: [.Env, .Stdio]
+}

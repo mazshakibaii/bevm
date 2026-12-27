@@ -33,6 +33,9 @@ pub struct NodeEdit {
 
 pub fn NodeEdit.new() -> NodeEdit { NodeEdit { added: [], dropped: [] } }
 
+/// How many nodes it adds and drops.
+pub fn NodeEdit.size(edit: NodeEdit) -> (u64, u64) { (edit.added.len(), edit.dropped.len()) }
+
 pub fn Nodes.new() -> Nodes { Nodes { kept: Map.new() } }
 
 /// The nodes with these encodings, in any order, from tries that may lack others.

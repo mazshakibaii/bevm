@@ -45,6 +45,7 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 ## Consequences
 
 - The package works only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, because Ubuntu's OpenSSL was built against that glibc. By its symbol versions, a program with `bevm` alone needs only 2.34. Another platform needs its own archive.
+- Since #137 the archive also needs an x86-64-v3 processor, because its libsecp256k1 is [built for one](../../evidence/signer-recovery/report.md). A program built for an older processor, with `BLOOD_CPU=generic` or that processor's name, stops at its first signature with an illegal instruction. That is the exception to "a fault stays a fault": the archive doesn't look at the processor first.
 - A security fix in a library reaches consumers only when we rebuild, commit and tag. The [package README](../../standalone/bevm_native/README.md#the-archive) has the steps.
 - The rebuild pins the sources and the C++ headers, but not `clang-18`, binutils and the C headers of the machine. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
 - The history keeps every version of the archive.
@@ -58,5 +59,9 @@ On 25 December 2026 the owner approved:
 1. **The binary.** The 9.2 MB archive is committed to this public repository, with the update policy above.
 2. **The move.** The two command-line programs leave the libraries, in a separate pull request. It merged on the same day as #77.
 3. **OpenSSL as it is.** The archive keeps the two unused parts of OpenSSL that name another project as their origin. Cutting them out would mean replacing private OpenSSL functions.
+
+On 27 December 2026 the owner approved:
+
+4. **The x86-64-v3 processor.** The archive takes the faster build of libsecp256k1, and programs built for older processors lose the package. The choice was between this build, 4.1% faster than REVM on the mixed block, and one for any x86-64 processor, 1.1% faster.
 
 Still open: a review of the notices by someone with legal training. [What was compared](../dependencies.md#what-was-compared) names the point that needs one.

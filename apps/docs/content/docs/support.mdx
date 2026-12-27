@@ -92,7 +92,7 @@ Raising a limit is a change of behaviour and needs a test on both sides of it.
 | Linux arm64 | The Blood installer accepts it. The replay setup refuses it and no engine result is recorded |
 | Anything else | Not tried |
 
-The optional `bevm_native` package is a prebuilt binary, only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. Its security fixes reach you only through a new commit. See [Native precompiles](/precompiles#in-the-process).
+The optional `bevm_native` package is a prebuilt binary, only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. After v0.2.0 it also needs an x86-64-v3 processor, which Blood builds for by default. Its security fixes reach you only through a new commit. See [Native precompiles](/precompiles#in-the-process).
 
 Toolchain for the recorded run was Blood 0.0.21, Clang 18.1.3, libLLVM 20.1, rustc 1.97.1 and Python 3.12.3 on Linux 7.0.0-44-generic.
 
@@ -102,7 +102,7 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 
 | Area | Absent |
 |---|---|
-| Block processing | Building a block, blocks before Paris and a state root that is updated without the whole state. [Running and checking a block](/blocks) from Paris on is newer than v0.2.0, and up to v0.2.0 it is the host's work |
+| Block processing | Building a block, blocks before Paris and a state tree on disk. [Running and checking a block](/blocks) from Paris on is newer than v0.2.0, and up to v0.2.0 it is the host's work |
 | Block fixtures | The `blockchain_test` cases before Paris, and the engine, reorg and sync formats. The cases from Paris on are part of the checks since `run_block` came |
 | Client | Consensus, networking, RPC, a mempool and a database |
 | Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through a backend |

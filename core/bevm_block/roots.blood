@@ -80,7 +80,8 @@ pub fn StateTree.of(s: bevm.State) -> StateTree fails { BlockUnsupported } {
 }
 
 /// The tree with this root, of which only some nodes are known, such as those that come with a block as its witness. `nodes` has their
-/// RLP in any order. A block that needs another is `BlockUnsupported`.
+/// RLP in any order. A block that needs another is `BlockUnsupported`. After an accepted block that can also be one that an account
+/// you didn't supply shares with one of yours.
 pub fn StateTree.from_nodes(root: bevm.Word, move nodes: Vec<Vec<u8>>) -> StateTree {
     StateTree { at: rt_bytes(root), nodes: eth_trie.Nodes.of(move nodes) }
 }
@@ -91,7 +92,11 @@ pub fn StateTree.root(tree: StateTree) -> bevm.Word { rt_word(tree.at) }
 /// An account that a block may have changed, the slots that it may have changed there, and whether its code can be another one.
 priv struct RtTouched { address: bevm.Word, slots: Vec<bevm.Word>, code: bool }
 
-/// The accounts that a block changed, from its own access list `raw`.
+/// The accounts that a block changed, from its own access list `raw` and the state after it.
+///
+/// The list has each slot that a transaction set to something else, and a complete state also puts every slot of a deleted account there.
+/// Only a state on demand can lose storage that is in no list: slots that nobody read, with a deletion. The first deletion of an
+/// account is newly wiped, and after it the state has set all that the account stores, so a later one is in the list.
 priv fn rt_touched(raw: [u8], s: bevm.State) -> Vec<RtTouched> fails { BlockUnsupported } {
     let out: Vec<RtTouched> = []
     try {
@@ -107,8 +112,8 @@ priv fn rt_touched(raw: [u8], s: bevm.State) -> Vec<RtTouched> fails { BlockUnsu
                 slots.push(rd_word(account[slot.start..slot.end]))
             }
             let code = fields[5].len() > 0
-            // An account that was deleted and made again can look the same, but its storage is gone.
-            if !slots.is_empty() || fields[3].len() > 0 || fields[4].len() > 0 || code || s.is_wiped(address) {
+            // Before Amsterdam a block has one record, without a change for an account that was deleted and made again as it was.
+            if !slots.is_empty() || fields[3].len() > 0 || fields[4].len() > 0 || code || s.is_newly_wiped(address) {
                 out.push(RtTouched { address, slots: move slots, code })
             }
         }
@@ -152,9 +157,9 @@ priv fn rt_leaf(
 ) -> Vec<u8> fails { BlockUnsupported, eth_trie.MissingNode, eth_trie.DuplicateKey } {
     let (storage, code_hash) = if old is .Some(leaf) { rt_hashes(leaf)? } else { (eth_trie.EMPTY_ROOT, RT_NO_CODE) }
     // A complete state has set all slots of a deleted account to zero, but one on demand doesn't know those that nobody read.
-    // shortcut: this looks at every slot that the state lists, for each such account that had storage before the block. Only blocks
-    // before Cancun delete one. If that takes too long, `State` should list slots by account.
-    let forgotten = !s.complete && storage != eth_trie.EMPTY_ROOT && s.is_wiped(item.address)
+    // shortcut: this looks at every slot that the state lists, for each account with storage that the block deleted. Since EIP-6780
+    // there is none. If that takes too long, `State` should list slots by account.
+    let forgotten = !s.complete && storage != eth_trie.EMPTY_ROOT && s.is_newly_wiped(item.address)
     let slots = item.slots.clone()
     if forgotten {
         slots.clear()

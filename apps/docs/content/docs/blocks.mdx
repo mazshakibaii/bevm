@@ -122,7 +122,7 @@ The state doesn't list the old slots of an account that the block deleted. Remov
 
 You can't forget it. Blood doesn't compile a program that drops a pending block, not even one where a `?` between the two calls can leave the function. If computing the root can fail, catch that and call `discard` first.
 
-- **Give both calls the state that the block ran on.** BEVM doesn't detect another one.
+- **Give both calls the state that the block ran on.** `accept` refuses a state on which no block is pending, with `BlockUnsupported`. BEVM detects no other mix-up.
 - **Change nothing in the state while the block is pending.** Reading is fine.
 - **One block at a time.** Until you accept or discard it, another block on that state is `BlockUnsupported` with "another block is pending".
 
@@ -137,16 +137,17 @@ let done = bevm_block.run_block_on_tree(raw, .None, chain, fork, blobs, mut tree
 
 - **A valid block changes the state and the tree. After any failure both are as before.** To go back behind a block that was accepted, keep a copy of both.
 - **The tree must be that of the parent.** BEVM compares its root with the parent's header. Any other tree is `BlockUnsupported`.
+- **The state must be the one that the tree describes.** BEVM doesn't detect a difference in what the block leaves unchanged. `run_block` would refuse that state, but here the block can pass.
 - **The tree is a value in memory.** BEVM stores nothing on disk, and you can't take single nodes out yet.
 - **You can start with some of the nodes**, such as those that come with a block as its witness: `StateTree.from_nodes(root, nodes)`. If the block needs another one, it is `BlockUnsupported`, never a wrong root. A deletion can need a node beside the one that goes away.
 
-For a block that changes 500 accounts and 500 slots, that takes 3,677 hashes on 10,000 accounts and 4,516 on 1,000,000. A full rebuild takes about 259,000 and 2,594,000. These are counts. Nobody has timed it yet. `docs/adr/0018-state-tree.md` explains the design.
+A block that changes 450 accounts and 500 slots takes 3,863 hashes on 10,000 accounts and 4,696 on 1,000,000. With `run_block` it takes 259,386 and 2,594,779. On 1,000,000 accounts that was 15 ms against 1,594 ms, for one synthetic block in memory. `docs/adr/0018-state-tree.md` explains the design.
 
 ## What it costs
 
 - **`run_block` computes the state root from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed. [A tree](#a-state-root-from-what-changed) avoids that.
 - **Being able to go back** costs one copy of each account, with its code, and of each slot that the block touches.
-- **BEVM is slower than REVM on a whole block.** It took 1.09 times as long on a synthetic block of 258 transactions, 11.9 ms against 10.9 ms. [Benchmarks](/benchmarks#whole-blocks) has the figures.
+- **Most of the time goes to signatures.** A synthetic block of 258 transactions took 10.5 ms, against 10.9 ms for a program around REVM. [Benchmarks](/benchmarks#whole-blocks) has the figures and says where the difference comes from.
 
 ## What it doesn't do
 

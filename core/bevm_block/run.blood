@@ -27,8 +27,8 @@ pub struct BlockRun {
 }
 
 /// A block that ran and that agrees with its header in everything but the state root, which nobody has compared yet. Its changes are in
-/// the state. Give it to `accept` or `discard` with that same state, because another one is not detected. A program that does neither
-/// doesn't compile. Until then, change nothing in the state.
+/// the state. Give it to `accept` or `discard` with that same state. `accept` refuses a state on which no block is pending, but no other
+/// mix-up is detected. A program that does neither doesn't compile. Until then, change nothing in the state.
 pub linear struct PendingBlock {
     priv run: BlockRun
     /// The block's own access list, which says what changed.
@@ -37,8 +37,9 @@ pub linear struct PendingBlock {
 
 /// The block is valid if `root`, which the caller computed from the state now, is the one in its header. Otherwise this fails with
 /// `INVALID_STATE_ROOT`, and `s` is as before the block.
-pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid } {
+pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid, BlockUnsupported } {
     let PendingBlock { run, .. } = move p
+    if !s.has_undo() { fail BlockUnsupported { reason: "no block is pending on this state" } }
     if root != run.block.header.state_root {
         s.undo()
         fail BlockInvalid { name: "INVALID_STATE_ROOT" }
@@ -126,6 +127,9 @@ pub fn run_block_on_demand(
 
 /// `run_block` with the root from `tree`, which has to be that of the state after the parent. Its cost follows what the block changed, and
 /// `s` can be complete or on demand. A valid block changes the tree with the state. After any failure both are as before.
+///
+/// `s`, with its `StateSource`, must be the state that `tree` describes. BEVM doesn't detect a difference in what the block leaves
+/// unchanged, so it can then accept a block that `run_block` refuses with `INVALID_STATE_ROOT`.
 pub fn run_block_on_tree(
     raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut tree: StateTree, mut s: bevm.State
 ) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {

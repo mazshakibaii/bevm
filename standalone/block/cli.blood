@@ -84,6 +84,54 @@ priv fn read_blobs(c: std.json.Cursor) -> bevm_block.BlobParams fails { std.json
     bevm_block.BlobParams { target: c.field("target")?.as_u64()?, max: c.field("max")?.as_u64()?, fraction: c.field("fraction")?.as_u64()? }
 }
 
+/// The state before the first block, for one on demand. That one keeps what the blocks change, so it doesn't ask for it again.
+priv layer Before(pre: view bevm.State): bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { pre.accounts.get_cloned(address) ?? .None }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } {
+        if pre.storage.lookup(bevm.StorageKey { address, slot }) is .Some(known) { known.current } else { bevm.Word.of(0) }
+    }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } {
+        for key in pre.storage.keys_view() {
+            if key.address == address && pre.storage.lookup(key) is .Some(slot) && slot.current != bevm.Word.of(0) { return true }
+        }
+        false
+    }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+/// Runs a block with a state tree. `s` starts empty, and `pre` is the state before the first block. It is a service only because Blood's
+/// interpreter, which runs the tests too, refuses a layer that holds a state.
+pub service TreeRun {
+    fn run(
+        raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
+        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+    ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported }
+}
+
+/// `s` gets only what the blocks read.
+pub layer OnDemand: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend } {
+    fn run(
+        raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
+        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+    ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+        provide { Before(pre) } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+    }
+}
+
+/// What the reply says about a block that `TreeRun` runs. It has to be what `run_block` says.
+priv fn on_tree(
+    raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
+    pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+) -> str needs { TreeRun } {
+    try {
+        let _ = TreeRun.run(raw, access_list, chain, fork, blobs, pre, mut tree, mut s)?
+        "{\"status\":\"accepted\"}"
+    } catch {
+        bevm_block.BlockInvalid { name } => "{\"status\":\"invalid\",\"name\":${std.json.encode(name)}}"
+        bevm_block.BlockUnsupported { reason } => "{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}"
+    }
+}
+
 priv fn push_hex(mut out: str, bytes: [u8]) { out.push("\"0x${std.enc.hex_str(bytes)}\"") }
 
 priv fn bytes_of(w: bevm.Word) -> Vec<u8> {
@@ -127,13 +175,16 @@ priv fn push_state(mut out: str, s: bevm.State) {
 }
 
 /// The reply to one line, without its newline.
-pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { std.json.Bad, std.Malformed } {
+pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, TreeRun } fails { std.json.Bad, std.Malformed } {
     let row = std.json.Cursor.new(line)
     exact(row, ["id", "chainId", "genesis", "pre", "blocks"])?
     let genesis = data(row.field("genesis")?.as_str()?)?
     let first = bevm_block.read_header(genesis) catch { _ => fail malformed() }
     let head = bevm_block.header_hash(genesis)
     let s = read_state(row.field("pre")?)?
+    let tree = bevm_block.StateTree.of(s) catch { _ => fail malformed() }
+    let pre = s.clone()
+    let part = bevm.State.new(false)
     let chain = bevm_block.ChainContext { chain_id: row.field("chainId")?.as_u64()?, parent: move genesis, hashes: [] }
     let number = first.number
     let out = "{\"id\":${std.json.encode(row.field("id")?.as_str()?)},\"blocks\":["
@@ -153,6 +204,8 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
             out.push("{\"status\":\"unsupported\",\"reason\":\"after an unsupported block\"}")
             continue
         }
+        let at = out.len()
+        let other = on_tree(raw, access_list, chain, fork, blobs, pre, mut tree, mut part)
         try {
             let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
             chain.hashes.push(bevm.BlockHash { number, hash: head })
@@ -166,6 +219,10 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
                 lost = true
                 out.push("{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}")
             }
+        }
+        if out[at..] != other {
+            lost = true
+            out = "${out[..at]}{\"status\":\"unsupported\",\"reason\":${std.json.encode("with a state tree: $other")}}"
         }
     }
     out.push("]")
@@ -192,7 +249,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let number: u64 = 0
     for line in text.lines() {
         number += 1
-        let reply = try { provide { bevm_native.Linked, Reader } { answer(line)? } } catch {
+        let reply = try { provide { bevm_native.Linked, Reader, OnDemand } { answer(line)? } } catch {
             _ => {
                 std.sys.Stdio.eprintln("line $number breaks the protocol")
                 return 2

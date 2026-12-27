@@ -5,7 +5,7 @@ description: Run one transaction under two forks with bevm diff, and see what th
 
 `bevm diff` runs one transaction under two forks and shows what differs. You need no Blood to use it. It never uses the network, so the state comes from a file, and the data should be synthetic.
 
-It is newer than v0.2.0, so you build it from `main`. You need x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, and the packages `clang-18`, `lld-18`, `git`, `curl` and `tar`.
+It is newer than v0.2.0, so you build it from `main`. You need Linux on an x86-64-v3 processor, with glibc 2.38 or later, such as Ubuntu 24.04, and the packages `clang-18`, `lld-18`, `git`, `curl` and `tar`.
 
 ```bash
 git clone https://github.com/mazshakibaii/bevm && cd bevm
@@ -54,7 +54,7 @@ Forks go from `frontier` to `amsterdam`. The chain ID is 1.
 
 | Option | Meaning |
 |---|---|
-| `--json` | One JSON object for programs, with the whole result on each fork |
+| `--json` | One JSON object for programs, with the whole result on each fork. The text cuts values of more than 256 bytes |
 | `--blob-fraction N` | One blob price fraction for both forks. For mainnet's Osaka since 7 January 2026 use 11684671 |
 | `--skip CHECK` | Leave out a check: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. The result is then a simulation, and says so |
 
