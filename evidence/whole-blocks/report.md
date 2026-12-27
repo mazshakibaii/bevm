@@ -2,6 +2,8 @@
 
 26 December 2026 · Blood 0.0.22 · Rust 1.97.1
 
+**There is a [newer run](../whole-blocks-hashing/report.md),** after BEVM was changed to hash less. This one stays as it was measured.
+
 **Question.** How long do BEVM and a program around REVM take for the same whole Osaka block, from its bytes to a checked result?
 
 **Answer.** BEVM is slower. **It took 1.18 times as long as REVM on the primary block, with a 95% interval of 1.178 to 1.181,** and between 1.16 and 1.23 times as long on all six results. The run was valid on the first attempt. Both programs first gave the same results as Geth and refused the same 34 faulty blocks.
@@ -50,7 +52,7 @@ A separate count of instructions with Valgrind 3 on `mixed`, for one whole block
 | **All** | **144.6** | **167.5** |
 
 - **Signatures are about 70% of BEVM's instructions,** and both programs use the C library for them.
-- **Hashing is most of the gap.** BEVM computes about 4,880 hashes for this block, and REVM about 1,420. REVM keeps recent hashes for the whole process.
+- **Hashing is most of the gap.** BEVM computes 4,619 hashes for this block, and REVM 1,377. REVM keeps recent hashes for the whole process.
 - **2,818 of BEVM's hashes are for the logs bloom.** It hashes the address and topics of every log, twice: once for the receipt and once for the header. Computing each receipt's bloom once would save 1,409 of them. Remembering repeated addresses and topics would save most of the rest.
 
 What a change there would save in time has not been measured.
@@ -102,4 +104,4 @@ Follow [the steps](../../experiments/blocks/README.md#run). `--check-only` compa
 - Geth built the blocks and also checked them. Its generator and its import share the engine, but both programs here agree with it independently.
 - The faults are planted in `mixed` only.
 
-**Next decision.** Whether to make the logs bloom cheaper before the next comparison.
+**Next decision.** Whether to make the logs bloom cheaper before the next comparison. The owner chose to, and the newer run has the result.

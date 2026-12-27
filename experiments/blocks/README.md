@@ -1,6 +1,6 @@
 # Whole blocks, BEVM against REVM
 
-How long do BEVM and REVM take for the same whole block? The [earlier timings](../workloads/RULE.md) cover only the transactions of a block. Here each program gets the bytes of a block, the header of its parent and the state before it, and has to say whether the block is valid. [RULE.md](RULE.md) says how it is timed. The [report](../../evidence/whole-blocks/report.md) has the result.
+How long do BEVM and REVM take for the same whole block? The [earlier timings](../workloads/RULE.md) cover only the transactions of a block. Here each program gets the bytes of a block, the header of its parent and the state before it, and has to say whether the block is valid. [RULE.md](RULE.md) says how it is timed. The [newest report](../../evidence/whole-blocks-hashing/report.md) has the result, and there is an [earlier one](../../evidence/whole-blocks/report.md).
 
 ## The two programs
 
