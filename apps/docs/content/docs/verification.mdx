@@ -114,9 +114,9 @@ These came after v0.2.0, with [`run_block`](/blocks), and are not part of the ru
 
 **What a pass proves.** BEVM accepted each valid block, refused each invalid one for a reason that the test allows, and ended with the right last block and the right state.
 
-**Result.** 83,608 of 83,611, with 103,098 blocks from Paris to Amsterdam. In the other three BEVM refuses the block under another name than the test expects. That name depends on an access list that came beside the block, which BEVM doesn't take. The report is in `evidence/block-parity/report.md`.
+**Result.** All 83,611, with 103,098 blocks from Paris to Amsterdam. The report is in `evidence/block-parity/report.md`.
 
-CI runs all of them on each change to the engine. It fails if any other test fails, if one is missing, or if one of the three gives another answer than before.
+CI runs all of them on each change to the engine. It fails if a test fails or is missing.
 
 ## Transaction decoding
 

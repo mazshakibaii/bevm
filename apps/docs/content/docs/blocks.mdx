@@ -32,7 +32,7 @@ let blobs = bevm_block.BlobParams { target: 0, max: 0, fraction: 0 } // Shanghai
 let raw = std.enc.hex_decode_vec(BLOCK)?
 
 provide { bevm_native.Linked, Reader, bevm.StateSource.Absent } {
-    let done = bevm_block.run_block(raw, chain, .Shanghai, blobs, mut state)?
+    let done = bevm_block.run_block(raw, .None, chain, .Shanghai, blobs, mut state)?
 }
 ```
 
@@ -53,6 +53,7 @@ Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in y
 | Input | What it is |
 |---|---|
 | `raw` | The RLP of the block, with its header, transactions, uncles and withdrawals |
+| `access_list` | Optional: the RLP of the access list that comes beside an Amsterdam block. See [below](#the-access-list-beside-a-block). `.None` always works |
 | `chain.parent` | The RLP of the parent's header. BEVM takes the parent to be valid |
 | `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
 | `chain.chain_id` | The chain that transactions must be signed for |
@@ -71,6 +72,20 @@ For the next block, `done.block.header_bytes` is the new parent. Add the hash of
 - **The results** against the header. They are the gas, the blob gas, the roots of transactions, receipts and withdrawals, the logs bloom, the requests hash, the hash of the access list and last the state root.
 
 You get a `BlockRun` with the decoded block, one receipt for each transaction and the requests.
+
+## The access list beside a block
+
+An Amsterdam block has only the hash of its access list. The list itself comes separately. BEVM builds its own and compares the hashes, so it doesn't need the other one.
+
+**If you pass the list, it never changes whether the block is valid.** It only makes the name more exact when the hash in the header is wrong:
+
+| Name | Meaning |
+|---|---|
+| `INVALID_BLOCK_ACCESS_LIST` | The block has another list. This is also the name if you pass none |
+| `INVALID_BAL_HASH` | The list that you passed doesn't have the hash in the header |
+| `INCORRECT_BLOCK_FORMAT` | The list has the hash in the header, but it isn't a list of accounts, or the right accounts are in the wrong order or there twice |
+
+A valid block is accepted even with a wrong list beside it. If you want to use the list for something else, compare its Keccak-256 with `block_access_list_hash` first.
 
 ## When a block is refused
 
@@ -103,4 +118,4 @@ With `State.new(false)` and a [state source](/state#loading-on-demand), a block 
 
 ## How it is tested
 
-The official tests have 83,611 cases with 103,098 blocks from Paris to Amsterdam. BEVM passes **83,608 of 83,611**, and CI runs them on each change to the engine. In the other three BEVM refuses the block as it must, but under another name than the test expects. That name depends on an access list that came beside the block, and `run_block` doesn't take it. The report in `evidence/block-parity/report.md` names the three, and `docs/adr/0017-whole-blocks.md` explains the design.
+The official tests have 83,611 cases with 103,098 blocks from Paris to Amsterdam. BEVM passes **all of them**, and CI runs them on each change to the engine. The report is in `evidence/block-parity/report.md`, and `docs/adr/0017-whole-blocks.md` explains the design.

@@ -58,6 +58,29 @@ def header(block):
     return "0x" + raw[first:content(first)[1]].hex()
 
 
+def rlp(item):
+    """A list, or a byte string in hex."""
+    raw = b"".join(map(rlp, item)) if isinstance(item, list) else bytes.fromhex(item[2:])
+    base = 0xc0 if isinstance(item, list) else 0x80
+    if base == 0x80 and len(raw) == 1 and raw[0] < 0x80:
+        return raw
+    size = len(raw).to_bytes((len(raw).bit_length() + 7) // 8)
+    return (bytes([base + len(raw)]) if len(raw) < 56 else bytes([base + 55 + len(size)]) + size) + raw
+
+
+def access_list(accounts):
+    """The RLP of the list beside a block (EIP-7928), with everything in the order of the test, which may be wrong."""
+    def number(text):
+        value = int(text, 16)
+        return "0x" + value.to_bytes((value.bit_length() + 7) // 8).hex()
+
+    def changes(rows, name, read=number):
+        return [[number(r["blockAccessIndex"]), read(r[name])] for r in rows]
+    return "0x" + rlp([[a["address"], [[number(s["slot"]), changes(s["slotChanges"], "postValue")] for s in a["storageChanges"]],
+                        [number(slot) for slot in a["storageReads"]], changes(a["balanceChanges"], "postBalance"),
+                        changes(a["nonceChanges"], "postNonce"), changes(a["codeChanges"], "newCode", str)] for a in accounts]).hex()
+
+
 def split(test, path, case):
     """Return a test's input and its answers. The input shows neither which block is invalid nor any expected value."""
     network, schedule = case["network"], case["config"].get("blobSchedule", {})
@@ -68,7 +91,8 @@ def split(test, path, case):
         fork, name = rules(network, int(shown["timestamp"], 16) if shown else 0)
         blob = None if fork in ("Paris", "Shanghai") else {
             new: int(schedule[name][old], 16) for new, old in (("target", "target"), ("max", "max"), ("fraction", "baseFeeUpdateFraction"))}
-        blocks.append({"rlp": block["rlp"], "fork": fork, "blob": blob})
+        beside = block.get("rlp_decoded", block).get("blockAccessList")
+        blocks.append({"rlp": block["rlp"], "accessList": None if beside is None else access_list(beside), "fork": fork, "blob": blob})
         if "expectException" in block:
             reasons = [e.partition(".") for e in block["expectException"].split("|")]
             require(all(kind in ("BlockException", "TransactionException") and why for kind, _, why in reasons), f"Unknown reason: {test}")

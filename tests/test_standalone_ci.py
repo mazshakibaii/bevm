@@ -125,45 +125,31 @@ class Corpus(unittest.TestCase):
 
 
 class Blocks(unittest.TestCase):
-    """Reports of the block tests, built from the committed pins and known failures."""
+    """Reports of the block tests, built from the committed pins."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "blocks.json"
         pins = json.loads(check.BLOCKS.read_text())
-        networks = {n: {"pass": p["tests"]} for n, p in pins["networks"].items()} | {"Amsterdam": {"pass": 26414, "fail": 3}}
+        networks = {n: {"pass": p["tests"]} for n, p in pins["networks"].items()}
         self.report = {"engine": "any", "pinsSha256": hashlib.sha256(check.BLOCKS.read_bytes()).hexdigest(), "pinnedTests": 83611,
-                       "selected": {"tests": 83611, "blocks": 103098}, "status": {"pass": 83608, "fail": 3}, "class": {"wrong-exception": 3},
-                       "networks": networks, "faults": [], "failures": json.loads(check.KNOWN.read_text())["failures"]}
+                       "selected": {"tests": 83611, "blocks": 103098}, "status": {"pass": 83611}, "class": {},
+                       "networks": networks, "faults": [], "failures": []}
 
     def problems(self, **change):
         self.path.write_text(json.dumps(self.report | change))
         return check.blocks(self.path)
 
-    def test_the_known_failures_are_these_three(self):
-        said = {"block": 0, "status": "invalid", "name": "INVALID_BLOCK_ACCESS_LIST"}
-        self.assertEqual({r["id"]: (r["actual"], r["expected"]) for r in self.report["failures"]}, {
-            "1760aca303419f0a": (said, ["INCORRECT_BLOCK_FORMAT"]), "5d7706e0dde7fd03": (said, ["INCORRECT_BLOCK_FORMAT"]),
-            "19f1dcccfa61ac2d": (said, ["INVALID_BAL_HASH", "INVALID_BLOCK_HASH"])})
-
-    def test_they_and_nothing_else_may_fail(self):
+    def test_every_test_has_to_pass(self):
         self.assertEqual(self.problems(), [])
-        one, *rest = self.report["failures"]
-        new = {**one, "id": "0" * 16, "class": "post"}
-        # The totals agree with the failures here, so that only the failures can give it away.
-        for name, failures, why in (("another name", [{**one, "actual": {**one["actual"], "name": "INVALID_STATE_ROOT"}}, *rest], "gone or changed"),
-                                    ("another expectation", [{**one, "expected": ["X"]}, *rest], "gone or changed"),
-                                    ("it passes", rest, "gone or changed"), ("a new one", [one, *rest, new], "not a known failure"),
-                                    ("one for another", [new, *rest], "not a known failure")):
-            passed = 83611 - len(failures)
-            with self.subTest(name):
-                self.assertIn(why, " ".join(self.problems(failures=failures, status={"pass": passed, "fail": len(failures)})))
+        # The totals hide the failure here, so that only the list can give it away.
+        self.assertIn("failures is", " ".join(self.problems(failures=[{"id": "0" * 16, "class": "wrong-exception"}])))
 
     def test_a_run_of_less_or_with_other_totals_is_refused(self):
         networks = self.report["networks"]
         for change in ({"selected": {"tests": 83610, "blocks": 103098}}, {"selected": {"tests": 83611, "blocks": 103097}}, {"pinnedTests": 83610},
-                       {"status": {"pass": 83607, "fail": 3, "error": 1}}, {"status": {"pass": 83611}}, {"class": {"wrong-exception": 2, "post": 1}},
+                       {"status": {"pass": 83610, "error": 1}}, {"status": {"pass": 83610}}, {"class": {"post": 1}},
                        {"networks": {n: c for n, c in networks.items() if n != "Paris"}}, {"networks": networks | {"Paris": {"pass": 4382}}},
                        {"faults": [{}]}, {"pinsSha256": "0"}):
             with self.subTest(change):
@@ -212,7 +198,7 @@ class Run(unittest.TestCase):
         root, prepared = Path(temp.name) / "checkout", Path(temp.name) / "prepared"
         files = {"build.sh": 'printf "#!/bin/sh\\n" > "$1"; chmod +x "$1"', "tests/run.sh": "echo ok 1 passed",
                  **{f"{n}/test.sh": "echo ok 1 passed" for n in ("consumer", "crypto", "curves", "direct", "pairing")},
-                 "../adapters/block/freeze.py": "", "../adapters/block/score.py": "import sys; sys.exit(1)",
+                 "../adapters/block/freeze.py": "", "../adapters/block/score.py": "",
                  "../bin/blood": '#!/bin/sh\n[ "$*" = "build bevm_block_cli.main --release -o $5" ] && echo made > "$5"', **scripts}
         for name, text in files.items():
             if text is not None:
@@ -222,7 +208,7 @@ class Run(unittest.TestCase):
         for name in ("standalone.sh", "standalone_check.py", "clean-env.sh"):
             (root / "tools/release" / name).write_bytes((ROOT / "tools/release" / name).read_bytes())
         (root / "bin/blood").chmod(0o755)
-        for name in ("standalone/tests/unsupported.json", "adapters/block/known.json", "evidence/block-corpus/summary.json", *(pins for _, pins in check.CORPORA.values())):
+        for name in ("standalone/tests/unsupported.json", "evidence/block-corpus/summary.json", *(pins for _, pins in check.CORPORA.values())):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes((ROOT / name).read_bytes())
         prepared.mkdir()
@@ -243,7 +229,7 @@ class Run(unittest.TestCase):
                                   ("tests/run.sh", "exit 1", "test-signed-transactions failed"), ("tests/run.sh", "echo x >> \"$1\"", "program changed"),
                                   ("crypto/test.sh", "touch left-over", "checkout changed"), ("tests/run.sh", "echo ok 1 passed", "REFUSED"),
                                   ("../bin/blood", "#!/bin/sh\nexit 1", "build-block failed"), ("../adapters/block/freeze.py", "raise SystemExit(2)", "freeze-blocks failed"),
-                                  ("../adapters/block/score.py", "raise SystemExit(2)", "blocks failed"), ("../adapters/block/score.py", "", "blocks: unreadable")):
+                                  ("../adapters/block/score.py", "raise SystemExit(1)", "blocks failed"), ("../adapters/block/score.py", "", "blocks: unreadable")):
             with self.subTest(name=name, script=script):
                 self.assertIn(why, self.run_with(**{name: script}))
 

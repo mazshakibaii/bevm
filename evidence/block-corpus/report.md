@@ -55,6 +55,12 @@
 
 **Planted faults.** On the 193 tests of BPO2 to Amsterdam, test `3bea0381e0d0e53e` was spoiled in one way at a time: an account's balance, a slot, a reason, the last hash, `unsupported`, no reply, and a crash. Each run scored 192, named that test and exited 1. Unspoiled it scored 193 and exited 0.
 
+**The access lists (#129).** The inputs first left out the list that comes beside an Amsterdam block. Now they have it, as RLP that `freeze.py` makes from the fixture's JSON. Only the inputs changed: every count and every digest of the answers is the same as before.
+
+| Check | Expected | Observed |
+|---|---|---|
+| Keccak of each list against the hash in its block's header, with the pinned `rlp` and `eth-hash` | All but the two tests with a wrong or missing hash | 34,567 equal, 2 differ: `test_bal_invalid_hash_mismatch` and a header without the hash |
+
 ## Time and size
 
 Measured once each on 4 CPUs, with other jobs running (a load of 4 to 6), so the wall times are rough upper bounds.

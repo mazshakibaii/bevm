@@ -58,7 +58,7 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Osaka state tests, including 815 invalid transactions | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md) state tests | 16,907 / 16,907 |
 | [Frontier to Prague](evidence/older-forks-parity/report.md) state tests, 13 forks | 51,976 / 51,988 |
-| [Block tests](evidence/block-parity/report.md) from Paris to Amsterdam, after v0.2.0 | 83,608 / 83,611 |
+| [Block tests](evidence/block-parity/report.md) from Paris to Amsterdam, after v0.2.0 | 83,611 / 83,611 |
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 

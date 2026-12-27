@@ -28,13 +28,13 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, be
         let spoiled = raw.clone()
         spoiled[100] ^= 1 // In the state root, which is compared last.
         try {
-            let _ = bevm_block.run_block(spoiled, chain, .Shanghai, blobs, mut state)?
+            let _ = bevm_block.run_block(spoiled, .None, chain, .Shanghai, blobs, mut state)?
         } catch {
             bevm_block.BlockInvalid { name } => std.sys.Stdio.write_out("Spoiled block: $name, and the contract has ${balance(state, contract)?} wei\n")?
             e => fail e
         }
 
-        let done = bevm_block.run_block(raw, chain, .Shanghai, blobs, mut state)?
+        let done = bevm_block.run_block(raw, .None, chain, .Shanghai, blobs, mut state)?
         std.sys.Stdio.write_out("Block ${done.block.header.number}: valid, ${done.block.header.gas_used} gas, and the contract has ${balance(state, contract)?} wei\n")?
         // For the next block: `chain.parent` becomes `done.block.header_bytes`, and `chain.hashes` gains the parent of this one.
     }

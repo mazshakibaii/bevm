@@ -58,10 +58,14 @@ priv const RB_DEPOSIT_WORDS: [(u64, u64); 10] = [
 /// Run the block in `raw` on the state after its parent, under the rules of `fork` and with its `blobs`, which are ignored before
 /// Cancun. The caller picks both by the time of the block.
 ///
+/// `access_list` is the RLP of the list that comes beside an Amsterdam block, if the caller has it. It never decides whether the block
+/// is valid, because the header has the hash of the right one. It only gives a wrong hash a more exact name. Without it that name is
+/// `INVALID_BLOCK_ACCESS_LIST`.
+///
 /// The changes stay in `s` if the block is valid. After any failure, `s` is as before, except that it keeps what the `StateSource`
 /// in scope has answered. For a `complete` state, provide `StateSource.Absent`. `s` must have no open transaction, record or undo.
 pub fn run_block(
-    raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
+    raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
 ) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     let block = read_block(raw, fork)?
     for tx in block.transactions { rb_shape(tx)? }
@@ -76,7 +80,7 @@ pub fn run_block(
     let env = rb_env(block.header, chain, bevm.BlockHash { number: parent.number, hash: parent_hash }, fork, blobs)?
     s.start_undo()
     errdefer s.undo()
-    let (receipts, requests) = rb_body(block, parent_hash, blobs, mut env, mut s)?
+    let (receipts, requests) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
     // Last, because it is the slowest.
     let root_checked = s.complete
     if root_checked && state_root(s)? != block.header.state_root { fail BlockInvalid { name: "INVALID_STATE_ROOT" } }
@@ -139,7 +143,7 @@ priv struct RbTotals {
 
 /// EELS `apply_body` and then the comparisons of `execute_block`, except for the state root. The receipts and the requests.
 priv fn rb_body(
-    block: Block, parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
+    block: Block, access_list: Option<Vec<u8>>, parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
 ) -> (Vec<bevm.Receipt>, Vec<Vec<u8>>) needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     let h: view Header = block.header
     let fork = env.fork
@@ -191,8 +195,23 @@ priv fn rb_body(
     if h.withdrawals_root is .Some(root) { rb_equal(list_root(block.withdrawal_items)? == root, "INVALID_WITHDRAWALS_ROOT")? }
     if h.blob_gas_used is .Some(gas) { rb_equal(used.blobs == gas, "INCORRECT_BLOB_GAS_USED")? }
     if h.requests_hash is .Some(hash) { rb_equal(requests_hash(requests) == hash, "INVALID_REQUESTS")? }
-    if h.block_access_list_hash is .Some(hash) { rb_equal(header_hash(list.encode()) == hash, "INVALID_BLOCK_ACCESS_LIST")? }
+    if h.block_access_list_hash is .Some(hash) {
+        let own = list.encode()
+        if header_hash(own) != hash { fail BlockInvalid { name: rb_list_fault(access_list, own, hash) } }
+    }
     (move receipts, move requests)
+}
+
+/// The name for a block whose own list `own` doesn't have the `hash` in its header, by the list that came beside it.
+priv fn rb_list_fault(beside: Option<Vec<u8>>, own: [u8], hash: bevm.Word) -> str {
+    let .Some(raw) = beside else { return "INVALID_BLOCK_ACCESS_LIST" }
+    if header_hash(raw) != hash { return "INVALID_BAL_HASH" }
+    try {
+        // Every account is right, so what is wrong is their order, or that one is there twice. The official tests call that a wrong form.
+        let accounts = rd_accounts(raw)?
+        if accounts.is_some() && accounts == rd_accounts(own)? { return "INCORRECT_BLOCK_FORMAT" }
+    } catch { BlockInvalid { .. } => return "INCORRECT_BLOCK_FORMAT" }
+    "INVALID_BLOCK_ACCESS_LIST"
 }
 
 priv fn rb_equal(same: bool, name: str) fails { BlockInvalid } { if !same { fail BlockInvalid { name: name.clone() } } }
