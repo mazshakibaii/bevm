@@ -4,16 +4,29 @@
 
 **Question.** Can Blood 0.0.24 build BEVM in place of 0.0.22 without changing a result?
 
-**Answer.** Every check that ran on the development machine passed, and no source of BEVM changed. The official tests run in CI, which tests the four binaries below. This report has no result of theirs until that run is linked here.
+**Answer.** Yes. Every official test gives byte for byte the answer that it gave with 0.0.22. No source of BEVM changed.
 
 ## What changed
 
-- `core/` and `standalone/` have no edit for the new compiler. `blood rewrite --to 0.0.24 --from 0.0.22` would change no file.
+- No Blood source changed for the new compiler. `blood rewrite --to 0.0.24 --from 0.0.22` would change no file.
 - The pins, the guides that name the version and the agent skill moved to 0.0.24. Benchmarks and older reports still name the compiler that they used.
 - `blood --version` no longer prints the hash of the release. The package check now asks for the store vintage, `e480e909`.
 - Four comments said that `XDG_CACHE_HOME` doesn't move native objects. In 0.0.24 it does, so they are gone. The scripts still set `BLOOD_OBJ_CACHE`.
 - **Blood now refuses a store or cache inside the workspace that it builds.** This is the one change that broke scripts here: `adapters/mutants.sh`, `adapters/fuzz/faults.sh` and five build scripts in `experiments/`. The first CI run found it, in the planted faults. Their stores are now beside the workspace. Some older scripts in `experiments/` still have theirs inside and need the compiler that their report names.
 - 0.0.23 and 0.0.24 each refuse a project that pins an older compiler than themselves, unless `BLOOD_TOOLCHAIN` is set. So `examples/embed` moved to 0.0.24 too. It still takes BEVM `v0.2.0`. The replays of `evidence/block-read` and `evidence/block-roots` now copy the pin of the checkout instead of writing their own.
+
+## Official tests
+
+The [whole verification](https://github.com/mazshakibaii/bevm/actions/runs/52065786776) ran in CI on `e66700d` and reused no earlier result. The [comparison run](https://github.com/mazshakibaii/bevm/actions/runs/52058674157) is that of `3420830`, the last one of the same tests with 0.0.22.
+
+| Tests | Result with 0.0.24 | Digest of the answers |
+|---|---|---|
+| Osaka transactions | 14,664 of 14,664 | The same, `33667809...` |
+| Amsterdam transactions | 16,907 of 16,907 | The same, `38b57327...` |
+| `bevm-signed` on all 15 forks | 83,571 cases, 12 of them `unsupported` as before | The same for each fork |
+| Block tests | 83,611 of 83,611 | The same, `e8c195fc...` |
+
+The first run, on `65bfb49`, failed in the planted faults for the reason above. The logs of the precompile bridge differ in their times and in nothing else.
 
 ## Result on the development machine
 
