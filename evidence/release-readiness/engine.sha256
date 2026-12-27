@@ -1,5 +1,5 @@
 # Blood release binaries, built by tools/release/verify.sh. CI builds and tests the same ones. See docs/release.md.
-# commit adf6241d07985e7b83f99bc5be87aecb01ca343d
+# commit 058d8e2bd1557ccd4a5072cb7f263be033021315
 # core 3e9c6f6ae98e81c97922347e48194ebec43ecf80
 # libLLVM 4b93481bd1c9d42c0951275dd275d4a9d30db78c309ae2cc0405669bc6dbbf8a
 dc407f197db1dbe0753754dfa6b33dad03015c9b01fb96091d67458d7950be71  bevm-frame

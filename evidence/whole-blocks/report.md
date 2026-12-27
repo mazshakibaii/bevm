@@ -2,7 +2,7 @@
 
 26 December 2026 · Blood 0.0.22 · Rust 1.97.1
 
-**There is a [newer run](../whole-blocks-hashing/report.md),** after BEVM was changed to hash less. This one stays as it was measured.
+**There are newer runs:** [after BEVM was changed to hash less](../whole-blocks-hashing/report.md) and [with a newer signature library](../signer-recovery/report.md). This one stays as it was measured.
 
 **Question.** How long do BEVM and a program around REVM take for the same whole Osaka block, from its bytes to a checked result?
 

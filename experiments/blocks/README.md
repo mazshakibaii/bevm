@@ -1,6 +1,6 @@
 # Whole blocks, BEVM against REVM
 
-How long do BEVM and REVM take for the same whole block? The [earlier timings](../workloads/RULE.md) cover only the transactions of a block. Here each program gets the bytes of a block, the header of its parent and the state before it, and has to say whether the block is valid. [RULE.md](RULE.md) says how it is timed. The [newest report](../../evidence/whole-blocks-hashing/report.md) has the result, and there is an [earlier one](../../evidence/whole-blocks/report.md).
+How long do BEVM and REVM take for the same whole block? The [earlier timings](../workloads/RULE.md) cover only the transactions of a block. Here each program gets the bytes of a block, the header of its parent and the state before it, and has to say whether the block is valid. [RULE.md](RULE.md) says how it is timed. The [newest report](../../evidence/signer-recovery/report.md) has the result. There are two earlier ones, [after](../../evidence/whole-blocks-hashing/report.md) and [before](../../evidence/whole-blocks/report.md) BEVM was changed to hash less.
 
 ## The two programs
 
@@ -25,7 +25,8 @@ The state root is part of the comparison, because both sides can compute it in t
 | REVM keeps the hash of each account's code. BEVM hashes the code again for a state root, but only once for up to eight different ones | REVM |
 | BEVM hashes eight keys or leaves of a trie at a time, in the vector registers of one CPU. alloy hashes them one by one | BEVM |
 | REVM's table of recent hashes has 131,072 entries and serves every input up to 87 bytes. BEVM's has up to 1,024 and serves only 64-byte inputs of the KECCAK256 instruction. For the logs bloom it remembers 256 addresses and topics of the block. About 1 in 50 of REVM's entries survives from one block to the next | REVM |
-| REVM links libsecp256k1 0.4.1, BEVM 0.2.0 | Probably REVM |
+| REVM recovers the signers of a block with libsecp256k1 0.4.1, and uses 0.6.0 for ECRECOVER and type 4 authorities. BEVM uses 0.4.1 for all three | Not known |
+| BEVM's libsecp256k1 is built by Clang for x86-64-v3. The Rust crate builds REVM's with the C compiler of the machine for any x86-64 processor | BEVM |
 | BEVM hashes the transactions as they came. alloy encodes them again | BEVM |
 | Without the root, BEVM asks a source for each account and slot that its state doesn't list | REVM |
 | Reth can also compile hot contracts, recover signers on several CPUs and update its state root in parallel. Those are not in REVM's library, and everything here runs on one CPU | BEVM |
