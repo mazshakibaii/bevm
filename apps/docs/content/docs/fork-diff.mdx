@@ -1,0 +1,69 @@
+---
+title: Compare two forks
+description: Run one transaction under two forks with bevm diff, and see what the next fork changes in its gas, logs, balances and storage.
+---
+
+`bevm diff` runs one transaction under two forks and shows what differs. You need no Blood to use it. It never uses the network, so the state comes from a file, and the data should be synthetic.
+
+It is newer than v0.2.0, so you build it from `main`. You need Linux on an x86-64-v3 processor, with glibc 2.38 or later, such as Ubuntu 24.04, and the packages `clang-18`, `lld-18`, `git`, `curl` and `tar`.
+
+```bash
+git clone https://github.com/mazshakibaii/bevm && cd bevm
+bash standalone/diff/build.sh ./bevm
+```
+
+## An example
+
+The file `standalone/diff/transfer.json` sends 1 wei to an account that doesn't exist, with a gas limit of 500,000.
+
+```bash
+./bevm diff standalone/diff/transfer.json --from osaka --to amsterdam
+```
+
+```text
+osaka: succeeds, gas used 21000
+amsterdam: succeeds, gas used 204600, state gas 183600
+
+What differs, osaka -> amsterdam:
+  gasUsed: 21000 -> 204600
+  stateGas: 0 -> 183600
+  logs: 0 -> 1
+  log 0: none -> from 0xfffffffffffffffffffffffffffffffffffffffe topics [0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef, 0x0000000000000000000000007e5f4552091a69125d5dfcb7b8c2659029395bdf, 0x00000000000000000000000000000000000000000000000000000000000000dd] data 0x0000000000000000000000000000000000000000000000000000000000000001
+  balance 0x7e5f4552091a69125d5dfcb7b8c2659029395bdf: 999999999999810999 -> 999999999998158599
+  balance 0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a: 42001 -> 409201
+
+Chosen by this program:
+  currentRandom = 0 on both forks
+  currentExcessBlobGas = 0 on both forks
+  slotNumber = 0 on amsterdam
+```
+
+Amsterdam charges 183,600 gas for the new account and logs the transfer. Change `gasLimit` in the file to `0x5208`, which is 21,000, and the transaction still succeeds on Osaka but fails on Amsterdam.
+
+## Your own transaction
+
+The file has three parts. Copy the example and change it.
+
+| Field | Content |
+|---|---|
+| `env` | The block. A field that one of the forks needs and the file leaves out is zero, and the output names it |
+| `pre` | Every account that the transaction can reach. One that isn't there doesn't exist |
+| `tx` | The transaction without a signature, with its `sender`. The fields are those of [`bevm-tx`](/programs#bevm-tx) |
+
+Forks go from `frontier` to `amsterdam`. The chain ID is 1.
+
+| Option | Meaning |
+|---|---|
+| `--json` | One JSON object for programs, with the whole result on each fork. The text cuts values of more than 256 bytes |
+| `--blob-fraction N` | One blob price fraction for both forks. For mainnet's Osaka since 7 January 2026 use 11684671 |
+| `--skip CHECK` | Leave out a check: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. The result is then a simulation, and says so |
+
+| Exit status | Meaning |
+|---|---|
+| 0 | Nothing differs |
+| 1 | Something differs |
+| 2 | The arguments or the file are wrong |
+| 3 | A fork is [unsupported](/outcomes), so there is no comparison |
+| 4 | The program itself failed |
+
+The full guide is `docs/fork-diff.md` in the repository. It works out the numbers above from the EIPs, and lists the JSON fields and the limits.

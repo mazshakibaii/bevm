@@ -245,3 +245,125 @@ test "requests have the hash of their header" {
     // SHA-256 of nothing.
     assert rt_text(requests_hash([])) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
+
+/// Set an account and one of its slots, both given by numbers. The code goes with the address.
+priv fn rt_put(mut s: bevm.State, n: u64, nonce: u64, balance: u64) -> bevm.Word {
+    let address = bevm.Word.of(n)
+    s.load_account(address, rt_account(nonce, balance, if n % 3 == 0 { "60$n" } else { "" }))
+    address
+}
+
+priv fn rt_put_slot(mut s: bevm.State, address: bevm.Word, slot: u64, value: bevm.Word) {
+    s.load_slot(bevm.StorageKey { address, slot: bevm.Word.of(slot) }, value)
+}
+
+/// Every slot that `rt_seeded` uses is zero.
+priv fn rt_empty(mut s: bevm.State, address: bevm.Word) { for slot in 0..6 { rt_put_slot(mut s, address, slot, bevm.Word.of(0)) } }
+
+/// One change of a seeded state: an account that is set, deleted, or made and deleted again, storage that is emptied, or one slot.
+priv fn rt_disturb(mut s: bevm.State, mut seed: u64) {
+    let what = rt_next(mut seed) % 8
+    let n = 10 + rt_next(mut seed) % 12
+    match what {
+        0 => { let _ = rt_put(mut s, n, 1, rt_next(mut seed) % 300) }
+        1 => {
+            rt_empty(mut s, bevm.Word.of(n))
+            s.load_account(bevm.Word.of(n), .None)
+        }
+        2 => {
+            let address = rt_put(mut s, n + 50, 1, 1)
+            rt_put_slot(mut s, address, 1, bevm.Word.of(1))
+            rt_empty(mut s, address)
+            s.load_account(address, .None)
+        }
+        3 => rt_empty(mut s, rt_put(mut s, n, 2, 0))
+        _ => {
+            let address = rt_put(mut s, n, 1 + rt_next(mut seed) % 2, 0)
+            let slot = rt_next(mut seed) % 6
+            let value = bevm.Word { a: rt_next(mut seed) % 2, b: 0, c: 0, d: rt_next(mut seed) % 200 }
+            rt_put_slot(mut s, address, slot, if rt_next(mut seed) % 3 == 0 { bevm.Word.of(0) } else { value })
+        }
+    }
+}
+
+/// Change a state and its tree `rounds` times, and compare each time with `state_root`. One round in four is taken back. The hash of
+/// all roots.
+priv fn rt_seeded(mut seed: u64, rounds: u64, most: u64) -> str fails { BlockUnsupported } {
+    let s = bevm.State.new(true)
+    let tree = StateTree.of(s)?
+    let roots: Vec<u8> = []
+    for _ in 0..rounds {
+        let before = tree.root()
+        s.start_undo()
+        s.start_record()
+        for _ in 0..1 + rt_next(mut seed) % most { rt_disturb(mut s, mut seed) }
+        let list = bevm.BlockAccessList.new()
+        list.add(s.end_record())
+        let (root, edit) = rt_after(tree, s, rt_touched(list.encode())?)?
+        assert rt_word(root) == state_root(s)?
+        roots.push_bytes(root)
+        if rt_next(mut seed) % 4 == 0 {
+            s.undo()
+            assert tree.root() == before
+        } else {
+            s.end_undo()
+            rt_advance(mut tree, root, move edit)
+        }
+        assert tree.root() == state_root(s)?
+    }
+    std.enc.hex_32(std.crypto.keccak256(roots))
+}
+
+// The hashes of the roots are from adapters/state/roots.py, which uses the pinned Python trie, over the same changes.
+test "a tree that follows a state has the root of a full rebuild, for a few changes at a time" {
+    let seed: u64 = 1
+    assert rt_seeded(mut seed, 40, 3)? == "d2b2096bb778ba44f6a6895c5cbf144db72b0d8bfa28ce9e057e75191e0e2649"
+}
+
+test "a tree that follows a state has the root of a full rebuild, for many changes at a time" {
+    let seed: u64 = 2
+    assert rt_seeded(mut seed, 20, 20)? == "914f0b88714fef4ee857f4eb807dfe9176cfaccec92f04694a261cc67d0a97ff"
+}
+
+test "the tree of a state has its root, or none for the same reasons" {
+    assert rt_text((StateTree.of(rt_state())?).root()) == RT_STATE_ROOT
+    assert rt_text((StateTree.of(bevm.State.new(true))?).root()) == RT_EMPTY_ROOT
+    let lost = rt_state()
+    lost.load_slot(bevm.StorageKey { address: bevm.Word.of(9), slot: bevm.Word.of(1) }, bevm.Word.of(5))
+    let twice = rt_state()
+    twice.load_account(bevm.Word { a: 1, b: 0, c: 0, d: 0xaa }, rt_account(1, 0, ""))
+    let part = rt_state()
+    part.complete = false
+    for s in [lost, twice, part] {
+        let reason = try {
+            let _ = state_root(s)?
+            ""
+        } catch { BlockUnsupported { reason } => reason }
+        let same = try {
+            let _ = StateTree.of(s)?
+            ""
+        } catch { BlockUnsupported { reason } => reason }
+        assert reason != "" && same == reason
+    }
+}
+
+test "a tree keeps nothing of an old state" {
+    let s = rt_state()
+    let tree = StateTree.of(s)?
+    let old = tree.at
+    s.load_account(bevm.Word.of(0xbb), rt_account(0, 7, ""))
+    let (root, edit) = rt_after(tree, s, [RtTouched { address: bevm.Word.of(0xbb), slots: [], code: false }])?
+    let key = std.crypto.keccak256(rt_bytes(bevm.Word.of(0xaa))[12..])
+    assert (tree.nodes.get(old, key)?).is_some()
+    rt_advance(mut tree, root, move edit)
+    let leaf = tree.nodes.get(root, key)? ?? []
+    assert (try tree.nodes.get(old, key)).is_err() && !leaf.is_empty()
+    // The storage goes with its account.
+    let (storage, _) = rt_hashes(leaf)?
+    assert (tree.nodes.get(storage, key)?).is_none()
+    for slot in [2u64, 256] { s.load_slot(bevm.StorageKey { address: bevm.Word.of(0xaa), slot: bevm.Word.of(slot) }, bevm.Word.of(0)) }
+    s.load_account(bevm.Word.of(0xaa), .None)
+    let (root, edit) = rt_after(tree, s, [RtTouched { address: bevm.Word.of(0xaa), slots: [], code: false }])?
+    rt_advance(mut tree, root, move edit)
+    assert (try tree.nodes.get(storage, key)).is_err()
+}

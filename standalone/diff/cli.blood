@@ -1,0 +1,204 @@
+/// The command `bevm diff`. docs/fork-diff.md says how to use it and what it prints.
+namespace bevm_diff.cli
+
+priv const USAGE: str = "usage: bevm diff FILE.json --from FORK --to FORK [--json] [--skip CHECK]... [--blob-fraction N]"
+priv const CHECKS: str = "nonce, balance, base-fee, block-gas-limit or sender-code"
+
+pub struct Command {
+    pub file: str
+    pub options: bevm_diff.Options
+}
+
+pub struct BadUse { pub why: str }
+
+pub fn command_of(args: [str]) -> Command fails { BadUse } {
+    if args.is_empty() || args[0] != "diff" { fail BadUse { why: USAGE } }
+    let file: Option<str> = .None
+    let from: Option<u64> = .None
+    let to: Option<u64> = .None
+    let options = bevm_diff.Options { from: 0, to: 0 }
+    let seen: Vec<str> = []
+    let at: u64 = 1
+    while at < args.len() {
+        let arg = args[at]
+        at += 1
+        if arg == "--json" {
+            once(mut seen, arg)?
+            options.json = true
+            continue
+        }
+        if !arg.starts_with("--") {
+            if file.is_some() { fail BadUse { why: "one file at a time, not also $arg\n$USAGE" } }
+            file = .Some(arg.clone())
+            continue
+        }
+        if arg != "--from" && arg != "--to" && arg != "--skip" && arg != "--blob-fraction" { fail BadUse { why: "unknown option $arg\n$USAGE" } }
+        if at == args.len() { fail BadUse { why: "$arg needs a value\n$USAGE" } }
+        let value = args[at]
+        at += 1
+        once(mut seen, if arg == "--skip" { "--skip $value" } else { arg.clone() })?
+        match arg {
+            "--from" => from = .Some(fork_of(value)?)
+            "--to" => to = .Some(fork_of(value)?)
+            "--skip" => skip(value, mut options.skip)?
+            _ => options.blob_fraction = .Some(fraction_of(value)?)
+        }
+    }
+    let .Some(path) = file else { fail BadUse { why: USAGE } }
+    let .Some(old) = from else { fail BadUse { why: "--from is missing\n$USAGE" } }
+    let .Some(new) = to else { fail BadUse { why: "--to is missing\n$USAGE" } }
+    if old == new { fail BadUse { why: "--from and --to are the same fork" } }
+    options.from = old
+    options.to = new
+    Command { file: path, options }
+}
+
+priv fn once(mut seen: Vec<str>, option: str) fails { BadUse } {
+    for s in seen { if s == option { fail BadUse { why: "$option is there twice\n$USAGE" } } }
+    seen.push(option.clone())
+}
+
+priv fn fork_of(text: str) -> u64 fails { BadUse } {
+    let names: Vec<str> = []
+    for i in 0..bevm_diff.FORKS.len() {
+        let (name, _, _) = bevm_diff.FORKS[i]
+        if text == name { return i }
+        names.push(name.clone())
+    }
+    fail BadUse { why: "unknown fork $text. The forks are ${std.text.join(names, ", ")}" }
+}
+
+priv fn skip(text: str, mut checks: bevm.TxSkip) fails { BadUse } {
+    match text {
+        "nonce" => checks.nonce = true
+        "balance" => checks.balance = true
+        "base-fee" => checks.base_fee = true
+        "block-gas-limit" => checks.block_gas_limit = true
+        "sender-code" => checks.sender_code = true
+        _ => fail BadUse { why: "--skip takes $CHECKS, not $text" }
+    }
+}
+
+/// What `bevm.blob_price_with` takes.
+priv fn fraction_of(text: str) -> u64 fails { BadUse } {
+    let n = std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }
+    // `parse_u64` also takes a sign.
+    for i in 0..text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { n = 0 } }
+    if n == 0 || n > 0xffffffff { fail BadUse { why: "--blob-fraction takes a number from 1 to 4294967295, not $text" } }
+    n
+}
+
+priv fn skipped(checks: bevm.TxSkip) -> Vec<str> {
+    let out: Vec<str> = []
+    for (on, name) in [
+        (checks.nonce, "nonce"), (checks.balance, "balance"), (checks.base_fee, "base-fee"), (checks.block_gas_limit, "block-gas-limit")
+        (checks.sender_code, "sender-code")
+    ] {
+        if on { out.push(name.clone()) }
+    }
+    out
+}
+
+/// One JSON object. Without Ethereum results on both sides it has no `differences`.
+pub fn json_of(r: bevm_diff.Report, options: bevm_diff.Options) -> str {
+    let out = "{\"result\":\"${word_of(r.verdict)}\",\"from\":${r.from.reply},\"to\":${r.to.reply}"
+    out.push(",\"chosen\":${std.json.encode(r.chosen)},\"skipped\":${std.json.encode(skipped(options.skip))}")
+    if r.verdict == .Same || r.verdict == .Different { out.push(",\"differences\":${std.json.encode(r.differences)}") }
+    out.push("}\n")
+    out
+}
+
+priv fn word_of(v: bevm_diff.Verdict) -> str {
+    match v {
+        .Same => "same"
+        .Different => "different"
+        .Unsupported => "unsupported"
+        .Broken => "error"
+    }
+}
+
+pub fn text_of(r: bevm_diff.Report, options: bevm_diff.Options) -> str {
+    let out = ""
+    if r.verdict == .Same || r.verdict == .Different {
+        out.push("${r.from.fork}: ${summary(r.from)}\n${r.to.fork}: ${summary(r.to)}\n")
+        if r.verdict == .Same {
+            out.push("\nNothing differs.\n")
+        } else {
+            out.push("\nWhat differs, ${r.from.fork} -> ${r.to.fork}:\n")
+            for d in r.differences {
+                out.push("  ${d.field}")
+                if !d.address.is_empty() { out.push(" ${d.address}") }
+                if !d.slot.is_empty() { out.push(" slot ${d.slot}") }
+                out.push(": ${short(d.from)} -> ${short(d.to)}\n")
+            }
+        }
+    } else {
+        out.push("No comparison, because this program cannot answer for both forks. That says nothing about Ethereum.\n")
+        push_limit(mut out, r.from)
+        push_limit(mut out, r.to)
+    }
+    if !r.chosen.is_empty() {
+        out.push("\nChosen by this program:\n")
+        for c in r.chosen {
+            let other = bevm_diff.Choice { fork: if c.fork == r.from.fork { r.to.fork.clone() } else { r.from.fork.clone() }, field: c.field.clone(), value: c.value.clone() }
+            if !r.chosen.contains(other) {
+                out.push("  ${c.field} = ${c.value} on ${c.fork}\n")
+            } else if c.fork == r.from.fork {
+                out.push("  ${c.field} = ${c.value} on both forks\n")
+            }
+        }
+    }
+    let checks = skipped(options.skip)
+    if !checks.is_empty() { out.push("\nA simulation, not an Ethereum result. Skipped checks: ${std.text.join(checks, ", ")}\n") }
+    out
+}
+
+priv fn push_limit(mut out: str, side: bevm_diff.Side) {
+    if side.status == "unsupported" || side.status == "error" { out.push("  ${side.fork}: ${bevm_diff.result_of(side)}\n") }
+}
+
+priv fn summary(side: bevm_diff.Side) -> str {
+    if side.receipt is .Some(r) {
+        let state = if r.state_gas == 0 { "" } else { ", state gas ${r.state_gas}" }
+        return "${if r.success { "succeeds" } else { "fails" }}, gas used ${r.gas_used}$state"
+    }
+    "refused, ${side.reason}"
+}
+
+/// A value, or the data of a log, of more than 256 bytes as its start, its size and its hash. For code that is the code hash.
+priv fn short(text: str) -> str {
+    let at: u64 = if text.starts_with("0x") { 0 } else { (text.find(" data 0x") catch { NotFound { .. } => return text.clone() }) + 6 }
+    if text.len() - at <= 2 + 2 * 256 { return text.clone() }
+    let bytes = std.enc.hex_decode_vec(text[at + 2..]) catch { std.Malformed { .. } => return text.clone() }
+    "${text[..at + 66]}... (${bytes.len()} bytes, keccak256 ${bevm_diff.hex(std.crypto.keccak256(bytes)[..])})"
+}
+
+/// 0 if nothing differs, 1 if something does, 2 for bad input, 3 if a fork is unsupported and 4 if the program itself failed.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let command = command_of(std.os.args()) catch { BadUse { why } => return stop(why, 2) }
+    let text = std.sys.Fs.read_text(command.file) catch {
+        std.sys.IoError { .. } => return stop("cannot read ${command.file}", 2)
+        std.Malformed { .. } => return stop("${command.file} is not UTF-8", 2)
+    }
+    let report = try { provide { bevm_native.Linked } { bevm_diff.compare(text, command.options)? } } catch {
+        bevm_diff.BadInput { why } => return stop("${command.file}: $why", 2)
+    }
+    std.sys.Stdio.write_out(if command.options.json { json_of(report, command.options) } else { text_of(report, command.options) }) catch {
+        std.sys.IoError { .. } => return stop("cannot write the result", 4)
+    }
+    code_of(report.verdict)
+}
+
+priv fn code_of(v: bevm_diff.Verdict) -> u8 {
+    match v {
+        .Same => 0
+        .Different => 1
+        .Unsupported => 3
+        .Broken => 4
+    }
+}
+
+priv fn stop(why: str, code: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("bevm: $why")
+    code
+}

@@ -30,6 +30,8 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 **Upgrading from v0.1.1?** Most code compiles as it is. A `match` on `bevm.Fork` needs a default arm, because the type now names every fork, and `bevm_native.signed_tx` leaves more rules to the engine. See the [v0.2.0 notes](docs/releases/v0.2.0.md#upgrading).
 
+**Building a `Tx` yourself?** After v0.2.0, every `tx_apply` function refuses fields of another transaction type with `TxUnsupported`, such as an access list on type 0. v0.2.0 ran them. [See which fields each type may have](https://bevm.aorta.network/transactions#fields-of-another-type).
+
 **Using precompiles from Blood?** Create a `bevm.Native` with `Native.off()` or `Native.with_answers()`. Code that lists its fields needs `in_process` and `fault` from v0.1.0 on.
 
 **Running blob transactions on another fork, or on recent mainnet blocks?** `bevm.blob_price` always uses the fraction that Prague and Osaka started with. On Cancun and Amsterdam, pass `bevm.CANCUN_BLOB_FRACTION` or `bevm.AMSTERDAM_BLOB_FRACTION` to `bevm.blob_price_with`. Mainnet has raised the blob update fraction twice since Osaka. For those blocks, pass the new fraction to it, or `--blob-fraction` to the standalone program. See the [v0.2.0 notes](docs/releases/v0.2.0.md#blob-prices) for each value.
@@ -40,9 +42,11 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-These times are for v0.2.0 on Osaka, measured after its release. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+After v0.2.0, BEVM ran a mixed block of 256 synthetic transactions in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**, so BEVM was **1.17×** as fast. On a token swap it was 1.06× as fast. [Compare both REVM builds](evidence/benchmarks-fast-revm/report.md).
 
-| Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
+v0.2.0 itself was only timed against a REVM that wasn't built for speed, which makes its speedups larger. A faster build of REVM runs the mixed block 1.55× as fast as that one. Both engines matched Geth on gas, logs, state roots and receipt roots.
+
+| Workload | BEVM v0.2.0 (Blood) | REVM, not built for speed (Rust) | BEVM speedup |
 |---|---:|---:|---:|
 | ETH transfer | 0.38 µs | 0.91 µs | 2.41× |
 | ERC-20 transfer | 1.94 µs | 2.91 µs | 1.50× |

@@ -650,6 +650,19 @@ class Release(Gates):
         self.assertEqual(self.verify("--reuse", proven)[1][1:3],
                          [f"not reused: the engine or its replay differs from {proven}", "full corpus of Osaka and of Amsterdam"])
 
+    def test_the_expected_count_has_the_tests_of_every_package(self):
+        """A package that Blood tests and the count leaves out would stop every run."""
+        self.write("workspace.blood", 'Workspace {\n    members: ["core/*", "extra/*"]\n}\n')
+        for name in ("core/a/package.blood", "extra/new/package.blood"):
+            self.write(name, "Package {}\n")
+        for name in ("core/a/a_tests.blood", "extra/new/n_tests.blood", "extra/new/m_tests.blood", "extra/loose/no_package.blood"):
+            self.write(name, 'test "x" {}\n')
+        self.write("bin/blood", "#!/bin/sh\necho ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0\n")
+        self.commit()
+        function = re.search(r"^blood_tests\(\) \{.*?^\}\n", (ROOT / "tools/release/verify.sh").read_text(), re.M | re.S)[0]
+        done = run("bash", "-c", f"set -euo pipefail; out=.; mkdir logs; {function}blood_tests vm", cwd=self.root, PATH=f"{self.root / 'bin'}:{os.environ['PATH']}")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
 
 class Summary(unittest.TestCase):
     """What summary.py writes after a run that passed."""

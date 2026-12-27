@@ -27,14 +27,19 @@ pub struct BlockRun {
 }
 
 /// A block that ran and that agrees with its header in everything but the state root, which nobody has compared yet. Its changes are in
-/// the state. Give it to `accept` or `discard` with that same state, because another one is not detected. A program that does neither
-/// doesn't compile. Until then, change nothing in the state.
-pub linear struct PendingBlock { priv run: BlockRun }
+/// the state. Give it to `accept` or `discard` with that same state. `accept` refuses a state on which no block is pending, but no other
+/// mix-up is detected. A program that does neither doesn't compile. Until then, change nothing in the state.
+pub linear struct PendingBlock {
+    priv run: BlockRun
+    /// The block's own access list, which says what changed.
+    priv list: bevm.BlockAccessList
+}
 
 /// The block is valid if `root`, which the caller computed from the state now, is the one in its header. Otherwise this fails with
 /// `INVALID_STATE_ROOT`, and `s` is as before the block.
-pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid } {
-    let PendingBlock { run } = move p
+pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid, BlockUnsupported } {
+    let PendingBlock { run, .. } = move p
+    if !s.has_undo() { fail BlockUnsupported { reason: "no block is pending on this state" } }
     if root != run.block.header.state_root {
         s.undo()
         fail BlockInvalid { name: "INVALID_STATE_ROOT" }
@@ -45,7 +50,7 @@ pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.St
 
 /// Take the block back without a verdict: `s` is as before it.
 pub fn PendingBlock.discard(move p: PendingBlock, mut s: bevm.State) {
-    let PendingBlock { .. } = move p
+    let PendingBlock { list, .. } = move p
     s.undo()
 }
 
@@ -108,10 +113,7 @@ pub fn run_block_on_demand(
     if s.has_undo() { fail BlockUnsupported { reason: "another block is pending" } }
     let block = read_block(raw, fork)?
     for tx in block.transactions { rb_shape(tx)? }
-    let parent = read_header(chain.parent) catch {
-        BlockInvalid { name } => fail BlockUnsupported { reason: "header of the parent: $name" }
-        e => fail e
-    }
+    let parent = rb_parent(chain)?
     let parent_hash = header_hash(chain.parent)
     check_header(block.header, parent, parent_hash, fork, blobs)?
     if block.uncles != 0 { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS" } }
@@ -119,8 +121,36 @@ pub fn run_block_on_demand(
     let env = rb_env(block.header, chain, bevm.BlockHash { number: parent.number, hash: parent_hash }, fork, blobs)?
     s.start_undo()
     errdefer s.undo()
-    let (receipts, requests) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
-    PendingBlock { run: BlockRun { block, receipts, requests } }
+    let (receipts, requests, list) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
+    PendingBlock { run: BlockRun { block, receipts, requests }, list }
+}
+
+/// `run_block` with the root from `tree`, which has to be that of the state after the parent. Its cost follows what the block changed, and
+/// `s` can be complete or on demand. A valid block changes the tree with the state. After any failure both are as before.
+///
+/// `s`, with its `StateSource`, must be the state that `tree` describes. BEVM doesn't detect a difference in what the block leaves
+/// unchanged, so it can then accept a block that `run_block` refuses with `INVALID_STATE_ROOT`.
+pub fn run_block_on_tree(
+    raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut tree: StateTree, mut s: bevm.State
+) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    if tree.root() != (rb_parent(chain)?).state_root { fail BlockUnsupported { reason: "the state tree isn't that of the parent" } }
+    let pending = run_block_on_demand(raw, access_list, chain, fork, blobs, mut s)?
+    let (root, edit) = rt_after(tree, s, rt_touched(pending.list.encode())?) catch {
+        e => {
+            pending.discard(mut s)
+            fail e
+        }
+    }
+    let run = pending.accept(rt_word(root), mut s)?
+    rt_advance(mut tree, root, move edit)
+    run
+}
+
+priv fn rb_parent(chain: ChainContext) -> Header fails { BlockUnsupported } {
+    read_header(chain.parent) catch {
+        BlockInvalid { name } => fail BlockUnsupported { reason: "header of the parent: $name" }
+        e => fail e
+    }
 }
 
 /// EELS reads the fields of a legacy transaction with the block, and those of the other types when their turn comes.
@@ -176,10 +206,11 @@ priv struct RbTotals {
     paid: u64
 }
 
-/// EELS `apply_body` and then the comparisons of `execute_block`, except for the state root. The receipts and the requests.
+/// EELS `apply_body` and then the comparisons of `execute_block`, except for the state root. The receipts, the requests
+/// and the access list.
 priv fn rb_body(
     block: Block, access_list: Option<Vec<u8>>, parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
-) -> (Vec<bevm.Receipt>, Vec<Vec<u8>>) needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+) -> (Vec<bevm.Receipt>, Vec<Vec<u8>>, bevm.BlockAccessList) needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     let h: view Header = block.header
     let fork = env.fork
     let list = bevm.BlockAccessList.new()
@@ -234,7 +265,7 @@ priv fn rb_body(
         let own = list.encode()
         if header_hash(own) != hash { fail BlockInvalid { name: rb_list_fault(access_list, own, hash) } }
     }
-    (move receipts, move requests)
+    (move receipts, move requests, move list)
 }
 
 /// The name for a block whose own list `own` doesn't have the `hash` in its header, by the list that came beside it.
