@@ -141,7 +141,7 @@ let done = bevm_block.run_block_on_tree(raw, .None, chain, fork, blobs, mut tree
 - **The tree is a value in memory.** BEVM stores nothing on disk, and you can't take single nodes out yet.
 - **You can start with some of the nodes**, such as those that come with a block as its witness: `StateTree.from_nodes(root, nodes)`. If the block needs another one, it is `BlockUnsupported`, never a wrong root. A deletion can need a node beside the one that goes away.
 
-For a block that changes 500 accounts and 500 slots, that takes 3,677 hashes on 10,000 accounts and 4,516 on 1,000,000. A full rebuild takes about 259,000 and 2,594,000. These are counts. Nobody has timed it yet. `docs/adr/0018-state-tree.md` explains the design.
+A block that changes 450 accounts and 500 slots takes 3,863 hashes on 10,000 accounts and 4,696 on 1,000,000. With `run_block` it takes 259,386 and 2,594,779. These are counts. Nobody has timed it yet. `docs/adr/0018-state-tree.md` explains the design.
 
 ## What it costs
 

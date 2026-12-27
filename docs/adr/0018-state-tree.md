@@ -39,22 +39,22 @@
 
 ## Cost
 
-Counts, not times, for the same synthetic block on states of three sizes. The block changes 400 accounts, adds 40, deletes 10, and changes 500 slots in 50 contracts. Each state has 100 contracts with 1,000 slots each.
+Counts, not times, for one synthetic block on states of three sizes. It changes 410 accounts, makes 40, and changes 500 slots in 50 contracts. Each state has 100 contracts with 1,000 slots each. The counts are for the whole call, so they include the roots of the block's lists.
 
-| Accounts | Hashes with the tree | Of those, nodes | Nodes read | Hashes of a full rebuild |
-|---:|---:|---:|---:|---:|
-| 10,000 | 3,677 | 2,677 | 5,117 | about 259,000 |
-| 100,000 | 4,111 | 3,111 | 5,973 | about 474,000 |
-| 1,000,000 | 4,516 | 3,516 | 6,782 | about 2,594,000 |
+| Accounts | Hashes, `run_block_on_tree` | Hashes, `run_block` |
+|---:|---:|---:|
+| 10,000 | 3,863 | 259,386 |
+| 100,000 | 4,281 | 474,244 |
+| 1,000,000 | 4,696 | 2,594,779 |
 
-100 times as many accounts take 23% more hashes, because the tree gets deeper. The other hashes are the keys of what changed. A node counts as read each time that a step goes through it. The value of each account is looked up alone, so nodes near the root are read often.
+100 times as many accounts take 22% more hashes, because the tree gets deeper. The [report](../../evidence/state-tree/report.md) says how to repeat the count.
 
-The nodes of the largest state have 167 MB of RLP, without what the map needs around them. `StateTree.of` hashes the same nodes as a full rebuild, but one at a time and with a copy of each, so it takes longer than `state_root`. Nothing here was timed.
+`StateTree.of` hashes the same nodes as a full rebuild, but one at a time and with a copy of each, so it takes longer than `state_root`. Nothing here was timed.
 
 ## Checked
 
 - Seeded changes give the root of a full rebuild after each step, and in single tries also the same nodes with the same counts. The pinned Python trie gave the expected roots.
-- A private build of the block program ran all 83,611 official tests three ways: `run_block`, and `run_block_on_tree` on a complete state and on demand. After each block the verdicts, the roots and the nodes agreed.
+- The [block program](../../standalone/block/cli.blood) runs each of the 83,611 official tests both ways, `run_block` on the whole state and `run_block_on_tree` on demand, and CI repeats it on each change to the engine. All verdicts and roots agree. See the [report](../../evidence/state-tree/report.md).
 - **The official tests don't reach one case**: an account that is deleted and made again in one block, with old storage that nobody read. A fault planted there passed all of Paris and Shanghai. A test in `core/bevm_block/run_tests.blood` fails for it.
 
 ## Consequences
