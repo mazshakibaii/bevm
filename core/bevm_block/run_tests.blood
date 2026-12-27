@@ -732,11 +732,16 @@ priv fn rbt_wiping(nonce: u8, before: bevm.State) -> (RbtCase, bevm.State) fails
 // The contract has a slot that a state on demand never sees.
 test "a deleted account loses its storage in the tree, also if it is made again in the same block" {
     let (c, _) = rbt_wiping(0, rbt_state())?
+    let key = std.crypto.keccak256(rt_bytes(bevm.Word.of(RBT_GONE))[12..])
     for complete in [true, false] {
         let tree = StateTree.of(rbt_state())?
+        let (storage, _) = rt_hashes(tree.nodes.get(tree.at, key)? ?? [])?
+        assert (tree.nodes.get(storage, key)?).is_none()
         let s = if complete { rbt_state() } else { bevm.State.new(false) }
         assert rbt_on_tree(c, mut tree, mut s) == "valid" && s.is_wiped(bevm.Word.of(RBT_GONE))
         assert !complete || state_root(s)? == c.header.state_root
+        // Its old nodes are gone too.
+        assert (try tree.nodes.get(storage, key)).is_err()
     }
 }
 
