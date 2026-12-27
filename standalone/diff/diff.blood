@@ -1,0 +1,240 @@
+/// Runs one transaction under two forks and compares everything that a user can see afterwards.
+namespace bevm_diff
+
+@derive(Copy)
+pub struct Options {
+    /// Indexes of `FORKS`.
+    pub from: u64
+    pub to: u64
+    pub json: bool = false
+    /// `.None` leaves it to each fork.
+    pub blob_fraction: Option<u64> = .None
+    pub skip: bevm.TxSkip = bevm.TxSkip {}
+}
+
+/// One value that is not the same on both forks. `address` and `slot` are empty if it has none.
+@derive(Eq, Show, std.Json)
+pub struct Difference {
+    pub field: str
+    pub address: str = ""
+    pub slot: str = ""
+    pub from: str
+    pub to: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    Same
+    Different
+    Unsupported
+    /// A linked library failed.
+    Broken
+}
+
+/// What one fork made of the transaction. A fork that refuses it leaves the state as it was.
+pub struct Side {
+    pub fork: str
+    /// The reply of `bevm-signed`, with the fork as its id.
+    pub reply: str
+    pub status: str
+    /// Why there is no receipt. Empty if there is one.
+    pub reason: str
+    pub receipt: Option<bevm.Receipt>
+    pub state: bevm.State
+}
+
+pub struct Report {
+    pub verdict: Verdict
+    pub from: Side
+    pub to: Side
+    pub chosen: Vec<Choice>
+    /// Empty unless both forks gave an Ethereum result.
+    pub differences: Vec<Difference>
+}
+
+pub fn compare(text: str, options: Options) -> Report needs { bevm.NativeBackend } fails { BadInput } {
+    let chosen: Vec<Choice> = []
+    let from = run(text, options.from, options, mut chosen)?
+    let to = run(text, options.to, options, mut chosen)?
+    let verdict: Verdict = if from.status == "error" || to.status == "error" {
+        .Broken
+    } else if from.status == "unsupported" || to.status == "unsupported" {
+        .Unsupported
+    } else {
+        .Same
+    }
+    let differences: Vec<Difference> = []
+    if verdict == .Same {
+        differences = differences_of(from, to)
+        if !differences.is_empty() { verdict = .Different }
+    }
+    Report { verdict, from: move from, to: move to, chosen: move chosen, differences: move differences }
+}
+
+priv fn run(text: str, index: u64, options: Options, mut chosen: Vec<Choice>) -> Side needs { bevm.NativeBackend } fails { BadInput } {
+    let (name, _, fork) = FORKS[index]
+    let line = engine_line(text, index, mut chosen)?
+    let state = bevm.State.new(true)
+    let native = bevm_native.direct()
+    let status = ""
+    let reason = ""
+    try {
+        let c = bevm.tx_parse(line)?
+        c.tx.skip = options.skip
+        std.mem.swap(mut state, mut c.state)
+        if fork >= .Cancun {
+            let excess = excess_of(line)?
+            let fraction = options.blob_fraction ?? fraction_of(fork)
+            // Without any excess the price is 1 at every fraction.
+            if options.blob_fraction.is_none() && excess != 0 { chosen.push(Choice { fork: name.clone(), field: "blobFraction", value: "$fraction" }) }
+            c.env.blob_base_fee = bevm.blob_price_with(excess, fraction)?
+        }
+        if options.skip.balance {
+            let given = bevm.tx_validate_with(c.tx, c.env, state, true)?.shortfall
+            chosen.push(Choice { fork: name.clone(), field: "weiGivenToSender", value: decimal(given) })
+        }
+        let r = bevm.tx_apply_direct(c.tx, mut c.env, mut native, mut state)?
+        let reply = bevm.tx_accepted(name, r, state)
+        return Side { fork: name.clone(), reply, status: "accepted", reason: "", receipt: .Some(move r), state: move state }
+    } catch {
+        bevm.TxInvalid { name: rule } => {
+            status = "invalid"
+            reason = rule
+        }
+        bevm.TxUnsupported { reason: limit } => {
+            status = if native.fault { "error" } else { "unsupported" }
+            reason = limit
+        }
+        // `engine_line` wrote the line, so neither can happen.
+        std.json.Bad { .. } | std.Malformed { .. } => {
+            status = "error"
+            reason = "the program wrote a bad line for the engine"
+        }
+    }
+    Side { fork: name.clone(), reply: bevm.tx_stopped(name, status, reason), status, reason, receipt: .None, state: move state }
+}
+
+priv fn fraction_of(fork: bevm.Fork) -> u64 {
+    if fork == .Amsterdam {
+        bevm.AMSTERDAM_BLOB_FRACTION
+    } else if fork == .Cancun {
+        bevm.CANCUN_BLOB_FRACTION
+    } else {
+        bevm.OSAKA_BLOB_FRACTION
+    }
+}
+
+/// The excess blob gas of a line that the engine has read, so it fits.
+priv fn excess_of(line: str) -> u64 fails { std.json.Bad } {
+    let text = std.json.Cursor.new(line).field("env")?.field("currentExcessBlobGas")?.as_str()?
+    let n: u64 = 0
+    for i in 2..text.len() { n = n << 4 | (std.enc.hex_nibble(text.byte(i)) ?? 0).to_u64() }
+    n
+}
+
+priv fn differences_of(from: Side, to: Side) -> Vec<Difference> {
+    let out: Vec<Difference> = []
+    differ(mut out, Difference { field: "result", from: result_of(from), to: result_of(to) })
+    if from.receipt is .Some(a) && to.receipt is .Some(b) {
+        differ(mut out, Difference { field: "gasUsed", from: "${a.gas_used}", to: "${b.gas_used}" })
+        differ(mut out, Difference { field: "stateGas", from: "${a.state_gas}", to: "${b.state_gas}" })
+        differ(mut out, Difference { field: "output", from: hex(a.output), to: hex(b.output) })
+        differ(mut out, Difference { field: "logs", from: "${a.logs.len()}", to: "${b.logs.len()}" })
+        for i in 0..std.num.max(a.logs.len(), b.logs.len()) {
+            differ(mut out, Difference { field: "log $i", from: log_at(a.logs, i), to: log_at(b.logs, i) })
+        }
+    }
+    for address in both(from.state.accounts.keys_view(), to.state.accounts.keys_view()) {
+        let old = account_at(from.state, address)
+        let new = account_at(to.state, address)
+        let at = hex(word_bytes(address)[12..])
+        differ(mut out, Difference { field: "account", address: at.clone(), from: old.account, to: new.account })
+        differ(mut out, Difference { field: "balance", address: at.clone(), from: old.balance, to: new.balance })
+        differ(mut out, Difference { field: "nonce", address: at.clone(), from: old.nonce, to: new.nonce })
+        differ(mut out, Difference { field: "code", address: at, from: old.code, to: new.code })
+    }
+    for key in both(from.state.storage.keys_view(), to.state.storage.keys_view()) {
+        let slot = hex(word_bytes(key.slot))
+        differ(mut out, Difference { field: "storage", address: hex(word_bytes(key.address)[12..]), slot, from: slot_at(from.state, key), to: slot_at(to.state, key) })
+    }
+    out
+}
+
+priv fn differ(mut out: Vec<Difference>, move d: Difference) {
+    if d.from != d.to { out.push(move d) }
+}
+
+/// `success`, `failure`, or the rule that the fork refuses the transaction for.
+pub fn result_of(side: Side) -> str {
+    if side.receipt is .Some(r) { return if r.success { "success" } else { "failure" } }
+    "${side.status}: ${side.reason}"
+}
+
+/// The keys of both in order, once each.
+priv fn both<K: Eq + Hash + std.Copy>(a: [K], b: [K]) -> Vec<K> {
+    let seen: Set<K> = Set.new()
+    let out = a.to_vec()
+    for k in a { let _ = seen.insert(k.clone()) }
+    for k in b {
+        if !seen.contains(k) { out.push(k.clone()) }
+    }
+    out
+}
+
+priv struct Shown {
+    account: str = "none"
+    balance: str = "0"
+    nonce: str = "0"
+    code: str = "0x"
+}
+
+priv fn account_at(s: bevm.State, address: bevm.Word) -> Shown {
+    if s.accounts.get_view(address) is .Some(known) {
+        if known is .Some(a) { return Shown { account: "exists", balance: decimal(a.balance), nonce: "${a.nonce}", code: hex(a.code) } }
+    }
+    Shown {}
+}
+
+/// An account that is gone has no storage.
+priv fn slot_at(s: bevm.State, key: bevm.StorageKey) -> str {
+    let value = bevm.Word.of(0)
+    if s.accounts.get_view(key.address) is .Some(known) {
+        if known.is_some() && s.storage.lookup(key) is .Some(slot) { value = slot.current }
+    }
+    hex(word_bytes(value))
+}
+
+priv fn log_at(logs: [bevm.Log], i: u64) -> str {
+    if i >= logs.len() { return "none" }
+    let topics: Vec<str> = []
+    for topic in logs[i].topics { topics.push(hex(word_bytes(topic))) }
+    "from ${hex(word_bytes(logs[i].address)[12..])} topics [${std.text.join(topics, ", ")}] data ${hex(logs[i].data)}"
+}
+
+pub fn hex(bytes: [u8]) -> str { "0x${std.enc.hex_str(bytes)}" }
+
+priv fn word_bytes(w: bevm.Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+/// By long division, one digit at a time.
+pub fn decimal(w: bevm.Word) -> str {
+    let bytes = word_bytes(w)
+    let digits: Vec<u8> = []
+    loop {
+        let rest: u64 = 0
+        let zero = true
+        for i in 0..32 {
+            let n = rest << 8 | bytes[i].to_u64()
+            bytes[i] = (n / 10).to_u8()
+            rest = n % 10
+            zero = zero && bytes[i] == 0
+        }
+        digits.push('0' + rest.to_u8())
+        if zero { break }
+    }
+    digits.reverse()
+    std.text.from_utf8(digits) ?? ""
+}

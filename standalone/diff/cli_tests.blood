@@ -1,0 +1,42 @@
+namespace bevm_diff.cli
+
+priv fn refusal(args: [str]) -> str {
+    try {
+        let _ = command_of(args)?
+        "accepted"
+    } catch { BadUse { why } => why }
+}
+
+test "the options may come in any order" {
+    for args in [
+        ["diff", "a.json", "--from", "osaka", "--to", "amsterdam", "--json", "--skip", "nonce", "--skip", "balance", "--blob-fraction", "8346193"]
+        ["diff", "--skip", "balance", "--json", "--to", "amsterdam", "--blob-fraction", "8346193", "--skip", "nonce", "--from", "osaka", "a.json"]
+    ] {
+        let c = command_of(args)?
+        assert c.file == "a.json" && c.options.json && c.options.blob_fraction == .Some(8346193)
+        assert bevm_diff.FORKS[c.options.from].0 == "osaka" && bevm_diff.FORKS[c.options.to].0 == "amsterdam"
+        assert skipped(c.options.skip) == ["nonce", "balance"]
+    }
+}
+
+test "every check is on without --skip, and each name turns one off" {
+    assert skipped(command_of(["diff", "a", "--from", "paris", "--to", "osaka"])?.options.skip).is_empty()
+    for name in ["nonce", "balance", "base-fee", "block-gas-limit", "sender-code"] {
+        assert skipped(command_of(["diff", "a", "--from", "paris", "--to", "osaka", "--skip", name.clone()])?.options.skip) == [name.clone()]
+    }
+}
+
+test "any other arguments are refused" {
+    assert refusal([]) == USAGE
+    assert refusal(["run", "a"]) == USAGE
+    assert refusal(["diff", "--from", "paris", "--to", "osaka"]) == USAGE
+    assert refusal(["diff", "a", "--to", "osaka"]).starts_with("--from is missing")
+    assert refusal(["diff", "a", "--from", "osaka"]).starts_with("--to is missing")
+    assert refusal(["diff", "a", "--from"]).starts_with("--from needs a value")
+    assert refusal(["diff", "a", "b"]).starts_with("one file at a time, not also b")
+    assert refusal(["diff", "a", "--fast"]).starts_with("unknown option --fast")
+    assert refusal(["diff", "a", "--from", "osaka", "--to", "osaka"]) == "--from and --to are the same fork"
+    assert refusal(["diff", "a", "--from", "Osaka"]).starts_with("unknown fork Osaka. The forks are frontier, homestead,")
+    assert refusal(["diff", "a", "--skip", "gas"]).starts_with("--skip takes nonce,")
+    for text in ["", "0", "-1", "0x1", "4294967296"] { assert refusal(["diff", "a", "--blob-fraction", text.clone()]).starts_with("--blob-fraction takes") }
+}

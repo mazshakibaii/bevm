@@ -1,0 +1,195 @@
+/// From the file that a person writes to the strict line that `bevm.tx_parse` reads. Every refusal says what is wrong.
+namespace bevm_diff
+
+pub struct BadInput { pub why: str }
+
+/// A block field that the file leaves out, or anything else that the program decided for one fork.
+@derive(Eq, Show, std.Json)
+pub struct Choice {
+    pub fork: str
+    pub field: str
+    pub value: str
+}
+
+/// The names for the command line, those of the fixtures, and the forks.
+pub const FORKS: [(str, str, bevm.Fork); 15] = [
+    ("frontier", "Frontier", .Frontier), ("homestead", "Homestead", .Homestead), ("tangerinewhistle", "TangerineWhistle", .TangerineWhistle)
+    ("spuriousdragon", "SpuriousDragon", .SpuriousDragon), ("byzantium", "Byzantium", .Byzantium), ("petersburg", "ConstantinopleFix", .Petersburg)
+    ("istanbul", "Istanbul", .Istanbul), ("berlin", "Berlin", .Berlin), ("london", "London", .London), ("paris", "Paris", .Paris)
+    ("shanghai", "Shanghai", .Shanghai), ("cancun", "Cancun", .Cancun), ("prague", "Prague", .Prague), ("osaka", "Osaka", .Osaka)
+    ("amsterdam", "Amsterdam", .Amsterdam)
+]
+
+/// The block fields that not every fork has, and the fork that added each one.
+priv const LATER: [(str, bevm.Fork); 4] = [
+    ("currentBaseFee", .London), ("currentRandom", .Paris), ("currentExcessBlobGas", .Cancun), ("slotNumber", .Amsterdam)
+]
+
+/// The engine's line for `fork`, an index of `FORKS`. A block field that the fork needs and the file lacks is zero, and goes to `chosen`.
+pub fn engine_line(text: str, fork: u64, mut chosen: Vec<Choice>) -> str fails { BadInput } {
+    try {
+        let docs = std.json.Cursor.new(text)
+        let count: u64 = 0
+        while docs.next_doc()?.is_some() { count += 1 }
+        if count != 1 { fail BadInput { why: "the file must have one JSON object" } }
+        let c = std.json.Cursor.new(text)
+        fields(c, "the file", ["env", "pre", "tx"], [])?
+        let (name, fixture, _) = FORKS[fork]
+        let env = env_json(c.field("env")?, fork, mut chosen)?
+        "{\"id\":\"$name\",\"fork\":\"$fixture\",\"env\":$env,\"pre\":${pre_json(c.field("pre")?)?},\"tx\":${tx_json(c.field("tx")?)?}}"
+    } catch {
+        std.json.Bad { at, expected, .. } => fail BadInput { why: "the JSON is wrong at byte $at, expected $expected" }
+        BadInput { why } => fail BadInput { why }
+    }
+}
+
+/// Refuses an object with a field that is missing, unknown or there twice.
+priv fn fields(c: std.json.Cursor, at: str, needed: Vec<str>, optional: Vec<str>) fails { BadInput, std.json.Bad } {
+    let seen: Set<str> = Set.new()
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let key = f.key_str()?
+        if !needed.contains(key) && !optional.contains(key) { fail BadInput { why: "$at has the unknown field ${std.json.encode(key)}" } }
+        if !seen.insert(key.clone()) { fail BadInput { why: "$at has $key twice" } }
+    }
+    for name in needed {
+        if !seen.contains(name) { fail BadInput { why: "$at needs the field $name" } }
+    }
+}
+
+/// The digits after `0x`.
+priv fn digits(text: str, at: str) -> str fails { BadInput } {
+    let good = text.starts_with("0x")
+    for i in 2..text.len() { good = good && std.enc.hex_nibble(text.byte(i)).is_some() }
+    if !good { fail BadInput { why: "$at must be 0x and hex digits, not ${std.json.encode(text)}" } }
+    text[2..].clone()
+}
+
+/// A number of up to 256 bits, as whole bytes.
+priv fn number(c: std.json.Cursor, at: str) -> str fails { BadInput, std.json.Bad } {
+    let hex = digits(c.as_str()?, at)?
+    if hex.len() > 64 { fail BadInput { why: "$at is over 256 bits" } }
+    if hex.is_empty() { "0x00" } else if hex.len() % 2 == 1 { "0x0$hex" } else { "0x$hex" }
+}
+
+/// Whole bytes. `size` is the only length it may have, and `.None` allows any.
+priv fn bytes(c: std.json.Cursor, at: str, size: Option<u64>) -> str fails { BadInput, std.json.Bad } {
+    let hex = digits(c.as_str()?, at)?
+    if hex.len() % 2 == 1 { fail BadInput { why: "$at has an odd number of hex digits" } }
+    if size is .Some(n) {
+        if hex.len() != 2 * n { fail BadInput { why: "$at must have $n bytes, not ${hex.len() / 2}" } }
+    }
+    "0x$hex"
+}
+
+/// A list, with `item` for the JSON of each element.
+priv fn list(c: std.json.Cursor, item: (std.json.Cursor) -> str fails E) -> str fails { std.json.Bad, E } {
+    let out: Vec<str> = []
+    let rest = c
+    while rest.next_elem()? is .Some(e) { out.push(item(e)?) }
+    "[${std.text.join(out, ",")}]"
+}
+
+priv fn env_json(c: std.json.Cursor, index: u64, mut chosen: Vec<Choice>) -> str fails { BadInput, std.json.Bad } {
+    let (name, _, fork) = FORKS[index]
+    let always = ["currentGasLimit", "currentNumber", "currentTimestamp"]
+    fields(c, "env", ["currentCoinbase", "currentGasLimit", "currentNumber", "currentTimestamp"], [
+        "currentDifficulty", "currentBaseFee", "currentRandom", "currentExcessBlobGas", "slotNumber"
+    ])?
+    let out = "{\"currentCoinbase\":\"${bytes(c.field("currentCoinbase")?, "env.currentCoinbase", .Some(20))?}\""
+    for field in always { out.push(",\"$field\":\"${number(c.field(field)?, "env.$field")?}\"") }
+    // Paris ended the difficulty, and the engine wants a zero from then on.
+    let merged = fork >= .Paris
+    let difficulty = block_number(c, "currentDifficulty", !merged, name, mut chosen)?
+    out.push(",\"currentDifficulty\":\"${if merged { "0x00" } else { difficulty }}\"")
+    for (field, since) in LATER {
+        let value = block_number(c, field, fork >= since, name, mut chosen)?
+        if fork >= since { out.push(",\"$field\":\"$value\"") }
+    }
+    out.push("}")
+    out
+}
+
+/// Zero if the file doesn't say. That is a choice only if the fork uses the field.
+priv fn block_number(c: std.json.Cursor, field: str, used: bool, fork: str, mut chosen: Vec<Choice>) -> str fails { BadInput, std.json.Bad } {
+    if c.get_field(field)? is .Some(given) { return number(given, "env.$field")? }
+    if used { chosen.push(Choice { fork: fork.clone(), field: field.clone(), value: "0" }) }
+    "0x00"
+}
+
+priv fn pre_json(c: std.json.Cursor) -> str fails { BadInput, std.json.Bad } {
+    let accounts: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let address = key(f, "an address in pre", 20, mut seen)?
+        let at = "pre.$address"
+        fields(f.value, at, ["nonce", "balance", "code", "storage"], [])?
+        let slots: Vec<str> = []
+        let used: Set<str> = Set.new()
+        let storage = f.value.field("storage")?
+        while storage.next_field()? is .Some(entry) {
+            let slot = key(entry, "a slot in $at.storage", 32, mut used)?
+            slots.push("\"$slot\":\"${number(entry.value, "$at.storage.$slot")?}\"")
+        }
+        let nonce = number(f.value.field("nonce")?, "$at.nonce")?
+        let balance = number(f.value.field("balance")?, "$at.balance")?
+        let code = bytes(f.value.field("code")?, "$at.code", .None)?
+        accounts.push("\"$address\":{\"nonce\":\"$nonce\",\"balance\":\"$balance\",\"code\":\"$code\",\"storage\":{${std.text.join(slots, ",")}}}")
+    }
+    "{${std.text.join(accounts, ",")}}"
+}
+
+/// An address, or a slot padded to 32 bytes, in small letters, so that two spellings of one are the same.
+priv fn key(f: std.json.Field, at: str, size: u64, mut seen: Set<str>) -> str fails { BadInput, std.json.Bad } {
+    let hex = std.text.ascii_lower_str(digits(f.key_str()?, at)?)
+    if hex.len() > 2 * size || hex.len() < 2 * size && size == 20 { fail BadInput { why: "$at must have $size bytes: 0x$hex" } }
+    let full = "0x${"0".repeat(2 * size - hex.len())}$hex"
+    if !seen.insert(full.clone()) { fail BadInput { why: "$at is there twice: $full" } }
+    full
+}
+
+/// The fields of `bevm-tx`, whatever the type: types 0 and 1 have the gas price in both fees.
+priv fn tx_json(c: std.json.Cursor) -> str fails { BadInput, std.json.Bad } {
+    let kind: u64 = 5
+    if c.get_field("type")? is .Some(given) { kind = given.as_u64()? }
+    if kind > 4 { fail BadInput { why: "tx needs a type from 0 to 4, as a number" } }
+    let numbers = ["nonce", "gasLimit", "value", "maxFeePerGas", "maxPriorityFeePerGas"]
+    let names: Vec<str> = ["type", "sender", "to", "data", "accessList"]
+    for name in numbers { names.push(name.clone()) }
+    if kind == 3 {
+        names.push("maxFeePerBlobGas")
+        names.push("blobVersionedHashes")
+    }
+    if kind == 4 { names.push("authorizationList") }
+    fields(c, "a tx of type $kind", names, [])?
+    let to = c.field("to")?
+    let target = if to.as_str()? == "0x" { "0x" } else { bytes(to, "tx.to", .Some(20))? }
+    let out = "{\"type\":$kind,\"sender\":\"${bytes(c.field("sender")?, "tx.sender", .Some(20))?}\",\"to\":\"$target\""
+    out.push(",\"data\":\"${bytes(c.field("data")?, "tx.data", .None)?}\"")
+    for name in numbers { out.push(",\"$name\":\"${number(c.field(name)?, "tx.$name")?}\"") }
+    let access = list(c.field("accessList")?) { entry =>
+        fields(entry, "an entry of tx.accessList", ["address", "storageKeys"], [])?
+        let keys = list(entry.field("storageKeys")?) { slot => "\"${bytes(slot, "a key in tx.accessList", .Some(32))?}\"" }?
+        "{\"address\":\"${bytes(entry.field("address")?, "an address in tx.accessList", .Some(20))?}\",\"storageKeys\":$keys}"
+    }?
+    out.push(",\"accessList\":$access")
+    if kind == 3 {
+        let hashes = list(c.field("blobVersionedHashes")?) { hash => "\"${bytes(hash, "a hash in tx.blobVersionedHashes", .Some(32))?}\"" }?
+        out.push(",\"maxFeePerBlobGas\":\"${number(c.field("maxFeePerBlobGas")?, "tx.maxFeePerBlobGas")?}\",\"blobVersionedHashes\":$hashes")
+    }
+    if kind == 4 {
+        let signed = list(c.field("authorizationList")?) { entry =>
+            let at = "an entry of tx.authorizationList"
+            fields(entry, at, ["chainId", "address", "nonce", "authority"], [])?
+            let signer = entry.field("authority")?
+            let authority = if signer.as_str()? == "0x" { "0x" } else { bytes(signer, "$at: authority", .Some(20))? }
+            let address = bytes(entry.field("address")?, "$at: address", .Some(20))?
+            let chain = number(entry.field("chainId")?, "$at: chainId")?
+            "{\"chainId\":\"$chain\",\"address\":\"$address\",\"nonce\":\"${number(entry.field("nonce")?, "$at: nonce")?}\",\"authority\":\"$authority\"}"
+        }?
+        out.push(",\"authorizationList\":$signed")
+    }
+    out.push("}")
+    out
+}
