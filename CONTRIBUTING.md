@@ -12,6 +12,8 @@ Start with the [build guide](docs/build.md). For a bug report, include a minimal
 | `core/`, before a review | Also `bash tools/release/verify.sh NEW_DIR --prepared "$S" --build-only` on a clean commit. Copy its `engine.sha256` to `evidence/release-readiness/` and commit it | About a minute once prepared |
 | Anything but documents | CI runs `tools/release/verify.sh` and [`tools/release/standalone.sh`](docs/standalone.md#test) on the pull request, without [what an earlier push already proved](docs/release.md#what-ci-doesnt-repeat). Run them yourself to look into a failure | About 11 minutes in CI |
 
+Every night a [workflow](adapters/fuzz/README.md#every-night) also compares new generated transactions with REVM, Geth and the specification, apart from any pull request. A difference that no known cause explains makes it red. A bug of BEVM gets an issue with a small case, and anything that could be another project's bug only gets a request to [look at it privately](adapters/fuzz/README.md#a-private-look).
+
 `bash tools/evm/prepare.sh "$S"` makes `$S/env` once. It takes four to five minutes and downloads 945 MB. See [EVM replay](docs/evm-replay.md) for the tools it needs. The `BEVM_FRAME` in that file exists only after `framebuild`, and until then `tools/ci/verify.sh` stops and says so. [tools/release/verify.sh](tools/release/verify.sh) builds its own programs and sets every path itself.
 
 `blood lint` warns about a public function that only tests use if its package has an `entry`. Libraries such as `core/bevm` and `core/eth_tx` have none, so look for those functions yourself.
@@ -36,7 +38,7 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 | `standalone/bevm_native` | The installable [package](docs/adr/0007-native-backend-package.md) of linked precompiles and signer recovery. `native/libbevm_native.a` is a prebuilt binary for x86-64 Linux. Whoever changes `native/`, or a library in it, must [rebuild it](standalone/bevm_native/README.md#the-archive) in the same commit. The release check stops if it does not match its sources |
 | `standalone/block` | The program that runs the official [block tests](adapters/block/README.md) in `standalone.sh`. Build it with `blood build bevm_block_cli.main --release -o engine` |
 | `standalone/diff` | [`bevm diff`](docs/fork-diff.md), which runs one transaction under two forks and shows what differs. `standalone.sh` runs its `test.sh` |
-| `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring, [generated transactions](adapters/fuzz/README.md) |
+| `adapters/` | Programs and scripts around the engine: REVM, Geth, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring, [generated transactions](adapters/fuzz/README.md) |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |
 | `docs/adr/` | Why it is built this way. `unsupported` has [its own rule](docs/adr/0004-unsupported-is-not-a-result.md) |
