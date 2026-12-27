@@ -23,9 +23,13 @@ In the first row the program recovers each signer at its turn, as it did before.
 
 **Data races.** Blood can build with ThreadSanitizer (`blood build --tsan`, with the runtime of clang 18). It found none with four threads in 450 mixed tests, run three times, in all 2,416 tests of the type 4 transaction from Prague to Amsterdam, in `mixed` and `spread`, and in the 42 blocks above. It does find a race that we planted in a C function called from the same pool. It can't see inside the prebuilt native library. There we read the code instead: `bevm_recover` uses only its arguments and constants, and libsecp256k1 0.2.0 has no writable data at all.
 
+**After the merge with `fc12bfe`** the corpus ran once more, split as CI now does it: Prague with one thread and the other 18 networks with four. All 83,611 tests pass.
+
+**What the clock covers.** The rule leaves freeing out of the timed part. A first version of our programs freed the result and the state of a BEVM block before the second reading of the clock. That is repaired. On one CPU a round for `mixed` now frees 390 times between the two readings, like the program without this change, where it was 1,065. With four threads it was 1,528 and is 748, and the rest is what reading ahead itself uses. The REVM program holds both until after the clock, which we read in its source and didn't count.
+
 ## Work
 
-Instructions of the whole block program for one block, counted with Valgrind 3 over all threads. **These are not times.** They include reading the test and writing the state, which is the same in each column.
+Instructions of the whole block program for one block, counted with Valgrind 3 over all threads, at `e38b57b`. **These are not times.** They include reading the test and writing the state, which is the same in each column.
 
 | Block | Before | 1 thread | 2 threads | 4 threads |
 |---|---:|---:|---:|---:|
