@@ -1,12 +1,61 @@
-# Whole blocks: do both programs do the same work? (#125)
+# Whole blocks, BEVM against REVM (#125)
 
-26 December 2026 · Blood 0.0.22 · Rust 1.97.1 · **nothing has been timed**
+26 December 2026 · Blood 0.0.22 · Rust 1.97.1
 
-**Question.** Before BEVM and REVM are timed on whole blocks, do both programs get the same results as Geth, and refuse the same faulty blocks?
+**Question.** How long do BEVM and a program around REVM take for the same whole Osaka block, from its bytes to a checked result?
 
-**Answer.** Yes, for all three workloads and all 34 planted faults.
+**Answer.** BEVM is slower. **It took 1.18 times as long as REVM on the primary block, with a 95% interval of 1.178 to 1.181,** and between 1.16 and 1.23 times as long on all six results. The run was valid on the first attempt. Both programs first gave the same results as Geth and refused the same 34 faulty blocks.
 
-## Result
+This is not at odds with the [transaction benchmarks](../benchmarks-v0.2.0/report.md), where BEVM is faster. They leave out signatures, hashing for the header and roots, which are most of a whole block.
+
+## Times
+
+| Block | What is timed | REVM (Rust) | BEVM (Blood) | BEVM / REVM | 95% interval |
+|---|---|---:|---:|---:|---:|
+| **`mixed`** | **Whole block** | **10.93 ms** | **12.88 ms** | **1.179** | **1.178–1.181** |
+| `spread` | Whole block | 14.39 ms | 17.60 ms | 1.226 | 1.223–1.231 |
+| `large` | Whole block | 34.96 ms | 40.45 ms | 1.164 | 1.157–1.166 |
+| `mixed` | Without the state root | 10.72 ms | 12.65 ms | 1.180 | 1.179–1.181 |
+| `spread` | Without the state root | 11.47 ms | 13.58 ms | 1.185 | 1.182–1.186 |
+| `large` | Without the state root | 10.81 ms | 13.21 ms | 1.222 | 1.220–1.223 |
+
+Over 1 means that BEVM took longer. Times are medians for one block. Each ratio is the median of 36 paired ratios, so it can differ from the ratio of the two times. All raw batches are in [revm.json](revm.json).
+
+`mixed` is the block of the transaction benchmarks with signatures. `spread` rarely returns to an account. `large` is `mixed` with 10,000 more accounts. The [workloads](../../experiments/blocks/README.md#workloads) and [the differences between the programs](../../experiments/blocks/README.md#where-they-differ) are described with the scripts.
+
+## Controls
+
+REVM against itself, which must stay within 0.95 to 1.05:
+
+| | `mixed` | `spread` | `large` |
+|---|---:|---:|---:|
+| Whole block | 0.998–1.005 | 0.999–1.005 | 0.998–1.004 |
+| Without the state root | 0.997–1.005 | 0.998–1.003 | 0.999–1.004 |
+
+- The shortest batch was 96.3 ms, over the 50 ms floor.
+- The first and last 18 pairs differ most on `large`, from 1.157 to 1.166.
+- The other CPUs were 0.1% busy on average. Steal time rose by 20 ticks in 27 minutes.
+
+## Where the work goes
+
+A separate count of instructions with Valgrind 3 on `mixed`, for one whole block. **These are not times,** and they come from builds of the same sources with function names kept.
+
+| Work | REVM, million | BEVM, million |
+|---|---:|---:|
+| Signatures, in libsecp256k1 | 125.8 | 117.6 |
+| Keccak | 8.1 | 27.2 |
+| Transactions and EVM | 8.2 | 11.2 |
+| Memory | 1.0 | 6.2 |
+| Tries, RLP and the rest | 1.5 | 5.2 |
+| **All** | **144.6** | **167.5** |
+
+- **Signatures are about 70% of BEVM's instructions,** and both programs use the C library for them.
+- **Hashing is most of the gap.** BEVM computes about 4,880 hashes for this block, and REVM about 1,420. REVM keeps recent hashes for the whole process.
+- **2,818 of BEVM's hashes are for the logs bloom.** It hashes the address and topics of every log, twice: once for the receipt and once for the header. Computing each receipt's bloom once would save 1,409 of them. Remembering repeated addresses and topics would save most of the rest.
+
+What a change there would save in time has not been measured.
+
+## Equal work
 
 [Geth v1.17.12](../../experiments/blocks/geth/main.go) built each block, imported its bytes into a new chain and wrote down what it found. Both programs then ran the same bytes.
 
@@ -29,15 +78,15 @@ The runner checks that BEVM and the REVM program each give the expected reason. 
 
 ## Inputs
 
-- Engine: `3825bf4`, with the committed native library.
+- Engine: `eb367a6`, with the committed native library.
 - Programs, workloads and their limits: [experiments/blocks](../../experiments/blocks/README.md). The hashes of the inputs are in [SHA256SUMS](../../experiments/blocks/geth/SHA256SUMS). Two runs of the generator gave the same files.
-- `bevm-blocks` `7833d446afc5c9459687693f68eec642b73b96bcedc85da77045890ae1bdac13`
+- `bevm-blocks` `ce3b373912eceb1cea1f4ef56b9c19b1b0942aae548fe7af3d51a3e378be5286`
 - `revm-blocks` `43b9398c975c787d77c049672dab3c1c2f1a5f0bd6d9af4d9118556a7e21302e`
-- One Linux x86-64 cloud VM. Rust binaries embed build paths, so the second hash can differ elsewhere.
+- One Linux x86-64 cloud VM with 4 Intel Xeon vCPUs, kernel 6.18.44, everything pinned to CPU 3. Rust binaries embed build paths, so the second hash can differ elsewhere.
 
 ## Replay
 
-Follow [the steps](../../experiments/blocks/README.md#run) up to `--check-only`, which shows no time.
+Follow [the steps](../../experiments/blocks/README.md#run). `--check-only` compares the work and shows no time.
 
 ## What we found on the way
 
@@ -46,8 +95,11 @@ Follow [the steps](../../experiments/blocks/README.md#run) up to `--check-only`,
 
 ## Limits
 
+- Three synthetic blocks on one shared VM. Another machine or build can give a ratio outside the intervals.
+- Nothing is said about real chain traffic, a state of real size, disk, several CPUs, memory use or arm64. Clients update a stored tree and don't compute the root from every account.
+- alloy-evm runs the block on the REVM side, so this is not a time for REVM alone.
 - Only a withdrawal request has data. There is no deposit, consolidation, type 1 or type 4 transaction, and no precompile beyond what these contracts use. The [corpus of block tests](../block-corpus/report.md) covers those for BEVM.
 - Geth built the blocks and also checked them. Its generator and its import share the engine, but both programs here agree with it independently.
 - The faults are planted in `mixed` only.
 
-**Next.** Time both by [the rule](../../experiments/blocks/RULE.md) on a quiet machine, and publish what it shows.
+**Next decision.** Whether to make the logs bloom cheaper before the next comparison.
