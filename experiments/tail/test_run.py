@@ -201,6 +201,17 @@ class Figures(unittest.TestCase):
         self.assertEqual(run.figures([[3, 1], [2, 4]]), {"median": 2, "p95": 4, "p99": 4, "max": 4})
 
 
+class Intervals(unittest.TestCase):
+    def test_whole_processes_are_resampled_and_two_programs_get_the_same_rounds(self):
+        one, other = run.resampled([[1, 2], [3, 4]], run.SEED), run.resampled([[10, 20], [30, 40]], run.SEED)
+        self.assertEqual(len(one), 5000)
+        self.assertEqual({(d["median"], d["max"]) for d in one}, {(1, 2), (2, 4), (3, 4)})
+        self.assertTrue([{k: 10 * v for k, v in d.items()} for d in one] == other, "the two programs drew other rounds")
+
+    def test_an_interval_is_cut_at_places_125_and_4875(self):
+        self.assertEqual(run.middle(range(4999, -1, -1)), [124, 4874])
+
+
 class Starter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

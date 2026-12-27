@@ -31,6 +31,8 @@ All others are secondary. Everything is published whatever it shows.
 | Every run had the same name | Short and long names | One old program takes 671 MB by a short name and 734 MB by a long one |
 | The old programs ran only `reads`, and a figure within 5% counted | Also `refused`, and the range counts | The old block was refused for its gas, before its roots |
 
+**Corrected on 27 December 2026, in review after both timed runs.** "671 MB by a short name and 734 MB by a long one" is too simple. On the old block that program took 671 MB by names of 6, 40, 80, 110 and 150 letters, and 734 MB by names of 55 and 64. So only some lengths do it. The runs stay as they were: a short name and one of over 64 letters.
+
 ## Times
 
 - **One sample is one block:** what `experiments/blocks` times for `whole`, but never averaged.
@@ -49,6 +51,8 @@ All others are secondary. Everything is published whatever it shows.
 - **Why 200 in a process:** something that happens once in each process is then 0.5% of the samples and can't be the 99th percentile alone.
 - **Order:** each of the 10 rounds visits every workload. Even rounds start with BEVM, odd ones with REVM.
 - **Figures:** median, 95th and 99th percentile and the slowest. A percentile p is the value at place ⌈p × n⌉ in rising order, with no interpolation. The 95% intervals come from 5,000 bootstrap resamples of whole processes with seed 20261223.
+
+**Added on 27 December 2026, found in review after both timed runs.** The interval of a ratio takes the two programs' draws in pairs, and both use the same seed. So each pair holds the same rounds of both programs. No figure or verdict changed. [The report](../../evidence/tail/report.md#the-second-timed-run) shows the second run's 99th percentile with rounds drawn independently.
 
 **Pauses of the machine** are told apart from the program's in two ways:
 

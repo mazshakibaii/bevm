@@ -56,7 +56,7 @@ The run of `7ff54c8` gave the same for the two old programs: 1,235.4 MB (1,235.3
 
 - **Both old figures were right for their own block.** The old script was still on the machine that made it, and gives them again.
 - **The committed block doesn't repeat 1,171 MB.** It takes 1,236 MB, which is 5.5% more. For 671 MB the [rule](../../experiments/tail/RULE.md#memory) says "repeated", because it lies between the smallest and the largest run. But no single run gave it: four gave 734 MB and three, by a longer name, 644 MB.
-- **The peaks of these two programs move in steps of up to 90 MB for reasons that have nothing to do with the block.** `59df70e` takes 671 MB for the old block when it is started as `./engine`, and 734 MB when its name is longer. With one byte of code in the system contracts, as in the old block, `e7f5417` takes 1,172 MB for `refused` as well. A figure from one run of one block is therefore good to about 90 MB, however often the same run repeats it.
+- **The peaks of these two programs move in steps of up to 90 MB for reasons that have nothing to do with the block.** For the old block `59df70e` takes 671 MB when it is started as `./engine` or by a name of 40, 80, 110 or 150 letters, and 734 MB by one of 55 or 64. So only some lengths do it. With one byte of code in the system contracts, as in the old block, `e7f5417` takes 1,172 MB for `refused` as well. A figure from one run of one block is therefore good to about 90 MB, however often the same run repeats it.
 - The saving is as large as reported: 43% in the old report, and 41% and 44% on the two committed blocks.
 - The old block was refused. Its header said that no gas was used, so the program stopped before the receipts and the roots. `refused` is `reads` with that header.
 - These figures include reading 188 MB of JSON. The table above starts after that, so the two can't be compared.
@@ -114,17 +114,18 @@ BEVM's time divided by REVM's, with 95% intervals:
 
 The fixed work should take the same time whenever the machine is calm. But the two programs didn't do the same work. BEVM's took 35 ms for each quarter and REVM's 56 ms. REVM's was the emptying of its table of recent hashes, which locks a place in 16 MiB for each hash.
 
-**First experiment: which part of that work varies?** [One changed program](cause.patch) did five kinds of work in turn, a quarter of each in every round. The figures are from 4 processes on `mixed`, with other builds on the machine:
+**First experiment: which part of that work varies?** [One changed program](cause.patch) did five kinds of work in turn, a quarter of each in every round. The last row is BEVM's own fixed work from the same sample. The figures are from 4 processes on `mixed`, with other builds on the machine:
 
-| Kind of work | Median | Middle 80% of the times, around the median | 99th / median | Medians of the processes |
+| Kind of work | Median | 10th to 90th percentile of all times, from their median | 99th / median | Medians of the processes |
 |---|---:|---:|---:|---:|
-| REVM's table, as in the timed run | 55.2 ms | −1.2% to +1.6% | 1.054 | 2.1% apart |
-| The hash without the table, and plain writes to 16 MiB | 39.4 ms | −0.2% to +0.3% | 1.029 | 0.2% apart |
-| **The same, but the first write of each row takes a lock** | **53.2 ms** | **−2.4% to +2.1%** | **1.077** | **6.1% apart** |
-| The hash alone | 38.9 ms | −0.1% to +0.3% | 1.029 | 0.1% apart |
-| Arithmetic, and plain writes to 16 MiB | 36.2 ms | −0.1% to +0.2% | 1.033 | 0.1% apart |
+| REVM's table, as in the timed run | 55.2 ms | −1.4% to +2.3% | 1.054 | 2.1% apart |
+| The hash without the table, and plain writes to 16 MiB | 39.4 ms | −0.1% to +0.4% | 1.029 | 0.2% apart |
+| **The same, but the first write of each row takes a lock** | **53.2 ms** | **−3.5% to +4.1%** | **1.077** | **6.1% apart** |
+| The hash alone | 38.9 ms | −0.1% to +0.4% | 1.029 | 0.1% apart |
+| Arithmetic, and plain writes to 16 MiB | 36.2 ms | −0.2% to +0.2% | 1.033 | 0.1% apart |
+| BEVM's program, as in the timed run: plain writes, no lock | 35.2 ms | −0.4% to +4.4% | 1.047 | 4.6% apart |
 
-One locked write in place of a plain one brings back both the extra 14 ms and the spread. The processor can put a plain write aside and go on, but a locked one has to wait until the memory answers. So this control measured the speed of the memory. What made the memory's speed change isn't known. Other machines on the same host could, and so could the builds beside this experiment.
+One locked write in place of a plain one brought back the extra 14 ms, and the widest spread of the times and of the 99th percentile. The processor can put a plain write aside and go on, but a locked one has to wait until the memory answers. The medians of the processes are less clear: BEVM's program, with no lock, had one process 4.6% slower than the others, against 6.1% for the locked row. So a lock isn't the only thing that sets processes apart, and 4 processes can't say how much it adds. The other columns still point to a control that measured the speed of the memory. What made the memory's speed change isn't known. Other machines on the same host could, and so could the builds beside this experiment.
 
 Two more samples ran beside heavier builds. Every kind of work was interrupted there, so their 99th percentiles are useless. In the busiest one, the two kinds with a lock took 10% and 14% longer than above, and the others at most 2%. [cause.json](cause.json) has all three.
 
@@ -162,6 +163,7 @@ BEVM's time divided by REVM's, with 95% intervals:
 | `spread` | 0.921 (0.914–0.928) | 0.926 (0.918–1.257) | 0.942 (0.885–0.947) | 1.15 (0.72–1.15) |
 | `large` | 0.666 (0.660–0.673) | 0.658 (0.645–0.677) | 0.846 (0.496–0.955) | 0.76 (0.66–0.83) |
 
+- **The intervals of the ratios are narrower here than independent ones.** The driver resamples both programs with the same rounds, because both use the same seed. The rule didn't say so; this was found in review after both runs. With each program's rounds drawn on its own (5,000 resamples, seed 20261223), the second run's 99th percentile ratio would be 0.62–1.41 on `mixed`, 0.62–1.39 on `spread` and 0.51–0.95 on `large`.
 - The control of REVM against itself failed on the 99th percentile: 35% apart on `mixed`, 48% on `spread` and 21% on `large`, where 10% is allowed. The medians were within 0.5%.
 - By the rule's test of position, 1 of the 20 slowest blocks of BEVM on `large` was the program's own. In every other row it was none.
 
