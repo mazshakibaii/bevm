@@ -1,6 +1,6 @@
 # Transactions, BEVM against a REVM built for speed
 
-The [published transaction timings](../workloads/RULE.md) compare BEVM with a REVM that wasn't built for speed. How much of the difference is left when it is? [RULE.md](RULE.md) says how that is timed, and the [report](../../evidence/fast-revm/report.md) has the result.
+The [published transaction timings](../workloads/RULE.md) compare BEVM with a REVM that wasn't built for speed. How much of the difference is left when it is? [RULE.md](RULE.md) says how that is timed, and the [report](../../evidence/benchmarks-fast-revm/report.md) has the result.
 
 ## The three programs
 

@@ -112,7 +112,7 @@ BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built 
 | Same block, each user comes once | 1.00 ms | 0.83 ms | **1.21×** |
 | Same, with 64 pools instead of one | 1.05 ms | 0.87 ms | **1.20×** |
 
-**This table used to say 1.70× for the mixed block, because it compared v0.2.0 with a REVM that wasn't built for speed.** The faster build alone runs that block 1.55× as fast. Against the old build, this engine's speedup is 1.81×. [Both REVM builds compared](evidence/fast-revm/report.md#how-much-revms-build-is-worth)
+**This table used to say 1.70× for the mixed block, because it compared v0.2.0 with a REVM that wasn't built for speed.** The faster build alone runs that block 1.55× as fast. Against the old build, this engine's speedup is 1.81×. [Both REVM builds compared](evidence/benchmarks-fast-revm/report.md#how-much-revms-build-is-worth)
 
 The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 swaps through a constant-product pool. Each transaction sees the changes made by earlier ones. The timer includes transaction checks, execution and in-memory commits. Signature recovery, block validation, system calls, withdrawals and trie roots are outside it, so these are not block import times.
 
@@ -120,7 +120,7 @@ Times are medians on one x86-64 cloud VM, with Blood 0.0.24 and REVM 43.0.3. Spe
 
 **On a whole block BEVM is slower than REVM.** With signatures, receipts and roots, the mixed block took 11.87 ms against 10.91 ms, or 1.09 times as long. [Whole-block results](evidence/whole-blocks-hashing/report.md)
 
-[Results, limits and reproduction](evidence/fast-revm/report.md) · [v0.2.0 against the older REVM build](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
+[Results, limits and reproduction](evidence/benchmarks-fast-revm/report.md) · [v0.2.0 against the older REVM build](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 
 <details>
 <summary>Earlier test of standalone frames</summary>
