@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the program `bevm`: build.sh OUT, where OUT does not exist yet. docs/fork-diff.md says how to use it.
-# Needs Linux x86-64, clang-18 with lld, curl, jq and tar. Downloads the pinned compiler if it isn't there, and links the committed
+# Needs Linux x86-64, an x86-64-v3 CPU, clang-18 with lld, curl and tar. Downloads the pinned compiler if it isn't there, and links the committed
 # archive of bevm_native, whose sources standalone/direct/test.sh proves.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)

@@ -40,7 +40,7 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 
 ## The workspace
 
-<Src path="workspace.blood">`workspace.blood`</Src> lists `core/*` and `standalone/*` as members. In `standalone`, `bevm_native`, `bevm_block_cli` and `block_example` are packages.
+<Src path="workspace.blood">`workspace.blood`</Src> lists `core/*` and `standalone/*` as members. In `standalone`, `bevm_native`, `bevm_block_cli`, `bevm_diff` and `block_example` are packages.
 
 | Package | Role | Source |
 |---|---|---|
@@ -53,6 +53,7 @@ In the checked-in replay the backend is a Rust program built on `revm-precompile
 | `eth_trie_cli` | The `eth-trie` program. One post-state per JSON line | `core/eth_trie_cli` |
 | `bevm_block` | [Whole blocks](/blocks) from Paris on, checked against their headers. Newer than v0.2.0 | `core/bevm_block` |
 | `bevm_block_cli` | The program that runs the official block tests | `standalone/block` |
+| `bevm_diff` | The `bevm diff` program, which [compares two forks](/fork-diff) | `standalone/diff` |
 | `block_example` | The example of the [guide to blocks](/blocks) | `standalone/block_example` |
 | `eth_hash` | RIPEMD-160 and the BLAKE2 F function. Unreviewed | `core/eth_hash` |
 | `eth_modexp` | MODEXP under Osaka rules. Unreviewed | `core/eth_modexp` |
