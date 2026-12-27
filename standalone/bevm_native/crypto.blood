@@ -137,7 +137,7 @@ priv fn cr_zeros(size: u64) -> Vec<u8> {
 
 /// At most 32 big-endian bytes.
 priv fn cr_word(bytes: [u8]) -> bevm.Word {
-    let full = cr_zeros(32)
+    let full: [u8; 32] = [0; 32]
     for i in 0..bytes.len() { full[32 - bytes.len() + i] = bytes[i] }
     bevm.Word {
         a: std.bytes.load_u64_be(full, 0)
