@@ -309,7 +309,7 @@ priv fn rbt_same(a: bevm.State, b: bevm.State) -> bool {
         if x != y || a.is_wiped(address) { return false }
     }
     for key in b.storage.keys_view() { if a.storage.lookup(key) != b.storage.lookup(key) { return false } }
-    a.journal.is_empty() && a.logs.is_empty() && a.refund == 0 && a.transient.len() == 0 && a.warm_accounts.len() == 0
+    !a.has_undo() && a.journal.is_empty() && a.logs.is_empty() && a.refund == 0 && a.transient.len() == 0 && a.warm_accounts.len() == 0
         && a.warm_slots.len() == 0 && a.touched.len() == 0 && a.created.len() == 0 && a.destroyed.len() == 0
 }
 
@@ -568,7 +568,7 @@ test "a block on demand waits for the caller's root, and a wrong one takes it ba
         let (before, after) = (rbt_state(), rbt_after(fork))
         let s = bevm.State.new(false)
         let pending = rbt_start(c, mut s)?
-        // The caller computes the root of this. An assertion here would leave the pending block behind, which Blood refuses.
+        // The caller computes the root of this.
         let ran = rbt_within(s, after, false)
         let wrong = try {
             let _ = pending.accept(bevm.Word.of(1), mut s)?
@@ -594,6 +594,12 @@ test "a refused block on demand leaves only answers in the state" {
         assert rbt_refusal(rbt_spoil(rbt_block(fork)?, "INVALID_RECEIPTS_ROOT"), mut s) == "INVALID_RECEIPTS_ROOT"
         assert rbt_within(s, rbt_state(), true)
     }
+}
+
+test "a state whose root can't be computed is as before the block" {
+    let s = rbt_state()
+    s.load_slot(rbt_slot(bevm.Word.of(0xdead), 1), bevm.Word.of(3))
+    assert rbt_on(rbt_block(.Osaka)?, s) == "storage without an account"
 }
 
 test "a wrong root brings back an account that the block deleted" {
