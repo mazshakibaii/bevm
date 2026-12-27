@@ -39,7 +39,7 @@
 
 ## Cost
 
-Counts, not times, for one synthetic block on states of three sizes. It changes 410 accounts, makes 40, and changes 500 slots in 50 contracts. Each state has 100 contracts with 1,000 slots each. The counts are for the whole call, so they include the roots of the block's lists.
+Hashes for one synthetic block on states of three sizes. It changes 410 accounts, makes 40, and changes 500 slots in 50 contracts. Each state has 100 contracts with 1,000 slots each. The counts are for the whole call, so they include the roots of the block's lists.
 
 | Accounts | Hashes, `run_block_on_tree` | Hashes, `run_block` |
 |---:|---:|---:|
@@ -47,9 +47,9 @@ Counts, not times, for one synthetic block on states of three sizes. It changes 
 | 100,000 | 4,281 | 474,244 |
 | 1,000,000 | 4,696 | 2,594,779 |
 
-100 times as many accounts take 22% more hashes, because the tree gets deeper. The [report](../../evidence/state-tree/report.md) says how to repeat the count.
+100 times as many accounts take 22% more hashes, because the tree gets deeper. In a valid timing it took 1.52 times as long, 14.98 ms against 9.91 ms. `run_block` took 20 times as long, 1,594 ms against 79.76 ms. The [report](../../evidence/state-tree/report.md) has both and says how to repeat them.
 
-`StateTree.of` hashes the same nodes as a full rebuild, but one at a time and with a copy of each, so it takes longer than `state_root`. Nothing here was timed.
+`StateTree.of` hashes the same nodes as a full rebuild, but one at a time and with a copy of each, so it should take longer than `state_root`. That wasn't timed.
 
 ## Checked
 

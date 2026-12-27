@@ -1,10 +1,10 @@
 # A state root from what changed (#139)
 
-27 December 2026 · Blood 0.0.24 · tested code `fa58f9b`
+27 December 2026 · Blood 0.0.24 · tested code `fa58f9b`, timed at `4657e8c`
 
 **Question.** Does [`run_block_on_tree`](../../core/bevm_block/run.blood) judge every official block as `run_block` does, and does its work follow what the block changes?
 
-**Answer.** Yes to the first: all 83,611 tests with 103,098 blocks agree. For the second there is a count, and no time yet. With 100 times as many accounts, the same block takes 22% more hashes and 34% more instructions. `run_block` takes 10 times the hashes and 11 times the instructions.
+**Answer.** Yes to both. All 83,611 tests with 103,098 blocks agree. With 100 times as many accounts, the same block takes 1.52 times as long with a tree and 20 times as long with `run_block`. On 1,000,000 accounts the tree takes under 1% of the time.
 
 ## The official tests
 
@@ -27,9 +27,29 @@ The [block program](../../standalone/block/cli.blood) runs each block twice: wit
 | Osaka | 56,666,511 | 119,565,472 | 2.11 |
 | Amsterdam | 163,943,650 | 334,512,713 | 2.04 |
 
+## Time for one block
+
+One valid run by the [rule](../../experiments/state-tree/RULE.md), which was fixed before it. Every sample is in [times.json](times.json).
+
+| Accounts | `run_block` | `run_block_on_tree` | Tree against `run_block` |
+|---:|---:|---:|---:|
+| 10,000 | 79.76 ms | 9.91 ms | 0.125 (0.122 to 0.127) |
+| 1,000,000 | 1,594 ms | 14.98 ms | 0.0094 (0.0093 to 0.0095) |
+
+Times are medians of 108 blocks, and ratios are medians of pairs with their 95% interval.
+
+| Comparison | Ratio | 95% interval | Needed |
+|---|---:|---|---|
+| **Tree, 1,000,000 against 10,000 accounts** | 1.515 | 1.500 to 1.531 | Upper end below 2: **the claim holds** |
+| `run_block`, 1,000,000 against 10,000 | 19.97 | 19.92 to 20.03 | – |
+| Control, 10,000 | 0.988 | 0.977 to 1.014 | Inside 0.95 to 1.05 |
+| Control, 1,000,000 | 1.013 | 0.997 to 1.023 | Inside 0.95 to 1.05 |
+
+The tree takes 1.52 times as long for 1.34 times the instructions. That fits a large tree that is rarely in the processor's caches, but nobody measured the cause.
+
 ## Work for one block
 
-The block and the states are those of the [rule for timing](../../experiments/state-tree/RULE.md): 450 accounts and 500 slots change. [counts.sh](../../experiments/state-tree/counts.sh) counts between the two readings of the clock, so this is what the timer will see and no more. **These are not times.**
+The block and the states are those of the [rule for timing](../../experiments/state-tree/RULE.md): 450 accounts and 500 slots change. [counts.sh](../../experiments/state-tree/counts.sh) counts between the two readings of the clock, so this is what the timer sees and no more. **These are not times.**
 
 | Accounts | Call | Instructions | Hashes | Buffers freed |
 |---:|---|---:|---:|---:|
@@ -53,7 +73,7 @@ bash experiments/state-tree/build.sh $W/build
 bash experiments/state-tree/counts.sh $W/build $W/counts 10000 100000 1000000
 ```
 
-For the timing, on a machine with nothing else running and in at most ten minutes:
+For the timing, on a machine with nothing else running. It took five minutes:
 
 ```sh
 taskset -c 3 python3 -B experiments/state-tree/run.py $W/build/state-tree $W/times.json
@@ -63,11 +83,11 @@ Environment: Linux x86-64 VM with 4 CPUs and 15 GB, Valgrind 3.22, EELS `tests@v
 
 ## Limits
 
-- **Nothing was timed.** Instructions don't show that the nodes of a large tree are rarely in the processor's caches.
+- **The times are of one synthetic block on one VM, in memory.** They say nothing about real blocks, a state on disk or a state on demand. `StateTree.of` and memory use weren't timed or measured.
 - The block program's second state lists every account and slot. So it doesn't cover storage that nobody has read. An earlier private build answered each read from the state before the test, and agreed on all 83,611 tests too.
 - **No official test needs that storage to go** when its account is deleted and made again. Only [unit tests](../../core/bevm_block/run_tests.blood) cover it.
-- The state of the count is synthetic, and its block has no transactions.
+- The states are synthetic, and the block has no transactions.
 
 ## Next decision
 
-Run the timing. The claim holds if the tree takes less than twice as long on 1,000,000 accounts as on 10,000.
+None is open for the claim. A client needs a way to write the tree's new nodes to disk, which is a separate question for the project owners.
