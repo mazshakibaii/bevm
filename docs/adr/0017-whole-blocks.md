@@ -44,6 +44,6 @@ After any failure the state is as it was: accounts, slots with their original va
 
 ## Consequences
 
-- The malformed legacy transaction that EELS can't decode is refused before the header is checked. Other types are decoded at their turn, so a fault in one comes after those of the transactions before it. The exception is a blob transaction that still carries its blobs. `read_block` refuses it, so its name comes before that of any other fault.
+- The malformed legacy transaction that EELS can't decode is refused before the header is checked. Other types are decoded at their turn, so a fault in one comes after those of the transactions before it. There are two exceptions, which `read_block` refuses, so their names come before that of any other fault: a blob transaction that still carries its blobs and, before Amsterdam, a legacy transaction inside a byte string.
 - For Cancun and Prague the engine has the blob limits of the forks themselves. A network with higher ones is unsupported there. From Osaka on, any limit works.
 - The caller keeps `Block.header_bytes` as the next parent, and the hashes of the last 256 blocks.

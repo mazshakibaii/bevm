@@ -91,7 +91,7 @@ A valid block is accepted even with a wrong list beside it. If you want to use t
 
 | Failure | Meaning |
 |---|---|
-| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, with two exceptions. A wrong state root always comes last, and a blob transaction that still carries its blobs comes before the rules of the header |
+| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, with two exceptions. A wrong state root always comes last. Two kinds of malformed transaction come before the rules of the header: a blob transaction that still carries its blobs, and before Amsterdam a legacy one inside a byte string |
 | `BlockUnsupported { reason }` | BEVM can't tell. Data is missing, a library failed or the block reaches an [engine limit](/support#engine-limits). It is never an Ethereum result |
 
 **After either, the state is as before the call.** That covers accounts, storage and everything the transactions did before the fault. Only what a `StateSource` has answered stays, because it is still true. You can go on with another block on the same parent.
@@ -115,6 +115,10 @@ With `State.new(false)` and a [state source](/state#loading-on-demand), a block 
 - **It keeps no database.** The state is in memory, and storing it is yours. [Writing the result back](/state#writing-the-result-back) has one trap.
 - **It knows no fork before Paris**, and it doesn't check blobs against their proofs.
 - **On Cancun and Prague** it allows no more blobs than those forks began with. A network with a higher limit is `unsupported` there.
+
+## Testing your own code
+
+`blood test --engine vm` gives each test 64 MiB. Computing a state root there works for about 100 accounts and stops at 200 with `VM byte cap spent`. Use the native engine for tests with a larger state.
 
 ## How it is tested
 

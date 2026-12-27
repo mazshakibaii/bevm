@@ -106,6 +106,18 @@ test "a value of any size gives the root that it has alone" {
     assert ts_together(tries)? == ts_alone(tries)?
 }
 
+// A node under 32 bytes stands in its parent itself. These have a branch, and a path above a branch, of each length around that.
+test "an inner node of any size gives the root that it has alone" {
+    let tries: Vec<Vec<(Vec<u8>, Vec<u8>)>> = []
+    for size in 1..12u64 {
+        let short: Vec<u8> = Vec.filled(4, 7u8)
+        let long: Vec<u8> = Vec.filled(size, 8u8)
+        tries.push([([0x10u8], short.clone()), ([0x11u8], long.clone()), ([0x20u8], short.clone())])
+        tries.push([([0x12u8, 0x30u8], short.clone()), ([0x12u8, 0x31u8], move long), ([0x20u8, 0u8], move short)])
+    }
+    assert ts_together(tries)? == ts_alone(tries)?
+}
+
 test "a trie past the count is left out" {
     let t = Tries.new(2)
     t.push(0, [1], [1])
