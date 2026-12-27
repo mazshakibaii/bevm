@@ -6,40 +6,97 @@ namespace bevm_block
 pub fn state_root(s: bevm.State) -> bevm.Word fails { BlockUnsupported } {
     if !s.complete { fail BlockUnsupported { reason: "state root of a state that is not complete" } }
     let zero = bevm.Word.of(0)
-    let slots: Map<bevm.Word, Vec<eth_trie.Entry>> = Map.new()
-    for key in s.storage.keys_view() {
-        if s.storage.lookup(key) is .Some(slot) && slot.current != zero {
-            let value: Vec<u8> = []
-            rt_push_word(mut value, slot.current)
-            slots.push_entry(key.address, eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(key.slot)), move value))
+    let addresses = s.accounts.keys_view()
+    let accounts = s.accounts.values_view()
+    let keys = s.storage.keys_view()
+    let slots = s.storage.values_view()
+
+    // Each storage trie has the number of its account. One contract often follows itself, so its number is only looked up once.
+    let hashes = eth_trie.Hashes.new(slots.len())
+    let owners = Vec.with_capacity<u64>(slots.len())
+    let owner = RT_NOBODY
+    for i in 0..slots.len() {
+        if slots[i].current == zero {
+            owners.push(RT_NOBODY)
+            continue
         }
+        if owner == RT_NOBODY || addresses[owner] != keys[i].address {
+            owner = s.accounts.index_of_opt(keys[i].address) ?? RT_NOBODY
+            // No account since Paris is empty and has storage (EIP-7523), so the state is wrong and so would be its root.
+            if owner == RT_NOBODY || !rt_exists(accounts[owner]) { fail BlockUnsupported { reason: "storage without an account" } }
+        }
+        owners.push(owner)
+        hashes.add(i, rt_bytes(keys[i].slot))
     }
-    let accounts: Vec<eth_trie.Entry> = []
-    for address in s.accounts.keys_view() {
-        let found = s.account(address) catch { bevm.Missing {} => .None }
-        let .Some(account) = found else { continue }
-        if account.nonce == 0 && account.balance == zero && account.code.is_empty() { continue }
-        let payload: Vec<u8> = []
-        rt_push_word(mut payload, bevm.Word.of(account.nonce))
-        rt_push_word(mut payload, account.balance)
-        eth_trie.rlp.push_bytes(mut payload, rt_root(slots.remove(address) ?? [])?)
-        eth_trie.rlp.push_bytes(mut payload, std.crypto.keccak256(account.code))
-        accounts.push(eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(address)[12..]), eth_trie.rlp.list(payload)))
+    let places = hashes.finish()
+    let storage = eth_trie.Tries.new(slots.len())
+    let row: Vec<u8> = []
+    for i in 0..slots.len() {
+        if owners[i] == RT_NOBODY { continue }
+        row.clear()
+        rt_push_word(mut row, slots[i].current)
+        storage.push(owners[i], places[32 * i..32 * i + 32], row)
     }
-    // No account since Paris is empty and has storage (EIP-7523), so the state is wrong and so would be its root.
-    if !slots.is_empty() { fail BlockUnsupported { reason: "storage without an account" } }
-    rt_word(rt_root(move accounts)?)
+    let roots = rt_roots(move storage, accounts.len())?
+
+    let hashes = eth_trie.Hashes.new(accounts.len())
+    for i in 0..accounts.len() { hashes.add(i, rt_bytes(addresses[i])[12..]) }
+    let places = hashes.finish()
+    let codes: Vec<RtCode> = []
+    let all = eth_trie.Tries.new(accounts.len())
+    for i in 0..accounts.len() {
+        let .Some(account) = accounts[i] else { continue }
+        if !rt_exists(accounts[i]) { continue }
+        row.clear()
+        rt_push_word(mut row, bevm.Word.of(account.nonce))
+        rt_push_word(mut row, account.balance)
+        eth_trie.rlp.push_bytes(mut row, roots[32 * i..32 * i + 32])
+        eth_trie.rlp.push_bytes(mut row, rt_code_hash(mut codes, account.code))
+        all.push(0, places[32 * i..32 * i + 32], eth_trie.rlp.list(row))
+    }
+    rt_root(move all)?
 }
+
+/// No place in a list.
+priv const RT_NOBODY: u64 = std.u64.MAX
+
+/// Whether an account is part of the state (EIP-161).
+priv fn rt_exists(account: Option<bevm.Account>) -> bool {
+    if account is .Some(a) { a.nonce != 0 || a.balance != bevm.Word.of(0) || !a.code.is_empty() } else { false }
+}
+
+/// The code of an earlier account and its hash.
+@derive(Copy)
+priv struct RtCode { code: [u8], hash: [u8; 32] }
+
+/// How many of them `state_root` remembers. Comparing with each costs far less than one hash.
+priv const RT_CODES: u64 = 8
+
+/// The hash of `code`. Many accounts have none, and many contracts the same.
+priv fn rt_code_hash(mut known: Vec<RtCode>, code: [u8]) -> [u8; 32] {
+    if code.is_empty() { return RT_NO_CODE }
+    for k in known { if k.code == code { return k.hash } }
+    let hash = std.crypto.keccak256(code)
+    if known.len() < RT_CODES { known.push(RtCode { code, hash }) }
+    hash
+}
+
+/// The hash of nothing.
+priv const RT_NO_CODE: [u8; 32] = [
+    0xc5, 0xd2, 0x46, 0x01, 0x86, 0xf7, 0x23, 0x3c, 0x92, 0x7e, 0x7d, 0xb2, 0xdc, 0xc7, 0x03, 0xc0
+    0xe5, 0x00, 0xb6, 0x53, 0xca, 0x82, 0x27, 0x3b, 0x7b, 0xfa, 0xd8, 0x04, 0x5d, 0x85, 0xa4, 0x70
+]
 
 /// The root of a list, such as the transactions, withdrawals or receipts of a block. Each item is already encoded.
 pub fn list_root(items: [Vec<u8>]) -> bevm.Word fails { BlockUnsupported } {
-    let entries: Vec<eth_trie.Entry> = []
+    let entries = eth_trie.Tries.new(items.len())
+    let key: Vec<u8> = []
     for i in 0..items.len() {
-        let key: Vec<u8> = []
+        key.clear()
         rt_push_word(mut key, bevm.Word.of(i))
-        entries.push(eth_trie.Entry.new(key, items[i].clone()))
+        entries.push(0, key, items[i])
     }
-    rt_word(rt_root(move entries)?)
+    rt_root(move entries)?
 }
 
 /// The bytes of a receipt since Byzantium. `kind` is the type of its transaction, and `cumulative_gas` what this transaction and
@@ -138,9 +195,12 @@ priv fn RtBlooms.add_bits(mut b: RtBlooms, mut bloom: Vec<u8>, word: bevm.Word, 
 }
 
 /// Two addresses of a state can only collide if one of them has more than 20 bytes.
-priv fn rt_root(move entries: Vec<eth_trie.Entry>) -> [u8; 32] fails { BlockUnsupported } {
-    eth_trie.root(move entries) catch { eth_trie.DuplicateKey {} => fail BlockUnsupported { reason: "duplicate trie key" } }
+priv fn rt_roots(move entries: eth_trie.Tries, count: u64) -> Vec<u8> fails { BlockUnsupported } {
+    entries.roots(count) catch { eth_trie.DuplicateKey {} => fail BlockUnsupported { reason: "duplicate trie key" } }
 }
+
+/// The root of trie 0.
+priv fn rt_root(move entries: eth_trie.Tries) -> bevm.Word fails { BlockUnsupported } { rd_word(rt_roots(move entries, 1)?) }
 
 /// Append the RLP of an integer.
 priv fn rt_push_word(mut out: Vec<u8>, w: bevm.Word) {
@@ -150,9 +210,12 @@ priv fn rt_push_word(mut out: Vec<u8>, w: bevm.Word) {
     eth_trie.rlp.push_bytes(mut out, bytes[at..])
 }
 
-priv fn rt_bytes(w: bevm.Word) -> Vec<u8> {
-    let out = Vec.with_capacity<u8>(32)
-    w.push_to(mut out)
+priv fn rt_bytes(w: bevm.Word) -> [u8; 32] {
+    let out: [u8; 32] = [0; 32]
+    std.bytes.store_u64_be_slice(mut out, 0, w.a)
+    std.bytes.store_u64_be_slice(mut out, 8, w.b)
+    std.bytes.store_u64_be_slice(mut out, 16, w.c)
+    std.bytes.store_u64_be_slice(mut out, 24, w.d)
     out
 }
 
