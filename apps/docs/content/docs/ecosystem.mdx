@@ -27,7 +27,7 @@ The engine uses only the Blood standard library. Capabilities are declared for e
 
 We use REVM v120, commit `6b2e655b`, as the Rust reference implementation.
 
-We compare BEVM with REVM on 235 standalone frames and four [transaction workloads](/benchmarks). In the replay both engines use `revm-precompile`, so comparing them cannot independently check precompile arithmetic.
+We compare BEVM with REVM on 235 standalone frames and six [transaction workloads](/benchmarks). In the replay both engines use `revm-precompile`, so comparing them cannot independently check precompile arithmetic.
 
 The official fixtures remain the oracle for parity. REVM's results aid diagnosis.
 

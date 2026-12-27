@@ -40,9 +40,11 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-These times are for v0.2.0 on Osaka, measured after its release. BEVM ran a mixed block of 256 synthetic transactions in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots across all four workloads.
+After v0.2.0, BEVM ran a mixed block of 256 synthetic transactions in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**, so BEVM was **1.17×** as fast. On a token swap it was 1.06× as fast. [Compare both REVM builds](evidence/benchmarks-fast-revm/report.md).
 
-| Workload | BEVM (Blood) | REVM (Rust) | BEVM speedup |
+v0.2.0 itself was only timed against a REVM that wasn't built for speed, which makes its speedups larger. A faster build of REVM runs the mixed block 1.55× as fast as that one. Both engines matched Geth on gas, logs, state roots and receipt roots.
+
+| Workload | BEVM v0.2.0 (Blood) | REVM, not built for speed (Rust) | BEVM speedup |
 |---|---:|---:|---:|
 | ETH transfer | 0.38 µs | 0.91 µs | 2.41× |
 | ERC-20 transfer | 1.94 µs | 2.91 µs | 1.50× |

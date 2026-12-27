@@ -1,0 +1,18 @@
+--- src/main.rs
++++ src/main.rs
+@@ -15,2 +15,4 @@
+ };
++
++mod forget;
+ 
+@@ -266,2 +268,3 @@
+     std::io::stdin().read_to_string(&mut input)?;
++    forget::start()?;
+     let sequence = Sequence::parse(&input)?;
+@@ -270,4 +273,6 @@
+     let (want, last) = reference(&sequence, &mut out)?;
++    let others = forget::others(&sequence)?;
+     let mut elapsed = Duration::ZERO;
+     for i in 0..iterations {
++        forget::forget(&others);
+         let (time, evm) = timed(&sequence, &want)?;
