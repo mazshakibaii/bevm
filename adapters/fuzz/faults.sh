@@ -18,8 +18,8 @@ fault() { # name, file, sed expression
   cp -r core/bevm core/bevm_tx "$dir/core/"
   sed -i "$3" "$dir/core/bevm/$2"
   ! cmp -s "core/bevm/$2" "$dir/core/bevm/$2" || { echo "$1 changed nothing"; bad=1; return; }
-  # Its own store: with the checkout's, the compiler builds the checkout.
-  (cd "$dir" && export BLOOD_DB=$dir/store BLOOD_OBJ_CACHE=$dir/objs && blood build bevm_tx.cli.main --release -o "$dir/bevm-tx") \
+  # Its own store: with the checkout's, the compiler builds the checkout. Blood refuses a store inside $dir.
+  (cd "$dir" && export BLOOD_DB=$dir.store BLOOD_OBJ_CACHE=$dir.objs && blood build bevm_tx.cli.main --release -o "$dir/bevm-tx") \
     > "$dir/build.log" 2>&1 || { cat "$dir/build.log"; bad=1; return; }
   ! cmp -s "$dir/bevm-tx" "$out/bevm-tx" || { echo "$1 built the unchanged engine"; bad=1; return; }
   # The gas follow-ups of a batch come after its cases, so `found` can be up to one batch late.

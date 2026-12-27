@@ -12,8 +12,8 @@
 - The pins, the guides that name the version and the agent skill moved to 0.0.24. Benchmarks and older reports still name the compiler that they used.
 - `blood --version` no longer prints the hash of the release. The package check now asks for the store vintage, `e480e909`.
 - Four comments said that `XDG_CACHE_HOME` doesn't move native objects. In 0.0.24 it does, so they are gone. The scripts still set `BLOOD_OBJ_CACHE`.
-- Blood now refuses a store or cache inside a checkout. `adapters/mutants.sh` and five build scripts in `experiments/` had theirs there and failed, so they moved beside it. Older scripts that name another compiler in `evidence/` and `experiments/` stay as they were.
-- Blood 0.0.23 and later refuse to work on a project that pins a compiler older than 0.0.23. So `examples/embed` moved to 0.0.24 too. It still takes BEVM `v0.2.0`.
+- **Blood now refuses a store or cache inside the workspace that it builds.** This is the one change that broke scripts here: `adapters/mutants.sh`, `adapters/fuzz/faults.sh` and five build scripts in `experiments/`. The first CI run found it, in the planted faults. Their stores are now beside the workspace. Some older scripts in `experiments/` still have theirs inside and need the compiler that their report names.
+- 0.0.23 and 0.0.24 each refuse a project that pins an older compiler than themselves, unless `BLOOD_TOOLCHAIN` is set. So `examples/embed` moved to 0.0.24 too. It still takes BEVM `v0.2.0`. The replays of `evidence/block-read` and `evidence/block-roots` now copy the pin of the checkout instead of writing their own.
 
 ## Result on the development machine
 
@@ -23,6 +23,7 @@
 | Blood tests, native and in the VM | 736 of 736 each |
 | `bash tools/ci/verify.sh` | Passed |
 | `bash tools/ci/embed.sh`, projects outside the workspace | Passed |
+| `bash tools/release/verify.sh NEW_DIR --prepared S --pin-linker --expect evidence/release-readiness/engine.sha256`, at `205c258` | Verified in 781 s, with every strict test on the native programs |
 | Two builds of the four binaries from empty stores | The same digests |
 
 ## Binaries
