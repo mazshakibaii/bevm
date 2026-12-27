@@ -42,6 +42,8 @@ Every valid block ran on a state that starts empty. *Unneeded* code is never run
 | The same, mean over test functions | 5% | | | 0.92% | 0.48% |
 | 3. Instructions saved, of the whole block | 1% | under 0.01% | 0.11% | | |
 
+**`mixed` misses 1 by a convention.** An account that isn't there counts as 72 bytes, like any other. Without the only one, `mixed` has 10.01% and passes 1. It still saves no read and under 0.01% of the instructions, so it fails 2 and 3.
+
 **`spread` passes 1 only by sharing.** Its 192 pools and tokens have two different codes. A source can already keep a code by its hash and read it from the database once, without a change to BEVM. What it can't avoid is the copies: one that it returns, and one that the record of the block keeps.
 
 **What a copy costs.** The source made 100 more copies of each code. That added 8,441,137 instructions to the 154,115,460 of `spread`, so one copy of all 196 codes takes 84,411, or about 430 for each code. The change would avoid two copies of each repeated code. It would take 18 to save 1%. On `mixed`, one copy of all seven codes takes 2,552 of 144,958,675 instructions.
@@ -87,7 +89,9 @@ None of this is mainnet, and the two kinds of input are off in opposite directio
 - **Engine** `df203df`, with the notes that [mark.py](mark.py) adds to a copy. They take about 0.3% of the instructions above. **Blood** 0.0.24, and callgrind for the instructions. No time was measured.
 - **Tests:** the frozen corpus of #118, all valid blocks of its `Osaka` and `Amsterdam` networks. The 1,312 Osaka and 2,242 Amsterdam tests without a valid block are left out, and so is every invalid block. The blocks of a test run on one `State`.
 - **Synthetic blocks:** those of [experiments/blocks](../../experiments/blocks/README.md), checked against its `SHA256SUMS`, and the fixtures of [experiments/workloads](../../experiments/workloads/fixtures/README.md).
-- [figures.json](figures.json) has every count.
+- [figures.json](figures.json) has every count of accounts, slots and codes. `replay.sh` writes the instructions to `work.txt`.
+- **To repeat the check that can fail,** remove one use from `needs` in [count.blood](count.blood), or `| bevm.HASHED` where it fills `lies`.
+- **Machine:** 4 virtual CPUs of an Intel Xeon, Linux 6.18.44 x86-64, glibc 2.39, Clang 18.1.3, valgrind 3.22.0. What a copy costs depends on the `memcpy` that glibc picks for the processor.
 
 ```sh
 bash evidence/account-code/replay.sh CORPUS CASES NEW_DIR
@@ -97,6 +101,7 @@ bash evidence/account-code/replay.sh CORPUS CASES NEW_DIR
 
 - Memory wasn't measured, nor a source with a real database. Condition 2 counts its reads and not how long they take.
 - Instructions don't show cache misses. A copy of 24 KB costs more than their number says.
+- Condition 3 counts the two copies on loading, and nothing else that the change could avoid. A new balance copies the code into the journal once more, and `EXTCODEHASH` hashes all of it. The issue also names hashing for the state root, where little is left: `run_block_on_tree` hashes only new code, and `state_root` remembers the hashes of eight codes, more than the six in each synthetic block.
 - Condition 3 ran on Osaka blocks only. On Amsterdam each transaction has a record of its own, which copies the code of each contract once more. At 430 instructions for a code of this size, 1% of `spread` would take some 3,600 copies, or 14 for each transaction.
 - `BALANCE` of one contract still loads all of its code. A caller whose transactions do mostly that would gain from the change, and none of these inputs is like that.
 
