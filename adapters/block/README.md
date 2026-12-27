@@ -67,6 +67,8 @@ The engine is a program. It reads one JSON object on each line of standard input
 - **`unsupported` means that the engine can't tell.** It is never an Ethereum result. Every later block of the test is then `unsupported` too, and `head` and `post` may be left out.
 - An engine that can't read a line leaves out its reply or exits with another code. It must not guess.
 
+[This repository's engine](../../standalone/block/cli.blood) runs each block twice: with `run_block` on the whole state, and with `run_block_on_tree` on a state that asks for each account and slot. It replies `unsupported` where the two differ, so a full score also says that they agree. See [what that costs](../../evidence/state-tree/report.md).
+
 ## Scoring
 
 | Reply | Status | Class |

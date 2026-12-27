@@ -43,6 +43,12 @@ test "a block may come with an access list" {
     provide { bevm.NativeBackend.Absent, Signed } { assert reply(CANCUN.replace("\"accessList\":null", "\"accessList\":\"0xc0\"")) == reply(CANCUN) }
 }
 
+test "a block that a state tree judges otherwise is unsupported" {
+    // The header is refused before anything looks at the state, which isn't that of the genesis block.
+    let got = provide { bevm.NativeBackend.Absent, Signed } { reply(CANCUN.replace("\"balance\":\"0x00\"", "\"balance\":\"0x01\"")) }
+    assert got.contains("\"blocks\":[{\"status\":\"unsupported\",\"reason\":\"with a state tree: {") && got.contains("isn't that of the parent")
+}
+
 test "a line with another shape is refused" {
     assert provide { bevm.NativeBackend.Absent, Signed } { reply(CANCUN) }.contains("\"name\":\"INVALID_GASLIMIT\"")
     for (from, to) in [
