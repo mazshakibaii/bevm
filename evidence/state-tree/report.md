@@ -1,6 +1,6 @@
 # A state root from what changed (#139)
 
-27 December 2026 · Blood 0.0.24 · tested code `fa58f9b`, timed at `4657e8c`
+27 December 2026 · Blood 0.0.24 · tested code `da24217`, timed at `4657e8c`
 
 **Question.** Does [`run_block_on_tree`](../../core/bevm_block/run.blood) judge every official block as `run_block` does, and does its work follow what the block changes?
 
@@ -8,7 +8,7 @@
 
 ## The official tests
 
-The [block program](../../standalone/block/cli.blood) runs each block twice: with `run_block` on the whole state, and with `run_block_on_tree` on a state that isn't `complete`. It replies `unsupported` if the two say different things. An accepted block had the state root of its header both ways. CI repeats this on each change to the engine.
+The [block program](../../standalone/block/cli.blood) runs each block twice: with `run_block` on the whole state, and with `run_block_on_tree` on a state on demand. That one starts empty and gets from the state before the test only what the blocks read. The program replies `unsupported` if the two say different things. An accepted block had the state root of its header both ways. CI repeats this on each change to the engine.
 
 | Engine | Tests that pass |
 |---|---:|
@@ -16,16 +16,32 @@ The [block program](../../standalone/block/cli.blood) runs each block twice: wit
 | Planted: storage on demand starts as an empty trie, Shanghai | 4,154 of 4,628 |
 | Planted: a leaf left alone in a branch isn't joined with its parent, Shanghai | 4,618 of 4,628 |
 
+The planted faults were run at `fa58f9b`, where the second state listed everything from the start.
+
 **It costs about twice the instructions,** because everything runs twice. Counted with callgrind on the first 30 tests of each network, with the same replies:
 
 | Network | `run_block` alone | Both | Ratio |
 |---|---:|---:|---:|
-| Paris | 25,280,632 | 50,768,503 | 2.01 |
-| Shanghai | 25,459,032 | 51,092,863 | 2.01 |
-| Cancun | 27,668,300 | 56,201,957 | 2.03 |
-| Prague | 56,956,646 | 119,989,775 | 2.11 |
-| Osaka | 56,666,511 | 119,565,472 | 2.11 |
-| Amsterdam | 163,943,650 | 334,512,713 | 2.04 |
+| Paris | 25,277,008 | 50,966,872 | 2.02 |
+| Shanghai | 25,455,628 | 51,295,149 | 2.02 |
+| Cancun | 27,664,666 | 56,369,142 | 2.04 |
+| Prague | 56,944,518 | 120,396,147 | 2.11 |
+| Osaka | 56,662,068 | 120,003,256 | 2.12 |
+| Amsterdam | 163,940,015 | 335,057,972 | 2.04 |
+
+## A wrong root that the official tests don't reach
+
+A review found it at `0e15e03`, and `9808f8b` fixes it. Before Cancun a block can delete a contract and make it again with the same code, nonce and balance. The block's access list then has no change for it, so the tree kept its old storage. This needs a state on demand and a slot that nobody read. The right block was refused with `INVALID_STATE_ROOT`, and one with the old storage in its root was accepted. A complete state was right.
+
+An account that the block deleted now counts as changed, whatever the list says. [Tests](../../core/bevm_block/run_tests.blood) run such a block on Paris and Shanghai through the public calls, with the right root and the wrong one. A random run stores, pays, deletes and makes again, and compares both kinds of state with `state_root` of the complete one after every block:
+
+| Fork | Sequences | Blocks | Blocks that delete a contract with storage | Wrong roots |
+|---|---:|---:|---:|---:|
+| Paris | 1,000 | 20,000 | 3,324 | 0 |
+| Shanghai | 1,000 | 20,000 | 3,322 | 0 |
+| Cancun | 1,000 | 20,000 | 0, by EIP-6780 | 0 |
+
+One block in four is taken back. The tests in the repository run 4 sequences of 4 blocks on each fork.
 
 ## Time for one block
 
@@ -54,11 +70,13 @@ The block and the states are those of the [rule for timing](../../experiments/st
 | Accounts | Call | Instructions | Hashes | Buffers freed |
 |---:|---|---:|---:|---:|
 | 10,000 | `run_block` | 1,021,086,576 | 259,386 | 17,305 |
-| 10,000 | `run_block_on_tree` | 73,397,753 | 3,863 | 36,234 |
+| 10,000 | `run_block_on_tree` | 73,396,240 | 3,863 | 36,234 |
 | 100,000 | `run_block` | 1,930,579,290 | 474,244 | 110,833 |
-| 100,000 | `run_block_on_tree` | 85,662,704 | 4,281 | 38,745 |
+| 100,000 | `run_block_on_tree` | 85,661,115 | 4,281 | 38,745 |
 | 1,000,000 | `run_block` | 11,081,686,205 | 2,594,779 | 1,045,000 |
-| 1,000,000 | `run_block_on_tree` | 98,410,107 | 4,696 | 41,243 |
+| 1,000,000 | `run_block_on_tree` | 98,408,384 | 4,696 | 41,243 |
+
+At `4657e8c`, which was timed, `run_block_on_tree` took 73,397,753, 85,662,704 and 98,410,107 instructions. The fix above changes that by less than 0.003%, and `run_block` not at all. So the times still stand.
 
 The last column counts calls that free a buffer from outside Blood's runtime. They are for what the call needed itself, and with a tree also for the nodes that leave it. What a call gives back is freed after the clock is read. `run_block` hashes eight messages at a time, so it needs fewer instructions for each hash.
 
@@ -84,8 +102,7 @@ Environment: Linux x86-64 VM with 4 CPUs and 15 GB, Valgrind 3.22, EELS `tests@v
 ## Limits
 
 - **The times are of one synthetic block on one VM, in memory.** They say nothing about real blocks, a state on disk or a state on demand. `StateTree.of` and memory use weren't timed or measured.
-- The block program's second state lists every account and slot. So it doesn't cover storage that nobody has read. An earlier private build answered each read from the state before the test, and agreed on all 83,611 tests too.
-- **No official test needs that storage to go** when its account is deleted and made again. Only [unit tests](../../core/bevm_block/run_tests.blood) cover it.
+- **No official test has the case above.** A build without the fix, whose second state started empty as well, also agreed on all 83,611. Only the unit tests and the random run cover it.
 - The states are synthetic, and the block has no transactions.
 
 ## Next decision

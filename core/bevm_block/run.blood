@@ -135,7 +135,7 @@ pub fn run_block_on_tree(
 ) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     if tree.root() != (rb_parent(chain)?).state_root { fail BlockUnsupported { reason: "the state tree isn't that of the parent" } }
     let pending = run_block_on_demand(raw, access_list, chain, fork, blobs, mut s)?
-    let (root, edit) = rt_after(tree, s, rt_touched(pending.list.encode())?) catch {
+    let (root, edit) = rt_after(tree, s, rt_touched(pending.list.encode(), s)?) catch {
         e => {
             pending.discard(mut s)
             fail e
