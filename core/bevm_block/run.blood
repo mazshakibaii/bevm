@@ -27,8 +27,8 @@ pub struct BlockRun {
 }
 
 /// A block that ran and that agrees with its header in everything but the state root, which nobody has compared yet. Its changes are in
-/// the state. Give it to `accept` or `discard` with that same state. `accept` refuses a state on which no block is pending, but no other mix-up is detected. A program that does neither
-/// doesn't compile. Until then, change nothing in the state.
+/// the state. Give it to `accept` or `discard` with that same state. `accept` refuses a state on which no block is pending, but no other
+/// mix-up is detected. A program that does neither doesn't compile. Until then, change nothing in the state.
 pub linear struct PendingBlock {
     priv run: BlockRun
     /// The block's own access list, which says what changed.
