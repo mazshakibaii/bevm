@@ -8,7 +8,7 @@
 
 ## What changed
 
-- `core/` and `standalone/` have no edit for the new compiler. `blood rewrite --to 0.0.24 --from 0.0.22` would change no file.
+- No Blood source changed for the new compiler. `blood rewrite --to 0.0.24 --from 0.0.22` would change no file.
 - The pins, the guides that name the version and the agent skill moved to 0.0.24. Benchmarks and older reports still name the compiler that they used.
 - `blood --version` no longer prints the hash of the release. The package check now asks for the store vintage, `e480e909`.
 - Four comments said that `XDG_CACHE_HOME` doesn't move native objects. In 0.0.24 it does, so they are gone. The scripts still set `BLOOD_OBJ_CACHE`.
