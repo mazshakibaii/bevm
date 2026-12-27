@@ -31,7 +31,7 @@ def load():
     if "BEVM_VECTORS" in os.environ and all(path.is_file() for path in kept.values()):
         raw = {name: path.read_bytes() for name, path in kept.items()}
     if hashlib.sha256(b"".join(raw.values())).hexdigest() != DIGEST:
-        raw = {name: subprocess.check_output(["curl", "-fsSL", "--retry", "3", URL + name + ".json"]) for name in FILES}
+        raw = {name: subprocess.check_output(["curl", "-fsSL", "--retry", "6", URL + name + ".json"]) for name in FILES}
         digest = hashlib.sha256(b"".join(raw.values())).hexdigest()
         if digest != DIGEST:
             sys.exit(f"vectors are not the pinned ones: {digest}")
