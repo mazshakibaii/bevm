@@ -1,0 +1,51 @@
+2026-12-27T06:55:15Z preflight valid: 256 answers, 256 with a key, are those of Python in old, crate, ours, v3
+2026-12-27T06:55:15Z preflight edge: 172 answers, 96 with a key, are those of Python in old, crate, ours, v3
+2026-12-27T06:55:19Z run 1 of at most 2, cpu3
+2026-12-27T06:55:19Z pilot ours/old N=14, one sequence 7854.6 us first and 8901.9 us second
+2026-12-27T06:55:19Z pilot crate/old N=14, one sequence 7992.7 us first and 8926.4 us second
+2026-12-27T06:55:19Z pilot ours/crate N=14, one sequence 7823.9 us first and 7996.1 us second
+2026-12-27T06:55:19Z pilot v3/old N=14, one sequence 7518.5 us first and 8884.2 us second
+2026-12-27T06:55:19Z pilot v3/ours N=14, one sequence 7501.9 us first and 7808.2 us second
+2026-12-27T06:55:19Z plan about 2.0 minutes for control and comparison
+2026-12-27T06:55:34Z control ours/old 12/36 pairs, median batch 124.5 and 124.5 ms
+2026-12-27T06:55:34Z control crate/old 12/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:55:34Z control ours/crate 12/36 pairs, median batch 111.2 and 111.3 ms
+2026-12-27T06:55:34Z control v3/old 12/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:55:35Z control v3/ours 12/36 pairs, median batch 109.0 and 109.0 ms
+2026-12-27T06:55:49Z control ours/old 24/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:55:50Z control crate/old 24/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:55:50Z control ours/crate 24/36 pairs, median batch 111.3 and 111.3 ms
+2026-12-27T06:55:50Z control v3/old 24/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:55:50Z control v3/ours 24/36 pairs, median batch 109.0 and 109.0 ms
+2026-12-27T06:56:05Z control ours/old 36/36 pairs, median batch 124.5 and 124.5 ms
+2026-12-27T06:56:05Z control crate/old 36/36 pairs, median batch 124.5 and 124.4 ms
+2026-12-27T06:56:05Z control ours/crate 36/36 pairs, median batch 111.3 and 111.3 ms
+2026-12-27T06:56:06Z control v3/old 36/36 pairs, median batch 124.4 and 124.4 ms
+2026-12-27T06:56:06Z control v3/ours 36/36 pairs, median batch 109.1 and 109.1 ms
+2026-12-27T06:56:06Z control ours/old ratio 1.000, 95% 1.000 to 1.001, shortest batch 124.2 ms
+2026-12-27T06:56:06Z control crate/old ratio 1.000, 95% 1.000 to 1.001, shortest batch 124.2 ms
+2026-12-27T06:56:06Z control ours/crate ratio 1.000, 95% 0.999 to 1.000, shortest batch 111.1 ms
+2026-12-27T06:56:06Z control v3/old ratio 1.000, 95% 1.000 to 1.001, shortest batch 124.2 ms
+2026-12-27T06:56:06Z control v3/ours ratio 1.000, 95% 0.999 to 1.001, shortest batch 108.8 ms
+2026-12-27T06:56:20Z comparison ours/old 12/36 pairs, median batch 109.2 and 124.5 ms
+2026-12-27T06:56:20Z comparison crate/old 12/36 pairs, median batch 111.4 and 124.5 ms
+2026-12-27T06:56:20Z comparison ours/crate 12/36 pairs, median batch 109.2 and 111.5 ms
+2026-12-27T06:56:21Z comparison v3/old 12/36 pairs, median batch 105.1 and 124.5 ms
+2026-12-27T06:56:21Z comparison v3/ours 12/36 pairs, median batch 105.1 and 109.2 ms
+2026-12-27T06:56:35Z comparison ours/old 24/36 pairs, median batch 109.2 and 124.5 ms
+2026-12-27T06:56:35Z comparison crate/old 24/36 pairs, median batch 111.5 and 124.6 ms
+2026-12-27T06:56:35Z comparison ours/crate 24/36 pairs, median batch 109.2 and 111.5 ms
+2026-12-27T06:56:36Z comparison v3/old 24/36 pairs, median batch 105.1 and 124.5 ms
+2026-12-27T06:56:36Z comparison v3/ours 24/36 pairs, median batch 105.1 and 109.2 ms
+2026-12-27T06:56:50Z comparison ours/old 36/36 pairs, median batch 109.2 and 124.5 ms
+2026-12-27T06:56:50Z comparison crate/old 36/36 pairs, median batch 111.5 and 124.5 ms
+2026-12-27T06:56:50Z comparison ours/crate 36/36 pairs, median batch 109.2 and 111.5 ms
+2026-12-27T06:56:51Z comparison v3/old 36/36 pairs, median batch 105.1 and 124.5 ms
+2026-12-27T06:56:51Z comparison v3/ours 36/36 pairs, median batch 105.1 and 109.2 ms
+2026-12-27T06:56:51Z comparison ours/old ratio 0.877, 95% 0.876 to 0.877, shortest batch 109.0 ms
+2026-12-27T06:56:51Z comparison crate/old ratio 0.895, 95% 0.895 to 0.896, shortest batch 111.3 ms
+2026-12-27T06:56:51Z comparison ours/crate ratio 0.979, 95% 0.979 to 0.980, shortest batch 108.9 ms
+2026-12-27T06:56:51Z comparison v3/old ratio 0.844, 95% 0.844 to 0.845, shortest batch 104.9 ms
+2026-12-27T06:56:51Z comparison v3/ours ratio 0.962, 95% 0.962 to 0.963, shortest batch 104.9 ms
+2026-12-27T06:56:51Z verdict ours/old: faster, crate/old: faster, ours/crate: faster, v3/old: faster, v3/ours: faster
+2026-12-27T06:56:51Z result valid

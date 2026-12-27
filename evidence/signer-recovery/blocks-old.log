@@ -1,0 +1,61 @@
+2026-12-27T09:21:02Z preflight mixed: 258 receipts, 1 request, 42 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T09:21:02Z preflight spread: 258 receipts, 1 request, 727 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T09:21:03Z preflight large: 258 receipts, 1 request, 10042 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T09:21:03Z preflight faults: 258 receipts, 1 request, 42 accounts and the roots are those of Geth, 34 faults refused by both
+2026-12-27T09:21:09Z run 1 of at most 2, cpu3
+2026-12-27T09:21:09Z pilot mixed whole N=10, one sequence 11899.3 us BEVM and 11073.5 us REVM
+2026-12-27T09:21:10Z pilot mixed rootless N=10, one sequence 11895.2 us BEVM and 10852.2 us REVM
+2026-12-27T09:21:10Z pilot spread whole N=8, one sequence 14772.9 us BEVM and 14618.5 us REVM
+2026-12-27T09:21:11Z pilot spread rootless N=10, one sequence 13048.9 us BEVM and 11567.7 us REVM
+2026-12-27T09:21:11Z pilot large whole N=5, one sequence 25899.1 us BEVM and 35217.6 us REVM
+2026-12-27T09:21:12Z pilot large rootless N=10, one sequence 12604.5 us BEVM and 10785.9 us REVM
+2026-12-27T09:21:12Z plan about 32.1 minutes for control and comparison
+2026-12-27T09:25:54Z control mixed whole 12/36 pairs, median batch 109.2 and 109.2 ms
+2026-12-27T09:25:58Z control mixed rootless 12/36 pairs, median batch 107.2 and 107.1 ms
+2026-12-27T09:26:02Z control spread whole 12/36 pairs, median batch 114.9 and 115.1 ms
+2026-12-27T09:26:07Z control spread rootless 12/36 pairs, median batch 114.5 and 114.6 ms
+2026-12-27T09:26:10Z control large whole 12/36 pairs, median batch 173.7 and 174.2 ms
+2026-12-27T09:26:14Z control large rootless 12/36 pairs, median batch 107.8 and 108.0 ms
+2026-12-27T09:30:53Z control mixed whole 24/36 pairs, median batch 109.2 and 109.2 ms
+2026-12-27T09:30:57Z control mixed rootless 24/36 pairs, median batch 107.2 and 107.1 ms
+2026-12-27T09:31:01Z control spread whole 24/36 pairs, median batch 114.9 and 114.9 ms
+2026-12-27T09:31:06Z control spread rootless 24/36 pairs, median batch 114.4 and 114.5 ms
+2026-12-27T09:31:08Z control large whole 24/36 pairs, median batch 173.7 and 174.0 ms
+2026-12-27T09:31:13Z control large rootless 24/36 pairs, median batch 107.8 and 107.8 ms
+2026-12-27T09:36:01Z control mixed whole 36/36 pairs, median batch 109.3 and 109.3 ms
+2026-12-27T09:36:05Z control mixed rootless 36/36 pairs, median batch 107.2 and 107.2 ms
+2026-12-27T09:36:09Z control spread whole 36/36 pairs, median batch 115.4 and 115.3 ms
+2026-12-27T09:36:14Z control spread rootless 36/36 pairs, median batch 114.6 and 114.7 ms
+2026-12-27T09:36:17Z control large whole 36/36 pairs, median batch 174.6 and 174.6 ms
+2026-12-27T09:36:22Z control large rootless 36/36 pairs, median batch 107.9 and 107.9 ms
+2026-12-27T09:36:22Z control mixed whole ratio 0.999, 95% 0.999 to 1.000, shortest batch 108.3 ms
+2026-12-27T09:36:22Z control mixed rootless ratio 1.000, 95% 0.999 to 1.001, shortest batch 106.3 ms
+2026-12-27T09:36:22Z control spread whole ratio 1.000, 95% 0.999 to 1.001, shortest batch 112.3 ms
+2026-12-27T09:36:22Z control spread rootless ratio 0.999, 95% 0.997 to 1.000, shortest batch 113.0 ms
+2026-12-27T09:36:22Z control large whole ratio 0.999, 95% 0.995 to 1.001, shortest batch 170.7 ms
+2026-12-27T09:36:22Z control large rootless ratio 1.000, 95% 0.999 to 1.001, shortest batch 107.3 ms
+2026-12-27T09:40:19Z comparison mixed whole 12/36 pairs, median batch 118.5 and 109.6 ms
+2026-12-27T09:40:22Z comparison mixed rootless 12/36 pairs, median batch 117.1 and 107.5 ms
+2026-12-27T09:40:26Z comparison spread whole 12/36 pairs, median batch 117.0 and 116.4 ms
+2026-12-27T09:40:30Z comparison spread rootless 12/36 pairs, median batch 127.9 and 115.3 ms
+2026-12-27T09:40:32Z comparison large whole 12/36 pairs, median batch 125.4 and 175.8 ms
+2026-12-27T09:40:36Z comparison large rootless 12/36 pairs, median batch 121.7 and 108.2 ms
+2026-12-27T09:44:31Z comparison mixed whole 24/36 pairs, median batch 118.2 and 109.5 ms
+2026-12-27T09:44:35Z comparison mixed rootless 24/36 pairs, median batch 117.0 and 107.4 ms
+2026-12-27T09:44:38Z comparison spread whole 24/36 pairs, median batch 117.0 and 116.0 ms
+2026-12-27T09:44:42Z comparison spread rootless 24/36 pairs, median batch 128.4 and 115.1 ms
+2026-12-27T09:44:45Z comparison large whole 24/36 pairs, median batch 125.0 and 175.4 ms
+2026-12-27T09:44:49Z comparison large rootless 24/36 pairs, median batch 121.7 and 108.2 ms
+2026-12-27T09:48:45Z comparison mixed whole 36/36 pairs, median batch 118.1 and 109.6 ms
+2026-12-27T09:48:49Z comparison mixed rootless 36/36 pairs, median batch 117.0 and 107.4 ms
+2026-12-27T09:48:52Z comparison spread whole 36/36 pairs, median batch 117.0 and 115.9 ms
+2026-12-27T09:48:56Z comparison spread rootless 36/36 pairs, median batch 127.7 and 115.1 ms
+2026-12-27T09:48:58Z comparison large whole 36/36 pairs, median batch 124.9 and 175.4 ms
+2026-12-27T09:49:02Z comparison large rootless 36/36 pairs, median batch 121.6 and 108.2 ms
+2026-12-27T09:49:02Z comparison mixed whole ratio 1.079, 95% 1.077 to 1.081, shortest batch 108.9 ms
+2026-12-27T09:49:02Z comparison mixed rootless ratio 1.089, 95% 1.088 to 1.090, shortest batch 106.9 ms
+2026-12-27T09:49:02Z comparison spread whole ratio 1.009, 95% 1.007 to 1.011, shortest batch 114.6 ms
+2026-12-27T09:49:02Z comparison spread rootless ratio 1.110, 95% 1.108 to 1.114, shortest batch 114.3 ms
+2026-12-27T09:49:02Z comparison large whole ratio 0.712, 95% 0.711 to 0.714, shortest batch 123.1 ms
+2026-12-27T09:49:02Z comparison large rootless ratio 1.124, 95% 1.121 to 1.127, shortest batch 107.4 ms
+2026-12-27T09:49:02Z result valid

@@ -147,7 +147,7 @@ A block that changes 450 accounts and 500 slots takes 3,863 hashes on 10,000 acc
 
 - **`run_block` computes the state root from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed. [A tree](#a-state-root-from-what-changed) avoids that.
 - **Being able to go back** costs one copy of each account, with its code, and of each slot that the block touches.
-- **BEVM is slower than REVM on a whole block.** It took 1.09 times as long on a synthetic block of 258 transactions, 11.9 ms against 10.9 ms. [Benchmarks](/benchmarks#whole-blocks) has the figures.
+- **Most of the time goes to signatures.** A synthetic block of 258 transactions took 10.5 ms, against 10.9 ms for a program around REVM. [Benchmarks](/benchmarks#whole-blocks) has the figures and says where the difference comes from.
 
 ## What it doesn't do
 

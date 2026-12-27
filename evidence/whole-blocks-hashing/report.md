@@ -2,6 +2,8 @@
 
 27 December 2026 · Blood 0.0.22 · Rust 1.97.1
 
+**There is a [newer run](../signer-recovery/report.md),** with a newer signature library. This one stays as it was measured.
+
 **Question.** How long do BEVM and a program around REVM take for the same whole Osaka block, now that BEVM hashes less?
 
 **Answer.** BEVM is still slower on the primary block. **It took 1.089 times as long as REVM, with a 95% interval of 1.088 to 1.090.** The [first run](../whole-blocks/report.md) had 1.179. On the block with 10,000 more accounts BEVM is now faster, at 0.721. The run was valid on the first attempt, and both programs first gave the same results as Geth.
