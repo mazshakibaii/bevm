@@ -299,7 +299,7 @@ priv fn rbt_start(c: RbtCase, mut s: bevm.State) -> PendingBlock fails { BlockIn
 priv fn rbt_refusal(c: RbtCase, mut s: bevm.State) -> str {
     let pending = rbt_start(c, mut s) catch {
         BlockInvalid { name } => return name
-        BlockUnsupported { reason } => return reason
+        BlockUnsupported { reason } => return "unsupported: $reason"
     }
     pending.discard(mut s)
     "pending"
@@ -312,7 +312,7 @@ priv fn rbt_settle(c: RbtCase, root: bevm.Word, mut s: bevm.State) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -672,9 +672,9 @@ test "a pending block can't be accepted on a state without one" {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
-    assert said == "no block is pending on this state" && other.accounts.len() == 0
+    assert said == "unsupported: no block is pending on this state" && other.accounts.len() == 0
 }
 
 test "a state with a pending block takes no other block" {
@@ -685,7 +685,7 @@ test "a state with a pending block takes no other block" {
     let kept = rbt_within(s, rbt_after(.Osaka), false)
     pending.discard(mut s)
     // The refusal took nothing from the first block, which could still be taken back.
-    assert said == "another block is pending" && kept && rbt_within(s, rbt_state(), true)
+    assert said == "unsupported: another block is pending" && kept && rbt_within(s, rbt_state(), true)
 }
 
 /// The block on a parent with this state.
@@ -704,7 +704,7 @@ priv fn rbt_on_tree(c: RbtCase, mut tree: StateTree, mut s: bevm.State) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -723,7 +723,7 @@ priv fn rbt_trees(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported } {
             assert rbt_on_tree(c, mut now, mut s) == "valid" && now.root() == c.header.state_root && !s.has_undo()
             assert if complete { state_root(s)? == c.header.state_root } else { rbt_within(s, rbt_after(fork), false) }
             // The tree has moved on from the parent.
-            assert rbt_on_tree(c, mut now, mut s) == "the state tree isn't that of the parent"
+            assert rbt_on_tree(c, mut now, mut s) == "unsupported: the state tree isn't that of the parent"
         }
     }
 }
@@ -736,7 +736,7 @@ test "a block that needs a missing node is unsupported and changes nothing" {
     let c = rbt_rooted(rbt_block(.Osaka)?, rbt_state())?
     let tree = StateTree.from_nodes(state_root(rbt_state())?, [])
     let s = bevm.State.new(false)
-    assert rbt_on_tree(c, mut tree, mut s) == "a node of the state tree is missing"
+    assert rbt_on_tree(c, mut tree, mut s) == "unsupported: a node of the state tree is missing"
     assert tree.root() == state_root(rbt_state())? && rbt_within(s, rbt_state(), true)
 }
 
@@ -931,7 +931,7 @@ priv fn rbt_making_run(c: RbtCase, complete: bool, on_tree: bool) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -1066,9 +1066,9 @@ test "one call never accepts a block on a state that isn't complete" {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
-    assert said == "the state isn't complete" && s.accounts.len() == 0
+    assert said == "unsupported: the state isn't complete" && s.accounts.len() == 0
 }
 
 /// What the block with these transactions gives. One with the gas of the old ones gets as far as the root of its transactions.
