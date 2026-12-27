@@ -105,7 +105,7 @@ GETH=1 EELS=DIR bash adapters/fuzz/run.sh BUILD_DIR night NEW_DIR --seed NEW --s
 
 [geth](geth/main.go) runs one transaction on one allocation with Geth v1.17.12, the version of the [workload oracle](../../experiments/workloads/oracle/README.md). `go.sum` pins it and every library. Geth has its own decoder, signer recovery, state and precompiles, and most of its precompile code is not REVM's. The adapter names Geth's refusals as the test suite does. `go test` checks it on transactions worked out by hand.
 
-On the official fixtures it executes every transaction of every fork as they say, but for one BLOCKHASH case on each fork before Prague. On Amsterdam it names three refusals otherwise. To repeat that, give `BUILD_DIR/geth` to [corpus_score.py](../state/README.md#full-osaka-corpus) as the engine.
+From Cancun on Geth can't end a new contract at an address that had only storage, the open question of [#111](https://github.com/mazshakibaii/bevm/issues/111). That error is `unsupported`, for only such an account. The [report](../../evidence/nightly-fuzz/report.md#geth-on-the-official-fixtures) says how the adapter does on the official fixtures.
 
 ## The specification as a judge
 
@@ -115,7 +115,7 @@ On the official fixtures it executes every transaction of every fork as they say
 
 `bash adapters/fuzz/faults.sh BUILD_DIR NEW_DIR [CASES] [SEED] [Osaka|Amsterdam]` plants twelve faults in copies of the engine, one at a time, and prints how many cases it took to find each. Osaka and Amsterdam have twelve of their own, and the older forks have none.
 
-With seed `night-1-1` it found all 24 on 27 December 2026. The rarest took 4,179 cases on Osaka (`transient-survives-revert`) and 2,351 on Amsterdam (`selfdestruct-burns-balance`), and no other more than 1,273. A night should do more cases than that, but it depends on the runner, so compare them with the range in its summary. A fault that rare can escape one night and show in the next.
+The [report](../../evidence/nightly-fuzz/report.md#planted-faults) says how many cases each took. How many a night has depends on the runner, so compare them with the range in its summary. A rare fault can escape one night and show in the next.
 
 ## Limits
 
