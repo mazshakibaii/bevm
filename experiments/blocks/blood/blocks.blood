@@ -184,12 +184,14 @@ priv fn time(
         state.complete = with_root
         let start = std.perf.now_ns()
         // Without a root of its own, `rootless` accepts the block with the one in the header. The last round checks that it is right.
-        let _ = provide { Nothing } {
+        let got = provide { Nothing } {
             if with_root { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? } else {
                 (bevm_block.run_block_on_demand(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)?).accept(want.block.header.state_root, mut state)?
             }
         }
         elapsed += std.perf.now_ns() - start
+        // This also keeps the result until here, so that freeing it isn't timed.
+        if got.block.hash != want.block.hash { fail Refused { reason: "another block ran" } }
         if round + 1 == rounds {
             state.complete = true
             if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
