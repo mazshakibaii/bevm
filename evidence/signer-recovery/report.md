@@ -130,17 +130,18 @@ For one signature, counted with Callgrind 3.22 over the 256 valid signatures. **
 
 All four programs, all three archives and Python's plain integers agree on 256 valid signatures and [172 edge cases](../../experiments/signatures/cases.py), of which 76 have no key: `r` or `s` of zero or not below the order, a parity over 1, an `r` that is the x of no point, and sums that end at infinity. The edge cases also cover a high `s`, digests of zero and over the order, and products that are the same point.
 
-With the archive of `ours`, `tools/release/standalone.sh` passed on a clean commit whose `core` is Git tree `4430191144a3`:
+With the archive that ships, `v3`, `tools/release/standalone.sh` passed on the clean commit `86df9cb`, which has the state tree:
 
 | Check | Result |
 |---|---|
-| `standalone/*/test.sh`: crypto with the signature vectors, direct, curves, pairing and consumer | 5,166, 647, 359, 4,525 and 1 passed |
+| The archive | A build from the pinned sources gives the committed bytes |
+| `standalone/*/test.sh`: crypto with the signature vectors, direct, curves, pairing, consumer and `bevm diff` | 5,166, 647, 359, 4,525, 1 and 7 passed |
 | The program for signed transactions | 35 tests passed |
-| Transaction corpora of all 15 forks, Osaka and Amsterdam among them | 83,559 cases, the same result for each as in four earlier runs with 0.2.0. The same 12 are `unsupported` |
+| Transaction corpora of all 15 forks, Osaka and Amsterdam among them | 83,559 cases, the same digest of all results for each fork as in earlier runs with 0.2.0. The same 12 are `unsupported` |
 | Official block tests | All 83,611 passed |
-| `run.py --check-only` for whole blocks, with each archive | Geth's results on all three blocks, and the 34 faults refused |
+| `run.py` for whole blocks, before it timed each archive | Geth's results on all three blocks, and the 34 faults refused |
 
-With the archive of `v3`, from a tree that differs only in that archive and its documents: `standalone/crypto` 5,166 passed, `standalone/direct` 647 passed, and all 83,611 block tests passed.
+The same script passed with `ours` before the state tree came in.
 
 ## What `v3` takes away
 
