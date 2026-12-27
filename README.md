@@ -101,29 +101,33 @@ bash standalone/build.sh ./bevm-signed
 
 ## Benchmarks
 
-These times are for v0.2.0 on Osaka. BEVM was faster than REVM on all four transaction workloads. It executed the 256 transactions of the mixed block in **0.80 ms**. REVM took **1.35 ms**. Both matched Geth on gas, logs, state roots and receipt roots.
+BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. This BEVM is newer than v0.2.0 and not released yet. Both ran Osaka transactions and matched Geth on gas, logs and every account and slot.
 
-| Workload | REVM (Rust) | BEVM (Blood) | BEVM speedup |
+| Workload | REVM, built for speed (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
-| ETH transfer | 0.91 µs | 0.38 µs | **2.41×** |
-| ERC-20 transfer | 2.91 µs | 1.94 µs | **1.50×** |
-| Token swap | 13.69 µs | 9.88 µs | **1.38×** |
-| Mixed block, 256 transactions | 1.35 ms | 0.80 ms | **1.70×** |
+| ETH transfer | 0.71 µs | 0.36 µs | **1.99×** |
+| ERC-20 transfer | 2.36 µs | 1.87 µs | **1.26×** |
+| Token swap | 9.95 µs | 9.41 µs | **1.06×** |
+| Mixed block, 256 transactions | 0.87 ms | 0.74 ms | **1.17×** |
+| Same block, each user comes once | 1.00 ms | 0.83 ms | **1.21×** |
+| Same, with 64 pools instead of one | 1.05 ms | 0.87 ms | **1.20×** |
+
+**This table used to say 1.70× for the mixed block, because it compared v0.2.0 with a REVM that wasn't built for speed.** The faster build alone runs that block 1.55× as fast. Against the old build, this engine's speedup is 1.81×. [Both REVM builds compared](evidence/benchmarks-fast-revm/report.md#how-much-revms-build-is-worth)
 
 The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 swaps through a constant-product pool. Each transaction sees the changes made by earlier ones. The timer includes transaction checks, execution and in-memory commits. Signature recovery, block validation, system calls, withdrawals and trie roots are outside it, so these are not block import times.
 
-Times are medians on one x86-64 cloud VM, with Blood 0.0.22. Speedups are medians of 36 paired runs, so they can differ from the ratio of the two times. BEVM remembers recent mapping-key hashes, which helps most when a block returns to the same accounts.
+Times are medians on one x86-64 cloud VM, with Blood 0.0.24 and REVM 43.0.3. Speedups come from the median ratio of 36 paired runs, so they can differ from the ratio of the two times. Both engines remember recent hashes, and both start each run of a sequence without them. BEVM then finds 85% of the block's hashes in its table, and 61% and 55% in the last two rows. No row shows what happens when that is rare.
 
-**On a whole block BEVM is slower than REVM.** With signatures, receipts and roots, the mixed block took 11.87 ms against 10.91 ms, or 1.09 times as long. [Whole-block results](evidence/whole-blocks-hashing/report.md)
+**On a whole block BEVM is slower than REVM.** With signatures, receipts and roots, the mixed block took 11.87 ms against 10.91 ms, or 1.09 times as long. That REVM was built for speed too, with the same settings. [Whole-block results](evidence/whole-blocks-hashing/report.md)
 
-[Results, limits and reproduction](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
+[Results, limits and reproduction](evidence/benchmarks-fast-revm/report.md) · [v0.2.0 against the older REVM build](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 
 <details>
 <summary>Earlier test of standalone frames</summary>
 
-These results are for a previous BEVM engine and have not been repeated. They cover individual frames without contract calls or storage, and include frame setup and REVM bytecode analysis. The first noise check failed and the planned retry passed.
+These results are for a previous BEVM engine and have not been repeated. They cover individual frames without contract calls or storage, and include frame setup and REVM bytecode analysis. REVM was a third build here, for x86-64-v3 with thin LTO, 16 codegen units and overflow checks on. The first noise check failed and the planned retry passed.
 
-| Program | REVM (Rust) | BEVM (Blood) | BEVM speedup |
+| Program | REVM, third build (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|
 | Sum of squares, 1,000 iterations | 42.66 µs | 31.91 µs | **1.36×** |
 | Return 32 bytes | 169.5 ns | 89.5 ns | **1.85×** |
