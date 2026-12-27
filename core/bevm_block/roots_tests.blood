@@ -106,6 +106,45 @@ test "a typed and a legacy receipt with logs have the root and the bloom of thei
     assert std.enc.hex_str(logs_bloom(receipts)) == "00000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000010000000000000000000000000000000000000000000000000002000000800000000000000001120000000000010100000000100000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000008000000000000000000000000000000000000000000400000000200040000000000000000000000000200000000000000000000000000"
 }
 
+/// Receipt `i` of 200, with up to three logs of up to three topics. The addresses are also topics, and there are more topics than
+/// a `RtBlooms` has rows.
+priv fn rt_many(i: u64) -> bevm.Receipt {
+    let logs: Vec<bevm.Log> = []
+    for j in 0..i % 4 {
+        let topics: Vec<bevm.Word> = [bevm.Word.of(1 + (i + j) % 97)]
+        for t in 0..j {
+            let n = (i * 7 + t) % 600
+            topics.push(bevm.Word { a: 0, b: if t == 2 { n } else { 0 }, c: if t == 1 { n } else { 0 }, d: if t == 0 { n } else { 0 } })
+        }
+        logs.push(bevm.Log { address: bevm.Word.of(1 + i * j % 97), topics: move topics, data: Vec.filled(i * j, (i % 256).to_u8()) })
+    }
+    bevm.Receipt { success: true, gas_used: i + 1, output: [], logs: move logs }
+}
+
+// From the pinned Python rlp 5.0.0 and eth-hash 0.8.0, over the same 200 receipts.
+priv const RT_MANY_HASH: str = "40ccda0510c95a07e91927ba52f4699716c9aae3d926b2457d624b0bd6ab9ce5"
+priv const RT_MANY_BLOOM: str = "2e3400d57821571a095b12dc02a4a89c04608291391245141243a44102b2050220b220636a38cb1afbb0604244a7241743b0f899471591a8a66a147e1225838207503f70036680a8849f0163420409233ac38043c02786b5b16083451d1ba05069584b5a04894bb4078100018080003b6005558f65408610576042000c4e08b004c8020f4574992157021028c08ac51219099da4404e5412080082c42a0201832a3603d0bd4b0068b01189c247a5c2fd801a00d9cef7886162ec101aa667cb97d4327025a68104d04420c04840200b0c087420b8a7406488a7a0916b58de60baf0825a2281f414481843135225bd20531a500f009cc20e0e135de48142ac3464"
+
+test "a block's memory of bloom bits changes neither a receipt nor the bloom of the block" {
+    let receipts = [rt_many(i) for i in 0..200]
+    // One row holds almost nothing, and a new table for each receipt holds nothing from the others.
+    for rows in [1u64, RT_BLOOM_ROWS] {
+        let blooms = rt_blooms(rows)
+        let shared: Vec<u8> = []
+        let alone: Vec<u8> = []
+        let gas: u64 = 0
+        for i in 0..200 {
+            gas += receipts[i].gas_used
+            shared.push_bytes(rt_encode(mut blooms, (i % 5).to_u8(), gas, receipts[i]))
+            alone.push_bytes(encode_receipt((i % 5).to_u8(), gas, receipts[i]))
+        }
+        assert std.enc.hex_32(std.crypto.keccak256(shared)) == RT_MANY_HASH
+        assert alone == shared
+        assert std.enc.hex_str(blooms.all) == RT_MANY_BLOOM
+    }
+    assert std.enc.hex_str(logs_bloom(receipts)) == RT_MANY_BLOOM
+}
+
 // The block of test_tx_gas_allowance_after_larger_tx in tests/frontier/validation, on Cancun.
 test "a failed and a successful receipt have the root of their header" {
     let failed = bevm.Receipt { success: false, gas_used: 60000, output: [], logs: [] }

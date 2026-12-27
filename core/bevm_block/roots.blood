@@ -45,8 +45,12 @@ pub fn list_root(items: [Vec<u8>]) -> bevm.Word fails { BlockUnsupported } {
 /// The bytes of a receipt since Byzantium. `kind` is the type of its transaction, and `cumulative_gas` what this transaction and
 /// those before it in the block used.
 pub fn encode_receipt(kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8> {
-    let bloom = Vec.filled(256, 0u8)
-    rt_add_logs(mut bloom, r.logs)
+    rt_encode(mut rt_blooms(1), kind, cumulative_gas, r)
+}
+
+/// `encode_receipt`, which also adds the bloom to that of the block.
+priv fn rt_encode(mut blooms: RtBlooms, kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8> {
+    let bloom = blooms.add(r.logs)
     let logs: Vec<u8> = []
     for log in r.logs {
         let topics: Vec<u8> = []
@@ -70,9 +74,9 @@ pub fn encode_receipt(kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8>
 
 /// The 256 bytes of the bloom over the logs of all `receipts`.
 pub fn logs_bloom(receipts: [bevm.Receipt]) -> Vec<u8> {
-    let bloom = Vec.filled(256, 0u8)
-    for r in receipts { rt_add_logs(mut bloom, r.logs) }
-    bloom
+    let blooms = rt_blooms(RT_BLOOM_ROWS)
+    for r in receipts { let _ = blooms.add(r.logs) }
+    blooms.all
 }
 
 /// The hash of EIP-7685. Each request is its type byte and its data. A type without data must be left out.
@@ -82,19 +86,54 @@ pub fn requests_hash(requests: [Vec<u8>]) -> bevm.Word {
     rt_word(std.crypto.sha256(hashes))
 }
 
-priv fn rt_add_logs(mut bloom: Vec<u8>, logs: [bevm.Log]) {
+/// Rows of a `RtBlooms` for a whole block, 12 KiB in all.
+priv const RT_BLOOM_ROWS: u64 = 256
+
+/// An address or a topic, and the first 8 bytes of its hash.
+@derive(Copy)
+priv struct RtBloomRow {
+    word: bevm.Word
+    /// 20 bytes of `word` or 32, because the same number has another hash as an address. 0 in a new row, which matches neither.
+    size: u64
+    hash: u64
+}
+
+/// The bloom of a block so far. The logs of a block name few addresses and topics many times, so it also remembers recent hashes.
+/// Each input has one row it can be in and replaces what is there. So whatever the logs hold, one costs at most a hash and a row.
+priv struct RtBlooms {
+    /// A power of two of them.
+    rows: Vec<RtBloomRow>
+    all: Vec<u8>
+}
+
+priv fn rt_blooms(rows: u64) -> RtBlooms {
+    RtBlooms { rows: Vec.filled(rows, RtBloomRow { word: bevm.Word.of(0), size: 0, hash: 0 }), all: Vec.filled(256, 0) }
+}
+
+/// The bloom of one receipt.
+priv fn RtBlooms.add(mut b: RtBlooms, logs: [bevm.Log]) -> Vec<u8> {
+    let bloom: Vec<u8> = Vec.filled(256, 0)
     for log in logs {
-        rt_add_bits(mut bloom, rt_bytes(log.address)[12..])
-        for topic in log.topics { rt_add_bits(mut bloom, rt_bytes(topic)) }
+        b.add_bits(mut bloom, log.address, 20)
+        for topic in log.topics { b.add_bits(mut bloom, topic, 32) }
     }
+    bloom
 }
 
 /// Three bits: the low 11 bits of each of the first three byte pairs of the hash, counted from the end of the bloom.
-priv fn rt_add_bits(mut bloom: Vec<u8>, data: [u8]) {
-    let hash = std.crypto.keccak256(data)
-    for i in 0..3 {
-        let bit = std.bytes.load_u16_be(hash, 2 * i).to_u64() & 0x7ff
-        bloom[255 - bit / 8] = bloom[255 - bit / 8] | (1 << bit % 8).to_u8()
+priv fn RtBlooms.add_bits(mut b: RtBlooms, mut bloom: Vec<u8>, word: bevm.Word, size: u64) {
+    // The top bits of a product are the well mixed ones. A contract that is both an address and a topic gets two rows.
+    let at = (std.Hash.hash(word) >> 40) + size / 32 & (b.rows.len() - 1)
+    if b.rows[at].size != size || b.rows[at].word != word {
+        let hash = std.bytes.load_u64_be(std.crypto.keccak256(rt_bytes(word)[32 - size..]), 0)
+        b.rows[at] = RtBloomRow { word, size, hash }
+    }
+    let hash = b.rows[at].hash
+    for shift in [48u64, 32, 16] {
+        let bit = hash >> shift & 0x7ff
+        let mask = (1 << bit % 8).to_u8()
+        bloom[255 - bit / 8] = bloom[255 - bit / 8] | mask
+        b.all[255 - bit / 8] = b.all[255 - bit / 8] | mask
     }
 }
 
