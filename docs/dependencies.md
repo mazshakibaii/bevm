@@ -29,7 +29,7 @@ The optional [standalone program](standalone.md) is not in the package of binari
 | Component | Used for | Pin | Declared licence |
 |---|---|---|---|
 | Blood 0.0.24 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
-| libsecp256k1 0.4.1 | Key recovery | Commit `1ad5185c`, which is tag `v0.4.1` | MIT |
+| libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2` | MIT |
 | OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18` | Apache-2.0 |
 | evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179` | Apache-2.0 |
 | intx 0.16.0, headers | BN254 | Tag `v0.16.0` | Apache-2.0 |
@@ -43,10 +43,9 @@ The tests also use the Python and Rust components below, `strace` and nothing el
 
 ### What was compared
 
-On 25 December 2026, and again for libsecp256k1 on 27 December, for the archive with the digest above:
+On 25 December 2026, for the archive with the digest above:
 
-- **What is inside.** A rebuild with a linker map gave the same bytes. The map lists 13 objects that the script compiles, 3 of them from libsecp256k1, and 750 members of the Ubuntu libraries that leave code or data in it: 726 from libcrypto, 22 from libstdc++ and 2 from libgcc_eh. The compiler's dependency lists name the headers.
-- **The source of libsecp256k1.** The project publishes no digest of its source archives, but it signs its tags. The tag `v0.4.1` has a good signature by the key `36C7 1A37 C9D9 88BD E825 08D9 B1A7 0E4F 8DCD 0366`, which the project's `SECURITY.md` lists for Jonas Nick, and it names the pinned commit. The files of the pinned archive give the same Git tree as that commit, `c5287e48`. The key came from keys.openpgp.org. Nothing outside the project confirmed that it belongs to that person.
+- **What is inside.** A rebuild with a linker map gave the same bytes. The map lists ten objects that the script compiles and 753 members of the Ubuntu libraries that leave code or data in it: 726 from libcrypto, 3 from libsecp256k1, 22 from libstdc++ and 2 from libgcc_eh. The compiler's dependency lists name the headers.
 - **Licence texts.** The files of evmone, intx, blst and c-kzg-4844 at the pinned commits equal the Apache-2.0 text in the notices. OpenSSL's leaves out the appendix and has one `https` address. The texts for libsecp256k1 and the GCC exception equal the ones in their sources. None of the Apache-2.0 projects has a `NOTICE` file.
 - **Notices inside files.** The sources were searched for other notices: for OpenSSL the files behind each member, matched by name, and the headers they include, with Ubuntu's patches applied. For GCC, the file behind each member and the main internal headers. For the rest, every file that the compiler read. blst's assembly files carry no notice, but the scripts that generate them do. The result is eight notices in OpenSSL and the Hewlett-Packard and Silicon Graphics notice in the C++ headers.
 - **What is kept out.** GCC's demangler has licence terms of its own. libstdc++ uses it to print the type of an uncaught exception. [curves.cpp](../standalone/bevm_native/native/curves.cpp) replaces that function with one that only ends the process, and the build stops if the demangler comes back.

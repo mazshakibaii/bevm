@@ -4,10 +4,10 @@ The archive holds machine code built from the sources of these projects. native/
 projects marked "as built by Ubuntu" come as static libraries from Ubuntu packages, and OpenSSL includes Ubuntu's patches.
 None of the Apache-2.0 projects has a NOTICE file.
 
-  libsecp256k1 0.4.1   MIT, below
+  libsecp256k1 0.2.0, as built by Ubuntu   MIT, below
     Copyright (c) 2013 Pieter Wuille
-    Its files also name Andrew Poelstra, Cory Fields, Gregory Maxwell, Jonas Nick, Peter Dettman,
-    Russell O'Connor and Thomas Daede, 2013-2022.
+    Its files also name Andrew Poelstra, Cory Fields, Diederik Huys, Gregory Maxwell, Jonas Nick, Peter Dettman,
+    Russell O'Connor and Thomas Daede, 2013-2021.
   OpenSSL 3.0.13 libcrypto, as built by Ubuntu   Apache-2.0, below. Some files carry notices of their own, below
     Copyright 1995-2026 The OpenSSL Project Authors. All Rights Reserved.
     Copyright 2004-2014, Akamai Technologies. All Rights Reserved.

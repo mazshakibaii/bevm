@@ -25,7 +25,7 @@ The state root is part of the comparison, because both sides can compute it in t
 | REVM keeps the hash of each account's code. BEVM hashes the code again for a state root, but only once for up to eight different ones | REVM |
 | BEVM hashes eight keys or leaves of a trie at a time, in the vector registers of one CPU. alloy hashes them one by one | BEVM |
 | REVM's table of recent hashes has 131,072 entries and serves every input up to 87 bytes. BEVM's has up to 1,024 and serves only 64-byte inputs of the KECCAK256 instruction. For the logs bloom it remembers 256 addresses and topics of the block. About 1 in 50 of REVM's entries survives from one block to the next | REVM |
-| REVM recovers the signers of a block with libsecp256k1 0.4.1, and uses 0.6.0 for ECRECOVER and type 4 authorities. BEVM uses 0.4.1 for all three | Probably REVM |
+| REVM recovers the signers of a block with libsecp256k1 0.4.1, and uses 0.6.0 for ECRECOVER and type 4 authorities. BEVM uses 0.2.0 for all three | Probably REVM |
 | BEVM hashes the transactions as they came. alloy encodes them again | BEVM |
 | Without the root, BEVM asks a source for each account and slot that its state doesn't list | REVM |
 | Reth can also compile hot contracts, recover signers on several CPUs and update its state root in parallel. Those are not in REVM's library, and everything here runs on one CPU | BEVM |
