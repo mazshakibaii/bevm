@@ -22,10 +22,11 @@ REAL = {n: os.environ.get(n) for n in ("TX_DECODE", "BEVM_TX", "ETH_TRIE", "NATI
 SENDER = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
 # Disagreements with REVM that evidence/engine-fuzz/report.md explains: which fault of several is named, EIP-7610, an account 3 that a
 # failed transaction touched, and EIP-8037's gas limit.
-KNOWN = "refusal: |account with only storage: |empty account 3: post$|bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$"
-# Accepts everything and changes nothing. The mode says which cases go wrong, and how.
+KNOWN = "refusal: |account with only storage: |empty account 3: |gas limit over 32 bits: "
+# Accepts everything and changes nothing. The mode says which cases go wrong, and how. An account without code whose storage is not
+# empty stands for a creation at its address: one gas more says that it was refused. Every engine does so if the account has a nonce.
 ENGINE = """
-import json, sys
+import json, sys, time
 mode, word = sys.argv[1:]
 for line in sys.stdin:
     row = json.loads(line)
@@ -33,10 +34,25 @@ for line in sys.stdin:
     reply = {"id": row["id"], "status": "accepted", "output": "0x", "gasUsed": 21000, "success": True, "logs": [], "post": row["pre"]}
     if mode == "gas" and any(bytes.fromhex(word) in code for code in codes):
         reply["gasUsed"] += 1
-    if mode == "lone" and any(x["storage"] and x["nonce"] == "0x00" and x["code"] == "0x" for x in row["pre"].values()):
+    bare = [x for x in row["pre"].values() if x["storage"] and x["code"] == "0x"]
+    if any(x["nonce"] != "0x00" or mode in ("lone", "lone-and-more", "lone-everywhere") for x in bare):
         reply["gasUsed"] += 1
-    if mode == "third" and "0x" + "3".zfill(40) in row["pre"]:
-        reply["gasUsed"] += 1
+    if mode == "lone-and-more" and any(x["nonce"] == "0x00" for x in bare):
+        reply["logs"] = [{"address": "0x" + "00" * 20, "topics": [], "data": "0x"}]
+    if mode == "lone-everywhere":
+        reply["output"] = "0x01"
+    if mode in ("third", "third-and-more", "gone"):
+        third = "0x" + "3".zfill(40)
+        reply["success"] = False
+        if mode != "gone":
+            reply["post"] = {**row["pre"], third: {"nonce": "0x00", "balance": "0x00", "code": "0x", "storage": {}}}
+        else:
+            reply["post"] = {a: x for a, x in row["pre"].items() if a != third}
+        reply["gasUsed"] += mode == "third-and-more"
+    if mode == "slow" and row["id"] == word:
+        time.sleep(2)
+    if mode == "limit":
+        reply = {"id": row["id"], "status": "unsupported", "reason": word}
     if mode == "status" and row["id"].endswith("7"):
         reply = {"id": row["id"], "status": word.split(":")[0], "reason": word.split(":")[1]}
     if mode == "crash" and row["id"] == word:
@@ -78,9 +94,10 @@ class Tool(Folder):
         for name, text in (("engine", ENGINE), ("roots", ROOTS)):
             (self.temp / name).write_text(text)
 
-    def commands(self, mode="same", word="", root="00"):
+    def commands(self, mode="same", word="", root="00", revm="same", geth=None):
         python = [sys.executable, "-B"]
-        return {"bevm": quote(*python, self.temp / "engine", mode, word), "revm": quote(*python, self.temp / "engine", "same", ""),
+        engine = lambda *words: quote(*python, self.temp / "engine", *words)
+        return {"bevm": engine(mode, word), "revm": engine(revm, "limit"), **({"geth": engine(geth, "")} if geth else {}),
                 "check-roots": quote(*python, self.temp / "roots", root), "roots": quote(*python, self.temp / "roots", "00")}
 
     def fuzz(self, code, *switches, **mode):
@@ -173,19 +190,121 @@ print(int(sender["balance"], 16) <= g.U256, int(case["env"]["currentBaseFee"], 1
         report = self.fuzz(1, "--shrink", 0, mode="gas", word="")
         self.assertEqual(report["outcomes"], {"differs": {"total": 40, "gasUsed": 40}})
         shutil.rmtree(self.temp / "out")
-        # This one is wrong only where such an account has its storage.
+        # This one refuses to create at such an account, and does nothing else wrong.
         known = self.fuzz(0, "--known", KNOWN, mode="lone")["outcomes"]["known"]
         self.assertEqual(known, {"total": known["total"], "account with only storage: gasUsed": known["total"]})
+
+    def test_a_known_cause_does_not_hide_a_second_difference_in_the_same_transaction(self):
+        lone = self.fuzz(0, "--known", KNOWN, mode="lone")["outcomes"]["known"]["total"]
+        # A log too many, only in the transactions with such an account. Then one byte of output too many, in all of them.
+        for mode, detail, count in (("lone-and-more", "gasUsed logs", lone), ("lone-everywhere", "gasUsed output", lone)):
+            with self.subTest(mode):
+                shutil.rmtree(self.temp / "out")
+                outcomes = self.fuzz(1, "--known", KNOWN, "--shrink", 0, mode=mode)["outcomes"]
+                self.assertNotIn("known", outcomes)
+                self.assertEqual(outcomes["differs"][detail], count)
+        shutil.rmtree(self.temp / "out")
+        outcomes = self.fuzz(1, "--known", KNOWN, "--shrink", 0, "--fork", "Berlin", mode="third-and-more", revm="gone")["outcomes"]
+        self.assertEqual(outcomes, {"differs": {"total": 40, "gasUsed post": 40}})
+
+    def test_a_gas_limit_over_32_bits_is_known_if_the_rest_of_the_transaction_agrees(self):
+        lines = self.script("""
+import fuzz
+class Engines:
+    name = "revm"
+    def one(self, case): return asked.append(case["tx"]["gasLimit"]) or (outcome,)
+for fork, limit, outcome in (("Amsterdam", 1 << 32, "agrees"), ("Amsterdam", 1 << 32, "differs"), ("Amsterdam", 1 << 25, "agrees"), ("Osaka", 1 << 32, "agrees")):
+    asked = []
+    text = fuzz.cause(Engines(), {"fork": fork, "tx": {"gasLimit": limit}}, "bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted",
+                      {"status": "invalid"}, {"status": "accepted"})
+    print(text.split(": ")[0], asked)""")
+        plain = "bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted"
+        self.assertEqual(lines, ["gas limit over 32 bits [4294967295]", f"{plain} [4294967295]", f"{plain} []", f"{plain} []"])
+
+    def test_two_names_for_a_refusal_are_known_if_the_specification_has_bevms(self):
+        # The third argument is what the specification says. The last two rows have a nonce of 65 bits and of 64.
+        lines = self.script("""
+import types
+import fuzz
+def cause(name, bevm, eels, tx={}, asked="eels"):
+    engines = fuzz.Engines(types.SimpleNamespace(eels=asked), name)
+    engines.ask = lambda command, rows: {"a": {"id": "a", "status": "invalid", "reason": eels}}
+    fuzz.generate.row = lambda case: case
+    return fuzz.cause(engines, {"id": "a", "tx": tx}, "refusal: x", {"status": "invalid", "reason": bevm}, None)
+print(cause("geth", "NONCE_IS_MAX", "NONCE_IS_MAX"))
+print(cause("revm", "NONCE_IS_MAX", "SENDER_NOT_EOA"))
+print(cause("revm", "NONCE_IS_MAX", "no such name"))
+print(cause("revm", "NONCE_IS_MAX", "NONCE_IS_MAX", asked=None))
+print(cause("eels", "TransactionException.NONCE_OVERFLOW", "SENDER_NOT_EOA", {"nonce": 1 << 64}))
+print(cause("eels", "TransactionException.NONCE_OVERFLOW", "SENDER_NOT_EOA", {"nonce": (1 << 64) - 1}))""")
+        self.assertEqual(lines, ["named like the specification: refusal: x", "refusal: x", "no name in the specification: refusal: x", "refusal: x",
+                                 "integer too wide: refusal: x", "refusal: x"])
+
+    def test_geth_is_compared_and_counted_on_its_own(self):
+        # Geth alone differs, so its counts have the difference and REVM's have none.
+        report = self.fuzz(1, "--keep", 1, "--shrink", 0, geth="lone-everywhere")
+        self.assertEqual(report["outcomes"], {"agrees": {"total": 40, "success": 40}})
+        self.assertEqual(report["geth"]["differs"]["total"], 40)
+        saved = self.files()
+        self.assertEqual({(x["engine"], x["geth"]["output"], x["bevm"]["output"]) for x in saved.values()}, {("geth", "0x01", "0x")})
+        paths = [self.temp / "out" / name for name in saved]
+        self.assertEqual(self.start("replay", self.commands(), *paths).returncode, 0)
+        self.assertEqual(self.start("replay", self.commands(geth="lone-everywhere"), *paths).returncode, 1)
+
+    def night(self, code, *switches, **mode):
+        done = self.start("night", self.commands(**mode), self.temp / "out", "--seed", "a night", "--edges", 0, *switches)
+        self.assertEqual(done.returncode, code, done.stdout[-3000:] + done.stderr[-3000:])
+        path = self.temp / "out/night.json"
+        return json.loads(path.read_text()) if path.exists() else done.stderr
+
+    def test_a_night_records_its_commit_and_its_range_on_every_fork(self):
+        report = self.night(0, "--seconds", 300, "--cases", 3, geth="same")
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True, check=True).stdout.strip()
+        self.assertEqual((report["commit"], report["seed"], report["new"]), (head, "a night", []))
+        self.assertEqual(len(report["forks"]), 15)
+        for fork, found in report["forks"].items():
+            self.assertEqual((found["fork"], found["start"], found["generated"]), (fork, 0, 3))
+            self.assertEqual(found["geth"], {"agrees": {"total": 3, "success": 3}})
+            self.assertEqual(json.loads((self.temp / f"out/{fork}.json").read_text()), found)
+
+    def test_a_night_ends_after_the_first_batch_of_each_fork_when_its_time_is_up(self):
+        report = self.night(0, "--seconds", 0.001, "--cases", 120)
+        self.assertEqual({x["generated"] for x in report["forks"].values()}, {50})
+
+    def test_a_night_reports_each_kind_of_difference_once(self):
+        # LOG4 in any account's code costs this engine one gas more, on every fork.
+        report = self.night(1, "--seconds", 300, "--cases", 30, "--shrink", 60, mode="gas", word="a4")
+        (new,) = report["new"]
+        self.assertEqual((new["engine"], new["difference"], len(new["forks"])), ("revm", "gasUsed", 15))
+        self.assertEqual(new["transactions"], sum(x["outcomes"]["differs"]["total"] for x in report["forks"].values()))
+        small = json.loads((self.temp / "out" / new["file"]).read_text())
+        self.assertEqual([x["code"] for x in small["case"]["pre"].values()], ["0xa4"])
+
+    def test_a_night_without_a_comparison_has_failed(self):
+        for fakes in ({"revm": "limit"}, {"geth": "limit"}, {"mode": "crash", "word": "a night:0"}):
+            with self.subTest(fakes):
+                self.assertIn("were compared", self.night(2, "--seconds", 300, "--cases", 1, **fakes))
+                shutil.rmtree(self.temp / "out")
+
+    def test_a_late_batch_runs_case_by_case_with_more_time(self):
+        report = self.fuzz(0, "--timeout", 1, mode="slow", word="1:3")
+        self.assertEqual(report["outcomes"], {"agrees": {"total": 40, "success": 40}})
 
     def test_a_seed_with_a_colon_still_asks_the_judge(self):
         judge = self.commands()["revm"]
         report = self.fuzz(0, "--seed", "a:b", "--judge", judge, "--judge-every", 20, "--edges", 1)
         # Cases 0 and 20, and each again with another gas limit.
-        self.assertEqual((report["transactions"], report["eelsSample"]), (80, {"agrees": 4}))
+        self.assertEqual((report["transactions"], report["eelsSample"]), (80, {"agrees": {"total": 4, "success": 4}}))
+
+    def test_a_difference_in_the_sample_of_the_specification_is_saved(self):
+        # Cases 0 and 20 of 40.
+        report = self.fuzz(1, "--judge", self.commands(revm="lone-everywhere")["revm"], "--judge-every", 20, "--shrink", 0)
+        self.assertEqual((report["outcomes"], report["eelsSample"]["differs"]["total"]), ({"agrees": {"total": 40, "success": 40}}, 2))
+        self.assertEqual({x["engine"] for x in self.files().values()}, {"eels"})
 
     def test_a_difference_from_an_empty_account_3_has_its_own_name(self):
-        differs = self.fuzz(1, "--fork", "Berlin", "--shrink", 0, mode="third")["outcomes"]["differs"]
-        self.assertEqual(differs, {"total": differs["total"], "empty account 3: gasUsed": differs["total"]})
+        known = self.fuzz(0, "--fork", "Berlin", "--known", KNOWN, mode="third", revm="gone")["outcomes"]["known"]
+        self.assertEqual(known, {"total": 40, "empty account 3: post": 40})
 
     def test_intrinsic_gas(self):
         # 21000 + 16 * 2 + 4, a creation's 32000 + 2, an address with two slots, and a tuple. The floor is 10 a token.
