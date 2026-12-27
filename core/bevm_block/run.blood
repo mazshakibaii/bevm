@@ -35,19 +35,13 @@ pub struct AheadRead {
     priv read: RbRead
 }
 
-/// What was read ahead, for `TxReader.Ahead`.
-pub struct ReadAhead {
-    priv reads: Vec<AheadRead>
-    /// How many were used.
-    priv next: std.sync.Atomic<u64>
-}
-
 /// The signers of a block can be recovered before it runs, on threads that the caller has:
 ///
 /// ```
 /// let work = bevm_block.ahead_work(raw, chain, fork, blobs)
 /// let reads = std.tasks.for_n_bounded(work.len(), std.tasks.Tasks.width()) { i => work.read(i) }
-/// provide { bevm_block.TxReader.Ahead(bevm_block.ReadAhead.of(move reads)) } { .. run_block, with the same arguments .. }
+/// chain.ahead = move reads
+/// .. run_block, with the same arguments ..
 /// ```
 ///
 /// It decides nothing. What the reader said of a transaction, a failure included, counts at the turn of that transaction, so
@@ -80,27 +74,6 @@ pub fn AheadWork.read(work: AheadWork, i: u64) -> AheadRead needs { TxReader } {
     AheadRead { chain_id: work.chain_id, fork: work.fork, raw: move raw, read: move read }
 }
 
-/// `reads` are best in the order of `i`. In another order, or with some missing or added, they only save less.
-pub fn ReadAhead.of(move reads: Vec<AheadRead>) -> ReadAhead { ReadAhead { reads: move reads, next: std.sync.Atomic.new(0) } }
-
-/// Answers from `ahead`, in the order of the block. It compares the bytes, chain and fork, so another block is only slower: the
-/// `TxReader` around this one reads what `ahead` doesn't have next.
-pub layer TxReader.Ahead(move ahead: ReadAhead): TxReader needs { TxReader } {
-    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
-        let at = ahead.next.load(.Relaxed)
-        if at >= ahead.reads.len() || ahead.reads[at].raw != raw || ahead.reads[at].chain_id != chain_id || ahead.reads[at].fork != fork {
-            return TxReader.read(raw, chain_id, fork)?
-        }
-        ahead.next.store(at + 1, .Relaxed)
-        match ahead.reads[at].read {
-            .Tx { tx, fault } => (tx.clone(), fault.clone())
-            .Invalid { name } => fail bevm.TxInvalid { name: name.clone() }
-            .Unsupported { reason } => fail bevm.TxUnsupported { reason: reason.clone() }
-            .Fault => fail bevm.NativeFault {}
-        }
-    }
-}
-
 /// Where a block goes: on top of `parent`.
 pub struct ChainContext {
     pub chain_id: u64
@@ -108,6 +81,8 @@ pub struct ChainContext {
     pub parent: Vec<u8>
     /// The up to 255 blocks before the parent. The `StateSource` in scope can supply the others.
     pub hashes: Vec<bevm.BlockHash>
+    /// What was read of this block's transactions before it runs, from `AheadWork.read`, best in the order of `i`. Empty is always right.
+    pub ahead: Vec<AheadRead> = []
 }
 
 /// A valid block, and what it gave. Its gas and blob gas are those in its header, because they were compared.
@@ -207,7 +182,7 @@ pub fn run_block_on_demand(
     let (block, env, parent_hash) = rb_head(raw, chain, fork, blobs)?
     s.start_undo()
     errdefer s.undo()
-    let (receipts, requests, list) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
+    let (receipts, requests, list) = rb_body(block, access_list, chain.ahead, parent_hash, blobs, mut env, mut s)?
     PendingBlock { run: BlockRun { block, receipts, requests }, list }
 }
 
@@ -309,7 +284,7 @@ priv struct RbTotals {
 /// EELS `apply_body` and then the comparisons of `execute_block`, except for the state root. The receipts, the requests
 /// and the access list.
 priv fn rb_body(
-    block: Block, access_list: Option<Vec<u8>>, parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
+    block: Block, access_list: Option<Vec<u8>>, ahead: [AheadRead], parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
 ) -> (Vec<bevm.Receipt>, Vec<Vec<u8>>, bevm.BlockAccessList) needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     let h: view Header = block.header
     let fork = env.fork
@@ -323,9 +298,9 @@ priv fn rb_body(
     let receipts: Vec<bevm.Receipt> = []
     let encoded: Vec<Vec<u8>> = []
     let blooms = rt_blooms(RT_BLOOM_ROWS)
-    for raw in block.transactions {
+    for i in 0..block.transactions.len() {
         rb_next(fork, mut list, mut s)
-        let receipt = rb_transaction(raw, blobs, mut used, mut encoded, mut blooms, mut env, mut s) catch {
+        let receipt = rb_transaction(block.transactions[i], i, ahead, blobs, mut used, mut encoded, mut blooms, mut env, mut s) catch {
             bevm.TxInvalid { name } => fail BlockInvalid { name }
             bevm.TxUnsupported { reason } => fail BlockUnsupported { reason }
             bevm.NativeFault {} => fail BlockUnsupported { reason: "native library failed" }
@@ -406,11 +381,26 @@ priv fn rb_call(
     }
 }
 
+/// Transaction `i` of the block: what was read ahead, if that was of these bytes, this chain and this fork.
+priv fn rb_read(
+    raw: [u8], i: u64, ahead: [AheadRead], chain_id: u64, fork: bevm.Fork
+) -> (bevm.Tx, Option<str>) needs { TxReader } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    if i >= ahead.len() || ahead[i].raw != raw || ahead[i].chain_id != chain_id || ahead[i].fork != fork {
+        return TxReader.read(raw, chain_id, fork)?
+    }
+    match ahead[i].read {
+        .Tx { tx, fault } => (tx.clone(), fault.clone())
+        .Invalid { name } => fail bevm.TxInvalid { name: name.clone() }
+        .Unsupported { reason } => fail bevm.TxUnsupported { reason: reason.clone() }
+        .Fault => fail bevm.NativeFault {}
+    }
+}
+
 /// EELS `process_transaction`. Its encoded receipt goes into `encoded`, and its bloom into `blooms`.
 priv fn rb_transaction(
-    raw: [u8], blobs: BlobParams, mut used: RbTotals, mut encoded: Vec<Vec<u8>>, mut blooms: RtBlooms, mut env: bevm.Env, mut s: bevm.State
+    raw: [u8], i: u64, ahead: [AheadRead], blobs: BlobParams, mut used: RbTotals, mut encoded: Vec<Vec<u8>>, mut blooms: RtBlooms, mut env: bevm.Env, mut s: bevm.State
 ) -> bevm.Receipt needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
-    let (tx, fault) = TxReader.read(raw, env.chain_id.d, env.fork)?
+    let (tx, fault) = rb_read(raw, i, ahead, env.chain_id.d, env.fork)?
     let amsterdam = env.fork >= .Amsterdam
     let unsigned = tx.sender == bevm.Word.of(0)
     if fault is .Some(name) && unsigned && amsterdam { fail bevm.TxInvalid { name: name.clone() } }

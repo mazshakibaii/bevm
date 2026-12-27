@@ -33,31 +33,31 @@ priv layer Nothing: bevm.StateSource {
 priv layer Listed: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend } {
     fn run(
         raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
-        move ahead: Option<bevm_block.ReadAhead>, pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
     ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
         assert !s.complete
         if s.accounts.len() == 0 {
             s = pre.clone()
             s.complete = false
         }
-        provide { Nothing } { run_on_tree(raw, access_list, chain, fork, blobs, move ahead, mut tree, mut s)? }
+        provide { Nothing } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
     }
 }
 
 /// The reply with each signer recovered at its turn, which has to be the same with all of them recovered before the block.
 priv fn reply(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
-    let one = once(line, { _, _, _, _ => .None })
-    let ahead = once(line, { raw, chain, fork, blobs => .Some(read_all(bevm_block.ahead_work(raw, chain, fork, blobs))) })
+    let one = once(line, { _, _, _, _ => [] })
+    let ahead = once(line, { raw, chain, fork, blobs => read_all(bevm_block.ahead_work(raw, chain, fork, blobs)) })
     if ahead == one { one } else { "differs" }
 }
 
-priv fn read_all(work: bevm_block.AheadWork) -> bevm_block.ReadAhead needs { bevm_block.TxReader } {
+priv fn read_all(work: bevm_block.AheadWork) -> Vec<bevm_block.AheadRead> needs { bevm_block.TxReader } {
     let reads: Vec<bevm_block.AheadRead> = []
     for i in 0..work.len() { reads.push(work.read(i)) }
-    bevm_block.ReadAhead.of(move reads)
+    reads
 }
 
-priv fn once(line: str, readers: |[u8], bevm_block.ChainContext, bevm.Fork, bevm_block.BlobParams| -> Option<bevm_block.ReadAhead>) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
+priv fn once(line: str, readers: |[u8], bevm_block.ChainContext, bevm.Fork, bevm_block.BlobParams| -> Vec<bevm_block.AheadRead>) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
     try { provide { Listed } { answer(line, readers)? } } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
 }
 

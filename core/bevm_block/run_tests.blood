@@ -342,26 +342,31 @@ priv fn rbt_reads(c: RbtCase, chain_id: u64) -> Vec<AheadRead> {
     reads
 }
 
-/// The reads of the transactions at `order`, in that order.
-priv fn rbt_picked(c: RbtCase, order: [u64]) -> ReadAhead {
+/// The chain of a block with the reads of the transactions at `order`, in that order.
+priv fn rbt_picked(c: RbtCase, order: [u64]) -> ChainContext {
     let work = rbt_work(c, 1)
     let reads: Vec<AheadRead> = []
     provide { TxReader.Fake } { for i in order { reads.push(work.read(i)) } }
-    ReadAhead.of(move reads)
+    rbt_chain(c, 1, move reads)
 }
 
-priv fn rbt_ahead(c: RbtCase) -> ReadAhead { ReadAhead.of(rbt_reads(c, 1)) }
+priv fn rbt_chain(c: RbtCase, chain_id: u64, move ahead: Vec<AheadRead>) -> ChainContext {
+    ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone(), ahead: move ahead }
+}
+
+priv fn rbt_ahead(c: RbtCase) -> ChainContext { rbt_chain(c, 1, rbt_reads(c, 1)) }
 
 /// The verdict on a block on `s`, which starts with "unsupported: " if BEVM can't judge the block, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
 /// before the first transaction, which has to give the same.
 priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
     let verdict = provide { TxReader.Fake } { rbt_said(c, 1, s) }
-    if provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(c, 1, s) } == verdict { verdict } else { "differs" }
+    if provide { TxReader.Never } { rbt_verdict_on(c, rbt_ahead(c), s) } == verdict { verdict } else { "differs" }
 }
 
-priv fn rbt_said(c: RbtCase, chain_id: u64, s: bevm.State) -> str needs { TxReader } {
+priv fn rbt_said(c: RbtCase, chain_id: u64, s: bevm.State) -> str needs { TxReader } { rbt_verdict_on(c, rbt_chain(c, chain_id, []), s) }
+
+priv fn rbt_verdict_on(c: RbtCase, chain: ChainContext, s: bevm.State) -> str needs { TxReader } {
     let t = s.clone()
-    let chain = ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone() }
     let verdict = try {
         let _ = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut t)? }
         return "valid"
@@ -1002,7 +1007,7 @@ needs { bevm.StateSource } fails { BlockUnsupported, bevm.TxInvalid, bevm.TxUnsu
     s.start_record()
     for raw in transactions {
         let _ = provide { TxReader.Making, bevm.NativeBackend.Absent } {
-            rb_transaction(raw, c.blobs, mut used, mut encoded, mut blooms, mut env, mut s)?
+            rb_transaction(raw, 0, [], c.blobs, mut used, mut encoded, mut blooms, mut env, mut s)?
         }
     }
     let list = bevm.BlockAccessList.new()
@@ -1141,9 +1146,9 @@ test "a fault in a late transaction doesn't stop those before it" {
 }
 
 /// What the reader says about the fields in which the transactions of the next test differ.
-priv fn rbt_read(raw: [u8]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, str) needs { TxReader } {
+priv fn rbt_read(raw: [u8], i: u64, ahead: [AheadRead]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, str) needs { TxReader } {
     try {
-        let (tx, fault) = TxReader.read(raw, 1, .Osaka)?
+        let (tx, fault) = rb_read(raw, i, ahead, 1, .Osaka)?
         (tx.kind, tx.sender, tx.nonce, tx.authorizations.clone(), fault ?? "none")
     } catch {
         bevm.TxInvalid { name } => (0, bevm.Word.of(0), 0, [], name)
@@ -1154,10 +1159,10 @@ priv fn rbt_read(raw: [u8]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, s
 
 /// The verdicts on demand and with a tree on a block whose signers were all read ahead.
 priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) fails { BlockUnsupported } {
-    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    let chain = rbt_ahead(c)
     let tree = StateTree.of(rbt_state())?
     let (s, t) = (bevm.State.new(false), bevm.State.new(false))
-    let asked = provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)), bevm.NativeBackend.Absent, Asked } {
+    let asked = provide { TxReader.Never, bevm.NativeBackend.Absent, Asked } {
         try {
             let _ = (run_block_on_demand(rbt_raw(c), .None, chain, c.fork, c.blobs, mut s)?).accept(c.header.state_root, mut s)?
             "valid"
@@ -1166,7 +1171,7 @@ priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) fails { BlockUnsupported }
             BlockUnsupported { reason } => "unsupported: $reason"
         }
     }
-    let kept = provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)), bevm.NativeBackend.Absent, Asked } {
+    let kept = provide { TxReader.Never, bevm.NativeBackend.Absent, Asked } {
         try {
             let _ = run_block_on_tree(rbt_raw(c), .None, chain, c.fork, c.blobs, mut tree, mut t)?
             "valid"
@@ -1192,10 +1197,12 @@ test "state on demand and a state tree take the signers read ahead" {
 test "a transaction read ahead is the one that the reader gave" {
     // The second fails, the third has a fault and the last has authorities.
     let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 3, 0], [2, 2, 4, 0], [4, 3, 15, 0]])?
-    provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
-        for raw in c.transactions {
-            let got = rbt_read(raw)
-            let want = provide { TxReader.Fake } { rbt_read(raw) }
+    let ahead = rbt_reads(c, 1)
+    provide { TxReader.Never } {
+        for i in 0..c.transactions.len() {
+            let raw: [u8] = c.transactions[i]
+            let got = rbt_read(raw, i, ahead)
+            let want = provide { TxReader.Fake } { rbt_read(raw, i, []) }
             assert got.0 == want.0 && got.1 == want.1 && got.2 == want.2 && got.3.len() == want.3.len() && got.4 == want.4
             for i in 0..got.3.len() { assert got.3[i].authority == want.3[i].authority }
             assert got.3.len() == (if raw[2] == 15 { 2 } else { 0 })
@@ -1207,16 +1214,24 @@ test "what was read ahead for another block, chain or fork is not used" {
     let c = rbt_block(.Osaka)?
     let other = rbt_with(.Osaka, [[2, 0, 4, 0], [2, 1, 0, 0]])?
     let named = rbt_with(.Osaka, [[2, 0, 13, 0]])?
-    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(other)) } { rbt_said(c, 1, rbt_state()) } == "valid"
-    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(other, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
-    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(named)) } { rbt_said(named, 5, rbt_state()) } == "chain 5"
-    // Read for chain 5 and run on chain 1.
-    assert provide { TxReader.Fake, TxReader.Ahead(ReadAhead.of(rbt_reads(named, 5))) } { rbt_said(named, 1, rbt_state()) } == "chain 1"
-    provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
-        let said = try { let _ = TxReader.read(c.transactions[0], 1, .Prague)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
-        assert said == "read twice"
-        // The same block twice.
-        assert rbt_said(c, 1, rbt_state()) == "valid" && rbt_said(c, 1, rbt_state()) == "read twice"
+    provide { TxReader.Fake } {
+        assert rbt_verdict_on(c, rbt_ahead(other), rbt_state()) == "valid"
+        assert rbt_verdict_on(other, rbt_ahead(c), rbt_state()) == "INVALID_SIGNATURE_VRS"
+        assert rbt_verdict_on(named, rbt_chain(named, 5, rbt_reads(named, 1)), rbt_state()) == "chain 5"
+        // Read for chain 5 and run on chain 1.
+        assert rbt_verdict_on(named, rbt_chain(named, 1, rbt_reads(named, 5)), rbt_state()) == "chain 1"
+        // A chain kept for the next block still has the reads of the last one. `ahead_work` ignores them.
+        let kept = rbt_ahead(other)
+        assert ahead_work(rbt_raw(c), kept, c.fork, c.blobs).len() == 2
+        assert rbt_verdict_on(c, kept, rbt_state()) == "valid"
+    }
+    // The fork is that of the run, and the bytes are those of the transaction.
+    let reads = rbt_reads(c, 1)
+    provide { TxReader.Never } {
+        for (fork, raw, want) in [(bevm.Fork.Osaka, c.transactions[0].clone(), "used"), (.Prague, c.transactions[0].clone(), "read twice"), (.Osaka, c.transactions[1].clone(), "read twice")] {
+            let said = try { let _ = rb_read(raw, 0, reads, 1, fork)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
+            assert said == want
+        }
     }
 }
 
@@ -1224,11 +1239,11 @@ test "reads in another order, one too few or one too many don't change the verdi
     // The signature of the second is wrong and the third has another nonce than its turn asks for.
     let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 4, 0], [2, 9, 0, 0]])?
     for order in [[2u64, 1, 0].to_vec(), [1, 2], [0, 1], [0, 0, 1, 2], [0, 1, 2, 2]] {
-        assert provide { TxReader.Fake, TxReader.Ahead(rbt_picked(c, order)) } { rbt_said(c, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
+        assert provide { TxReader.Fake } { rbt_verdict_on(c, rbt_picked(c, order), rbt_state()) } == "INVALID_SIGNATURE_VRS"
     }
     let good = rbt_block(.Osaka)?
     for order in [[1u64, 0].to_vec(), [1], [0], [0, 0, 1], [0, 1, 1]] {
-        assert provide { TxReader.Fake, TxReader.Ahead(rbt_picked(good, order)) } { rbt_said(good, 1, rbt_state()) } == "valid"
+        assert provide { TxReader.Fake } { rbt_verdict_on(good, rbt_picked(good, order), rbt_state()) } == "valid"
     }
 }
 
@@ -1252,8 +1267,9 @@ test "no more is read ahead than the gas of the block allows" {
     c.header.gas_used = 35999
     assert rbt_work(c, 1).len() == 2
     // The third is still read, at its turn.
-    provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } {
-        for raw in c.transactions { assert rbt_read(raw).4 == (if raw[1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
+    let ahead = rbt_reads(c, 1)
+    provide { TxReader.Fake } {
+        for i in 0..c.transactions.len() { assert rbt_read(c.transactions[i], i, ahead).4 == (if c.transactions[i][1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
     }
 }
 
