@@ -39,7 +39,9 @@ The counts with REVM are under `outcomes`, those with Geth under `geth`, and tho
 
 Both engines must give the same status, gas, output, logs, whole allocation and state root. The Blood trie hashes BEVM's state and the Python one REVM's. Geth's allocation is read back from its own trie, and its root isn't compared again.
 
-A saved case holds the input line, both replies and the case's recipe. The first of each kind is also cut down, as `*-small.json`: fewer accounts, slots, list entries and bytes, as long as it still differs in the same way.
+A saved case holds the input line, both replies and the case's recipe. The first of each kind is also cut down, as `*-small.json`: fewer accounts, slots, list entries and bytes, as long as it still differs in the same way. A case that an engine never ends is not, because each smaller one could take as long.
+
+With `EELS` a saved case also has the specification's reply, the engines that it agrees with, and `ours`. That is true if the specification agrees with the other engine against BEVM, and no engine that was asked contradicts it. Then it is one kind of difference, whichever engines show it.
 
 ### Known causes
 
@@ -54,7 +56,7 @@ A difference that is explained gets the name of its cause before it, such as `ac
 | `no name in the specification` | The same | The specification can't decode the transaction |
 | `integer too wide` | BEVM's decoder names an integer over its type first | That integer is over its type |
 
-The last three need `EELS`. Without it such a difference starts with `refusal:`.
+The second and the third excuse BEVM because it follows the specification, so they never explain a difference from the specification itself. The last three need `EELS`. Without it such a difference starts with `refusal:`.
 
 To add a cause, write its check into `cause` in [fuzz.py](fuzz.py), its name into `KNOWN`, and a test with a second difference in the same transaction.
 
@@ -62,18 +64,36 @@ To add a cause, write its check into `cause` in [fuzz.py](fuzz.py), its name int
 
 [generated.yml](../../.github/workflows/generated.yml) runs `night` on `main` at 02:23 UTC, and when somebody starts it. It compares for 35 minutes on a hosted runner of GitHub, which is free for a public repository. Osaka and Amsterdam get a quarter of the time each, and the 13 older forks share the rest. BEVM meets REVM and Geth on every transaction, and the specification on every 50th and on every difference.
 
+**The night only shows bugs of BEVM.** A difference can also be a consensus bug in REVM or Geth that their maintainers don't know, and a ready example would tell everybody first. So a case appears only if it is `ours`, as [above](#comparison). If the specification sides with BEVM, with nobody or gives no answer, the files, the summary, the log and the issue say only that a night needs a private look. No count has that transaction. The log also leaves out what the engines print.
+
+This only avoids handing out an example. **The seed is public**, like the rest of the range, so anyone can run the same cases and find it.
+
 | Result | What you see |
 |---|---|
 | No new difference | Green |
-| A new difference | The job `new difference` is red. It opens an issue with the reduced case, or names the one that this cause has, open or closed. The job `compare` stays green |
-| The run failed | The job `compare` is red, its summary starts with "The run failed", and no issue is opened |
+| A new bug of BEVM | The job `new difference` is red. It opens an issue with the reduced case, or names the open one. The job `compare` stays green |
+| Any other new difference | The same job is red. One issue asks for a [private look](#a-private-look), without details |
+| The run failed | The job `compare` is red, its summary starts with "The run failed", and no issue is opened. The files have the cases of BEVM's bugs that it found before, and the summary says if something needs a private look |
 
 - **Range.** The seed is `night-RUN-ATTEMPT`, with the id that GitHub gives to one run only, so no range comes twice. The summary of the run and `night.json` have the commit, the seed and the number of cases on each fork. The files stay for 90 days.
 - **Not compared.** The summary counts every `unsupported` transaction by its reason. If an engine breaks or gives no verdict on half of a fork's transactions, the run has failed.
-- **Same cause** means the same engine and the same differing fields. Two causes with the same fields share an issue, so look at every saved case. One night opens five issues at most.
+- **Same cause** means the same differing fields, whichever engines show them. Two causes with the same fields share an issue, so look at every saved case. A closed issue doesn't count: the next one links to it. One night opens five issues at most, and the one for a private look.
+- **An engine that never ends** can't use up the night. Every program's time is capped by what is left, and the cases that were on their way when it ran out are counted as not compared.
 - GitHub stops scheduled workflows of a public repository after 60 days without a commit. Start it by hand or enable it again on the Actions page.
 
-By hand, with a seed that nobody used:
+### A private look
+
+The issue has the commands. On the commit of that night, with the files of its run in `NIGHT`, this makes the same cases on every fork, without a time limit, and saves every difference:
+
+```sh
+GETH=1 EELS=DIR bash adapters/fuzz/run.sh BUILD_DIR night NEW_DIR --again NIGHT
+```
+
+`NEW_DIR` is private. If the bug is in REVM, Geth or the specification, report it to that project privately, by its security policy, and write nothing about it in this repository until that project has published it. If it is BEVM's after all, open an issue with the case.
+
+### By hand
+
+With a seed that nobody used. This too shows only bugs of BEVM, and `--again` shows the rest:
 
 ```sh
 GETH=1 EELS=DIR bash adapters/fuzz/run.sh BUILD_DIR night NEW_DIR --seed NEW --seconds 600
@@ -99,6 +119,6 @@ With seed `night-1-1` it found all 24 on 27 December 2026. The rarest took 4,179
 
 - BEVM's answers come from `revm-precompile` here, so agreement with REVM on a precompile's result proves little. Geth is the second opinion.
 - Sender and authority recovery on BEVM's side is Python's, as in [blood.md](../state/blood.md).
-- The bridge runs a transaction again for each new precompile answer. One with hundreds can pass its 200 seconds and then counts as `bevm broken`. One with more than 1,024 is `unsupported`.
+- The bridge runs a transaction again for each new precompile answer. One with hundreds can pass its 200 seconds, or 490 in a night, and then counts as `bevm broken`. A night also stops waiting for a case after 480 seconds, or earlier if less time is left. One with more than 1,024 is `unsupported`.
 - No input has a block hash. BLOCKHASH of an ancestor is `unsupported` in both engines.
 - REVM checks a transaction with two faults in another order than the specification. Only `EELS` can say which name is right.

@@ -45,13 +45,16 @@ class Folder(unittest.TestCase):
         self.folder = self.temp / "night"
         self.folder.mkdir()
 
-    def night(self, *differences, case="0x00"):
+    def night(self, *differences, case="0x00", private=False, ours=True):
         fork = {"fork": "Osaka", "generated": 1500, "outcomes": outcomes(agrees=1400, known=7, unsupported=93), "geth": outcomes(agrees=1500)}
         new = []
-        for n, (engine, difference) in enumerate(differences):
-            new.append({"engine": engine, "difference": difference, "transactions": 4, "forks": ["Berlin", "Osaka"], "first": "s:1", "file": f"{n}.json"})
+        for n, difference in enumerate(differences):
+            new.append({"engines": ["revm", "geth"], "difference": difference, "ours": ours, "transactions": 4, "forks": ["Berlin", "Osaka"], "first": "s:1",
+                        "file": f"{n}.json"})
             (self.folder / f"{n}.json").write_text(json.dumps({"case": {}, "input": {"id": "s:1", "code": case}, "bevm": {"reason": difference},
-                                                               "eelsAgreesWith": ["bevm"]}))
+                                                               "eelsAgreesWith": ["revm", "geth"], "ours": ours}))
+        if private:
+            (self.folder / "look-privately.json").write_text(json.dumps({"commit": "c0ffee", "seed": "s"}))
         (self.folder / "Osaka.json").write_text(json.dumps(fork))
         (self.folder / "night.json").write_text(json.dumps({"commit": "c0ffee", "seed": "s", "forks": {"Osaka": fork}, "new": new}))
 
@@ -68,7 +71,10 @@ class Folder(unittest.TestCase):
 
 class Summary(Folder):
     def test_a_clean_night_shows_its_range_and_what_it_could_not_compare(self):
-        self.night()
+        self.night(private=True)
+        self.assertNotIn("No new difference", self.report("summary"))
+        self.assertIn("needs a private look", self.report("summary"))
+        (self.folder / "look-privately.json").unlink()
         text = self.report("summary")
         self.assertIn("## No new difference", text)
         self.assertIn("Commit `c0ffee`, seed `s`", text)
@@ -76,20 +82,22 @@ class Summary(Folder):
         self.assertIn("| REVM | `why` | 93 |", text)
 
     def test_a_failed_night_is_neither_clean_nor_different(self):
-        self.night(("geth", "gasUsed"))
+        self.night("gasUsed")
         (self.folder / "night.json").unlink()
         text = self.report("summary")
         self.assertIn("## The run failed", text)
         self.assertNotIn("ifference |", text)
         # What it did before it failed still counts as run.
         self.assertIn("| Osaka | 0 to 1,499 |", text)
+        (self.folder / "look-privately.json").write_text("{}")
+        self.assertIn("needs a private look", self.report("summary"))
 
     def test_a_night_that_never_started_has_failed(self):
         self.folder.rmdir()
         self.assertIn("## The run failed", self.report("summary"))
 
     def test_text_from_an_engine_stays_text(self):
-        self.night(("geth", EVIL))
+        self.night(EVIL)
         text = self.report("summary")
         self.assertIn("## New differences: 1", text)
         row = next(line for line in text.splitlines() if "touch" in line)
@@ -107,41 +115,66 @@ class Issues(Folder):
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     def test_a_new_difference_opens_an_issue_with_its_case(self):
-        self.night(("geth", "gasUsed"))
-        self.assertIn("Opened issue 900 for geth: gasUsed", self.issues())
+        self.night("gasUsed")
+        self.assertIn("Opened issue 900 for gasUsed", self.issues())
         (issue,) = self.sent()
         self.assertEqual((issue["path"], issue["labels"]), ("repos/a/b/issues", ["needs-triage"]))
-        self.assertEqual(issue["title"], "Explain a difference from geth on generated transactions: gasUsed")
+        self.assertEqual(issue["title"], "BEVM differs from the specification on generated transactions: gasUsed")
         self.assertIn("https://example.invalid/a/b/actions/runs/77", issue["body"])
         # The block replays as it is.
         case = json.loads(re.search(r"```json\n(.*)\n```", issue["body"])[1])
         self.assertEqual(case["input"], {"id": "s:1", "code": "0x00"})
 
-    def test_a_cause_with_an_issue_gets_no_second_one(self):
-        self.night(("geth", "gasUsed"))
+    def test_a_cause_with_an_open_issue_gets_no_second_one(self):
+        self.night("gasUsed")
         self.issues()
         body = self.sent()[0]["body"]
-        for state in ("open", "closed"):
-            with self.subTest(state):
-                self.assertIn(f"Issue 5 ({state}) already has geth: gasUsed", self.issues({"number": 5, "state": state, "body": body}))
+        self.assertIn("`revm`, `geth`", body)
+        self.assertIn("Issue 5 already has gasUsed", self.issues({"number": 5, "state": "open", "body": body}))
         self.assertEqual(len(self.sent()), 1)
-        # The same words from another engine are another cause, and so are other words. An issue may have no text.
-        self.night(("geth", "gasUsed"), ("revm", "gasUsed"), ("geth", "logs"))
+        # Other words are another cause. An issue may have no text.
+        self.night("gasUsed", "logs")
         self.issues({"number": 5, "state": "open", "body": body}, {"number": 6, "state": "open", "body": None})
-        self.assertEqual([x["title"].split(" from ")[1] for x in self.sent()[1:]],
-                         ["revm on generated transactions: gasUsed", "geth on generated transactions: logs"])
+        self.assertEqual([x["title"].split(": ")[1] for x in self.sent()[1:]], ["logs"])
+
+    def test_a_cause_that_comes_back_gets_a_new_issue_that_names_the_closed_one(self):
+        self.night("gasUsed", private=True)
+        self.issues()
+        closed = [{"number": n, "state": "closed", "body": x["body"]} for n, x in enumerate(self.sent(), 7)]
+        self.issues(*closed)
+        self.assertEqual([re.findall(r"#\d+", x["body"]) for x in self.sent()], [[], [], ["#7"], ["#8"]])
+        # The new one is open, so it holds back a third.
+        self.issues({"number": 9, "state": "open", "body": self.sent()[2]["body"]}, {"number": 10, "state": "open", "body": self.sent()[3]["body"]}, *closed)
+        self.assertEqual(len(self.sent()), 4)
+
+    def test_a_hidden_difference_opens_one_issue_that_says_how_to_repeat_the_night(self):
+        self.night(private=True)
+        self.issues()
+        (issue,) = self.sent()
+        self.assertIn("https://example.invalid/a/b/actions/runs/77", issue["body"])
+        for words in ("git checkout c0ffee", "gh run download 77 --name s ", " --again "):
+            self.assertIn(words, issue["body"])
+        # What it may have found is in none of this, not even which engine or fork it was.
+        self.assertNotRegex(issue["title"] + issue["body"].split("```")[0] + self.report("summary").split("\n| Fork")[0], "(?i)geth|revm|osaka|gasUsed")
+        self.assertIn("Issue 5 already asks for a private look", self.issues({"number": 5, "state": "open", "body": issue["body"]}))
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_a_folder_with_every_difference_opens_no_issue(self):
+        self.night("gasUsed", ours=False)
+        self.issues(code=1)
+        self.assertEqual(self.sent(), [])
 
     def test_only_issues_of_the_workflow_count(self):
         # The filter runs inside gh, so look at it here.
         self.assertIn('select(.user.login == "github-actions[bot]")', REPORT.read_text())
 
     def test_one_night_opens_five_issues_at_most(self):
-        self.night(*(("geth", f"kind {chr(65 + n)}") for n in range(7)))
+        self.night(*(f"kind {chr(65 + n)}" for n in range(7)))
         self.assertEqual(self.issues().count("No issue for"), 2)
         self.assertEqual(len(self.sent()), 5)
 
     def test_text_from_an_engine_stays_text(self):
-        self.night(("geth", EVIL), case="```\n@someone")
+        self.night(EVIL, case="```\n@someone")
         self.issues()
         (issue,) = self.sent()
         self.assertNotRegex(issue["title"], "[@#`]")
@@ -151,14 +184,14 @@ class Issues(Folder):
         self.assertFalse((self.temp / "pwned").exists())
 
     def test_a_long_case_stays_in_the_artifact(self):
-        self.night(("geth", "gasUsed"), case="0x" + "00" * 40_000)
+        self.night("gasUsed", case="0x" + "00" * 40_000)
         self.issues()
         (issue,) = self.sent()
         self.assertLess(len(issue["body"]), 3000)
         self.assertIn("It is `0.json` in the run's artifact", issue["body"])
 
     def test_a_refusal_by_github_fails_the_step(self):
-        self.night(("geth", "gasUsed"))
+        self.night("gasUsed")
         (self.temp / "broken").touch()
         self.issues(code=1)
 
@@ -195,6 +228,9 @@ class Workflow(unittest.TestCase):
 
     def test_the_seed_names_the_run_and_its_attempt(self):
         self.assertIn('--seed "night-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ', self.compare)
+        # The artifact has the same name, which the issue relies on. And only `--again` shows what must stay private.
+        self.assertIn("          name: night-${{ github.run_id }}-${{ github.run_attempt }}\n", self.compare)
+        self.assertNotIn("--again", WORKFLOW)
 
     def test_it_reads_the_test_data_that_boat_keeps(self):
         boat = (ROOT / ".github/workflows/boat.yml").read_text()
