@@ -127,6 +127,9 @@ pub fn run_block_on_demand(
 
 /// `run_block` with the root from `tree`, which has to be that of the state after the parent. Its cost follows what the block changed, and
 /// `s` can be complete or on demand. A valid block changes the tree with the state. After any failure both are as before.
+///
+/// `s`, with its `StateSource`, must be the state that `tree` describes. BEVM doesn't detect a difference in what the block leaves
+/// unchanged, so it can then accept a block that `run_block` refuses with `INVALID_STATE_ROOT`.
 pub fn run_block_on_tree(
     raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut tree: StateTree, mut s: bevm.State
 ) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {

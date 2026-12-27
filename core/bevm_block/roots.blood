@@ -80,7 +80,8 @@ pub fn StateTree.of(s: bevm.State) -> StateTree fails { BlockUnsupported } {
 }
 
 /// The tree with this root, of which only some nodes are known, such as those that come with a block as its witness. `nodes` has their
-/// RLP in any order. A block that needs another is `BlockUnsupported`.
+/// RLP in any order. A block that needs another is `BlockUnsupported`. After an accepted block that can also be one that an account
+/// you didn't supply shares with one of yours.
 pub fn StateTree.from_nodes(root: bevm.Word, move nodes: Vec<Vec<u8>>) -> StateTree {
     StateTree { at: rt_bytes(root), nodes: eth_trie.Nodes.of(move nodes) }
 }
