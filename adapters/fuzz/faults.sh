@@ -18,13 +18,14 @@ fault() { # name, file, sed expression
   cp -r core/bevm core/bevm_tx "$dir/core/"
   sed -i "$3" "$dir/core/bevm/$2"
   ! cmp -s "core/bevm/$2" "$dir/core/bevm/$2" || { echo "$1 changed nothing"; bad=1; return; }
-  # Its own store: with the checkout's, the compiler builds the checkout. Blood refuses a store inside $dir.
-  (cd "$dir" && export BLOOD_DB=$dir.store BLOOD_OBJ_CACHE=$dir.objs && blood build bevm_tx.cli.main --release -o "$dir/bevm-tx") \
+  # Its own store: with the checkout's, the compiler builds the checkout. Neither may lie inside the copy.
+  (cd "$dir" && export BLOOD_DB=$out/cache/store BLOOD_OBJ_CACHE=$out/cache/objs && blood build bevm_tx.cli.main --release -o "$dir/bevm-tx") \
     > "$dir/build.log" 2>&1 || { cat "$dir/build.log"; bad=1; return; }
+  rm -rf "$out/cache"
   ! cmp -s "$dir/bevm-tx" "$out/bevm-tx" || { echo "$1 built the unchanged engine"; bad=1; return; }
   # The gas follow-ups of a batch come after its cases, so `found` can be up to one batch late.
   BEVM_TX=$dir/bevm-tx bash adapters/fuzz/run.sh "$build" run "$dir/found" --fork "$fork" --cases "$cases" --seed "$seed" --batch 50 --keep 1 --stop \
-    --shrink 60 --known 'refusal: |account with only storage: |bevm invalid GAS_LIMIT_EXCEEDS_MAXIMUM, revm accepted$' > "$dir/run.log" 2>&1 || code=$?
+    --shrink 60 --known 'refusal: |account with only storage: |gas limit over 32 bits: ' > "$dir/run.log" 2>&1 || code=$?
   [[ $code == 1 ]] || { echo "$1: exit $code after $cases cases"; bad=1; return; }
   python3 -B - "$1" "$dir/found" <<'PY'
 import json, pathlib, sys
