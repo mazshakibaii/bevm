@@ -1,0 +1,50 @@
+{
+ "eth": {
+  "input": "eeefc315f1444636c683ecdc5e23a11f83f85d876f7f7b72da5d11dd626aa109",
+  "gasUsed": 21000,
+  "replies": "7131153da20f0fce8dd63e9ec8ae5dffd536392ba98e8c638c8011337bc7435f",
+  "stateRoot": "0x3999636a06b6ab3fd4cf3ee2c4042365204f8acd9857a02b5530dc1cc747f30d",
+  "receiptsRoot": "0x056b23fbba480696b65fe5a59b8f2148a1299103c4f57df839233af2cf4ca2d2",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ },
+ "transfer": {
+  "input": "03a08faafc4bd1e52db550c4c8c21109b72d8f1ed4b0c93f70e04e86f229df49",
+  "gasUsed": 34295,
+  "replies": "3710749cedcdcaab2ba3fb442d30dc566211be4485c1b13ad2b39b07671694c2",
+  "stateRoot": "0xa01b02399841a83fb241baecb5766cc5a046e78b9456ba01b230b52819a655d0",
+  "receiptsRoot": "0x9d7a4c3af4d76fafa9397508c874b5ae4371cc4ef845f0eb9d5d1c3f52cc2d57",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ },
+ "swap": {
+  "input": "d11445a20eadaa53e089acf8398dcb9eed20367eeb3a5c5be6d50feb22e5c685",
+  "gasUsed": 78575,
+  "replies": "2c833bfd73541468e2cdec7447c01220147cdddcdde9a66764da0aeea03939a3",
+  "stateRoot": "0xf23b5b5a83a2aa6f441ed6d38449980aaf32452e47d32321839762d26f771a2d",
+  "receiptsRoot": "0x5a464e9f49385e527bced2d0dcb5c394abb205d2fb207b1e23975ee9fa7ec566",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ },
+ "block": {
+  "input": "4c575b0f0902f900e075a58ff018ddc24fc724c4b878d5ad75eac2e67b892426",
+  "gasUsed": 10765456,
+  "replies": "6e05a2ad795a4e28dceb09733a473417a1833ba83243db4d32789d1c758cae95",
+  "stateRoot": "0x89ab9b6a5989bf20574eac2a868a91441ac1097a6939909cab6b5130f3243a3e",
+  "receiptsRoot": "0x0944a5edde9b4ebaad5a87a404e095fbca83397f554a55a84d61aab16841be01",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ },
+ "crowd": {
+  "input": "3cf796b18bd4d31b360ec670157cb3f9f6cf1211d21ca54cfd975b735e4a5bdb",
+  "gasUsed": 10765444,
+  "replies": "75b87a4b8014c5e6fe39b0f51bcd54273c67fd2d0eea28e43990263d9a6e42bf",
+  "stateRoot": "0x7db217ca08daba646e02cf0a2eb84da8f10becad48fa2301bd25f86fd229638d",
+  "receiptsRoot": "0x4b1727df4021b2354e6e024f5afec882248aad23302e09b7043f768d1592042f",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ },
+ "spread": {
+  "input": "7df3a92ed2f5cb55a0f7ce6ab320a8e83f962c63d89429725ceed55cf0ef383b",
+  "gasUsed": 10765444,
+  "replies": "653eba442f799ba5ebebb5bd1cee4a0b2c97d06c5d9964733de41ecfa7c30e85",
+  "stateRoot": "0x9f1603e1307da31221833b7db46ba0b1b974e6999e719dd11e997535be390115",
+  "receiptsRoot": "0x663d74c4aeda74336f219da436de8697f7f2020016d1f60c45e503c4a608b3db",
+  "witness": "geth v1.17.12 h1:qLnMdxy6Dp8IghNo8l+oF4wuA5nIIXB6w7BWuuKKx0w="
+ }
+}

@@ -79,11 +79,14 @@ priv fn run(text: str, index: u64, options: Options, mut chosen: Vec<Choice>) ->
     let status = ""
     let reason = ""
     try {
-        let c = bevm.tx_parse(line)?
+        // The engine gets no excess, because it would work out the fork's own price at once, and that may overflow.
+        let field = "\"currentExcessBlobGas\":\""
+        let given = if fork >= .Cancun { std.json.Cursor.new(line).field("env")?.field("currentExcessBlobGas")?.as_str()? } else { "0x00" }
+        let c = bevm.tx_parse(line.replace("$field$given", "${field}0x00"))?
         c.tx.skip = options.skip
         std.mem.swap(mut state, mut c.state)
         if fork >= .Cancun {
-            let excess = excess_of(line)?
+            let excess = excess_of(given)?
             let fraction = options.blob_fraction ?? fraction_of(fork)
             // Without any excess the price is 1 at every fraction.
             if options.blob_fraction.is_none() && excess != 0 { chosen.push(Choice { fork: name.clone(), field: "blobFraction", value: "$fraction" }) }
@@ -124,11 +127,13 @@ priv fn fraction_of(fork: bevm.Fork) -> u64 {
     }
 }
 
-/// The excess blob gas of a line that the engine has read, so it fits.
-priv fn excess_of(line: str) -> u64 fails { std.json.Bad } {
-    let text = std.json.Cursor.new(line).field("env")?.field("currentExcessBlobGas")?.as_str()?
+/// From the hex that `engine_line` has checked.
+priv fn excess_of(text: str) -> u64 fails { bevm.TxUnsupported } {
     let n: u64 = 0
-    for i in 2..text.len() { n = n << 4 | (std.enc.hex_nibble(text.byte(i)) ?? 0).to_u64() }
+    for i in 2..text.len() {
+        if n >> 60 != 0 { fail bevm.TxUnsupported { reason: "currentExcessBlobGas is over 64 bits" } }
+        n = n << 4 | (std.enc.hex_nibble(text.byte(i)) ?? 0).to_u64()
+    }
     n
 }
 

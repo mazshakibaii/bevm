@@ -208,7 +208,7 @@ test "undo takes back every record, also one that is open" {
     let s = wi_listed()
     s.start_undo()
     provide { StateSource.Absent } { un_run(mut s)? }
-    assert s.is_wiped(wi_contract()) && !un_same(s, wi_listed())
+    assert s.is_wiped(wi_contract()) && s.is_newly_wiped(wi_contract()) && !un_same(s, wi_listed())
     s.undo()
     assert un_same(s, wi_listed())
     // The state still works, and there is nothing left to undo.
@@ -230,6 +230,7 @@ test "undo keeps an account that was wiped before it started" {
         let _ = wi_step(5, Word.of(TXT_TARGET), 0, wi_init(), true, mut env, mut s)?
         // Destroyed again, which is no news for the undo.
         let _ = wi_step(6, wi_contract(), 0, [], true, mut env, mut s)?
+        assert !s.is_newly_wiped(wi_contract())
         s.undo()
     }
     assert s.is_wiped(wi_contract()) && s.account(wi_contract())?.is_none()

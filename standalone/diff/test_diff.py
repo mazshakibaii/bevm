@@ -61,6 +61,41 @@ def sample(folder):
     return len(cases), picked
 
 
+def state_after(reply, pre):
+    """(balance, nonce, code, slots that are not zero) of each account. A fork that refuses the transaction leaves `pre`."""
+    number = lambda text: int(text, 16) if text != "0x" else 0
+    return {address.lower(): (number(a["balance"]), number(a["nonce"]), a["code"].lower(), {number(k): number(v) for k, v in a["storage"].items() if number(v)})
+            for address, a in reply.get("post", pre).items()}
+
+
+def log_text(logs, i):
+    return f"from {logs[i]['address']} topics [{', '.join(logs[i]['topics'])}] data {logs[i]['data']}" if i < len(logs) else "none"
+
+
+def expected(pre, old, new):
+    """Every difference but the state gas, from two replies of bevm-signed: (field, address, slot, from, to)."""
+    rows, sides = [], (old, new)
+    add = lambda field, values, address="", slot="": rows.append((field, address, slot, *values)) if values[0] != values[1] else None
+    ran = [r["status"] == "accepted" for r in sides]
+    add("result", [("success" if r["success"] else "failure") if ok else f"{r['status']}: {r['reason']}" for r, ok in zip(sides, ran)])
+    if all(ran):
+        add("gasUsed", [str(r["gasUsed"]) for r in sides])
+        add("output", [r["output"] for r in sides])
+        add("logs", [str(len(r["logs"])) for r in sides])
+        for i in range(max(len(r["logs"]) for r in sides)):
+            add(f"log {i}", [log_text(r["logs"], i) for r in sides])
+    states = [state_after(r, pre) for r in sides]
+    for address in states[0].keys() | states[1].keys():
+        a, b = (state.get(address, (0, 0, "0x", {})) for state in states)
+        add("account", ["exists" if address in state else "none" for state in states], address)
+        for i, field in enumerate(("balance", "nonce")):
+            add(field, (str(a[i]), str(b[i])), address)
+        add("code", (a[2], b[2]), address)
+        for slot in a[3].keys() | b[3].keys():
+            add("storage", [f"0x{side[3].get(slot, 0):064x}" for side in (a, b)], address, f"0x{slot:064x}")
+    return sorted(rows)
+
+
 class Corpora(unittest.TestCase):
     def check(self, folder, own, main):
         """Every second case runs on the other of the two newest forks, and the rest take turns with the older ones."""
@@ -78,24 +113,30 @@ class Corpora(unittest.TestCase):
                 return diff(path, own, others[n], "--json")
             done = list(pool.map(run, range(len(picked))))
         verdicts = {"same": 0, "different": 0, "unsupported": 0}
+        fields = set()
         for n, run in enumerate(done):
             old, new = want[2 * n], want[2 * n + 1]
             with self.subTest(position=picked[n][0], forks=(own, others[n])):
                 self.assertIn(run.returncode, (0, 1, 3), run.stderr)
                 got = json.loads(run.stdout)
                 self.assertEqual((got["from"], got["to"]), (old, new))
-                bare = [{k: v for k, v in side.items() if k != "id"} for side in (old, new)]
                 if "unsupported" in (old["status"], new["status"]):
                     self.assertEqual((run.returncode, got["result"]), (3, "unsupported"))
                     self.assertNotIn("differences", got)
                 else:
-                    # bevm-signed doesn't show the state gas, so that alone may differ.
-                    shown = [d for d in got["differences"] if d["field"] != "stateGas"]
-                    self.assertEqual(bool(shown), bare[0] != bare[1])
-                    self.assertEqual((run.returncode, got["result"]), (1, "different") if got["differences"] else (0, "same"))
+                    rows = [tuple(d[k] for k in ("field", "address", "slot", "from", "to")) for d in got["differences"]]
+                    self.assertEqual(sorted(r for r in rows if r[0] != "stateGas"), expected(picked[n][1]["pre"], old, new))
+                    # bevm-signed doesn't show the state gas. Only Amsterdam has any.
+                    for *_, before, after in (r for r in rows if r[0] == "stateGas"):
+                        amsterdam, other = (before, after) if own == "amsterdam" else (after, before)
+                        self.assertIn("amsterdam", (own, others[n]))
+                        self.assertEqual((int(amsterdam) > 0, other), (True, "0"))
+                    fields.update(r[0] for r in rows)
+                    self.assertEqual((run.returncode, got["result"]), (1, "different") if rows else (0, "same"))
                 verdicts[got["result"]] += 1
         self.assertEqual(len(done), CASES)
         self.assertGreater(min(verdicts["same"], verdicts["different"]), 0)
+        self.assertLessEqual({"result", "gasUsed", "stateGas", "output", "logs", "log 0", "account", "balance", "nonce", "code", "storage"}, fields)
         print(f"\ncorpus {own}: {len(done)} of {total} cases, from {picked[0][0]} to {picked[-1][0]}: {verdicts}", file=sys.stderr)
 
     def test_osaka(self):
