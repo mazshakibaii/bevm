@@ -78,20 +78,6 @@ priv layer TxReader.Fake: TxReader {
     }
 }
 
-/// Several threads for `Tasks.Deterministic`, which has one.
-priv layer std.tasks.Tasks.Four: std.tasks.Tasks needs { std.tasks.Tasks } {
-    fn width() -> u64 { 4 }
-    ..
-}
-
-/// The earlier a transaction is, the later its answer comes. Without fibers nothing waits.
-priv layer TxReader.Backwards: TxReader needs { TxReader } {
-    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
-        std.tasks.fiber_sleep(1000 * (10 - std.num.min(raw[1].to_u64(), 10)))
-        TxReader.read(raw, chain_id, fork)?
-    }
-}
-
 /// For a block whose transactions must all have been read before.
 priv layer TxReader.Never: TxReader {
     fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
@@ -342,16 +328,33 @@ priv fn rbt_same(a: bevm.State, b: bevm.State) -> bool {
         && a.warm_slots.len() == 0 && a.touched.len() == 0 && a.created.len() == 0 && a.destroyed.len() == 0
 }
 
-priv fn rbt_ahead(c: RbtCase) -> ReadAhead needs { std.tasks.Tasks } {
-    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
-    provide { TxReader.Fake, TxReader.Backwards } { read_ahead(rbt_raw(c), chain, c.fork, c.blobs) }
+priv fn rbt_work(c: RbtCase, chain_id: u64) -> AheadWork {
+    let chain = ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    ahead_work(rbt_raw(c), chain, c.fork, c.blobs)
 }
+
+/// What a caller's threads give, here read from the last transaction to the first.
+priv fn rbt_reads(c: RbtCase, chain_id: u64) -> Vec<AheadRead> {
+    let work = rbt_work(c, chain_id)
+    let reads: Vec<AheadRead> = []
+    provide { TxReader.Fake } { for i in 0..work.len() { reads.push(work.read(work.len() - 1 - i)) } }
+    reads.reverse()
+    reads
+}
+
+/// The reads of the transactions at `order`, in that order.
+priv fn rbt_picked(c: RbtCase, order: [u64]) -> ReadAhead {
+    let work = rbt_work(c, 1)
+    let reads: Vec<AheadRead> = []
+    provide { TxReader.Fake } { for i in order { reads.push(work.read(i)) } }
+    ReadAhead.of(move reads)
+}
+
+priv fn rbt_ahead(c: RbtCase) -> ReadAhead { ReadAhead.of(rbt_reads(c, 1)) }
 
 /// The verdict on a block on `s`, which starts with "unsupported: " if BEVM can't judge the block, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
 /// before the first transaction, which has to give the same.
-priv fn rbt_on(c: RbtCase, s: bevm.State) -> str { provide { std.tasks.Tasks.Deterministic } { rbt_both(c, s) } }
-
-priv fn rbt_both(c: RbtCase, s: bevm.State) -> str needs { std.tasks.Tasks } {
+priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
     let verdict = provide { TxReader.Fake } { rbt_said(c, 1, s) }
     if provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(c, 1, s) } == verdict { verdict } else { "differs" }
 }
@@ -1109,26 +1112,26 @@ priv const RBT_ENDS: [([u8; 4], str); 5] = [
 ]
 
 /// `from` and `to` choose the first faults, because all of them take too long for one test on Amsterdam.
-priv fn rbt_two(fork: bevm.Fork, from: u64, to: u64) needs { std.tasks.Tasks } fails { BlockUnsupported } {
+priv fn rbt_two(fork: bevm.Fork, from: u64, to: u64) fails { BlockUnsupported } {
     for (first, name) in RBT_ENDS[from..to] {
         for (second, _) in RBT_ENDS {
             // The second fault right after the first, and as the last of eight. A type 4 transaction is between them.
-            assert rbt_both(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), second.to_vec()])?, rbt_state()) == name
+            assert rbt_on(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), second.to_vec()])?, rbt_state()) == name
             let many: Vec<Vec<u8>> = [[2, 0, 0, 0], first.to_vec(), [4, 2, 15, 0]]
             for n in 3..7u8 { many.push([2, n, 0, 0]) }
             many.push(second.to_vec())
-            assert rbt_both(rbt_with(fork, many)?, rbt_state()) == name
+            assert rbt_on(rbt_with(fork, many)?, rbt_state()) == name
         }
     }
 }
 
-test "the first of two faulty transactions gives the name, whichever is read first" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Osaka, 0, 5)? } }
+test "the first of two faulty transactions gives the name, whichever is read first" { rbt_two(.Osaka, 0, 5)? }
 
-test "the first of two faulty transactions gives the name on Amsterdam, a signature or a nonce" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 0, 2)? } }
+test "the first of two faulty transactions gives the name on Amsterdam, a signature or a nonce" { rbt_two(.Amsterdam, 0, 2)? }
 
-test "the first of two faulty transactions gives the name on Amsterdam, an encoding or an opcode" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 2, 4)? } }
+test "the first of two faulty transactions gives the name on Amsterdam, an encoding or an opcode" { rbt_two(.Amsterdam, 2, 4)? }
 
-test "the first of two faulty transactions gives the name on Amsterdam, the library" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 4, 5)? } }
+test "the first of two faulty transactions gives the name on Amsterdam, the library" { rbt_two(.Amsterdam, 4, 5)? }
 
 test "a fault in a late transaction doesn't stop those before it" {
     for (last, name) in RBT_ENDS {
@@ -1150,7 +1153,7 @@ priv fn rbt_read(raw: [u8]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, s
 }
 
 /// The verdicts on demand and with a tree on a block whose signers were all read ahead.
-priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } fails { BlockUnsupported } {
+priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) fails { BlockUnsupported } {
     let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
     let tree = StateTree.of(rbt_state())?
     let (s, t) = (bevm.State.new(false), bevm.State.new(false))
@@ -1176,14 +1179,12 @@ priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } 
 }
 
 test "state on demand and a state tree take the signers read ahead" {
-    provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } {
-        for fork in [bevm.Fork.Osaka, .Amsterdam] {
-            assert rbt_ahead_elsewhere(rbt_rooted(rbt_block(fork)?, rbt_state())?)? == ("valid", "valid")
-            for (first, name) in RBT_ENDS {
-                let c = rbt_rooted(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), [2, 2, 4, 0]])?, rbt_state())?
-                let (asked, kept) = rbt_ahead_elsewhere(c)?
-                assert asked == name && kept == name
-            }
+    for fork in [bevm.Fork.Osaka, .Amsterdam] {
+        assert rbt_ahead_elsewhere(rbt_rooted(rbt_block(fork)?, rbt_state())?)? == ("valid", "valid")
+        for (first, name) in RBT_ENDS {
+            let c = rbt_rooted(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), [2, 2, 4, 0]])?, rbt_state())?
+            let (asked, kept) = rbt_ahead_elsewhere(c)?
+            assert asked == name && kept == name
         }
     }
 }
@@ -1191,8 +1192,7 @@ test "state on demand and a state tree take the signers read ahead" {
 test "a transaction read ahead is the one that the reader gave" {
     // The second fails, the third has a fault and the last has authorities.
     let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 3, 0], [2, 2, 4, 0], [4, 3, 15, 0]])?
-    let ahead = provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_ahead(c) }
-    provide { TxReader.Never, TxReader.Ahead(move ahead) } {
+    provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
         for raw in c.transactions {
             let got = rbt_read(raw)
             let want = provide { TxReader.Fake } { rbt_read(raw) }
@@ -1207,16 +1207,28 @@ test "what was read ahead for another block, chain or fork is not used" {
     let c = rbt_block(.Osaka)?
     let other = rbt_with(.Osaka, [[2, 0, 4, 0], [2, 1, 0, 0]])?
     let named = rbt_with(.Osaka, [[2, 0, 13, 0]])?
-    provide { std.tasks.Tasks.Deterministic } {
-        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(other)) } { rbt_said(c, 1, rbt_state()) } == "valid"
-        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(other, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
-        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(named)) } { rbt_said(named, 5, rbt_state()) } == "chain 5"
-        provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
-            let said = try { let _ = TxReader.read(c.transactions[0], 1, .Prague)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
-            assert said == "read twice"
-            // The same block twice.
-            assert rbt_said(c, 1, rbt_state()) == "valid" && rbt_said(c, 1, rbt_state()) == "read twice"
-        }
+    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(other)) } { rbt_said(c, 1, rbt_state()) } == "valid"
+    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(other, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
+    assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(named)) } { rbt_said(named, 5, rbt_state()) } == "chain 5"
+    // Read for chain 5 and run on chain 1.
+    assert provide { TxReader.Fake, TxReader.Ahead(ReadAhead.of(rbt_reads(named, 5))) } { rbt_said(named, 1, rbt_state()) } == "chain 1"
+    provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
+        let said = try { let _ = TxReader.read(c.transactions[0], 1, .Prague)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
+        assert said == "read twice"
+        // The same block twice.
+        assert rbt_said(c, 1, rbt_state()) == "valid" && rbt_said(c, 1, rbt_state()) == "read twice"
+    }
+}
+
+test "reads in another order, one too few or one too many don't change the verdict" {
+    // The signature of the second is wrong and the third has another nonce than its turn asks for.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 4, 0], [2, 9, 0, 0]])?
+    for order in [[2u64, 1, 0].to_vec(), [1, 2], [0, 1], [0, 0, 1, 2], [0, 1, 2, 2]] {
+        assert provide { TxReader.Fake, TxReader.Ahead(rbt_picked(c, order)) } { rbt_said(c, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
+    }
+    let good = rbt_block(.Osaka)?
+    for order in [[1u64, 0].to_vec(), [1], [0], [0, 0, 1], [0, 1, 1]] {
+        assert provide { TxReader.Fake, TxReader.Ahead(rbt_picked(good, order)) } { rbt_said(good, 1, rbt_state()) } == "valid"
     }
 }
 
@@ -1227,10 +1239,8 @@ test "nothing is read ahead for a block that is refused before its first transac
     let uncles = RbtCase { uncles: [0xc1, 0xc0], ..c.clone() }
     let shape = rbt_with(.Osaka, [[2, 0, 0, 0], [0xc1, 0x80]])?
     let blobs = RbtCase { blobs: BlobParams { target: 0, max: 0, fraction: 0 }, ..c.clone() }
-    provide { std.tasks.Tasks.Deterministic } {
-        assert rbt_ahead(c).reads.len() == 2
-        for early in [header, uncles, shape, blobs] { assert rbt_ahead(early).reads.is_empty() }
-    }
+    assert rbt_work(c, 1).len() == 2
+    for early in [header, uncles, shape, blobs] { assert rbt_work(early, 1).len() == 0 }
 }
 
 test "no more is read ahead than the gas of the block allows" {
@@ -1240,13 +1250,10 @@ test "no more is read ahead than the gas of the block allows" {
     c.header.parent_hash = header_hash(c.parent)
     c.header.gas_limit = 35999
     c.header.gas_used = 35999
-    provide { std.tasks.Tasks.Deterministic } {
-        let ahead = rbt_ahead(c)
-        assert ahead.reads.len() == 2
-        // The third is still read, at its turn.
-        provide { TxReader.Fake, TxReader.Ahead(move ahead) } {
-            for raw in c.transactions { assert rbt_read(raw).4 == (if raw[1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
-        }
+    assert rbt_work(c, 1).len() == 2
+    // The third is still read, at its turn.
+    provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } {
+        for raw in c.transactions { assert rbt_read(raw).4 == (if raw[1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
     }
 }
 

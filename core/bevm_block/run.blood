@@ -2,7 +2,7 @@
 namespace bevm_block
 
 /// Recovers signers, which takes native code. A program provides it with `bevm_native.read_tx`, which has the same signature. It is
-/// `shareable` so that `read_ahead` can call it on several threads.
+/// `shareable` so that a caller can call `AheadWork.read` on several threads.
 pub shareable service TxReader {
     /// Decode a transaction and recover its signers. The `str` names a rule that a transaction of the right shape breaks. If that is
     /// the chain or the signature, the sender is zero.
@@ -20,57 +20,79 @@ priv enum RbRead {
     Fault
 }
 
-/// The transactions of one block, read before their turn. `read_ahead` makes it.
-pub struct ReadAhead {
+/// The transactions of one block that can be read before their turn. `ahead_work` makes it.
+pub struct AheadWork {
     priv chain_id: u64
     priv fork: bevm.Fork
     priv raws: Vec<Vec<u8>>
-    /// One for each of `raws`.
-    priv reads: Vec<RbRead>
-    /// How many were asked for.
+}
+
+/// What the reader said about one transaction, and what it was asked. `AheadWork.read` makes it.
+pub struct AheadRead {
+    priv chain_id: u64
+    priv fork: bevm.Fork
+    priv raw: Vec<u8>
+    priv read: RbRead
+}
+
+/// What was read ahead, for `TxReader.Ahead`.
+pub struct ReadAhead {
+    priv reads: Vec<AheadRead>
+    /// How many were used.
     priv next: std.sync.Atomic<u64>
 }
 
-/// Call the `TxReader` in scope for all transactions of the block in `raw`, on as many threads as the `Tasks` in scope has. Then run the
-/// block, with the same arguments, under `provide { TxReader.Ahead(move ahead) }`.
+/// The signers of a block can be recovered before it runs, on threads that the caller has:
 ///
-/// It decides nothing. What it learned of a transaction, a failure included, counts at the turn of that transaction, so `run_block`
-/// gives the same result as without it. It reads nothing if the block is refused before its first transaction, and no more than fit in
-/// the gas of a valid block. If a transaction is refused, reading those after it was wasted.
-pub fn read_ahead(
-    raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams
-) -> ReadAhead needs { TxReader, std.tasks.Tasks } {
+/// ```
+/// let work = bevm_block.ahead_work(raw, chain, fork, blobs)
+/// let reads = std.tasks.for_n_bounded(work.len(), std.tasks.Tasks.width()) { i => work.read(i) }
+/// provide { bevm_block.TxReader.Ahead(bevm_block.ReadAhead.of(move reads)) } { .. run_block, with the same arguments .. }
+/// ```
+///
+/// It decides nothing. What the reader said of a transaction, a failure included, counts at the turn of that transaction, so
+/// `run_block` gives the same result as without it. There is no work if the block is refused before its first transaction, and no
+/// more than fits in the gas of a valid block. If a transaction is refused, reading those after it was wasted.
+pub fn ahead_work(raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams) -> AheadWork {
     let raws = try {
         let (Block { header, transactions, .. }, _, _) = rb_head(raw, chain, fork, blobs)?
         transactions.truncate(header.gas_limit / RB_LEAST_TX_GAS)
         transactions
     } catch { BlockInvalid { .. } | BlockUnsupported { .. } => [] } // `run_block` finds it again and names it.
-    // Each thread takes one at a time, because a single type 4 transaction can have more signatures than all others.
-    let reads = std.tasks.for_n_bounded(raws.len(), std.tasks.Tasks.width()) { i => rb_read(raws[i], chain.chain_id, fork) }
-    ReadAhead { chain_id: chain.chain_id, fork, raws: move raws, reads: move reads, next: std.sync.Atomic.new(0) }
+    AheadWork { chain_id: chain.chain_id, fork, raws: move raws }
 }
 
-priv fn rb_read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> RbRead needs { TxReader } {
-    try {
-        let (tx, fault) = TxReader.read(raw, chain_id, fork)?
+/// How many transactions there are to read.
+pub fn AheadWork.len(work: AheadWork) -> u64 { work.raws.len() }
+
+/// Call the `TxReader` in scope for transaction `i`, which is below `work.len()`. A single type 4 transaction can have more signatures
+/// than all others, so threads should take one at a time.
+pub fn AheadWork.read(work: AheadWork, i: u64) -> AheadRead needs { TxReader } {
+    let raw = work.raws[i].clone()
+    let read: RbRead = try {
+        let (tx, fault) = TxReader.read(raw, work.chain_id, work.fork)?
         .Tx { tx, fault }
     } catch {
         bevm.TxInvalid { name } => .Invalid { name }
         bevm.TxUnsupported { reason } => .Unsupported { reason }
         bevm.NativeFault {} => .Fault
     }
+    AheadRead { chain_id: work.chain_id, fork: work.fork, raw: move raw, read: move read }
 }
 
-/// Answers from `ahead`, in the order of the block. It compares the bytes, so another block is only slower: the `TxReader` around this one
-/// reads what `ahead` doesn't have next.
+/// `reads` are best in the order of `i`. In another order, or with some missing or added, they only save less.
+pub fn ReadAhead.of(move reads: Vec<AheadRead>) -> ReadAhead { ReadAhead { reads: move reads, next: std.sync.Atomic.new(0) } }
+
+/// Answers from `ahead`, in the order of the block. It compares the bytes, chain and fork, so another block is only slower: the
+/// `TxReader` around this one reads what `ahead` doesn't have next.
 pub layer TxReader.Ahead(move ahead: ReadAhead): TxReader needs { TxReader } {
     fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
         let at = ahead.next.load(.Relaxed)
-        if at >= ahead.raws.len() || ahead.raws[at] != raw || ahead.chain_id != chain_id || ahead.fork != fork {
+        if at >= ahead.reads.len() || ahead.reads[at].raw != raw || ahead.reads[at].chain_id != chain_id || ahead.reads[at].fork != fork {
             return TxReader.read(raw, chain_id, fork)?
         }
         ahead.next.store(at + 1, .Relaxed)
-        match ahead.reads[at] {
+        match ahead.reads[at].read {
             .Tx { tx, fault } => (tx.clone(), fault.clone())
             .Invalid { name } => fail bevm.TxInvalid { name: name.clone() }
             .Unsupported { reason } => fail bevm.TxUnsupported { reason: reason.clone() }
