@@ -66,6 +66,8 @@ priv layer TxReader.Fake: TxReader {
             15 => for authority in [Option<bevm.Word>.None, .Some(bevm.Word.of(0xad))] {
                 tx.authorizations.push(bevm.TxAuthorization { chain_id: word, address: word, nonce: 0, authority })
             }
+            // One that the reader can't judge.
+            16 => fail bevm.TxUnsupported { reason: "unknown to the reader" }
             // A rule that the engine doesn't have.
             11 => fault = .Some("SOMETHING_ELSE")
             _ => {}
@@ -345,7 +347,7 @@ priv fn rbt_ahead(c: RbtCase) -> ReadAhead needs { std.tasks.Tasks } {
     provide { TxReader.Fake, TxReader.Backwards } { read_ahead(rbt_raw(c), chain, c.fork, c.blobs) }
 }
 
-/// The verdict on a block on `s`, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
+/// The verdict on a block on `s`, which starts with "unsupported: " if BEVM can't judge the block, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
 /// before the first transaction, which has to give the same.
 priv fn rbt_on(c: RbtCase, s: bevm.State) -> str { provide { std.tasks.Tasks.Deterministic } { rbt_both(c, s) } }
 
@@ -362,7 +364,7 @@ priv fn rbt_said(c: RbtCase, chain_id: u64, s: bevm.State) -> str needs { TxRead
         return "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
     if rbt_same(t, s) { verdict } else { "changed" }
 }
@@ -519,13 +521,14 @@ test "every result is compared with the header on Osaka" { rbt_compared(.Osaka, 
 test "every result is compared with the header on Amsterdam" { rbt_compared(.Amsterdam, 9)? }
 
 priv fn rbt_faults(forks: [bevm.Fork]) fails { BlockUnsupported } {
-    let long = "opcode 0x40"
+    let long = "unsupported: opcode 0x40"
     for fork in forks {
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 9, 0, 0]])?) == "NONCE_MISMATCH_TOO_HIGH"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 1, 0]])?) == long
-        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "native library failed"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "unsupported: native library failed"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 3, 0]])?) == "RLP_TOO_FEW_ELEMENTS"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 11, 0]])?) == "SOMETHING_ELSE"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 16, 0]])?) == "unsupported: unknown to the reader"
     }
 }
 
@@ -543,7 +546,7 @@ test "a withdrawal that overflows leaves the state as it was" {
         let most = bevm.Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
         rich.load_account(bevm.Word.of(0xee), .Some(bevm.Account { nonce: 0, balance: most, code: [] }))
         let c = RbtCase { withdrawals: [rbt_withdrawal(RBT_TARGET, 3), rbt_withdrawal(0xee, 1)], ..rbt_block(fork)? }
-        assert rbt_on(c, rich) == "balance overflow"
+        assert rbt_on(c, rich) == "unsupported: balance overflow"
     }
 }
 
@@ -630,7 +633,7 @@ test "a refused block on demand leaves only answers in the state" {
 test "a state whose root can't be computed is as before the block" {
     let s = rbt_state()
     s.load_slot(rbt_slot(bevm.Word.of(0xdead), 1), bevm.Word.of(3))
-    assert rbt_on(rbt_block(.Osaka)?, s) == "storage without an account"
+    assert rbt_on(rbt_block(.Osaka)?, s) == "unsupported: storage without an account"
 }
 
 test "a wrong root brings back an account that the block deleted" {
@@ -1102,7 +1105,7 @@ test "the first of two faults gives the name" {
 /// it needs a missing hash, and a library that failed. The nonces are those of the second transaction.
 priv const RBT_ENDS: [([u8; 4], str); 5] = [
     ([2, 1, 4, 0], "INVALID_SIGNATURE_VRS"), ([2, 9, 0, 0], "NONCE_MISMATCH_TOO_HIGH"), ([2, 1, 3, 0], "RLP_TOO_FEW_ELEMENTS")
-    ([2, 1, 1, 0], "opcode 0x40"), ([2, 1, 2, 0], "native library failed")
+    ([2, 1, 1, 0], "unsupported: opcode 0x40"), ([2, 1, 2, 0], "unsupported: native library failed")
 ]
 
 /// `from` and `to` choose the first faults, because all of them take too long for one test on Amsterdam.
@@ -1157,7 +1160,7 @@ priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } 
             "valid"
         } catch {
             BlockInvalid { name } => name
-            BlockUnsupported { reason } => reason
+            BlockUnsupported { reason } => "unsupported: $reason"
         }
     }
     let kept = provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)), bevm.NativeBackend.Absent, Asked } {
@@ -1166,7 +1169,7 @@ priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } 
             "valid"
         } catch {
             BlockInvalid { name } => name
-            BlockUnsupported { reason } => reason
+            BlockUnsupported { reason } => "unsupported: $reason"
         }
     }
     (asked, kept)
@@ -1269,13 +1272,13 @@ test "blob limits that the engine doesn't have are unsupported" {
         c.blobs.max = most
         assert rbt_verdict(c) == "valid"
         c.blobs.max = most + 1
-        assert rbt_verdict(c) == "more blobs than the fork has"
+        assert rbt_verdict(c) == "unsupported: more blobs than the fork has"
     }
 }
 
 test "a block can look up its ancestors" {
     let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 1, 0]])?
-    assert rbt_verdict(c) == "opcode 0x40"
+    assert rbt_verdict(c) == "unsupported: opcode 0x40"
     c.hashes = [bevm.BlockHash { number: 0, hash: bevm.Word.of(9) }]
     // Now it runs, and takes a little more gas than a transfer.
     assert rbt_verdict(c) == "INVALID_GAS_USED"
@@ -1306,7 +1309,7 @@ test "the parent and the uncles" {
         c.uncles = [0xc1, 0xc0]
         assert rbt_verdict(c) == "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS"
         c.parent = [0xc0]
-        assert rbt_verdict(c).starts_with("header of the parent: ")
+        assert rbt_verdict(c).starts_with("unsupported: header of the parent: ")
         c.parent = rbt_parent(fork, 30000001)
         assert rbt_verdict(c) == "UNKNOWN_PARENT"
     }
