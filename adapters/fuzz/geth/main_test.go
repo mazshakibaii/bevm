@@ -94,3 +94,52 @@ func TestStops(t *testing.T) {
 		}
 	}
 }
+
+// create is a creation at an account that has only what is given and a slot. The new contract destroys itself: CALLER, SELFDESTRUCT.
+func create(t *testing.T, fork, nonce, code string) []byte {
+	key, _ := crypto.HexToECDSA("0000000000000000000000000000000000000000000000000000000000000001")
+	tx := types.MustSignNewTx(key, types.HomesteadSigner{}, &types.LegacyTx{GasPrice: big.NewInt(10), Gas: 100_000, Data: []byte{0x33, 0xff}})
+	raw, _ := tx.MarshalBinary()
+	c := map[string]any{}
+	json.Unmarshal(line(t, fork, "0x", 0), &c)
+	c["txbytes"] = hexutil.Encode(raw)
+	at := crypto.CreateAddress(common.HexToAddress(sender), 0)
+	c["pre"].(map[string]any)[at.Hex()] = Account{nonce, "0x00", code, map[string]string{"0x01": "0x02"}}
+	out, _ := json.Marshal(c)
+	return out
+}
+
+// Whether such an account may exist is the open question of issue 111. Geth can't commit its end from Cancun on, and clears the storage before.
+func TestAStorageOnlyAccountThatEndsIsUnsupported(t *testing.T) {
+	_, err := execute(create(t, "Osaka", "0x00", "0x"))
+	var stop Stop
+	if !errors.As(err, &stop) || stop.Status != "unsupported" || stop.Reason != "the storage of an account without nonce and code would be wiped" {
+		t.Errorf("got %+v, %v", stop, err)
+	}
+	if got, err := execute(create(t, "Berlin", "0x00", "0x")); err != nil || !got.Success {
+		t.Errorf("Berlin: %+v, %v", got, err)
+	}
+	// With a nonce or code the creation collides, and nothing is wiped.
+	for _, x := range [][2]string{{"0x01", "0x"}, {"0x00", "0x00"}} {
+		if got, err := execute(create(t, "Osaka", x[0], x[1])); err != nil || got.Success {
+			t.Errorf("%v: %+v, %v", x, got, err)
+		}
+	}
+}
+
+// The same error for any other account would be a fault of Geth, and so would another error for this one.
+func TestNoOtherWipingIsExcused(t *testing.T) {
+	const at, text = "0x00000000000000000000000000000000000000c1", "unexpected storage wiping, 00000000000000000000000000000000000000c1"
+	slot := map[string]string{"0x01": "0x02"}
+	for _, x := range []struct {
+		err  error
+		pre  Account
+		want bool
+	}{{errors.New(text), Account{"0x00", "0x05", "0x", slot}, true}, {errors.New(text), Account{"0x01", "0x05", "0x", slot}, false},
+		{errors.New(text), Account{"0x00", "0x05", "0x00", slot}, false}, {errors.New(text + "1"), Account{"0x00", "0x05", "0x", slot}, false},
+		{errors.New("failed to delete storage"), Account{"0x00", "0x05", "0x", slot}, false}, {nil, Account{"0x00", "0x05", "0x", slot}, false}} {
+		if got := wipesStorageOnly(x.err, map[string]Account{at: x.pre}); got != x.want {
+			t.Errorf("%v with %+v: %v", x.err, x.pre, got)
+		}
+	}
+}
