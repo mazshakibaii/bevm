@@ -21,6 +21,15 @@ pub fn push_bytes(mut out: Vec<u8>, data: [u8]) {
     out.push_bytes(data)
 }
 
+/// How many bytes `push_bytes` appends.
+pub fn size_of_bytes(data: [u8]) -> u64 {
+    if data.len() == 1 && data[0] < 0x80 { return 1 }
+    if data.len() < 56 { data.len() + 1 } else { data.len() + 9 - data.len().leading_zeros() / 8 }
+}
+
+/// Append only the start of a list with `len` bytes of items, which the caller appends next.
+pub fn push_list_head(mut out: Vec<u8>, len: u64) { push_head(mut out, 0xc0, len) }
+
 /// Append a list whose items are already encoded in `payload`.
 pub fn push_list(mut out: Vec<u8>, payload: [u8]) {
     push_head(mut out, 0xc0, payload.len())

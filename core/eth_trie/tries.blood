@@ -1,0 +1,259 @@
+// Kernel: Tries computes the roots of many tries in one pass over their sorted entries, with one buffer for all open nodes.
+// Reference: core/eth_trie/trie.blood#root
+// Test: core/eth_trie/tries_tests.blood#many tries have the roots that each has alone, for seeded keys and values
+/// Merkle Patricia trie roots for whole states and lists, such as all accounts and their storage.
+namespace eth_trie
+
+/// The root of a trie without entries.
+pub const EMPTY_ROOT: [u8; 32] = [
+    0x56, 0xe8, 0x1f, 0x17, 0x1b, 0xcc, 0x55, 0xa6, 0xff, 0x83, 0x45, 0xe6, 0x92, 0xc0, 0xf8, 0x6e
+    0x5b, 0x48, 0xe0, 0x1b, 0x99, 0x6c, 0xad, 0xc0, 0x01, 0x62, 0x2f, 0xb5, 0xe3, 0x63, 0xb4, 0x21
+]
+
+/// One entry of the trie with number `trie`.
+@derive(Copy)
+priv struct TsEntry {
+    trie: u64
+    /// The key with zeros after it, as four big-endian numbers, and its bytes without them.
+    a: u64
+    b: u64
+    c: u64
+    d: u64
+    size: u64
+    /// Its value in `Tries.values`.
+    from: u64
+    to: u64
+}
+
+/// Entries of tries 0, 1 and so on, in any order.
+pub struct Tries {
+    priv entries: Vec<TsEntry>
+    priv values: Vec<u8>
+}
+
+/// With space for `entries`.
+pub fn Tries.new(entries: u64) -> Tries { Tries { entries: Vec.with_capacity(entries), values: [] } }
+
+/// Set `key` in the trie `trie`. An empty `value` means that the key is absent. A key has at most 32 bytes. None may be the start of
+/// another in its trie, which is true for hashes and for the RLP of numbers. Use `root` for other keys.
+pub fn Tries.push(mut t: Tries, trie: u64, key: [u8], value: [u8]) requires key.len() <= 32 {
+    if value.is_empty() { return }
+    let full: [u8; 32] = [0; 32]
+    let _ = std.slice.copy_bytes(mut full, key)
+    let from = t.values.len()
+    t.values.push_bytes(value)
+    t.entries.push(TsEntry {
+        trie
+        a: std.bytes.load_u64_be(full, 0)
+        b: std.bytes.load_u64_be(full, 8)
+        c: std.bytes.load_u64_be(full, 16)
+        d: std.bytes.load_u64_be(full, 24)
+        size: key.len()
+        from
+        to: t.values.len()
+    })
+}
+
+/// The first `count` roots, 32 bytes each.
+pub fn Tries.roots(move t: Tries, count: u64) -> Vec<u8> fails { DuplicateKey } {
+    t.entries.sort_by { x, y => ts_order(x, y) }
+    let n = t.entries.len()
+    // The level of the branch where each entry parts from the next: one more than the nibbles that both share. 0 after the last of a
+    // trie.
+    let levels = Vec.with_capacity<u64>(n)
+    for i in 0..n { levels.push(if i + 1 < n { ts_level(t.entries[i], t.entries[i + 1])? } else { 0 }) }
+
+    // No leaf waits for another, so all are hashed together.
+    let hashes = Hashes.new(n)
+    let short: Vec<TsShort> = []
+    let node: Vec<u8> = []
+    for i in 0..n {
+        let level = std.num.max(levels[i], if i > 0 { levels[i - 1] } else { 0 })
+        ts_leaf(mut node, t.entries[i], level, t.values)
+        // A leaf that is a whole trie is hashed even if it is short.
+        if node.len() < 32 && level > 0 {
+            short.push(TsShort { entry: i, node: TsNode.of(node) })
+        } else {
+            hashes.add(i, node)
+        }
+    }
+    let leaves = hashes.finish()
+
+    let out = Vec.with_capacity<u8>(32 * count)
+    for _ in 0..count { out.push_bytes(EMPTY_ROOT) }
+    let open = TsOpen { nodes: [], bytes: [], node: [] }
+    let next_short: u64 = 0
+    for i in 0..n {
+        let e = t.entries[i]
+        let leaf = if next_short < short.len() && short[next_short].entry == i {
+            next_short += 1
+            short[next_short - 1].node
+        } else { TsNode.hashed(leaves, 32 * i) }
+        if e.trie >= count { continue }
+        let root = open.add(e, leaf, levels[i])
+        if root is .Some(hash) { let _ = std.slice.copy_bytes(mut out.items.slice_mut(32 * e.trie, 32 * e.trie + 32), hash.bytes) }
+    }
+    out
+}
+
+/// By trie and then by key.
+@inline(always)
+priv fn ts_order(x: TsEntry, y: TsEntry) -> Ordering {
+    if x.trie != y.trie { return x.trie.cmp(y.trie) }
+    if x.a != y.a { return x.a.cmp(y.a) }
+    if x.b != y.b { return x.b.cmp(y.b) }
+    if x.c != y.c { return x.c.cmp(y.c) }
+    x.d.cmp(y.d)
+}
+
+/// The level of the branch where `x` parts from `y`, the entry after it. See `Tries.roots`.
+@inline(always)
+priv fn ts_level(x: TsEntry, y: TsEntry) -> u64 fails { DuplicateKey } {
+    if x.trie != y.trie { return 0 }
+    if x.a != y.a { return 1 + (x.a ^ y.a).leading_zeros() / 4 }
+    if x.b != y.b { return 17 + (x.b ^ y.b).leading_zeros() / 4 }
+    if x.c != y.c { return 33 + (x.c ^ y.c).leading_zeros() / 4 }
+    if x.d != y.d { return 49 + (x.d ^ y.d).leading_zeros() / 4 }
+    fail DuplicateKey {}
+}
+
+/// The nibble of the key at `at`.
+@inline(always)
+priv fn TsEntry.nibble(e: TsEntry, at: u64) -> u8 {
+    let word = if at < 16 { e.a } else if at < 32 { e.b } else if at < 48 { e.c } else { e.d }
+    (word >> (60 - 4 * (at % 16)) & 15).to_u8()
+}
+
+/// How a node stands in its parent: its hash, or its own bytes if it has under 32.
+@derive(Copy)
+priv struct TsNode { bytes: [u8; 32], size: u64 }
+
+@derive(Copy)
+priv struct TsShort { entry: u64, node: TsNode }
+
+/// `node` has at most 32 bytes.
+priv fn TsNode.of(node: [u8]) -> TsNode {
+    let bytes: [u8; 32] = [0; 32]
+    let _ = std.slice.copy_bytes(mut bytes, node)
+    TsNode { bytes, size: node.len() }
+}
+
+@inline(always)
+priv fn TsNode.hashed(hashes: [u8], at: u64) -> TsNode { TsNode.of(hashes[at..at + 32]) }
+
+/// The form of an encoded node in its parent. The root is always a hash.
+priv fn TsNode.from_rlp(rlp: [u8], is_root: bool) -> TsNode {
+    if rlp.len() < 32 && !is_root { TsNode.of(rlp) } else { TsNode { bytes: std.crypto.keccak256(rlp), size: 32 } }
+}
+
+priv fn TsNode.push_to(n: TsNode, mut out: Vec<u8>) {
+    if n.size == 32 { out.push(0xa0) }
+    out.push_bytes(n.bytes[..n.size])
+}
+
+/// Write the leaf for `e` to `out`. It hangs from a branch at `level`, which is 1 for the root, or is the whole trie if `level` is 0.
+priv fn ts_leaf(mut out: Vec<u8>, e: TsEntry, level: u64, values: [u8]) {
+    let key: [u8; 32] = [0; 32]
+    std.bytes.store_u64_be_slice(mut key, 0, e.a)
+    std.bytes.store_u64_be_slice(mut key, 8, e.b)
+    std.bytes.store_u64_be_slice(mut key, 16, e.c)
+    std.bytes.store_u64_be_slice(mut key, 24, e.d)
+    // A key has whole bytes, so what is left of it after a nibble or two pairs up by itself.
+    let left = key[(level + 1) / 2..e.size]
+    let flag: u8 = if level % 2 == 1 { 0x30 | e.nibble(level) } else { 0x20 }
+    let value = values[e.from..e.to]
+    out.clear()
+    rlp.push_list_head(mut out, (if left.is_empty() { 1 } else { left.len() + 2 }) + rlp.size_of_bytes(value))
+    if !left.is_empty() { out.push(0x81 + left.len().to_u8()) }
+    out.push(flag)
+    out.push_bytes(left)
+    rlp.push_bytes(mut out, value)
+}
+
+/// A branch that may still get children.
+@derive(Copy)
+priv struct TsBranch {
+    /// 1 for the root.
+    level: u64
+    /// Where its items start in `TsOpen.bytes`.
+    from: u64
+    /// How many of its 16 places are written.
+    places: u64
+}
+
+/// The branches above the last entry, from the root down. Each is written after its parent, because a parent gets no more bytes
+/// until its child is complete.
+priv struct TsOpen {
+    nodes: Vec<TsBranch>
+    bytes: Vec<u8>
+    /// Space for one finished node.
+    node: Vec<u8>
+}
+
+/// The level of the lowest open branch, or 0.
+@inline(always)
+priv fn TsOpen.level(o: TsOpen) -> u64 { if o.nodes.is_empty() { 0 } else { o.nodes[o.nodes.len() - 1].level } }
+
+/// Add the next leaf of a trie, and close the branches that end there. `level` is that of the branch where the next entry parts from
+/// this one, or 0 after the last. That gives the root.
+priv fn TsOpen.add(mut o: TsOpen, e: TsEntry, leaf: TsNode, level: u64) -> Option<TsNode> {
+    if o.nodes.is_empty() && level == 0 { return .Some(leaf) }
+    if level > o.level() { o.begin(level) }
+    o.put(e, leaf)
+    while o.level() > level {
+        let last = o.nodes.len() - 1
+        let done = o.nodes[last]
+        o.nodes.truncate(last)
+        // The parent is the next open branch, or one that the next entry only now shows to be there.
+        let above = std.num.max(level, o.level())
+        // A path of nibbles between the two is a node of its own.
+        let has_path = done.level > above + 1
+        let node = o.close(done, above == 0 && !has_path)
+        if has_path { node = ts_extension(e, above, done.level - 1, node) }
+        if above == 0 { return .Some(node) }
+        if above > o.level() { o.begin(above) }
+        o.put(e, node)
+    }
+    .None
+}
+
+priv fn TsOpen.begin(mut o: TsOpen, level: u64) { o.nodes.push(TsBranch { level, from: o.bytes.len(), places: 0 }) }
+
+/// Put a child of the lowest branch at its place, which `e` shows.
+priv fn TsOpen.put(mut o: TsOpen, e: TsEntry, node: TsNode) {
+    let last = o.nodes.len() - 1
+    let place = e.nibble(o.nodes[last].level - 1).to_u64()
+    for _ in o.nodes[last].places..place { o.bytes.push(0x80) }
+    node.push_to(mut o.bytes)
+    o.nodes[last].places = place + 1
+}
+
+/// Finish the branch `b`, the last in `bytes`, and take it out.
+priv fn TsOpen.close(mut o: TsOpen, b: TsBranch, is_root: bool) -> TsNode {
+    // The last 0x80 says that no key ends here.
+    for _ in b.places..17 { o.bytes.push(0x80) }
+    o.node.clear()
+    rlp.push_list(mut o.node, o.bytes[b.from..])
+    o.bytes.truncate(b.from)
+    TsNode.from_rlp(o.node, is_root)
+}
+
+/// The node for the nibbles `from..to` of the key of `e` above `child`. It is the root if `from` is 0.
+priv fn ts_extension(e: TsEntry, from: u64, to: u64, child: TsNode) -> TsNode {
+    let path: Vec<u8> = []
+    let at = from
+    if (to - from) % 2 == 1 {
+        path.push(0x10 | e.nibble(at))
+        at += 1
+    } else {
+        path.push(0)
+    }
+    while at < to {
+        path.push(e.nibble(at) << 4 | e.nibble(at + 1))
+        at += 2
+    }
+    let payload: Vec<u8> = []
+    rlp.push_bytes(mut payload, path)
+    child.push_to(mut payload)
+    TsNode.from_rlp(rlp.list(payload), from == 0)
+}

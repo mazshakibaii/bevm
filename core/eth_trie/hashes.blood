@@ -1,0 +1,166 @@
+// Kernel: Hashes takes Keccak-256 of eight messages at once, with the 64-bit lanes of the state split into halves of 32 bits.
+// Reference: std/crypto/sha3.blood#keccak256
+// Test: core/eth_trie/hashes_tests.blood#hashes eight at a time are those of std, for seeded messages of one block
+/// Keccak-256 of many messages. Most nodes and keys of a trie don't wait for each other, and eight at once take less time.
+namespace eth_trie
+
+/// Bytes that one permutation takes.
+priv const HS_RATE: u64 = 136
+/// Longer messages are hashed alone.
+priv const HS_BLOCKS: u64 = 8
+
+/// Padded messages that wait until there are eight of the same number of blocks. What they are is in the other two.
+priv struct HsGroup {
+    data: Vec<u8>
+    places: Vec<u64>
+    sizes: Vec<u64>
+}
+
+pub struct Hashes {
+    /// 32 bytes for each place.
+    priv out: Vec<u8>
+    /// For messages of 1 to 8 blocks. They hold 38 KiB at the most.
+    priv groups: Vec<HsGroup>
+}
+
+/// Room for `places` hashes.
+pub fn Hashes.new(places: u64) -> Hashes {
+    Hashes { out: Vec.filled(32 * places, 0), groups: [HsGroup { data: [], places: [], sizes: [] } for _ in 0..HS_BLOCKS] }
+}
+
+/// Hash `message` for `place`, now or later.
+pub fn Hashes.add(mut h: Hashes, place: u64, message: [u8]) {
+    let blocks = message.len() / HS_RATE + 1
+    if blocks > HS_BLOCKS { return hs_put(mut h.out, place, std.crypto.keccak256(message)) }
+    let g = blocks - 1
+    h.groups[g].data.push_bytes(message)
+    h.groups[g].places.push(place)
+    h.groups[g].sizes.push(message.len())
+    // One bit after the message and one at the end of the block, which can be the same byte.
+    let zeros = HS_RATE * blocks - message.len() - 1
+    h.groups[g].data.push(if zeros == 0 { 0x81 } else { 1 })
+    if zeros > 0 {
+        h.groups[g].data.push_bytes(HS_ZEROS[1..zeros])
+        h.groups[g].data.push(0x80)
+    }
+    if h.groups[g].places.len() < 8 { return }
+    let hashes = hs_eight(h.groups[g].data, blocks)
+    for i in 0..8 { hs_put(mut h.out, h.groups[g].places[i], hashes[i]) }
+    h.groups[g].data.clear()
+    h.groups[g].places.clear()
+    h.groups[g].sizes.clear()
+}
+
+/// All hashes, in the order of their places. A place that got no message holds zeros.
+pub fn Hashes.finish(move h: Hashes) -> Vec<u8> {
+    for g in 0..HS_BLOCKS {
+        for i in 0..h.groups[g].places.len() {
+            let from = HS_RATE * (g + 1) * i
+            hs_put(mut h.out, h.groups[g].places[i], std.crypto.keccak256(h.groups[g].data[from..from + h.groups[g].sizes[i]]))
+        }
+    }
+    h.out
+}
+
+priv const HS_ZEROS: [u8; 136] = [0; 136]
+
+@inline(always)
+priv fn hs_put(mut out: Vec<u8>, place: u64, hash: [u8; 32]) {
+    for i in 0..4 { std.bytes.store_u64_le(mut out.items, 32 * place + 8 * i, std.bytes.load_u64_le(hash, 8 * i)) }
+}
+
+/// One 64-bit lane of eight states.
+@derive(Copy)
+priv struct HsLane { low: simd<u32, 8>, high: simd<u32, 8> }
+
+@inline(always)
+priv fn hs_xor(a: HsLane, b: HsLane) -> HsLane { HsLane { low: a.low ^ b.low, high: a.high ^ b.high } }
+
+/// Rotate left by `n`, which is under 64 and not 32.
+@inline(always)
+priv fn hs_turn(a: HsLane, n: u32) -> HsLane {
+    if n == 0 { return a }
+    let left = std.simd.u32x8.splat(n & 31)
+    let right = std.simd.u32x8.splat(32 - (n & 31))
+    let x = a.low << left | a.high >> right
+    let y = a.high << left | a.low >> right
+    if n < 32 { HsLane { low: x, high: y } } else { HsLane { low: y, high: x } }
+}
+
+/// The step chi for one lane.
+@inline(always)
+priv fn hs_chi(a: HsLane, b: HsLane, c: HsLane) -> HsLane { HsLane { low: a.low ^ (~b.low & c.low), high: a.high ^ (~b.high & c.high) } }
+
+/// The constants of iota.
+priv const HS_ROUNDS: [u64; 24] = [
+    0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000
+    0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009
+    0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a
+    0x000000008000808b, 0x800000000000008b, 0x8000000000008089, 0x8000000000008003
+    0x8000000000008002, 0x8000000000000080, 0x000000000000800a, 0x800000008000000a
+    0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008
+]
+/// Theta and then rho for one lane.
+@inline(always)
+priv fn hs_move(lane: HsLane, d: HsLane, n: u32) -> HsLane { hs_turn(hs_xor(lane, d), n) }
+
+/// Chi for a row of five lanes.
+@inline(always)
+priv fn hs_row(a: HsLane, b: HsLane, c: HsLane, d: HsLane, e: HsLane) -> [HsLane; 5] {
+    [hs_chi(a, b, c), hs_chi(b, c, d), hs_chi(c, d, e), hs_chi(d, e, a), hs_chi(e, a, b)]
+}
+
+/// One round. Written out and inlined, so that every index and turn is a constant. Loops took 1.7 times as long.
+@inline(always)
+priv fn hs_round(s: [HsLane; 25], constant: u64) -> [HsLane; 25] {
+    let c0 = hs_xor(hs_xor(hs_xor(s[0], s[5]), hs_xor(s[10], s[15])), s[20])
+    let c1 = hs_xor(hs_xor(hs_xor(s[1], s[6]), hs_xor(s[11], s[16])), s[21])
+    let c2 = hs_xor(hs_xor(hs_xor(s[2], s[7]), hs_xor(s[12], s[17])), s[22])
+    let c3 = hs_xor(hs_xor(hs_xor(s[3], s[8]), hs_xor(s[13], s[18])), s[23])
+    let c4 = hs_xor(hs_xor(hs_xor(s[4], s[9]), hs_xor(s[14], s[19])), s[24])
+    let d0 = hs_xor(c4, hs_turn(c1, 1))
+    let d1 = hs_xor(c0, hs_turn(c2, 1))
+    let d2 = hs_xor(c1, hs_turn(c3, 1))
+    let d3 = hs_xor(c2, hs_turn(c4, 1))
+    let d4 = hs_xor(c3, hs_turn(c0, 1))
+    // Each row takes its lanes from where pi says.
+    let v = hs_row(hs_move(s[0], d0, 0), hs_move(s[6], d1, 44), hs_move(s[12], d2, 43), hs_move(s[18], d3, 21), hs_move(s[24], d4, 14))
+    let w = hs_row(hs_move(s[3], d3, 28), hs_move(s[9], d4, 20), hs_move(s[10], d0, 3), hs_move(s[16], d1, 45), hs_move(s[22], d2, 61))
+    let x = hs_row(hs_move(s[1], d1, 1), hs_move(s[7], d2, 6), hs_move(s[13], d3, 25), hs_move(s[19], d4, 8), hs_move(s[20], d0, 18))
+    let y = hs_row(hs_move(s[4], d4, 27), hs_move(s[5], d0, 36), hs_move(s[11], d1, 10), hs_move(s[17], d2, 15), hs_move(s[23], d3, 56))
+    let z = hs_row(hs_move(s[2], d2, 62), hs_move(s[8], d3, 55), hs_move(s[14], d4, 39), hs_move(s[15], d0, 41), hs_move(s[21], d1, 2))
+    let iota = HsLane {
+        low: std.simd.u32x8.splat((constant & 0xffffffff).to_u32()), high: std.simd.u32x8.splat((constant >> 32).to_u32())
+    }
+    [
+        hs_xor(v[0], iota), v[1], v[2], v[3], v[4], w[0], w[1], w[2], w[3], w[4], x[0], x[1], x[2], x[3], x[4]
+        y[0], y[1], y[2], y[3], y[4], z[0], z[1], z[2], z[3], z[4]
+    ]
+}
+
+/// The hashes of eight padded messages of `blocks` blocks, one after the other in `data`.
+@inline(never)
+priv fn hs_eight(data: [u8], blocks: u64) -> [[u8; 32]; 8] {
+    let zero = std.simd.u32x8.splat(0)
+    let s: [HsLane; 25] = [HsLane { low: zero, high: zero }; 25]
+    for block in 0..blocks {
+        for i in 0..17 {
+            let low: [u32; 8] = [0; 8]
+            let high: [u32; 8] = [0; 8]
+            for j in 0..8 {
+                let word = std.bytes.load_u64_le(data, HS_RATE * (blocks * j + block) + 8 * i)
+                low[j] = (word & 0xffffffff).to_u32()
+                high[j] = (word >> 32).to_u32()
+            }
+            s[i] = hs_xor(s[i], HsLane { low: std.simd.u32x8.from_array(low), high: std.simd.u32x8.from_array(high) })
+        }
+        for constant in HS_ROUNDS { s = hs_round(s, constant) }
+    }
+    let out: [[u8; 32]; 8] = [[0; 32]; 8]
+    for i in 0..4 {
+        let low = std.simd.u32x8.to_array(s[i].low)
+        let high = std.simd.u32x8.to_array(s[i].high)
+        for j in 0..8 { std.bytes.store_u64_le_slice(mut out[j], 8 * i, high[j].to_u64() << 32 | low[j].to_u64()) }
+    }
+    out
+}
