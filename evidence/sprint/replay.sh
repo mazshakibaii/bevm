@@ -3,6 +3,9 @@
 #   S=<prepared dir>; . "$S/env"; S=$S bash evidence/sprint/replay.sh NEW_DIR
 #   S=<prepared dir> bash evidence/sprint/replay.sh --check DIR              check saved full.jsonl, full.json, bridge.jsonl only
 #   S=<prepared dir> bash evidence/sprint/replay.sh --check DIR amsterdam    the same for Amsterdam's, which a replay saves in NEW_DIR/amsterdam
+#   ONLY_BUILD=1 stops after the build, and proves nothing.
+#   REUSE=<commit whose whole replay passed> leaves out the two full corpora if that commit recorded the same four Blood binaries and
+#   everything else that the replay reads is the same. The last line then names the commit, so package.py refuses the output.
 # BASE=<earlier full.jsonl> adds a per-case comparison for Osaka. Exit 0 only if every check holds. See verify.md.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -95,6 +98,20 @@ cargo build --release --offline --locked --manifest-path adapters/precompile/Car
 cp "$out/build/cargo/release/native-precompile" "$out/bin/"
 (cd "$out/bin" && sha256sum *) > "$out/binaries.sha256"
 sha256sum < "$REVM_FRAME" | sed 's/-$/revm-frame (prebuilt)/' >> "$out/binaries.sha256"
+[[ -z ${ONLY_BUILD:-} ]] || { step 'built only'; exit; }
+
+# The binaries stand for core/. Documents and the scorer of the block tests aren't part of a replay.
+reusable() { # COMMIT
+  local rest=()
+  mapfile -t rest < <(printf '%s\n' "${used[@]}" evidence/sprint/replay.sh .github/workflows .cargo rust-toolchain{,.toml} | grep -vx core)
+  git diff --quiet "$1" HEAD -- "${rest[@]}" ':(exclude)*.md' ':(exclude)adapters/block' &&
+    diff <(git show "$1:evidence/release-readiness/engine.sha256" | grep -v '^#') <(grep -E '  (bevm-frame|bevm-tx|eth-trie|eth-tx)$' "$out/binaries.sha256") > /dev/null
+}
+reused=''
+if [[ -n ${REUSE:-} ]]; then
+  if ! git cat-file -e "$REUSE^{commit}" 2> /dev/null; then step "not reused: $REUSE is not in this clone"
+  elif reusable "$REUSE"; then reused=$REUSE; else step "not reused: the engine or its replay differs from $REUSE"; fi
+fi
 
 export TX=$out/bin/eth-tx BEVM_TX=$out/bin/bevm-tx TRIE=$out/bin/eth-trie NATIVE_PRECOMPILE=$out/bin/native-precompile
 quote() { python3 -c 'import shlex, sys; print(shlex.join(sys.argv[1:]))' "$@"; }
@@ -110,6 +127,9 @@ score() { # CORPUS NAME ENGINE [FILTER...]. The time limits are for each batch, 
     --roots "$roots" --check-roots "$(quote "$TRIE")" --batch 512 --jobs 2 --timeout 130 --isolate 300 --out "$name.jsonl" --summary "$name.json" "$@"
 }
 # Most of the time goes to starting programs, so the batches are large. The two corpora are about as long, so each has half the jobs.
+if [[ -n $reused ]]; then
+  step "full corpus of Osaka and of Amsterdam: the results of $reused, which has the same engine"
+else
 step 'full corpus of Osaka and of Amsterdam'
 score osaka "$out/full" "$(driver --stats "$out/bridge.jsonl")" > "$out/run.log" 2>&1 & osaka=$!
 code=0; score amsterdam "$out/amsterdam/full" "$(driver --stats "$out/amsterdam/bridge.jsonl")" > "$out/amsterdam/run.log" 2>&1 || code=$?
@@ -119,6 +139,7 @@ step "Osaka's corpus exit $osaka_code"
 check "$out" osaka "${BASE:-}" || { tail -5 "$out/run.log" >&2; exit 1; }
 check "$out/amsterdam" amsterdam '' || { tail -5 "$out/amsterdam/run.log" >&2; exit 1; }
 [ "$code$osaka_code" = 00 ] || { echo "REFUSED corpus_score.py exit $osaka_code and $code" >&2; exit 1; }
+fi
 
 step 'transactions, 94'
 "$S/txenv/bin/python" -B adapters/tx/oracle.py score --results "$out/transactions.jsonl" -- "$TX" > "$out/transactions.log"
@@ -181,11 +202,18 @@ PY
 amsterdam_control wrong-gas "$good" gas-used "python3 -B adapters/state/corpus_fault.py gas $good" & gas=$!
 amsterdam_control wrong-reason "$bad" wrong-exception "$(quote python3 -B "$out/reason.py" "$bad")"
 wait "$gas"
-(cd "$out/amsterdam" && sha256sum full.jsonl full.json bridge.jsonl > results.sha256)
-step 'Amsterdam holds: 16907 corpus, 2 controls'
+if [[ -z $reused ]]; then
+  (cd "$out/amsterdam" && sha256sum full.jsonl full.json bridge.jsonl > results.sha256)
+  step 'Amsterdam holds: 16907 corpus, 2 controls'
+fi
 
 step 'frames, 235'
 mkdir "$out/frames"
 python3 -B adapters/smoke.py "$out/bin/bevm-frame" "$REVM_FRAME" "$out/frames" > "$out/frames.log" || { cat "$out/frames.log" >&2; exit 1; }
+if [[ -n $reused ]]; then
+  step "all other checks hold: 94 transactions, 20 sample, 4 controls, 235 frames. Both corpora are reused from $reused"
+  sha256sum "$out"/{transactions.jsonl,sample.jsonl} | sed "s|$out/||" | tee "$out/results.sha256"
+  exit
+fi
 step 'all checks hold: 14664 corpus, 94 transactions, 20 sample, 2 controls, 235 frames'
 sha256sum "$out"/{full.jsonl,full.json,bridge.jsonl,transactions.jsonl,sample.jsonl} | sed "s|$out/||" | tee "$out/results.sha256"

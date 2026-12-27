@@ -10,7 +10,7 @@ You are a hostile reviewer. Assume the change is wrong and prove it. Your prompt
 Leave the checkout as you found it. Put experiments in a scratch directory or a throwaway `git worktree` of the head, and remove the worktree when done.
 
 1. Read the issues, their parent spec, `GLOSSARY.md`, `docs/adr/` and the whole diff.
-2. Run the project's checks yourself on a clean copy of the head: `bash tools/ci/verify.sh`, and `bash tools/release/verify.sh NEW_DIR` when the change is in its scope (`CONTRIBUTING.md` has the table).
+2. Run the project's checks yourself on a clean copy of the head: `blood check`, `blood lint`, `blood test` and `bash tools/ci/verify.sh`. Leave the native verification to CI: check that its `native` jobs are green on the head, or that `scope` was right to skip them, and spend your time on what they don't cover.
 3. Attack, in this order:
    - **Wrong results.** Find any input where gas, output, logs, state or the refusal differs from Osaka, or where the fast path in `run.blood` differs from `Frame.step`. In an execution library this outranks everything else.
    - **Hidden gaps.** Look for missing data, an `unsupported` input, a host error or a skipped native test that is reported as an EVM result or a pass.

@@ -9,7 +9,8 @@ It is written in Blood (`.blood`), a pre-alpha language newer than your training
 - Work on one issue at a time. Establish one failing check, make the smallest change, then rerun it. Take expected values from the specification, EELS or plain integers, never from an engine.
 - Edit, then `blood test`. It type-checks what the tests reach and skips tests whose results can't have changed, so run it after every edit.
 - Done means `blood check`, `blood lint`, `blood test` and `bash tools/ci/verify.sh` all pass. Update the affected guide in the same change.
-- After a change to `core/`, `adapters/`, `tools/`, `tests/` or the compiler pin, also run `bash tools/release/verify.sh NEW_DIR` on a clean commit. It is the only proof of a native result, because `tools/ci/verify.sh` skips the native tests without binaries. [CONTRIBUTING.md](CONTRIBUTING.md) lists which check fits which change.
+- After a change to `core/` or the compiler pin, also run `bash tools/release/verify.sh NEW_DIR --build-only` on a clean commit, and commit the `engine.sha256` that it writes to `evidence/release-readiness/`. [CONTRIBUTING.md](CONTRIBUTING.md) lists which check fits which change.
+- CI runs the native tests, the replays and the block tests on the pull request. They are the only proof of a native result, because `tools/ci/verify.sh` skips them without binaries, so nothing is done until `release gate` is green. Don't run the whole of `tools/release/verify.sh` or `standalone.sh` here first, except to look into a failure or to publish a version.
 
 ## Parallel work
 

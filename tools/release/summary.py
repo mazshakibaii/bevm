@@ -29,6 +29,11 @@ def main():
     toolchain = (out / "replay/toolchain.txt").read_text().splitlines()
     if toolchain[0] != commit:
         sys.exit("the replay is of another commit")
+    steps = (out / "replay/steps.log").read_text().splitlines()
+    whole = out / "replay/amsterdam/results.sha256"
+    reused = re.search(r"\. Both corpora are reused from (\S+)$", steps[-1])
+    if bool(reused) == whole.exists():
+        sys.exit("the replay neither ran both corpora nor names the commit that did")
     llvm = Path(os.environ["BLOOD_LIBLLVM"])
     cargo = re.findall(r"^test result: ok\. (\d+) passed", (out / "logs/cargo.log").read_text(), re.M)
     print(json.dumps({
@@ -38,8 +43,9 @@ def main():
         "binaries": digests("replay/binaries.sha256"),
         "expectedBinaries": "match" if expected else "not given",
         "results": digests("replay/results.sha256"),
-        "amsterdam": digests("replay/amsterdam/results.sha256"),
-        "replay": (out / "replay/steps.log").read_text().splitlines()[-1].split("] ", 1)[1],
+        "amsterdam": digests("replay/amsterdam/results.sha256") if whole.exists() else {},
+        "corporaReusedFrom": reused[1] if reused else None,
+        "replay": steps[-1].split("] ", 1)[1],
         "bloodTests": {name: blood(name) for name in ("vm", "native", "release")},
         "cargoTests": sum(map(int, cargo)),
         "pythonTests": json.loads((out / "tests.json").read_text()),

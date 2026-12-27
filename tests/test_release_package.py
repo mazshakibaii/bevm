@@ -212,6 +212,8 @@ class Replay(Package):
             ("failed sample, digests redone", edit("sample.jsonl", '"pass"', '"fail"'), True, "sample"),
             ("control that did not fail", edit("wrong-gas.jsonl", '"fail"', '"pass"'), False, "wrong-gas"),
             ("stopped early", edit("steps.log", STEPS, ""), False, "steps.log"),
+            ("corpora of an earlier commit", edit("steps.log", STEPS, f"[9 s] all other checks hold. Both corpora are reused from {self.head}\n"),
+             False, "steps.log"),
             ("other compiler", edit("toolchain.txt", "22a8a91f", "00000000"), False, "toolchain"),
         ]
         for name, change, reseal, why in cases:

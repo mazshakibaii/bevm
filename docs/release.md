@@ -13,7 +13,7 @@ bash tools/release/verify.sh ../verified --prepared "$S" --expect evidence/relea
 
 [verify.sh](../tools/release/verify.sh) prepares the pinned dependencies in `$S`, builds the release binaries and runs every required test and the whole Osaka and Amsterdam replay on those files. It writes `summary.json` only if all of it ran and passed. [tests.json](../tools/release/tests.json) lists the Python tests that must run and the few historical ones that may be absent. The logs are in `../verified/logs`.
 
-`--expect` also requires the four Blood binaries to match the [recorded digests](../evidence/release-readiness/engine.sha256). If they differ, the message says whether `core/`, libLLVM or neither changed. After an intended engine change, run without `--expect`, copy `engine.sha256` from the output to `evidence/release-readiness/` and commit it. Then verify the new commit.
+`--expect` also requires the four Blood binaries to match the [recorded digests](../evidence/release-readiness/engine.sha256). If they differ, the message says whether `core/`, libLLVM or neither changed. After an intended engine change, run with `--build-only` in place of `--expect` on Ubuntu 24.04 x86-64, copy `engine.sha256` from the output to `evidence/release-readiness/` and commit it. That only builds, with the [linker that CI uses](#ci). CI then tests the new commit in full and compares its binaries with the file.
 
 ## CI
 
@@ -23,8 +23,8 @@ The [workflow](../.github/workflows/boat.yml) runs these jobs side by side:
 
 | Job | What it runs | When |
 |---|---|---|
-| `verify` | [verify.sh](../tools/ci/verify.sh), [check.sh](../tools/blood/check.sh) and [embed.sh](../tools/ci/embed.sh), each on its own machine | Always |
-| `native (engine)` | The verification command above | When the engine needs it |
+| `verify` | [verify.sh](../tools/ci/verify.sh), [check.sh](../tools/blood/check.sh) and [embed.sh](../tools/ci/embed.sh), each on its own machine | Always, but only the first if nothing but Markdown and `apps/docs` changed |
+| `native (engine)` | The verification command above, [sometimes without the two corpora](#what-ci-doesnt-repeat) | When the engine needs it |
 | `native (standalone)` | [standalone.sh](../tools/release/standalone.sh), which builds and tests the [standalone program](standalone.md#test). Only this part replays the 13 forks before Osaka, and runs all 83,611 [block tests](../adapters/block/README.md) | With `native (engine)` |
 | `release gate` | Passes only if all of the above did, or `native` was not needed. Require this one, because GitHub counts a skipped `native` as passed | Always |
 | `release` | Publishes a [version](#tag) | On `main`, after `native` and the gate have passed |
@@ -32,6 +32,7 @@ The [workflow](../.github/workflows/boat.yml) runs these jobs side by side:
 The `scope` job decides whether `native` is needed. In doubt, it is.
 
 - **On a pull request**, [scope.sh](../tools/ci/scope.sh) leaves it out if the only changes are Markdown, `apps/docs`, `examples/embed` and the `version` line of `core/bevm/package.blood`. Other checks cover those.
+- **On a later push to the same pull request**, only what changed since the last push that passed counts, if that one had all of `main`. Cancelled and failed pushes in between don't matter.
 - **On `main`**, [merged.sh](../tools/ci/merged.sh) leaves it out if the pull request was up to date and passed the gate, and `main` had passed it before the merge. A merge that publishes a version always gets it.
 - **A manual run** always gets it.
 
@@ -42,6 +43,14 @@ A pull request into another branch than `main` gets none of these jobs. If you m
 Jobs run on GitHub-hosted runners. The Actions variable `BEVM_RUNNER=boat` moves them to Boat. Deleting it moves them back.
 
 The standalone program is not part of the package below, and CI does not compare its digest. CI does compare the [bevm_native](../standalone/bevm_native/README.md#the-archive) archive with what its pinned sources give.
+
+### What CI doesn't repeat
+
+[plan.sh](../tools/ci/plan.sh) looks for a commit that already passed: the last earlier push of the pull request that did, or else `main`. `main` must have passed in both cases. If there is none, everything runs.
+
+`native (engine)` always builds the four Blood binaries. It takes the results of the two full corpora from that commit if it recorded the same binaries and the scripts, data and pins that the [replay](../evidence/sprint/replay.sh) reads are the same too. The other native tests, the sample, the planted faults and the frames still run. The summary then names the commit in `corporaReusedFrom`, and [the packer](#pack) refuses it.
+
+A manual run, and any run of `native` on `main`, tests everything. A merge that publishes a version always gets such a run, so a published version is always tested in full.
 
 ## Tag
 
