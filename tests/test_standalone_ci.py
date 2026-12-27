@@ -197,7 +197,7 @@ class Run(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root, prepared = Path(temp.name) / "checkout", Path(temp.name) / "prepared"
         files = {"build.sh": 'printf "#!/bin/sh\\n" > "$1"; chmod +x "$1"', "tests/run.sh": "echo ok 1 passed",
-                 **{f"{n}/test.sh": "echo ok 1 passed" for n in ("consumer", "crypto", "curves", "direct", "pairing")},
+                 **{f"{n}/test.sh": "echo ok 1 passed" for n in ("consumer", "crypto", "curves", "diff", "direct", "pairing")},
                  "../adapters/block/freeze.py": "", "../adapters/block/score.py": "",
                  "../bin/blood": '#!/bin/sh\n[ "$*" = "build bevm_block_cli.main --release -o $5" ] && echo made > "$5"', **scripts}
         for name, text in files.items():
@@ -225,7 +225,7 @@ class Run(unittest.TestCase):
 
     def test_each_failure_stops_it_and_is_named(self):
         for name, script, why in (("build.sh", "exit 3", "build failed"), ("build.sh", ":", "made no program"),
-                                  ("curves/test.sh", "echo ok 1 passed; exit 1", "test-curves failed"), *((f"{n}/test.sh", None, f"{n}/test.sh is missing") for n in ("consumer", "crypto", "curves", "direct", "pairing")),
+                                  ("curves/test.sh", "echo ok 1 passed; exit 1", "test-curves failed"), *((f"{n}/test.sh", None, f"{n}/test.sh is missing") for n in ("consumer", "crypto", "curves", "diff", "direct", "pairing")),
                                   ("tests/run.sh", "exit 1", "test-signed-transactions failed"), ("tests/run.sh", "echo x >> \"$1\"", "program changed"),
                                   ("crypto/test.sh", "touch left-over", "checkout changed"), ("tests/run.sh", "echo ok 1 passed", "REFUSED"),
                                   ("../bin/blood", "#!/bin/sh\nexit 1", "build-block failed"), ("../adapters/block/freeze.py", "raise SystemExit(2)", "freeze-blocks failed"),

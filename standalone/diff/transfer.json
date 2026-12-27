@@ -1,0 +1,25 @@
+{
+  "env": {
+    "currentCoinbase": "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a",
+    "currentGasLimit": "0x3938700",
+    "currentNumber": "0x1",
+    "currentTimestamp": "0x3e8",
+    "currentBaseFee": "0x7"
+  },
+  "pre": {
+    "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf": {"nonce": "0x0", "balance": "0xde0b6b3a7640000", "code": "0x", "storage": {}},
+    "0x2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a": {"nonce": "0x0", "balance": "0x1", "code": "0x", "storage": {}}
+  },
+  "tx": {
+    "type": 2,
+    "sender": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+    "nonce": "0x0",
+    "gasLimit": "0x7a120",
+    "to": "0x00000000000000000000000000000000000000dd",
+    "value": "0x1",
+    "data": "0x",
+    "maxFeePerGas": "0xa",
+    "maxPriorityFeePerGas": "0x2",
+    "accessList": []
+  }
+}

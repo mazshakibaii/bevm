@@ -5,6 +5,7 @@
     "quickstart",
     "build",
     "standalone",
+    "fork-diff",
     "replay",
     "---Developer guide---",
     "transactions",
