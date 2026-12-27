@@ -50,7 +50,9 @@ The [hashing report](../whole-blocks-hashing/report.md) said that peak memory fe
 
 [Geth v1.17.12](../../experiments/tail/geth/reads.go) builds `reads`, imports its bytes into a new chain and refuses the copy without gas. BEVM gives the same block hash, 97,304,024 gas, eight receipts, roots, and all 4,008 accounts. The old programs accept it with the same hash. For `mixed`, `spread` and `large` both programs equal Geth, and both refuse the 34 [planted faults](../../experiments/blocks/README.md#equal-work). Two runs of the generator gave the same files.
 
-## What went wrong
+## Every run
+
+The tables come from [memory.json](memory.json). After it, two sizes in the text of the rule were corrected, so the same command ran [once more](memory-again.json). Every median was within 0.1 MB. An earlier run had flaws:
 
 The [first run](memory-first.json) of the memory part followed an earlier version of the rule. Its peaks for a block were the same within 0.5 MB, apart from the old programs, which had no `refused` yet. But it had three flaws, and the rule now says how each was fixed:
 
@@ -66,7 +68,7 @@ Not measured yet. The rule asks for 2,000 single blocks of each program and work
 
 ## Inputs
 
-- Engine: `7adfdae`, whose `core/` is that of `df203df`. [Rule](../../experiments/tail/RULE.md), [programs and steps](../../experiments/tail/README.md). [memory.json](memory.json) has every peak and the hashes of all inputs.
+- Engine: `core/` of `df203df`, measured at `7adfdae`. [Rule](../../experiments/tail/RULE.md), [programs and steps](../../experiments/tail/README.md). [memory.json](memory.json) has every peak and the hashes of all inputs.
 - `bevm-blocks` `3d895f71d4ec49bb0a4e7ad036d19a08c135ed9e5986bf5552fabfc95f13c81c`
 - `revm-blocks` `2499ad6e13f0df28890a6e362c267632fd6c17b183025fdbab48238f20bc5e56`
 - `e7f5417` `5dccece5bcb17c8be21985c02e913ac322b19cd9385c75e1b7cd4fdc74bf9c0b` and `59df70e` `fb2ac3fb9ae20adb2aca320915b04cccc8c5eab2173b453972e50e9100a5ffb6`, both with Blood 0.0.22
