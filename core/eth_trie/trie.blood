@@ -7,6 +7,7 @@ pub struct Entry {
     pub value: Vec<u8>
 }
 
+/// A trie got the same key twice. From `Tries` it can also mean that one key is the start of another.
 @derive(Copy, Eq)
 pub struct DuplicateKey {}
 

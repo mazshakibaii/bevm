@@ -105,3 +105,14 @@ test "the same key twice is refused only in the same trie" {
     t.push(1, key, [2])
     assert (try t.roots(2)).is_err()
 }
+
+test "a key that starts another is refused, also with only zeros after it" {
+    for longer in [[1u8, 2], [1u8, 0]] {
+        let t = Tries.new(3)
+        t.push(0, [1, 2, 3], [1])
+        t.push(1, longer, [1])
+        assert (try t.clone().roots(2)).is_ok()
+        t.push(1, [1], [1])
+        assert (try t.roots(2)).is_err()
+    }
+}

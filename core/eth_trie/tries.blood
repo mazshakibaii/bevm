@@ -34,8 +34,8 @@ pub struct Tries {
 /// With space for `entries`.
 pub fn Tries.new(entries: u64) -> Tries { Tries { entries: Vec.with_capacity(entries), values: [] } }
 
-/// Set `key` in the trie `trie`. An empty `value` means that the key is absent. A key has at most 32 bytes. None may be the start of
-/// another in its trie, which is true for hashes and for the RLP of numbers. Use `root` for other keys.
+/// Set `key` in the trie `trie`. An empty `value` means that the key is absent. A key has at most 32 bytes. `roots` refuses a
+/// key that is the start of another in its trie, which no hash and no RLP of a number is. Use `root` for such keys.
 pub fn Tries.push(mut t: Tries, trie: u64, key: [u8], value: [u8]) requires key.len() <= 32 {
     if value.is_empty() { return }
     let full: [u8; 32] = [0; 32]
@@ -110,11 +110,18 @@ priv fn ts_order(x: TsEntry, y: TsEntry) -> Ordering {
 @inline(always)
 priv fn ts_level(x: TsEntry, y: TsEntry) -> u64 fails { DuplicateKey } {
     if x.trie != y.trie { return 0 }
-    if x.a != y.a { return 1 + (x.a ^ y.a).leading_zeros() / 4 }
-    if x.b != y.b { return 17 + (x.b ^ y.b).leading_zeros() / 4 }
-    if x.c != y.c { return 33 + (x.c ^ y.c).leading_zeros() / 4 }
-    if x.d != y.d { return 49 + (x.d ^ y.d).leading_zeros() / 4 }
-    fail DuplicateKey {}
+    let level = if x.a != y.a {
+        1 + (x.a ^ y.a).leading_zeros() / 4
+    } else if x.b != y.b {
+        17 + (x.b ^ y.b).leading_zeros() / 4
+    } else if x.c != y.c {
+        33 + (x.c ^ y.c).leading_zeros() / 4
+    } else {
+        49 + (x.d ^ y.d).leading_zeros() / 4
+    }
+    // They part after the end of one of them, so they are the same or one is the start of the other.
+    if level > 2 * std.num.min(x.size, y.size) { fail DuplicateKey {} }
+    level
 }
 
 /// The nibble of the key at `at`.
