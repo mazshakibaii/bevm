@@ -40,7 +40,7 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 
 ## Performance
 
-After v0.2.0, BEVM ran a mixed block of 256 synthetic transactions in **0.74 ms**. REVM, built for speed with the settings of Reth's published binaries, took **0.87 ms**, so BEVM was **1.17×** as fast. On a token swap it was 1.06× as fast. [Compare both REVM builds](evidence/benchmarks-fast-revm/report.md).
+After v0.2.0, BEVM ran a mixed block of 256 synthetic transactions in **0.74 ms**. REVM, built for speed with full LTO, jemalloc and assembly Keccak, as Reth's documentation describes its releases, took **0.87 ms**, so BEVM was **1.17×** as fast. On a token swap it was 1.06× as fast. [Compare both REVM builds](evidence/benchmarks-fast-revm/report.md).
 
 v0.2.0 itself was only timed against a REVM that wasn't built for speed, which makes its speedups larger. A faster build of REVM runs the mixed block 1.55× as fast as that one. Both engines matched Geth on gas, logs, state roots and receipt roots.
 
