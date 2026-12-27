@@ -1105,8 +1105,9 @@ priv const RBT_ENDS: [([u8; 4], str); 5] = [
     ([2, 1, 1, 0], "opcode 0x40"), ([2, 1, 2, 0], "native library failed")
 ]
 
-priv fn rbt_two(fork: bevm.Fork) needs { std.tasks.Tasks } fails { BlockUnsupported } {
-    for (first, name) in RBT_ENDS {
+/// `from` and `to` choose the first faults, because all of them take too long for one test on Amsterdam.
+priv fn rbt_two(fork: bevm.Fork, from: u64, to: u64) needs { std.tasks.Tasks } fails { BlockUnsupported } {
+    for (first, name) in RBT_ENDS[from..to] {
         for (second, _) in RBT_ENDS {
             // The second fault right after the first, and as the last of eight. A type 4 transaction is between them.
             assert rbt_both(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), second.to_vec()])?, rbt_state()) == name
@@ -1118,9 +1119,13 @@ priv fn rbt_two(fork: bevm.Fork) needs { std.tasks.Tasks } fails { BlockUnsuppor
     }
 }
 
-test "the first of two faulty transactions gives the name, whichever is read first" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Osaka)? } }
+test "the first of two faulty transactions gives the name, whichever is read first" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Osaka, 0, 5)? } }
 
-test "the first of two faulty transactions gives the name on Amsterdam too" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam)? } }
+test "the first of two faulty transactions gives the name on Amsterdam, a signature or a nonce" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 0, 2)? } }
+
+test "the first of two faulty transactions gives the name on Amsterdam, an encoding or an opcode" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 2, 4)? } }
+
+test "the first of two faulty transactions gives the name on Amsterdam, the library" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam, 4, 5)? } }
 
 test "a fault in a late transaction doesn't stop those before it" {
     for (last, name) in RBT_ENDS {
