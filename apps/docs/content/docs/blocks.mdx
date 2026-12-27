@@ -102,9 +102,9 @@ A block that was accepted stays. If you may have to go back behind it, keep a co
 
 ## State on demand
 
-With `State.new(false)` and a [state source](/state#loading-on-demand), a block loads only what it touches. BEVM can't compute the state root then, because it doesn't have the other accounts. So `run_block` refuses such a state, and `run_block_on_demand` takes the same arguments and gives you a `PendingBlock` instead of a result.
+With `State.new(false)` and a [state source](/state#loading-on-demand), a block loads only what it touches. BEVM can't compute the state root from it, because it doesn't have the other accounts. So `run_block` refuses such a state, and `run_block_on_demand` takes the same arguments and gives you a `PendingBlock` instead of a result.
 
-**The block isn't valid until your own root says so.** Compute it from the changes in the state, then give it to the pending block:
+If you can keep the tree in memory, [let BEVM do it](#a-state-root-from-what-changed). Otherwise, **the block isn't valid until your own root says so.** Compute it from the changes in the state, then give it to the pending block:
 
 ```rust
 let pending = bevm_block.run_block_on_demand(raw, .None, chain, fork, blobs, mut state)?
@@ -124,9 +124,25 @@ You can't forget it. Blood doesn't compile a program that drops a pending block,
 - **Change nothing in the state while the block is pending.** Reading is fine.
 - **One block at a time.** Until you accept or discard it, another block on that state is `BlockUnsupported` with "another block is pending".
 
+## A state root from what changed
+
+`run_block` computes the state root from the whole state. Keep a `StateTree` beside the state, and `run_block_on_tree` updates only the nodes above what the block changed. It takes any state, also one on demand.
+
+```rust
+let tree = bevm_block.StateTree.of(state)? // Once, from a complete state.
+let done = bevm_block.run_block_on_tree(raw, .None, chain, fork, blobs, mut tree, mut state)?
+```
+
+- **A valid block changes the state and the tree. After any failure both are as before.** To go back behind a block that was accepted, keep a copy of both.
+- **The tree must be that of the parent.** BEVM compares its root with the parent's header. Any other tree is `BlockUnsupported`.
+- **The tree is a value in memory.** BEVM stores nothing on disk, and you can't take single nodes out yet.
+- **You can start with some of the nodes**, such as those that come with a block as its witness: `StateTree.from_nodes(root, nodes)`. If the block needs another one, it is `BlockUnsupported`, never a wrong root. A deletion can need a node beside the one that goes away.
+
+For a block that changes 500 accounts and 500 slots, that takes 3,677 hashes on 10,000 accounts and 4,516 on 1,000,000. A full rebuild takes about 259,000 and 2,594,000. These are counts. Nobody has timed it yet. `docs/adr/0018-state-tree.md` explains the design.
+
 ## What it costs
 
-- **The state root is computed from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed.
+- **`run_block` computes the state root from the whole state, for every block.** The time grows with all accounts and slots that you loaded and not with what the block changed. [A tree](#a-state-root-from-what-changed) avoids that.
 - **Being able to go back** costs one copy of each account, with its code, and of each slot that the block touches.
 - **BEVM is slower than REVM on a whole block.** It took 1.09 times as long on a synthetic block of 258 transactions, 11.9 ms against 10.9 ms. [Benchmarks](/benchmarks#whole-blocks) has the figures.
 
