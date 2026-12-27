@@ -2,10 +2,10 @@
 # Install the pinned compiler outside the user's normal Blood installation.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=0.0.22
+version=0.0.24
 case "$(uname -sm)" in
-  'Linux x86_64') target=linux-x86_64; digest=f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b ;;
-  'Linux aarch64') target=linux-arm64; digest=2a40114ff137097ea3910351f8859762712af567d5d4387ccf92ed15071da468 ;;
+  'Linux x86_64') target=linux-x86_64; digest=e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94 ;;
+  'Linux aarch64') target=linux-arm64; digest=668b100fa33ad18a6ecd06977bf758c0c24eccdcdf2ea8f813d37d83c7f483d9 ;;
   *) echo 'Use a Linux x86_64 or arm64 worker.' >&2; exit 1 ;;
 esac
 dir="$PWD/.toolchains/blood-$version-$target"

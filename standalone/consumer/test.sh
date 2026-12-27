@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install bevm_native from a local Git clone of the committed revision into an outside project, and run that: test.sh NEW_DIR
-# Needs Blood 0.0.22, its linker and Git. Unlike the other tests it links the committed archive and builds no C or C++.
+# Needs Blood 0.0.24, its linker and Git. Unlike the other tests it links the committed archive and builds no C or C++.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -19,7 +19,7 @@ cat > "$work/app/package.blood" <<'P'
 Package {
     name: "consumer"
     entry: "consumer.main"
-    toolchain: "0.0.22"
+    toolchain: "0.0.24"
 }
 P
 cd "$work/app"

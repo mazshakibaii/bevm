@@ -10,7 +10,6 @@ bin=$(bash tools/blood/install.sh)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 mkdir "$temp/cache" "$temp/state"
-# XDG_CACHE_HOME does not move native objects in 0.0.22. BLOOD_OBJ_CACHE does.
 export BLOOD_DB="$temp/store" XDG_CACHE_HOME="$temp/cache" XDG_STATE_HOME="$temp/state"
 export BLOOD_OBJ_CACHE="$temp/cache/objs" BLOOD_PKG_CACHE="$temp/pkgs" BLOOD_CC=${BLOOD_CC:-clang-18}
 export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 BLOOD_CALLS=off BLOOD_NO_VERDICT_CACHE=1
@@ -66,7 +65,7 @@ cat > package.blood <<'X'
 Package {
     name: "block_example"
     entry: "block_example.main"
-    toolchain: "0.0.22"
+    toolchain: "0.0.24"
     ffi: Ffi { symbols: [] }
 }
 X

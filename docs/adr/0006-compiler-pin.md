@@ -10,7 +10,7 @@ The [parity kit](../../parity/README.md) records the Blood release it was made w
 
 [workspace.blood](../../workspace.blood) and the [installer](../../tools/blood/install.sh) pin the compiler that builds BEVM. `baselines.json` keeps the release of the original baseline, as history. The two may differ.
 
-A new pin needs a whole [release verification](../release.md#verify), new [binary digests](../../evidence/release-readiness/engine.sha256) and a report, such as [the one for 0.0.22](../../evidence/toolchain-0.0.22/report.md).
+A new pin needs a whole [release verification](../release.md#verify), new [binary digests](../../evidence/release-readiness/engine.sha256) and a report, such as [the one for 0.0.24](../../evidence/toolchain-0.0.24/report.md).
 
 ## Consequences
 

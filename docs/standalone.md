@@ -6,7 +6,7 @@ It is optional. The library, `bevm-tx` and the [replay](evm-replay.md) work as b
 
 ## Build
 
-You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18` and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18` and `libllvm20`). The build downloads Blood 0.0.22 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
+You need Linux x86-64 with an x86-64-v3 CPU, Git, curl, jq, tar, dpkg, GNU binutils, `clang-18` and libLLVM 20.1 (Ubuntu 24.04 packages `clang-18` and `libllvm20`). The build downloads Blood 0.0.24 and the pinned library sources, checks their SHA-256 and installs nothing. It does not use the prebuilt archive of the [package](#use-from-blood). It uses neither Python nor Rust.
 
 ```bash
 bash standalone/build.sh ./bevm-signed
@@ -67,7 +67,7 @@ Versions, digests and licences are in the [dependency list](dependencies.md#in-t
 
 ## Use from Blood
 
-The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, Blood 0.0.22 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it. If you distribute a program that links it, include its [NOTICES.txt](../standalone/bevm_native/NOTICES.txt).
+The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, Blood 0.0.24 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it. If you distribute a program that links it, include its [NOTICES.txt](../standalone/bevm_native/NOTICES.txt).
 
 If your project already depends on `bevm`, use the same tag or commit for both, because Blood refuses two versions of one package. `--allow-ffi` lets the package call its C functions. It needs no other permission:
 

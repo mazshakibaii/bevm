@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the MODEXP benchmark twice, as NEW_DIR/pure (core/eth_modexp) and NEW_DIR/native (standalone/bevm_native).
-# Usage: build.sh NEW_DIR. Needs Blood 0.0.22 on PATH, or source the env from tools/evm/prepare.sh. The native
+# Usage: build.sh NEW_DIR. Needs Blood 0.0.24 on PATH, or source the env from tools/evm/prepare.sh. The native
 # side links the prebuilt archive of the package. Do not measure while this runs.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mkdir -- "${1:?Usage: build.sh NEW_DIR}"
 out=$(cd "$1" && pwd)
-[[ $(blood --version) == 'blood 0.0.22 '* ]] || { echo 'Put Blood 0.0.22 on PATH' >&2; exit 2; }
+[[ $(blood --version) == 'blood 0.0.24 '* ]] || { echo 'Put Blood 0.0.24 on PATH' >&2; exit 2; }
 
 side() { # NAME DEPS PACKAGE_FIELDS
   local d=$out/$1-ws

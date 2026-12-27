@@ -2,7 +2,7 @@
 
 **We recommend BEVM for simulating transactions, tracing bytecode and testing EVM behaviour in Blood.** Choose a mainnet fork from Frontier to Osaka, or the coming Amsterdam. Supply the starting state, run a transaction and inspect the gas, logs and state changes. You can also step through execution one instruction at a time.
 
-The [MIT-licensed source](LICENSE) is available on [GitHub](https://github.com/mazshakibaii/bevm). With Blood 0.0.22 installed, run the [transfer example](core/transfer/transfer.blood) from the repository root.
+The [MIT-licensed source](LICENSE) is available on [GitHub](https://github.com/mazshakibaii/bevm). With Blood 0.0.24 installed, run the [transfer example](core/transfer/transfer.blood) from the repository root.
 
 ```bash
 blood run transfer.main

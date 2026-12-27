@@ -8,7 +8,7 @@ Licences below are the ones each project declares in its package metadata. Only 
 
 | Component | Where | Declared licence | Notice status |
 |---|---|---|---|
-| Blood 0.0.22 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [bundled copy](../licenses/blood.txt) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
+| Blood 0.0.24 runtime and standard library | `bevm-frame`, `bevm-tx`, `eth-trie`, `eth-tx` | MIT, from the [bundled copy](../licenses/blood.txt) | The text is in the source. The notices of anything the Blood release bundles were not inspected |
 | Rust 1.97.1 standard library | `native-precompile` | Not inspected here | Not collected |
 | 107 crates, including `revm-precompile` from REVM v120 | `native-precompile` | Per crate in [native-precompile.tsv](native-precompile.tsv) | Not collected. Nine crates ship no notice file |
 
@@ -28,7 +28,7 @@ The optional [standalone program](standalone.md) is not in the package of binari
 
 | Component | Used for | Pin | Declared licence |
 |---|---|---|---|
-| Blood 0.0.22 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
+| Blood 0.0.24 runtime and standard library | Everything | [install.sh](../tools/blood/install.sh) | MIT |
 | libsecp256k1 0.2.0 | Key recovery | Ubuntu package `0.2.0-2` | MIT |
 | OpenSSL 3.0.13 libcrypto | Hashes, MODEXP, P-256 | Ubuntu package `3.0.13-0ubuntu3.18` | Apache-2.0 |
 | evmone 0.26.0, precompile sources only | BLAKE2 F, BN254 | Commit `ec946179` | Apache-2.0 |
@@ -59,8 +59,8 @@ One point needs a legal opinion:
 
 | Component | Pin | Declared licence |
 |---|---|---|
-| Blood 0.0.22 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
-| Blood 0.0.22 agent skill, copied unchanged | [.claude/skills/blood](../.claude/skills/blood/SKILL.md), from the same release | [MIT](../.claude/skills/blood/LICENSE) |
+| Blood 0.0.24 compiler | SHA-256 in [install.sh](../tools/blood/install.sh) | MIT |
+| Blood 0.0.24 agent skill, copied unchanged | [.claude/skills/blood](../.claude/skills/blood/SKILL.md), from the same release | [MIT](../.claude/skills/blood/LICENSE) |
 | Husky 9.1.7 and commitlint 21.3.0, which check commit messages | [bun.lock](../bun.lock) | MIT. Their own dependencies, listed only there, also use ISC, BSD-3-Clause and Python-2.0 |
 | Clang 18, libLLVM 20.1, GNU binutils. Clang also builds the C and C++ of the standalone program | Ubuntu packages. The digest of libLLVM is in [engine.sha256](../evidence/release-readiness/engine.sha256) | Not inspected here |
 | REVM reference programs | v120 at `6b2e655b` and the Cargo lock files | Their crates are not listed here |
