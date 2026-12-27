@@ -100,21 +100,22 @@ priv layer Before(pre: view bevm.State): bevm.StateSource {
 }
 
 /// Runs a block with a state tree. `s` starts empty, and `pre` is the state before the first block. It is a service only because Blood's
-/// interpreter, which runs the tests too, refuses a layer that holds a state.
+/// interpreter, which runs the tests too, refuses a layer that holds a state. It gets what was read `ahead`, because Blood doesn't build a
+/// layer that starts threads here.
 pub service TreeRun {
     fn run(
         raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
-        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+        move ahead: Option<bevm_block.ReadAhead>, pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
     ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported }
 }
 
 /// `s` gets only what the blocks read.
-pub layer OnDemand: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
+pub layer OnDemand: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend } {
     fn run(
         raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
-        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+        move ahead: Option<bevm_block.ReadAhead>, pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
     ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
-        provide { Before(pre) } { run_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+        provide { Before(pre) } { run_on_tree(raw, access_list, chain, fork, blobs, move ahead, mut tree, mut s)? }
     }
 }
 
@@ -122,9 +123,9 @@ pub layer OnDemand: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend, std
 priv fn on_tree(
     raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
     pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
-) -> str needs { TreeRun } {
+) -> str needs { TreeRun, bevm_block.TxReader, std.tasks.Tasks } {
     try {
-        let _ = TreeRun.run(raw, access_list, chain, fork, blobs, pre, mut tree, mut s)?
+        let _ = TreeRun.run(raw, access_list, chain, fork, blobs, signers(raw, chain, fork, blobs), pre, mut tree, mut s)?
         "{\"status\":\"accepted\"}"
     } catch {
         bevm_block.BlockInvalid { name } => "{\"status\":\"invalid\",\"name\":${std.json.encode(name)}}"
@@ -174,25 +175,29 @@ priv fn push_state(mut out: str, s: bevm.State) {
     out.push("}")
 }
 
-/// With several threads they recover the signers before the block runs. With one, each is recovered at its turn.
+/// The signers of the block with several threads. With one, each is recovered at its turn.
+priv fn signers(
+    raw: [u8], chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
+) -> Option<bevm_block.ReadAhead> needs { bevm_block.TxReader, std.tasks.Tasks } {
+    if std.tasks.Tasks.width() < 2 { .None } else { .Some(bevm_block.read_ahead(raw, chain, fork, blobs)) }
+}
+
 priv fn run(
     raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams, mut s: bevm.State
 ) -> bevm_block.BlockRun needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
     provide { bevm.StateSource.Absent } {
-        if std.tasks.Tasks.width() < 2 { return bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
-        let ahead = bevm_block.read_ahead(raw, chain, fork, blobs)
+        let .Some(ahead) = signers(raw, chain, fork, blobs) else { return bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
         provide { bevm_block.TxReader.Ahead(move ahead) } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
     }
 }
 
-/// `run` with a state tree. It reads the signers again, because what was read ahead serves one run.
+/// `run` with a state tree.
 priv fn run_on_tree(
     raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
-    mut tree: bevm_block.StateTree, mut s: bevm.State
-) -> bevm_block.BlockRun needs { bevm_block.TxReader, bevm.NativeBackend, bevm.StateSource, std.tasks.Tasks } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
-    if std.tasks.Tasks.width() < 2 { return bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
-    let ahead = bevm_block.read_ahead(raw, chain, fork, blobs)
-    provide { bevm_block.TxReader.Ahead(move ahead) } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+    move ahead: Option<bevm_block.ReadAhead>, mut tree: bevm_block.StateTree, mut s: bevm.State
+) -> bevm_block.BlockRun needs { bevm_block.TxReader, bevm.NativeBackend, bevm.StateSource } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+    let .Some(found) = move ahead else { return bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+    provide { bevm_block.TxReader.Ahead(move found) } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
 }
 
 /// The reply to one line, without its newline.

@@ -1142,7 +1142,7 @@ priv fn rbt_read(raw: [u8]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, s
 }
 
 /// The verdicts on demand and with a tree on a block whose signers were all read ahead.
-priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } fails { BlockInvalid, BlockUnsupported } {
+priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) needs { std.tasks.Tasks } fails { BlockUnsupported } {
     let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
     let tree = StateTree.of(rbt_state())?
     let (s, t) = (bevm.State.new(false), bevm.State.new(false))
