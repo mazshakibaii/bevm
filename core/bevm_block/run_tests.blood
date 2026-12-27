@@ -55,6 +55,7 @@ priv layer TxReader.Fake: TxReader {
                 tx.to = .Some(bevm.Word.of(0xef))
                 tx.gas_limit = 1000000
             }
+            13 => fail bevm.TxInvalid { name: "chain $chain_id" }
             // A rule that the engine doesn't have.
             11 => fault = .Some("SOMETHING_ELSE")
             _ => {}
@@ -288,6 +289,20 @@ test "a valid block of each fork gives its receipts, its requests and the next s
         assert state_root(s)? == c.header.state_root
         assert s.logs.is_empty() && s.warm_accounts.len() == 0 && s.account(bevm.Word.of(0xee))?.is_none()
     }
+}
+
+test "the chain id reaches the transactions" {
+    let c = rbt_with(.Osaka, [[2, 0, 13, 0]])?
+    let s = rbt_state()
+    let said = try {
+        let chain = ChainContext { chain_id: 5, parent: c.parent.clone(), hashes: [] }
+        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), chain, c.fork, c.blobs, mut s)? }
+        "valid"
+    } catch {
+        BlockInvalid { name } => name
+        BlockUnsupported { reason } => reason
+    }
+    assert said == "chain 5"
 }
 
 /// The block with another value in the field of its header that `name` is about.

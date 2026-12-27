@@ -264,6 +264,10 @@ class Score(Corpus):
         engine = self.own("print(json.dumps({'id': rows[0]['id'], 'blocks': [{'status': 'invalid', 'name': 'X'}] + [{'status': 'unsupported', 'reason': 'x'}] * 2}))")
         self.assertEqual(self.score(engine, "--id", "mixed"), (1, {"mixed": "rejected-valid"}))
 
+    def test_a_wrong_reason_does_not_hide_an_unsupported_block(self):
+        engine = self.own("print(json.dumps({'id': rows[0]['id'], 'blocks': [{'status': 'accepted'}, {'status': 'invalid', 'name': 'X'}, {'status': 'unsupported', 'reason': 'x'}]}))")
+        self.assertEqual(self.score(engine, "--id", "mixed"), (1, {"mixed": "unsupported"}))
+
     def test_a_wrong_reason_hides_no_other_fault(self):
         """So a refused block that is known to get another name must still leave the state alone."""
         for change, failure in (("", "wrong-exception"), ("reply['head'] = reply['head'][:-1] + '1'", "head"),
