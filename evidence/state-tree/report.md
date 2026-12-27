@@ -40,7 +40,7 @@ The block and the states are those of the [rule for timing](../../experiments/st
 | 1,000,000 | `run_block` | 11,081,686,205 | 2,594,779 | 1,045,000 |
 | 1,000,000 | `run_block_on_tree` | 98,410,107 | 4,696 | 41,243 |
 
-The last column counts calls that free a buffer from outside Blood's runtime. They are for what the call needed itself, and with a tree also for the nodes that leave it. What a call gives back is freed after the clock is read. `run_block` hashes eight messages at a time, so its instructions grow less than its hashes would suggest.
+The last column counts calls that free a buffer from outside Blood's runtime. They are for what the call needed itself, and with a tree also for the nodes that leave it. What a call gives back is freed after the clock is read. `run_block` hashes eight messages at a time, so it needs fewer instructions for each hash.
 
 ## Repeat
 
