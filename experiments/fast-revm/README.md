@@ -54,7 +54,7 @@ python3 -B $d/run.py --check-only "$W/bevm/bevm-bench" "$W/old/revm-bench" "$W/f
 taskset -c 3 python3 -B $d/run.py "$W/bevm/bevm-bench" "$W/old/revm-bench" "$W/fast/revm-fast" "$W/geth/cases" "$W/results"
 ```
 
-The last command runs 2,592 batches and takes about half an hour, or an hour if every control has to be repeated. Each reply line of `crowd` and `spread` holds the whole state, so one batch of `spread` prints 236 MB, and most of the half hour goes into that.
+The last command runs 2,592 batches and should take about half an hour, or an hour if every control has to be repeated. Each reply line of `crowd` and `spread` holds the whole state, so one batch of `spread` prints 236 MB, and more than half of the time should go into that.
 
 `--check-only` compares the work and shows no time. To test the table and the command line of `fast`, run this in `$W/fast/crate`:
 
