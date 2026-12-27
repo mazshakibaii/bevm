@@ -5,12 +5,12 @@ description: Give run_block the bytes of a block and the state before it, and le
 
 `bevm_block.run_block` takes a block as it comes over the wire. It checks the header, makes the system calls, runs the transactions, applies the withdrawals and compares every result with the header. A valid block leaves its changes in your state. For an invalid one you get the name of the rule it breaks, and the state is as it was.
 
-It knows the rules from Paris to Amsterdam. **It is newer than v0.2.0, so no release has it yet.** To try it, install from a commit on `main`, with the same commit for all three packages.
+It knows the rules from Paris to Amsterdam. **It is there from v0.3.0 on.** Install all three packages at the same version.
 
 ```bash
-blood pkg add github:mazshakibaii/bevm --rev COMMIT --path core/bevm
-blood pkg add github:mazshakibaii/bevm --rev COMMIT --path core/bevm_block
-blood pkg add github:mazshakibaii/bevm --rev COMMIT --path standalone/bevm_native --allow-ffi
+blood pkg add github:mazshakibaii/bevm@v0.3.0 --path core/bevm
+blood pkg add github:mazshakibaii/bevm@v0.3.0 --path core/bevm_block
+blood pkg add github:mazshakibaii/bevm@v0.3.0 --path standalone/bevm_native --allow-ffi
 ```
 
 The third package recovers the signers and answers the precompiles. It runs only on [some systems](/precompiles#in-the-process). `bevm_block` itself has no native code and asks for no capability, so you can use other libraries for both.

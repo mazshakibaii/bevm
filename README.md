@@ -17,7 +17,7 @@ It passes the Ethereum specification's state tests:
 | [Osaka](evidence/transactions/performance/report.md#checks) | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md), Ethereum's next fork | 16,907 / 16,907 |
 
-It also passes [all 83,611 block tests](evidence/block-parity/report.md) from Paris to Amsterdam. That is newer than v0.2.0.
+It also passes [all 83,611 block tests](evidence/block-parity/report.md) from Paris to Amsterdam.
 
 The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
 
@@ -73,7 +73,7 @@ cd bevm
 | Load accounts and storage only when a transaction needs them | [`tx_apply_on_demand`](https://bevm.aorta.network/state#loading-on-demand) |
 | See each instruction, call and log as it happens | [`tx_apply_observed`](https://bevm.aorta.network/transactions#watch-a-transaction) |
 | Estimate gas for an account that couldn't pay | [`tx.skip`](https://bevm.aorta.network/transactions#simulate-a-transaction) |
-| Run a whole block and check it against its header, after v0.2.0 | [`run_block`](https://bevm.aorta.network/blocks) |
+| Run a whole block and check it against its header, from v0.3.0 on | [`run_block`](https://bevm.aorta.network/blocks) |
 | Run a block's system calls, or build Amsterdam's block access list | [`system_call` and `BlockAccessList`](https://bevm.aorta.network/transactions#several-transactions-in-one-block) |
 
 ### Install it in your project
@@ -88,7 +88,7 @@ This installs the [release tag](https://github.com/mazshakibaii/bevm/tags), and 
 
 For contracts that call hash or MODEXP precompiles, add the optional [`bevm_pure`](core/bevm_pure/README.md) backend. It is written in Blood, and nobody has reviewed its arithmetic yet.
 
-For all 18 precompiles and signer recovery, there is the optional [`bevm_native`](docs/standalone.md#use-from-blood) package. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. After v0.2.0 it also needs an x86-64-v3 processor, which Blood builds for by default. It contains a prebuilt binary of established C and C++ libraries, which you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in those libraries reach you only through a new commit of this repository.
+For all 18 precompiles and signer recovery, there is the optional [`bevm_native`](docs/standalone.md#use-from-blood) package. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. From v0.3.0 on it also needs an x86-64-v3 processor, which Blood builds for by default. It contains a prebuilt binary of established C and C++ libraries, which you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in those libraries reach you only through a new commit of this repository.
 
 ### Run signed transactions
 
@@ -101,7 +101,7 @@ bash standalone/build.sh ./bevm-signed
 
 ## Benchmarks
 
-BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. This BEVM is newer than v0.2.0 and not released yet. Both ran Osaka transactions and matched Geth on gas, logs and every account and slot.
+BEVM executed the 256 transactions of a mixed block in **0.74 ms**. REVM, built for speed with the compiler settings, allocator and hashing of a Reth release, took **0.87 ms**. This BEVM is newer than v0.2.0. Both ran Osaka transactions and matched Geth on gas, logs and every account and slot.
 
 | Workload | REVM, built for speed (Rust) | BEVM (Blood) | BEVM speedup |
 |---|---:|---:|---:|

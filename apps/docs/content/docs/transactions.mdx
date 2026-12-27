@@ -52,7 +52,7 @@ Ethereum has no transaction that mixes the fields of two types, such as a legacy
 | `blob_hashes`, `max_blob_fee` | 0, 1, 2 and 4 |
 | `authorizations` | 0, 1, 2 and 3 |
 
-This is newer than v0.2.0, which runs such a mix.
+This is so from v0.3.0 on. v0.2.0 runs such a mix.
 
 ### Chain ID
 
@@ -165,7 +165,7 @@ A <Src path="evidence/observed-transactions/call_tracer.blood">complete call tra
 
 Reuse the `State` and the `Env`. A receipt ends the transaction in the state, so the next call sees the earlier changes. The benchmark's mixed block runs 256 transactions this way.
 
-This runs transactions and nothing around them. For a whole block, with its system calls, withdrawals, totals and the comparison with its header, [use `run_block`](/blocks). It is newer than v0.2.0. The next two sections are for a host that puts blocks together itself.
+This runs transactions and nothing around them. For a whole block, with its system calls, withdrawals, totals and the comparison with its header, [use `run_block`](/blocks). It needs v0.3.0. The next two sections are for a host that puts blocks together itself.
 
 ### System calls
 
@@ -209,4 +209,4 @@ With plain `tx_apply`, a call to any precompile of the fork makes the whole tran
 
 ## State roots
 
-The engine returns the post-state, and roots are computed from it separately. The `eth_trie` package has `state_root` and `logs_hash` in <Src path="core/eth_trie/state.blood">`core/eth_trie/state.blood`</Src>. They read the JSON of the replay tools. After v0.2.0, `bevm_block` in `core/bevm_block/roots.blood` computes the root of a `bevm.State` that holds every account, the receipts root, the logs bloom and the requests hash.
+The engine returns the post-state, and roots are computed from it separately. The `eth_trie` package has `state_root` and `logs_hash` in <Src path="core/eth_trie/state.blood">`core/eth_trie/state.blood`</Src>. They read the JSON of the replay tools. From v0.3.0 on, `bevm_block` in `core/bevm_block/roots.blood` computes the root of a `bevm.State` that holds every account, the receipts root, the logs bloom and the requests hash.

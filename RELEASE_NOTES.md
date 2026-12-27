@@ -21,22 +21,22 @@ blood pkg add github:mazshakibaii/bevm@v0.2.0 --path core/bevm
 - Legacy and type 1–4 transactions under the rules of the fork that you choose. That is Osaka unless you set another, and the chain ID is 1.
 - [State loaded as it is needed](https://bevm.aorta.network/state#loading-on-demand), [observers](https://bevm.aorta.network/transactions#watch-a-transaction) that see each instruction and call, and [simulations](https://bevm.aorta.network/transactions#simulate-a-transaction) that skip chosen checks.
 - A block's [system calls](https://bevm.aorta.network/transactions#system-calls) and Amsterdam's [block access list](https://bevm.aorta.network/transactions#block-access-lists).
-- After v0.2.0, [whole blocks](https://bevm.aorta.network/blocks) from Paris to Amsterdam: `bevm_block.run_block` runs a block from its bytes, compares the results with its header and takes a refused block back.
+- From v0.3.0 on, [whole blocks](https://bevm.aorta.network/blocks) from Paris to Amsterdam: `bevm_block.run_block` runs a block from its bytes, compares the results with its header and takes a refused block back.
 - An optional [standalone program](docs/standalone.md) that executes signed transaction bytes in one process, without Python or Rust.
-- An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. After v0.2.0 it also needs an x86-64-v3 processor, which Blood builds for by default. It contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
+- An optional package, [`bevm_native`](docs/standalone.md#use-from-blood), that gives your own Blood program all 18 precompiles and signer recovery. It runs only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. From v0.3.0 on it also needs an x86-64-v3 processor, which Blood builds for by default. It contains a prebuilt binary that you have to trust or [rebuild](standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - Nested calls, contract creation, reverts, refunds, transient storage and EIP-7702 delegation.
 - All precompiles of each fork, 18 on Osaka, through a [Rust backend](docs/precompiles.md). The [fixture runner](adapters/tx/README.md) uses Python to recover signers.
 - A distinct `unsupported` result for missing inputs or engine limits. Callers can distinguish these cases from invalid transactions and execution reverts.
 
-**Upgrading from v0.1.1?** Most code compiles as it is. A `match` on `bevm.Fork` needs a default arm, because the type now names every fork, and `bevm_native.signed_tx` leaves more rules to the engine. See the [v0.2.0 notes](docs/releases/v0.2.0.md#upgrading).
+**Upgrading from v0.2.0?** Most code compiles as it is. Check three changes: a transaction with fields of another type is refused, `bevm_native` needs an x86-64-v3 processor, and the `eth-trie` program moved to a package of its own. See the [v0.3.0 notes](docs/releases/v0.3.0.md#upgrading).
 
-**Building a `Tx` yourself?** After v0.2.0, every `tx_apply` function refuses fields of another transaction type with `TxUnsupported`, such as an access list on type 0. v0.2.0 ran them. [See which fields each type may have](https://bevm.aorta.network/transactions#fields-of-another-type).
+**Upgrading from v0.1.1?** Most code compiles as it is. A `match` on `bevm.Fork` needs a default arm, because the type now names every fork, and `bevm_native.signed_tx` leaves more rules to the engine. See the [v0.2.0 notes](docs/releases/v0.2.0.md#upgrading).
 
 **Using precompiles from Blood?** Create a `bevm.Native` with `Native.off()` or `Native.with_answers()`. Code that lists its fields needs `in_process` and `fault` from v0.1.0 on.
 
 **Running blob transactions on another fork, or on recent mainnet blocks?** `bevm.blob_price` always uses the fraction that Prague and Osaka started with. On Cancun and Amsterdam, pass `bevm.CANCUN_BLOB_FRACTION` or `bevm.AMSTERDAM_BLOB_FRACTION` to `bevm.blob_price_with`. Mainnet has raised the blob update fraction twice since Osaka. For those blocks, pass the new fraction to it, or `--blob-fraction` to the standalone program. See the [v0.2.0 notes](docs/releases/v0.2.0.md#blob-prices) for each value.
 
-**Granting capabilities to `bevm` or `eth_tx`?** From v0.1.0 on neither library asks for any, so you can remove `--caps Env,Stdio` and `caps`. Their programs moved to packages of their own. Build `bevm-frame` from `bevm_frame.cli.main` and `eth-tx` from `eth_tx_cli.cli.main`. Both work as before. After v0.2.0 the same holds for `eth_trie`, and `eth-trie` is built from `eth_trie_cli.cli.main`.
+**Granting capabilities to `bevm` or `eth_tx`?** From v0.1.0 on neither library asks for any, so you can remove `--caps Env,Stdio` and `caps`. Their programs moved to packages of their own. Build `bevm-frame` from `bevm_frame.cli.main` and `eth-tx` from `eth_tx_cli.cli.main`. Both work as before.
 
 **Upgrading a frame integration?** Direct constructors now need the `scanned` field. The jump destination cache covers only the scanned prefix. See the [migration notes](evidence/performance/build.md#framestarts-and-framescanned).
 
@@ -62,7 +62,7 @@ Each speedup is the median of 36 paired ratios on one x86-64 VM. The timer cover
 | Osaka state tests, including 815 invalid transactions | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md) state tests | 16,907 / 16,907 |
 | [Frontier to Prague](evidence/older-forks-parity/report.md) state tests, 13 forks | 51,976 / 51,988 |
-| [Block tests](evidence/block-parity/report.md) from Paris to Amsterdam, after v0.2.0 | 83,611 / 83,611 |
+| [Block tests](evidence/block-parity/report.md) from Paris to Amsterdam, from v0.3.0 | 83,611 / 83,611 |
 | Osaka transaction decoding tests | 94 / 94 |
 | Standalone frames compared with REVM | 235 / 235 |
 
@@ -72,6 +72,6 @@ The [verification report](evidence/release-readiness/report.md) records the test
 
 ## Where it fits
 
-BEVM is experimental. Use synthetic data. The library executes transactions and, after v0.2.0, checks whole blocks. It leaves building blocks, choosing between chains, networking, consensus and persistent storage to the host. v0.2.0 itself also leaves block validation to the host. [Fork support and limits](https://bevm.aorta.network/support) covers blob handling, precompiles and untested cases.
+BEVM is experimental. Use synthetic data. The library executes transactions and, from v0.3.0 on, checks whole blocks. It leaves building blocks, choosing between chains, networking, consensus and persistent storage to the host. v0.2.0 itself also leaves block validation to the host. [Fork support and limits](https://bevm.aorta.network/support) covers blob handling, precompiles and untested cases.
 
 For production use, we would want independent security review, sustained differential fuzzing, broader fixture coverage and repeatable benchmarks on representative workloads across machines. BEVM and REVM share precompile arithmetic, so agreement between them cannot independently validate that code.
