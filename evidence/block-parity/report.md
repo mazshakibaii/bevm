@@ -76,12 +76,15 @@ The check for each of the 15 was taken out in turn, and `blood test` ran. CI run
 
 ## Cost in CI
 
-The tests run in `native (standalone)`, the shorter of the two long jobs. Measured once each on 4 CPUs that were shared with other work:
+The tests run in `native (standalone)`, beside `native (engine)`. Both jobs on GitHub, for the last commit without the tests and the first with them:
 
-- Building the program, scoring all tests and checking the report took about 55 seconds at the end of the script.
-- Making the 3.5 GB of tests runs beside the library tests, which then took 57 seconds longer.
+| | Without | With |
+|---|---:|---:|
+| `native (standalone)`, whole job | 7 min | 13.9 min |
+| Its script | 6.4 min | 13.3 min |
+| `native (engine)`, whole job | 11 min | 11.8 min |
 
-So the job should take about two minutes longer than before. It took 7 to 11 minutes in the last six good runs, and `native (engine)` took 10 to 15. That is an estimate, because the job hasn't run on GitHub yet.
+About 4 of the added minutes were downloading and preparing the test data, because the kept copy didn't fit this change. Later runs can reuse it. A run took 14 minutes in all, within the usual 10 to 16.
 
 ## Inputs and environment
 
@@ -113,8 +116,9 @@ It exits 1 because of the three failures.
 - The state root is computed from the whole state for each block. No time for a block is published here.
 - The test network's fork schedule and blob limits come with each test. `run_block` leaves both to the caller, so a wrong schedule in a host would not show here.
 - BEVM doesn't check blob proofs.
+- Every block here is for chain 1. A Blood test covers that the chain id reaches the transactions.
 - On Amsterdam, a legacy transaction inside a byte string is `unsupported`, because EELS and Geth disagree about it. No official test has one.
 
 ## Next decision
 
-Whether `run_block` should take the access list that comes beside an Amsterdam block. That would give the three their names. Until then they stay as known failures.
+The owner accepted the three as known failures on 27 December 2026. Open is how `run_block` could take the access list that comes beside an Amsterdam block, which would give the three their names. That is #129.

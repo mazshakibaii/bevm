@@ -63,7 +63,7 @@ def judge(reply, want):
     for number, (block, allowed) in enumerate(zip(blocks, want["blocks"])):
         found = {"block": number, **block}
         if block["status"] == "unsupported":
-            return reason or ("unsupported", "unsupported", found, None)
+            return "unsupported", "unsupported", found, None
         if block["status"] == "accepted" and allowed is not None:
             return "fail", "accepted-invalid", found, allowed
         if block["status"] == "invalid" and allowed is None:

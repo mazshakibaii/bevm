@@ -228,6 +228,8 @@ test "undo keeps an account that was wiped before it started" {
         let _ = wi_step(4, wi_contract(), 0, [], false, mut env, mut s)?
         s.start_undo()
         let _ = wi_step(5, Word.of(TXT_TARGET), 0, wi_init(), true, mut env, mut s)?
+        // Destroyed again, which is no news for the undo.
+        let _ = wi_step(6, wi_contract(), 0, [], true, mut env, mut s)?
         s.undo()
     }
     assert s.is_wiped(wi_contract()) && s.account(wi_contract())?.is_none()
