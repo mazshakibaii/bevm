@@ -102,7 +102,7 @@ BEVM is an execution library. A full Ethereum implementation needs a great deal 
 
 | Area | Absent |
 |---|---|
-| Block processing | Building a block, blocks before Paris and a state root that is updated without the whole state. [Running and checking a block](/blocks) from Paris on is newer than v0.2.0, and up to v0.2.0 it is the host's work |
+| Block processing | Building a block, blocks before Paris and a state tree on disk. [Running and checking a block](/blocks) from Paris on is newer than v0.2.0, and up to v0.2.0 it is the host's work |
 | Block fixtures | The `blockchain_test` cases before Paris, and the engine, reorg and sync formats. The cases from Paris on are part of the checks since `run_block` came |
 | Client | Consensus, networking, RPC, a mempool and a database |
 | Blobs | Checking blob proofs on transactions. The point evaluation precompile is available through a backend |
