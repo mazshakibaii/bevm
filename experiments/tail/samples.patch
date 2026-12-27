@@ -1,0 +1,313 @@
+--- a/blood/blocks.blood
++++ b/blood/blocks.blood
+@@ -24,7 +24,7 @@
+ /// The run can't be used: `reason` says why.
+ pub struct Refused { pub reason: str }
+ 
+-struct Case { parent: Vec<u8>, state: bevm.State, blocks: Vec<Vec<u8>> }
++struct Case { fork: bevm.Fork, parent: Vec<u8>, state: bevm.State, blocks: Vec<Vec<u8>> }
+ 
+ priv fn data(text: str) -> Vec<u8> fails { std.Malformed } {
+     if !text.starts_with("0x") { fail std.Malformed { at: 0 } }
+@@ -62,7 +62,10 @@
+     let raws = row.field("blocks")?
+     while raws.next_elem()? is .Some(raw) { blocks.push(data(raw.as_str()?)?) }
+     if blocks.is_empty() { fail std.Malformed { at: 0 } }
+-    Case { parent: data(row.field("parent")?.as_str()?)?, state: move state, blocks: move blocks }
++    let parent = data(row.field("parent")?.as_str()?)?
++    // Only headers from Amsterdam on have the number of a slot.
++    let header = bevm_block.read_header(parent) catch { _ => fail std.Malformed { at: 0 } }
++    Case { fork: if header.slot_number is .Some(_) { .Amsterdam } else { .Osaka }, parent: move parent, state: move state, blocks: move blocks }
+ }
+ 
+ priv fn push_hex(mut out: str, bytes: [u8]) { out.push("\"0x${std.enc.hex_str(bytes)}\"") }
+@@ -125,7 +128,7 @@
+         if i > 0 { out.push(",") }
+         let state = c.state.clone()
+         try {
+-            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(c.blocks[i], .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
++            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(c.blocks[i], .None, chain, c.fork, OSAKA_BLOBS, mut state)? }
+             let paid: u64 = 0
+             let receipts: Vec<Vec<u8>> = []
+             for n in 0..done.receipts.len() {
+@@ -159,37 +162,66 @@
+ 
+ /// Between two blocks a node does other work. This is as much hashing and writing as the REVM program does there to replace its table of
+ /// recent hashes, so that both start a block with cold processor caches.
+-priv fn other_work(mut memory: Vec<u64>, round: u64) {
++/// Each quarter of it is the same work, so its time shows what the machine does.
++priv fn other_work(mut memory: Vec<u64>, round: u64, mut quarters: Vec<u64>) {
++    let start = std.perf.now_ns()
+     for n in 0..4 * OTHER_SIZE / OTHER_ROW {
+         let hash = std.bytes.load_u64_be(std.crypto.keccak256(bytes_of(bevm.Word { a: 0, b: 0, c: round, d: n })), 0)
+         let row = hash % (OTHER_SIZE / OTHER_ROW) * OTHER_ROW
+         for i in 0..OTHER_ROW { memory[row + i] = hash }
++        if (n + 1) % (OTHER_SIZE / OTHER_ROW) == 0 {
++            let now = std.perf.now_ns()
++            quarters.push(now - start)
++            start = now
++        }
+     }
+     let _ = memory[round % OTHER_SIZE].black_box()
+ }
+ 
+-/// The time of `rounds` blocks after one that is not timed. `run_block` compares each result with the header. `other_work`,
++/// Runs the block once on the loaded state itself, as a program that needs it once would.
++priv fn once(
++    move c: Case, chain: bevm_block.ChainContext
++) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
++    let Case { fork, state, blocks, .. } = move c
++    let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(blocks[0], .None, chain, fork, OSAKA_BLOBS, mut state)? }
++    let out = "{\"gasUsed\":${done.block.header.gas_used},\"hash\":"
++    push_hex(mut out, bytes_of(done.block.hash))
++    out.push("}")
++    out
++}
++
++priv fn push_numbers(mut out: str, name: str, numbers: [u64]) {
++    out.push(",\"$name\":[")
++    for i in 0..numbers.len() {
++        if i > 0 { out.push(",") }
++        out.push("${numbers[i]}")
++    }
++    out.push("]")
++}
++
++/// The time of each of `rounds` blocks after one that is not timed. `run_block` compares each result with the header. `other_work`,
+ /// copying the state, checking the last root of `rootless` and freeing are outside the timer.
+ priv fn time(
+     c: Case, chain: bevm_block.ChainContext, rounds: u64, with_root: bool
+ ) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+     let raw: [u8] = c.blocks[0]
+     let first = c.state.clone()
+-    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut first)? }
++    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, .None, chain, c.fork, OSAKA_BLOBS, mut first)? }
+     let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
+-    let elapsed: u64 = 0
++    let samples = Vec.with_capacity<u64>(rounds)
++    let quarters = Vec.with_capacity<u64>(rounds * 4)
+     for round in 0..rounds {
+-        other_work(mut memory, round)
++        other_work(mut memory, round, mut quarters)
+         let state = c.state.clone()
+         state.complete = with_root
+         let start = std.perf.now_ns()
+         // Without a root of its own, `rootless` accepts the block with the one in the header. The last round checks that it is right.
+         let got = provide { Nothing } {
+-            if with_root { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? } else {
+-                (bevm_block.run_block_on_demand(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)?).accept(want.block.header.state_root, mut state)?
++            if with_root { bevm_block.run_block(raw, .None, chain, c.fork, OSAKA_BLOBS, mut state)? } else {
++                (bevm_block.run_block_on_demand(raw, .None, chain, c.fork, OSAKA_BLOBS, mut state)?).accept(want.block.header.state_root, mut state)?
+             }
+         }
+-        elapsed += std.perf.now_ns() - start
++        samples.push(std.perf.now_ns() - start)
+         // This also keeps the result until here, so that freeing it isn't timed.
+         if got.block.hash != want.block.hash { fail Refused { reason: "another block ran" } }
+         if round + 1 == rounds {
+@@ -197,32 +229,44 @@
+             if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
+         }
+     }
+-    let out = "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"gasUsed\":${want.block.header.gas_used},\"hash\":"
++    let out = "{\"gasUsed\":${want.block.header.gas_used},\"hash\":"
+     push_hex(mut out, bytes_of(want.block.hash))
++    push_numbers(mut out, "blockNs", samples)
++    push_numbers(mut out, "fixedNs", quarters)
+     out.push("}")
+     out
+ }
+ 
+-priv fn answer(args: [str], text: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused } {
++/// Linux forgets the peak of this process so far, which was that of reading JSON.
++priv fn forget_peak() needs { std.sys.Fs } fails { std.sys.IoError } {
++    let file = std.sys.Fs.open("/proc/self/clear_refs", .WriteOnly)?
++    let written = try std.sys.Fs.write_all(file, "5")
++    std.sys.Fs.close(move file)?
++    written?
++}
++
++priv fn answer(args: [str], text: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.sys.Fs } fails { Refused } {
+     let part = if args.is_empty() { "" } else { args[0].clone() }
+     let rounds = if args.len() == 2 { std.num.parse_u64(args[1]) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
+-    if !(part == "check" && args.len() == 1 || (part == "whole" || part == "rootless") && rounds > 0) {
+-        fail Refused { reason: "usage: bevm-blocks check | whole N | rootless N < CASE.json" }
++    if !((part == "check" || part == "load" || part == "once") && args.len() == 1 || (part == "whole" || part == "rootless") && rounds > 0) {
++        fail Refused { reason: "usage: bevm-blocks check | load | once | whole N | rootless N < CASE.json" }
+     }
+     let c = load(text) catch {
+         std.json.Bad { at, expected, .. } => fail Refused { reason: "bad JSON at byte $at, expected $expected" }
+         std.Malformed { .. } => fail Refused { reason: "malformed input" }
+     }
+     let chain = bevm_block.ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
++    if part == "load" || part == "once" { forget_peak() catch { _ => fail Refused { reason: "can't reset the peak" } } }
++    if part == "load" { return "{}" }
+     if part == "check" { return check(c, chain) }
+-    time(c, chain, rounds, part == "whole") catch {
++    try { if part == "once" { once(move c, chain)? } else { time(c, chain, rounds, part == "whole")? } } catch {
+         Refused { reason } => fail Refused { reason }
+         bevm_block.BlockInvalid { name } => fail Refused { reason: name }
+         bevm_block.BlockUnsupported { reason } => fail Refused { reason }
+     }
+ }
+ 
+-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
++pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+     let input = std.bytes.Bytes.new()
+     while std.sys.Stdio.read_in(mut input)? > 0 {}
+     let text = input.to_str() catch {
+@@ -241,3 +285,13 @@
+     std.sys.Stdio.write_out(reply)?
+     0
+ }
++
++// The REVM program has the same test with the same number, which plain Python worked out.
++test "the fixed work is that of the other program" {
++    let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
++    let quarters: Vec<u64> = []
++    other_work(mut memory, 1, mut quarters)
++    let sum: u64 = 0
++    for i in 0..memory.len() { sum = (sum * 31 + memory[i] % 1000000007) % 1000000007 }
++    assert quarters.len() == 4 && sum == 419505853
++}
+--- a/blood/package.blood
++++ b/blood/package.blood
+@@ -8,7 +8,7 @@
+         Dep { name: "bevm_block" }
+         Dep { name: "bevm_native", allow_ffi: true }
+     ]
+-    caps: [.Env, .Stdio]
++    caps: [.Env, .Fs, .Stdio]
+     // No symbol of its own. Blood wants this from a package with a layer that needs native code, which `Reader` is.
+     ffi: Ffi { symbols: [] }
+ }
+--- a/revm/src/main.rs
++++ b/revm/src/main.rs
+@@ -16,7 +16,7 @@
+     eth::{EthBlockExecutionCtx, EthBlockExecutor, EthEvmFactory, receipt_builder::AlloyReceiptBuilder, spec::EthExecutorSpec},
+ };
+ use alloy_hardforks::{EthereumHardfork, EthereumHardforks, ForkCondition};
+-use alloy_primitives::{Address, B256, Bloom, Bytes, U256, hex, keccak256, utils::init_keccak_cache};
++use alloy_primitives::{Address, B256, Bloom, Bytes, U256, hex, keccak256, utils::{init_keccak_cache, keccak256_uncached}};
+ use alloy_trie::root::{state_root_unhashed, storage_root_unhashed};
+ use revm::{
+     database::{AccountState, InMemoryDB},
+@@ -25,7 +25,7 @@
+ use serde::{Deserialize, Serialize};
+ use std::{
+     borrow::Cow, collections::BTreeMap, error::Error, hint::black_box, io::{Read, Write},
+-    time::{Duration, Instant},
++    time::Instant,
+ };
+ 
+ #[global_allocator]
+@@ -38,6 +38,8 @@
+ const GAS_PER_BLOB: u64 = 131_072;
+ /// Entries in the table of recent hashes, which is the default. Each is 128 bytes.
+ const KNOWN_HASHES: usize = 1 << 17;
++/// `fixed` writes this many words for each hash, 16 MiB for as many as the table holds.
++const ROW: usize = 16;
+ 
+ #[derive(Deserialize)]
+ #[serde(deny_unknown_fields)]
+@@ -167,6 +169,26 @@
+     for n in 0..4 * KNOWN_HASHES as u64 { black_box(keccak256([round.to_be_bytes(), n.to_be_bytes()].concat())); }
+ }
+ 
++/// The work whose time shows what the machine does: the same hashes and the same writes as `other_work` of BEVM's program, in four equal
++/// quarters. `forget` can't be that work. The table of hashes locks each of its places, which waits for memory, so its time follows
++/// the speed of the memory more than anything else.
++fn fixed(memory: &mut [u64], round: u64) -> [u64; 4] {
++    std::array::from_fn(|quarter| {
++        let clock = Instant::now();
++        let first = (quarter * KNOWN_HASHES) as u64;
++        for n in first..first + KNOWN_HASHES as u64 {
++            let mut word = [0; 32];
++            word[16..24].copy_from_slice(&round.to_be_bytes());
++            word[24..].copy_from_slice(&n.to_be_bytes());
++            let hash = u64::from_be_bytes(*keccak256_uncached(word).first_chunk().unwrap());
++            let row = (hash % KNOWN_HASHES as u64) as usize * ROW;
++            memory[row..row + ROW].fill(hash);
++        }
++        black_box(&mut *memory);
++        clock.elapsed().as_nanos() as u64
++    })
++}
++
+ fn post(db: &InMemoryDB) -> BTreeMap<Address, Account> {
+     present(db).map(|(at, a)| (*at, Account {
+         nonce: U256::from(a.info.nonce),
+@@ -195,22 +217,30 @@
+     }).collect()
+ }
+ 
+-/// The time of `rounds` blocks after one that is not timed. `run` compares each result with the header. `forget`, copying the state,
+-/// checking the last root of `rootless` and freeing are outside the timer.
++/// Runs the block once on the loaded state itself, as a program that needs it once would.
++fn once(case: &Case, spec: &Osaka, mut state: InMemoryDB) -> Res<serde_json::Value> {
++    let done = run(&case.blocks[0], &case.parent, spec, &mut state, true)?;
++    Ok(serde_json::json!({ "gasUsed": done.block.header.gas_used, "hash": done.hash }))
++}
++
++/// The time of each of `rounds` blocks after one that is not timed. `run` compares each result with the header. `fixed`, `forget`, copying
++/// the state, checking the last root of `rootless` and freeing are outside the timer.
+ fn time(case: &Case, spec: &Osaka, start: &InMemoryDB, rounds: u64, with_root: bool) -> Res<serde_json::Value> {
+     let raw = &case.blocks[0];
+     let want = run(raw, &case.parent, spec, &mut start.clone(), true)?;
+-    let mut elapsed = Duration::ZERO;
++    let (mut samples, mut quarters) = (Vec::with_capacity(rounds as usize), Vec::with_capacity(4 * rounds as usize));
++    let mut memory = vec![0; KNOWN_HASHES * ROW];
+     for round in 0..rounds {
++        quarters.extend(fixed(&mut memory, round));
+         forget(round);
+         let mut db = start.clone();
+         let clock = Instant::now();
+         let got = black_box(run(black_box(raw), &case.parent, spec, &mut db, with_root));
+-        elapsed += clock.elapsed();
++        samples.push(clock.elapsed().as_nanos() as u64);
+         got?;
+         if round + 1 == rounds { equal(state_root(&db), want.block.header.state_root, "the last state differs")?; }
+     }
+-    Ok(serde_json::json!({ "elapsedNs": elapsed.as_nanos() as u64, "iterations": rounds, "gasUsed": want.block.header.gas_used, "hash": want.hash }))
++    Ok(serde_json::json!({ "gasUsed": want.block.header.gas_used, "hash": want.hash, "blockNs": samples, "fixedNs": quarters }))
+ }
+ 
+ fn main() -> Res<()> {
+@@ -218,15 +248,23 @@
+     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+     let mut input = String::new();
+     std::io::stdin().read_to_string(&mut input)?;
+-    let case: Case = serde_json::from_str(&input)?;
++    let mut case: Case = serde_json::from_str(&input)?;
+     if case.blocks.is_empty() { return Err(format!("{} has no block", case.id).into()); }
+     equal(init_keccak_cache(KNOWN_HASHES), true, "the table of hashes was in use")?;
+     let (spec, start) = (Osaka, database(&case.pre)?);
++    // `start` has all of it now, and BEVM's program keeps only one copy too.
++    case.pre.clear();
++    if matches!(args[..], ["load" | "once"]) {
++        // Linux forgets the peak of this process so far, which was that of reading JSON.
++        std::fs::write("/proc/self/clear_refs", "5")?;
++    }
+     let reply = match args[..] {
+         ["check"] => serde_json::json!({ "id": case.id, "blocks": check(&case, &spec, &start) }),
++        ["load"] => serde_json::json!({}),
++        ["once"] => once(&case, &spec, start)?,
+         ["whole", n] => time(&case, &spec, &start, n.parse::<std::num::NonZeroU64>()?.get(), true)?,
+         ["rootless", n] => time(&case, &spec, &start, n.parse::<std::num::NonZeroU64>()?.get(), false)?,
+-        _ => return Err("usage: revm-blocks check | whole N | rootless N < CASE.json".into()),
++        _ => return Err("usage: revm-blocks check | load | once | whole N | rootless N < CASE.json".into()),
+     };
+     writeln!(std::io::stdout(), "{reply}")?;
+     Ok(())
+@@ -247,3 +285,11 @@
+     block();
+     assert!(KECCAK_CACHE_STATS.hits() - before < 40);
+ }
++
++/// BEVM's program has the same test with the same number, which plain Python worked out.
++#[test]
++fn the_fixed_work_is_that_of_the_other_program() {
++    let mut memory = vec![0; KNOWN_HASHES * ROW];
++    fixed(&mut memory, 1);
++    assert_eq!(memory.iter().fold(0, |sum, x| (sum * 31 + x % 1_000_000_007) % 1_000_000_007), 419_505_853);
++}

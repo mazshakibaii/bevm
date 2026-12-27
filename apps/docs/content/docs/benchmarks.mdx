@@ -99,6 +99,8 @@ Over 1 means that BEVM took longer. BEVM leads on the last block because of the 
 
 The report is in `evidence/signer-recovery/report.md` and the rule in `experiments/blocks/RULE.md`. Two earlier runs are in `evidence/whole-blocks-hashing/report.md` and `evidence/whole-blocks/report.md`.
 
+**Peak memory for a whole block** was 5.7 MB for BEVM against 7.9 MB for the REVM program on the mixed block, and 12.9 MB against 34.9 MB with 10,000 more accounts. An Amsterdam block that reads 4,000 large contracts eight times took BEVM 478 MB, and the REVM program can't run it. These are synthetic blocks, each run once in a new process on one VM. The two programs use different allocators, and REVM's figures include its hash table of up to 16 MB. The report is in `evidence/tail/report.md`.
+
 ## Uncertainty
 
 This is about the six transaction workloads. The protocol first times an engine against itself. Every 95% interval must lie within 0.95 to 1.05 and every batch must last at least 50 ms. All controls passed, and the comparison was valid on the first attempt.

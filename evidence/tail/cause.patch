@@ -1,0 +1,65 @@
+--- a/revm/src/main.rs
++++ b/revm/src/main.rs
+@@ -173,6 +173,50 @@
+     })
+ }
+ 
++const KINDS: usize = 5;
++/// One quarter's worth of each kind of fixed work, in an order that turns with the round.
++fn probe(round: u64, memory: &mut [u64]) -> [u64; KINDS] {
++    use std::sync::atomic::{AtomicU64, Ordering::AcqRel};
++    let mut out = [0; KINDS];
++    let input = |kind: u64, n: u64| [(round * 8 + kind + (1 << 40)).to_be_bytes(), n.to_be_bytes()].concat();
++    let low = |h: B256| u64::from_be_bytes(h[..8].try_into().unwrap());
++    for i in 0..KINDS {
++        let kind = (i + round as usize) % KINDS;
++        let clock = Instant::now();
++        match kind {
++            // As now: through alloy's table.
++            0 => for n in 0..KNOWN_HASHES as u64 { black_box(keccak256(input(0, n))); },
++            // As BEVM's program: hash without the table, plain writes to memory of its own.
++            1 => for n in 0..KNOWN_HASHES as u64 {
++                let h = low(alloy_primitives::utils::keccak256_uncached(input(1, n)));
++                let row = (h % KNOWN_HASHES as u64) as usize * 16;
++                memory[row..row + 16].fill(h);
++            },
++            // The hash alone.
++            2 => for n in 0..KNOWN_HASHES as u64 { black_box(alloy_primitives::utils::keccak256_uncached(input(2, n))); },
++            // As 1, but it takes a lock in the row first, as the table does.
++            3 => for n in 0..KNOWN_HASHES as u64 {
++                let h = low(alloy_primitives::utils::keccak256_uncached(input(3, n)));
++                let row = (h % KNOWN_HASHES as u64) as usize * 16;
++                unsafe { AtomicU64::from_ptr(&mut memory[row]) }.swap(h, AcqRel);
++                memory[row + 1..row + 16].fill(h);
++            },
++            // No hash: one chain of multiplications, with the same plain writes.
++            _ => {
++                let mut x = round + 1;
++                for _ in 0..KNOWN_HASHES {
++                    for _ in 0..150 { x = (x ^ (x >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(1); }
++                    let row = (x >> 47) as usize * 16;
++                    memory[row..row + 16].fill(x);
++                }
++            }
++        }
++        black_box(&mut *memory);
++        out[kind] = clock.elapsed().as_nanos() as u64;
++    }
++    out
++}
++
+ fn post(db: &InMemoryDB) -> BTreeMap<Address, Account> {
+     present(db).map(|(at, a)| (*at, Account {
+         nonce: U256::from(a.info.nonce),
+@@ -213,8 +257,10 @@
+     let raw = &case.blocks[0];
+     let want = run(raw, &case.parent, spec, &mut start.clone(), true)?;
+     let (mut samples, mut quarters) = (Vec::with_capacity(rounds as usize), Vec::with_capacity(4 * rounds as usize));
++    let mut memory = vec![1u64; 16 * KNOWN_HASHES];
+     for round in 0..rounds {
+-        quarters.extend(forget(round));
++        quarters.extend(probe(round, &mut memory));
++        forget(round);
+         let mut db = start.clone();
+         let clock = Instant::now();
+         let got = black_box(run(black_box(raw), &case.parent, spec, &mut db, with_root));
