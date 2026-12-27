@@ -9,6 +9,9 @@ pub shareable service TxReader {
     fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault };
 }
 
+/// EIP-2780: no transaction of any fork here takes less gas than one on Amsterdam that does nothing.
+priv const RB_LEAST_TX_GAS: u64 = 12000
+
 /// What `TxReader.read` gave for one transaction, a failure included.
 priv enum RbRead {
     Tx { tx: bevm.Tx, fault: Option<str> }
@@ -32,13 +35,14 @@ pub struct ReadAhead {
 /// block, with the same arguments, under `provide { TxReader.Ahead(move ahead) }`.
 ///
 /// It decides nothing. What it learned of a transaction, a failure included, counts at the turn of that transaction, so `run_block`
-/// gives the same result as without it. It reads nothing if the block is refused before its first transaction. If a transaction is
-/// refused, reading those after it was wasted.
+/// gives the same result as without it. It reads nothing if the block is refused before its first transaction, and no more than fit in
+/// the gas of a valid block. If a transaction is refused, reading those after it was wasted.
 pub fn read_ahead(
     raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams
 ) -> ReadAhead needs { TxReader, std.tasks.Tasks } {
     let raws = try {
-        let (Block { transactions, .. }, _, _) = rb_head(raw, chain, fork, blobs)?
+        let (Block { header, transactions, .. }, _, _) = rb_head(raw, chain, fork, blobs)?
+        transactions.truncate(header.gas_limit / RB_LEAST_TX_GAS)
         transactions
     } catch { BlockInvalid { .. } | BlockUnsupported { .. } => [] } // `run_block` finds it again and names it.
     // Each thread takes one at a time, because a single type 4 transaction can have more signatures than all others.

@@ -881,6 +881,23 @@ test "nothing is read ahead for a block that is refused before its first transac
     }
 }
 
+test "no more is read ahead than the gas of the block allows" {
+    // Amsterdam's cheapest transaction takes 12,000 gas, so there is room for two. The parent has the same limit.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 0, 0], [2, 2, 4, 0]])?
+    c.parent = rbt_parent(.Osaka, 35999)
+    c.header.parent_hash = header_hash(c.parent)
+    c.header.gas_limit = 35999
+    c.header.gas_used = 35999
+    provide { std.tasks.Tasks.Deterministic } {
+        let ahead = rbt_ahead(c)
+        assert ahead.reads.len() == 2
+        // The third is still read, at its turn.
+        provide { TxReader.Fake, TxReader.Ahead(move ahead) } {
+            for raw in c.transactions { assert rbt_read(raw).4 == (if raw[1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
+        }
+    }
+}
+
 test "the blobs of all transactions have to fit" {
     let over = "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
     for fork in [bevm.Fork.Cancun, .Prague, .Osaka, .Amsterdam] {
