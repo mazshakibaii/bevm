@@ -25,7 +25,7 @@ The [workflow](../.github/workflows/boat.yml) runs these jobs side by side:
 |---|---|---|
 | `verify` | [verify.sh](../tools/ci/verify.sh), [check.sh](../tools/blood/check.sh) and [embed.sh](../tools/ci/embed.sh), each on its own machine | Always |
 | `native (engine)` | The verification command above | When the engine needs it |
-| `native (standalone)` | [standalone.sh](../tools/release/standalone.sh), which builds and tests the [standalone program](standalone.md#test). Only this part replays the 13 forks before Osaka | With `native (engine)` |
+| `native (standalone)` | [standalone.sh](../tools/release/standalone.sh), which builds and tests the [standalone program](standalone.md#test). Only this part replays the 13 forks before Osaka, and runs all 83,611 [block tests](../adapters/block/README.md) | With `native (engine)` |
 | `release gate` | Passes only if all of the above did, or `native` was not needed. Require this one, because GitHub counts a skipped `native` as passed | Always |
 | `release` | Publishes a [version](#tag) | On `main`, after `native` and the gate have passed |
 
@@ -35,7 +35,7 @@ The `scope` job decides whether `native` is needed. In doubt, it is.
 - **On `main`**, [merged.sh](../tools/ci/merged.sh) leaves it out if the pull request was up to date and passed the gate, and `main` had passed it before the merge. A merge that publishes a version always gets it.
 - **A manual run** always gets it.
 
-Runs share the pinned test data through GitHub's cache: the fixtures, the cases taken from them, the library sources and the test vectors. Every script checks them against a digest in this repository before it uses them. Programs are never shared, because each run builds its own. A pull request can read what its own runs or `main` kept, but not what another one did. So `main` runs `native` whenever nothing is kept. That happens after a change to a pin, or when GitHub drops data that nothing has used for a week.
+Runs share the pinned test data through GitHub's cache: the fixtures, the cases taken from them, the library sources and the test vectors. Every script checks them against a digest in this repository before it uses them. Programs are never shared, because each run builds its own. The block tests aren't either: the standalone part makes their 3.5 GB from the kept fixtures, beside its library tests, because both parts would have to unpack them. A pull request can read what its own runs or `main` kept, but not what another one did. So `main` runs `native` whenever nothing is kept. That happens after a change to a pin, or when GitHub drops data that nothing has used for a week.
 
 A pull request into another branch than `main` gets none of these jobs. If you move it to `main`, push again to start them.
 

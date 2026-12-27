@@ -2,6 +2,8 @@
 
 Scores a block engine on every `blockchain_test` from Paris to Amsterdam in EELS `tests@v21.0.3`: 83,611 tests with 103,098 blocks, on 19 networks. They include the blob parameter updates (BPO) and the changes between forks. The [report](../../evidence/block-corpus/report.md) has sizes, times and what the scorer was tested with.
 
+[standalone.sh](../../tools/release/standalone.sh) does all of the below, and CI runs it on each change to the engine. It accepts only the three failures in [known.json](known.json), and only if they are exactly as written there. The [results](../../evidence/block-parity/report.md) say why they fail.
+
 ## Run
 
 From the repository root, with the pinned archive as `~/sprint/fixtures.tar.gz`:
@@ -77,7 +79,7 @@ The engine is a program. It reads one JSON object on each line of standard input
 | No reply, or one that breaks the protocol | `error` | `missing`, `malformed` or `unattributable` |
 | Another exit code, or too slow | `crash` or `timeout` | `engine-crash` or `engine-timeout` |
 
-The first block with a wrong answer decides. Only `pass` counts as a pass, and everything else stays in the total. A wrong state is shown by the first account that differs, with only the fields and slots that do.
+The first block with a wrong answer decides. `wrong-exception` comes last, so it also means that the last block and the state are right. Only `pass` counts as a pass, and everything else stays in the total. A wrong state is shown by the first account that differs, with only the fields and slots that do.
 
 [fake.py](fake.py) is an engine that knows the answers and gets one thing wrong on purpose. `python3 -B -m unittest tests.test_block_corpus` uses it offline, without the archive.
 

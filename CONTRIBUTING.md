@@ -26,13 +26,15 @@ If the binary hashes change, check the [toolchain](docs/release.md#ci) first. Fo
 |---|---|
 | `core/bevm`, `core/bevm_frame`, `core/bevm_tx` | The engine, and its frame and transaction programs. `frame.blood` defines each instruction, `run.blood` is the [fast path](docs/adr/0002-reference-step-and-fast-path.md) |
 | `core/eth_tx`, `core/eth_tx_cli`, `core/eth_trie`, `core/eth_trie_cli` | Transaction decoder and its program, trie roots and their program |
-| `core/bevm_block` | Whole blocks, in progress: reading them, checking headers, roots, logs bloom |
+| `core/bevm_block` | [Whole blocks](docs/adr/0017-whole-blocks.md) from Paris to Amsterdam: `run_block` runs one and compares it with its header |
 | `core/bevm_pure` | Optional [precompile backend](docs/adr/0008-pure-blood-precompiles.md) in Blood. Its arithmetic is in `core/eth_hash` and `core/eth_modexp`, a whole program in `core/bevm_pure_example` |
 | `core/transfer` | The runnable example in the README |
+| `standalone/block_example` | The example of the [guide to blocks](https://bevm.aorta.network/blocks). `tools/ci/embed.sh` runs it in an outside project |
 | `examples/embed` | A project outside the workspace that installs `bevm` from Git. `bash tools/ci/embed.sh` proves that HEAD installs that way |
 | `core/hosted`, `core/probe` | A test harness for the host API, a compiler check |
 | `standalone/` | The optional [standalone program](docs/standalone.md) and its tests |
 | `standalone/bevm_native` | The installable [package](docs/adr/0007-native-backend-package.md) of linked precompiles and signer recovery. `native/libbevm_native.a` is a prebuilt binary for x86-64 Linux. Whoever changes `native/`, or a library in it, must [rebuild it](standalone/bevm_native/README.md#the-archive) in the same commit. The release check stops if it does not match its sources |
+| `standalone/block` | The program that runs the official [block tests](adapters/block/README.md) in `standalone.sh`. Build it with `blood build bevm_block_cli.main --release -o engine` |
 | `adapters/` | Programs and scripts around the engine: REVM, [precompiles](docs/adr/0003-precompiles-by-restart.md), fixtures, scoring, [generated transactions](adapters/fuzz/README.md) |
 | `tests/`, `core/*/*_tests.blood` | Python tests at the command line, Blood tests inside the engine |
 | `tools/release/` | Verify, pack and list third-party code. See the [release guide](docs/release.md) |

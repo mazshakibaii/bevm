@@ -13,6 +13,13 @@ priv struct Before {
     storage: Map<StorageKey, Slot>
 }
 
+/// What records have replaced since `State.start_undo`, oldest first. `.None` was not listed.
+priv struct Undo {
+    accounts: Vec<(Word, Option<Option<Account>>)>
+    slots: Vec<(StorageKey, Option<Slot>)>
+    wiped: Vec<Word>
+}
+
 /// Everything that was read during a record, in no order that means anything.
 pub struct AccessRecord {
     pub accounts: Vec<AccountAccess>
@@ -61,6 +68,8 @@ pub fn State.end_record(mut s: State) -> AccessRecord {
     let read = std.mem.replace(mut s.accounts, move accounts).into_entries()
     let slots = std.mem.replace(mut s.storage, move storage).into_entries()
     s.complete = complete
+    let undoes = s.rare[0].undo.is_some()
+    let undo = std.mem.take(mut s.rare[0].undo) ?? Undo { accounts: [], slots: [], wiped: [] }
     let none = Account { nonce: 0, balance: Word.of(0), code: [] }
     for entry in move read {
         let (address, now) = move entry
@@ -69,15 +78,45 @@ pub fn State.end_record(mut s: State) -> AccessRecord {
         let old: view Account = if was is .Some(account) { account } else { none }
         let new: view Account = if now is .Some(account) { account } else { none }
         record.accounts.push(account_access(address, old, new))
-        s.accounts.insert(address, move now)
+        let replaced = s.accounts.replace(address, move now)
+        if undoes { undo.accounts.push((address, move replaced)) }
     }
     for (key, slot) in slots {
         // A slot that is not listed was zero.
         let was = if s.storage.lookup(key) is .Some(old) { old.current } else { Word.of(0) }
         record.slots.push(SlotAccess { key, value: if slot.current == was { .None } else { .Some(slot.current) } })
-        s.storage.insert(key, slot)
+        let replaced = s.storage.replace(key, slot)
+        if undoes { undo.slots.push((key, replaced)) }
     }
+    if undoes { s.rare[0].undo = .Some(move undo) }
     record
+}
+
+/// Remember what records replace from now on, for `State.undo`. Until `end_undo`, change the state only while a record is open. It
+/// copies nothing, but keeps the old entry of every account and slot that a record has read.
+pub fn State.start_undo(mut s: State) {
+    make_rare(mut s)
+    s.rare[0].undo = .Some(Undo { accounts: [], slots: [], wiped: [] })
+}
+
+/// Keep the changes since `start_undo`.
+pub fn State.end_undo(mut s: State) { if !s.rare.is_empty() { s.rare[0].undo = .None } }
+
+/// Take back every change since `start_undo`, also those of a record that is still open, which ends. What a `StateSource` has
+/// answered stays, as after a transaction that was refused.
+pub fn State.undo(mut s: State) {
+    let _ = s.end_record()
+    if s.rare.is_empty() { return }
+    let .Some(undo) = std.mem.take(mut s.rare[0].undo) else { return }
+    let Undo { accounts, slots, wiped } = move undo
+    while accounts.try_pop() is .Some(entry) {
+        let (address, old) = move entry
+        if move old is .Some(account) { s.accounts.insert(address, move account) } else { let _ = s.accounts.remove(address) }
+    }
+    while slots.try_pop() is .Some((key, old)) {
+        if old is .Some(slot) { s.storage.insert(key, slot) } else { let _ = s.storage.remove(key) }
+    }
+    for address in wiped { let _ = s.rare[0].wiped.remove(address) }
 }
 
 priv fn account_access(address: Word, old: Account, new: Account) -> AccountAccess {

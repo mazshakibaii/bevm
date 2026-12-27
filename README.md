@@ -17,7 +17,9 @@ It passes the Ethereum specification's state tests:
 | [Osaka](evidence/transactions/performance/report.md#checks) | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md), Ethereum's next fork | 16,907 / 16,907 |
 
-The other 12 are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
+It also passes [83,608 of the 83,611 block tests](evidence/block-parity/report.md) from Paris to Amsterdam. That is newer than v0.2.0.
+
+The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
 
 We recommend BEVM for simulation, tracing and testing in Blood. It is experimental, so use synthetic data. [Scope and limits](RELEASE_NOTES.md#where-it-fits)
 
@@ -71,6 +73,7 @@ cd bevm
 | Load accounts and storage only when a transaction needs them | [`tx_apply_on_demand`](https://bevm.aorta.network/state#loading-on-demand) |
 | See each instruction, call and log as it happens | [`tx_apply_observed`](https://bevm.aorta.network/transactions#watch-a-transaction) |
 | Estimate gas for an account that couldn't pay | [`tx.skip`](https://bevm.aorta.network/transactions#simulate-a-transaction) |
+| Run a whole block and check it against its header, after v0.2.0 | [`run_block`](https://bevm.aorta.network/blocks) |
 | Run a block's system calls, or build Amsterdam's block access list | [`system_call` and `BlockAccessList`](https://bevm.aorta.network/transactions#several-transactions-in-one-block) |
 
 ### Install it in your project
@@ -148,6 +151,7 @@ The [verified Osaka run](evidence/transactions/performance/report.md#checks) als
 |---|---|
 | How the interpreter caches the top stack word | [Interpreter](core/bevm/run.blood) · [Single-step execution](core/bevm/frame.blood) |
 | What happens when a contract calls another contract and it reverts | [Calls](core/bevm/calls.blood) · [Host API](docs/host-api.md) |
+| How a whole block is checked, and taken back if it is invalid | [Blocks](core/bevm_block/run.blood) · [Decision](docs/adr/0017-whole-blocks.md) |
 | How signed bytes turn into state changes | [Transaction decoder](core/eth_tx) · [Execution](core/bevm_tx) · [State roots](core/eth_trie) |
 | Which parts of the replay use Python and Rust | [Python sender recovery](adapters/tx/README.md) · [Rust precompiles](docs/precompiles.md) |
 | How the standalone program links native libraries | [Guide](docs/standalone.md) · [Decision](docs/adr/0005-standalone-links-native-libraries.md) · [Package](docs/adr/0007-native-backend-package.md) |

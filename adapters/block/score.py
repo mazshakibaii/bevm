@@ -56,8 +56,10 @@ def difference(got, want):
 
 
 def judge(reply, want):
-    """Return status, class, and what was found and expected. The first block with a wrong answer decides."""
+    """Return status, class, and what was found and expected. The first block with a wrong answer decides, but a wrong reason only
+    if nothing else is wrong."""
     blocks, head, post = check_reply(reply, len(want["blocks"]))
+    reason = None
     for number, (block, allowed) in enumerate(zip(blocks, want["blocks"])):
         found = {"block": number, **block}
         if block["status"] == "unsupported":
@@ -67,11 +69,13 @@ def judge(reply, want):
         if block["status"] == "invalid" and allowed is None:
             return "fail", "rejected-valid", found, "accepted"
         if block["status"] == "invalid" and block["name"] not in allowed:
-            return "fail", "wrong-exception", found, allowed
+            reason = reason or ("fail", "wrong-exception", found, allowed)
     if head != want["head"]:
         return "fail", "head", head, want["head"]
     expected = allocation(want["post"])
-    return ("pass", None, None, None) if post == expected else ("fail", "post", *difference(post, expected))
+    if post != expected:
+        return "fail", "post", *difference(post, expected)
+    return reason or ("pass", None, None, None)
 
 
 class Batch(corpus_score.Scorer):

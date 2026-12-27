@@ -1,0 +1,298 @@
+/// Run a whole block and compare its results with its header, in the order of EELS `execute_block`. See docs/adr/0017-whole-blocks.md.
+namespace bevm_block
+
+/// Recovers signers, which takes native code. A program provides it with `bevm_native.read_tx`, which has the same signature.
+pub service TxReader {
+    /// Decode a transaction and recover its signers. The `str` names a rule that a transaction of the right shape breaks. If that is
+    /// the chain or the signature, the sender is zero.
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault };
+}
+
+/// Where a block goes: on top of `parent`.
+pub struct ChainContext {
+    pub chain_id: u64
+    /// The RLP of the parent's header, such as `Block.header_bytes`. It is taken to be valid.
+    pub parent: Vec<u8>
+    /// The up to 255 blocks before the parent. The `StateSource` in scope can supply the others.
+    pub hashes: Vec<bevm.BlockHash>
+}
+
+/// A valid block, and what it gave. Its gas and blob gas are those in its header, because they were compared.
+pub struct BlockRun {
+    pub block: Block
+    /// One for each transaction.
+    pub receipts: Vec<bevm.Receipt>
+    /// EIP-7685: each is its type and its data. None is without data.
+    pub requests: Vec<Vec<u8>>
+    /// Whether the state root was compared. If not, because the state is not `complete`, the block is only valid if the caller finds
+    /// that `block.header.state_root` is the root of the state now.
+    pub root_checked: bool
+}
+
+/// EIP-7825. On Amsterdam a transaction can't use more ordinary gas than this.
+priv const RB_MAX_TX_GAS: u64 = 16777216
+
+/// A system contract that gives requests, the type of those, and the fork that added it.
+@derive(Copy)
+priv struct RbSource { kind: u8, address: bevm.Word, since: bevm.Fork }
+
+/// EIP-7002, EIP-7251 and EIP-8282 twice.
+priv const RB_SOURCES: [RbSource; 4] = [
+    RbSource { kind: 1, address: bevm.Word { a: 0, b: 0x00000961, c: 0xef480eb55e80d19a, d: 0xd83579a64c007002 }, since: .Prague }
+    RbSource { kind: 2, address: bevm.Word { a: 0, b: 0x0000bbdd, c: 0xc7ce488642fb579f, d: 0x8b00f3a590007251 }, since: .Prague }
+    RbSource { kind: 3, address: bevm.Word { a: 0, b: 0x0000bff4, c: 0x6984e3725691fa54, d: 0x0a8c7589300d8282 }, since: .Amsterdam }
+    RbSource { kind: 4, address: bevm.Word { a: 0, b: 0x000064d6, c: 0x78505ad48f8ccb09, d: 0x3bc65613800e8282 }, since: .Amsterdam }
+]
+/// EIP-4788 and EIP-2935.
+priv const RB_BEACON_ROOTS: bevm.Word = bevm.Word { a: 0, b: 0x000f3df6, c: 0xd732807ef1319fb7, d: 0xb8bb8522d0beac02 }
+priv const RB_HISTORY: bevm.Word = bevm.Word { a: 0, b: 0x0000f908, c: 0x27f1c53a10cb7a02, d: 0x335b175320002935 }
+
+/// EIP-6110: the deposit contract and the first topic of its event.
+priv const RB_DEPOSITS: bevm.Word = bevm.Word { a: 0, b: 0x00000000, c: 0x219ab540356cbb83, d: 0x9cbe05303d7705fa }
+priv const RB_DEPOSIT_EVENT: bevm.Word = bevm.Word { a: 0x649bbc62d0e31342, b: 0xafea4e5cd82d4049, c: 0xe7e1ee912fc0889a, d: 0xa790803be39038c5 }
+/// The words of the event that must have one value: where each of its five parts is, and how long that part is.
+priv const RB_DEPOSIT_WORDS: [(u64, u64); 10] = [
+    (0, 160), (32, 256), (64, 320), (96, 384), (128, 512), (160, 48), (256, 32), (320, 8), (384, 96), (512, 8)
+]
+
+/// Run the block in `raw` on the state after its parent, under the rules of `fork` and with its `blobs`, which are ignored before
+/// Cancun. The caller picks both by the time of the block.
+///
+/// The changes stay in `s` if the block is valid. After any failure, `s` is as before, except that it keeps what the `StateSource`
+/// in scope has answered. For a `complete` state, provide `StateSource.Absent`. `s` must have no open transaction, record or undo.
+pub fn run_block(
+    raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
+) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    let block = read_block(raw, fork)?
+    for tx in block.transactions { rb_shape(tx)? }
+    let parent = read_header(chain.parent) catch {
+        BlockInvalid { name } => fail BlockUnsupported { reason: "header of the parent: $name" }
+        e => fail e
+    }
+    let parent_hash = header_hash(chain.parent)
+    check_header(block.header, parent, parent_hash, fork, blobs)?
+    if block.uncles != 0 { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS" } }
+
+    let env = rb_env(block.header, chain, bevm.BlockHash { number: parent.number, hash: parent_hash }, fork, blobs)?
+    s.start_undo()
+    errdefer s.undo()
+    let (receipts, requests) = rb_body(block, parent_hash, blobs, mut env, mut s)?
+    // Last, because it is the slowest.
+    let root_checked = s.complete
+    if root_checked && state_root(s)? != block.header.state_root { fail BlockInvalid { name: "INVALID_STATE_ROOT" } }
+    s.end_undo()
+    BlockRun { block, receipts, requests, root_checked }
+}
+
+/// EELS reads the fields of a legacy transaction with the block, and those of the other types when their turn comes.
+priv fn rb_shape(raw: [u8]) fails { BlockInvalid } {
+    if raw.is_empty() || raw[0] < 0xc0 { return }
+    try { let _ = eth_tx.read_with(raw, 0, eth_tx.LATEST)? } catch {
+        eth_tx.Invalid { name } => {
+            // EELS can hold these, and refuses the transaction when its turn comes.
+            if name == "NONCE_OVERFLOW" || name == "GASLIMIT_OVERFLOW" || name == "GASPRICE_OVERFLOW" { return }
+            rd_bad()?
+        }
+        eth_tx.Unsupported { .. } => return
+    }
+}
+
+priv fn rb_env(
+    h: Header, chain: ChainContext, parent: bevm.BlockHash, fork: bevm.Fork, blobs: BlobParams
+) -> bevm.Env fails { BlockUnsupported } {
+    // Until Prague the engine has the limit of the fork itself. Networks change it only from Osaka on.
+    if fork == .Cancun && blobs.max > 6 || fork == .Prague && blobs.max > 9 {
+        fail BlockUnsupported { reason: "more blobs than the fork has" }
+    }
+    let hashes: Vec<bevm.BlockHash> = [parent]
+    for known in chain.hashes { hashes.push(known) }
+    bevm.Env {
+        chain_id: bevm.Word.of(chain.chain_id)
+        number: h.number
+        timestamp: h.timestamp
+        beneficiary: h.beneficiary
+        gas_limit: h.gas_limit
+        base_fee: h.base_fee
+        prevrandao: h.prevrandao
+        blob_base_fee: if h.excess_blob_gas is .Some(excess) {
+            bevm.blob_price_with(excess, blobs.fraction) catch { bevm.TxUnsupported { reason } => fail BlockUnsupported { reason } }
+        } else { bevm.Word.of(0) }
+        hashes: move hashes
+        origin: bevm.Word.of(0)
+        gas_price: bevm.Word.of(0)
+        blob_hashes: []
+        slot_number: h.slot_number ?? 0
+        fork
+    }
+}
+
+/// What the transactions of a block have used so far.
+@derive(Copy)
+priv struct RbTotals {
+    /// Ordinary gas, and the state gas of Amsterdam. The block has one limit for each of them.
+    gas: u64
+    state: u64
+    blobs: u64
+    /// What the senders paid for, which is what receipts add up.
+    paid: u64
+}
+
+/// EELS `apply_body` and then the comparisons of `execute_block`, except for the state root. The receipts and the requests.
+priv fn rb_body(
+    block: Block, parent_hash: bevm.Word, blobs: BlobParams, mut env: bevm.Env, mut s: bevm.State
+) -> (Vec<bevm.Receipt>, Vec<Vec<u8>>) needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    let h: view Header = block.header
+    let fork = env.fork
+    let list = bevm.BlockAccessList.new()
+    s.start_record()
+    // Either may have no code or fail.
+    if h.parent_beacon_root is .Some(root) { let _ = rb_call(RB_BEACON_ROOTS, rt_bytes(root), mut env, mut s)? }
+    if fork >= .Prague { let _ = rb_call(RB_HISTORY, rt_bytes(parent_hash), mut env, mut s)? }
+
+    let used = RbTotals { gas: 0, state: 0, blobs: 0, paid: 0 }
+    let receipts: Vec<bevm.Receipt> = []
+    let encoded: Vec<Vec<u8>> = []
+    for raw in block.transactions {
+        rb_next(fork, mut list, mut s)
+        let receipt = rb_transaction(raw, blobs, mut used, mut encoded, mut env, mut s) catch {
+            bevm.TxInvalid { name } => fail BlockInvalid { name }
+            bevm.TxUnsupported { reason } => fail BlockUnsupported { reason }
+            bevm.NativeFault {} => fail BlockUnsupported { reason: "native library failed" }
+        }
+        receipts.push(move receipt)
+    }
+
+    rb_next(fork, mut list, mut s)
+    for w in block.withdrawals { rb_withdraw(w, mut s)? }
+    let requests: Vec<Vec<u8>> = []
+    if fork >= .Prague {
+        let deposits = rb_deposits(receipts)?
+        if deposits.len() > 1 { requests.push(move deposits) }
+        for source in RB_SOURCES {
+            if fork < source.since { continue }
+            let .Some(done) = rb_call(source.address, [], mut env, mut s)? else { fail BlockInvalid { name: "SYSTEM_CONTRACT_EMPTY" } }
+            if !done.success { fail BlockInvalid { name: "SYSTEM_CONTRACT_CALL_FAILED" } }
+            if done.output.is_empty() { continue }
+            let request: Vec<u8> = [source.kind]
+            request.push_bytes(done.output)
+            requests.push(move request)
+        }
+    }
+    list.add(s.end_record())
+    if fork >= .Amsterdam && list.items() > h.gas_limit / bevm.BLOCK_ACCESS_ITEM_GAS {
+        fail BlockInvalid { name: "BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED" }
+    }
+
+    rb_equal(std.num.max(used.gas, used.state) == h.gas_used, "INVALID_GAS_USED")?
+    rb_equal(list_root(block.transactions)? == h.transactions_root, "INVALID_TRANSACTIONS_ROOT")?
+    rb_equal(list_root(encoded)? == h.receipts_root, "INVALID_RECEIPTS_ROOT")?
+    rb_equal(logs_bloom(receipts) == h.logs_bloom, "INVALID_LOG_BLOOM")?
+    if h.withdrawals_root is .Some(root) { rb_equal(list_root(block.withdrawal_items)? == root, "INVALID_WITHDRAWALS_ROOT")? }
+    if h.blob_gas_used is .Some(gas) { rb_equal(used.blobs == gas, "INCORRECT_BLOB_GAS_USED")? }
+    if h.requests_hash is .Some(hash) { rb_equal(requests_hash(requests) == hash, "INVALID_REQUESTS")? }
+    if h.block_access_list_hash is .Some(hash) { rb_equal(header_hash(list.encode()) == hash, "INVALID_BLOCK_ACCESS_LIST")? }
+    (move receipts, move requests)
+}
+
+priv fn rb_equal(same: bool, name: str) fails { BlockInvalid } { if !same { fail BlockInvalid { name: name.clone() } } }
+
+/// Go to the next block access index. Before Amsterdam one record holds the whole block, only so that it can be undone.
+priv fn rb_next(fork: bevm.Fork, mut list: bevm.BlockAccessList, mut s: bevm.State) {
+    if fork < .Amsterdam { return }
+    list.add(s.end_record())
+    s.start_record()
+}
+
+/// For the `NativeBackend` in scope.
+priv fn rb_native() -> bevm.Native { bevm.Native { on: true, in_process: true, answers: [], pending: .None, fault: false } }
+
+/// A system call. `.None` if there is no code.
+priv fn rb_call(
+    target: bevm.Word, data: [u8], mut env: bevm.Env, mut s: bevm.State
+) -> Option<bevm.Receipt> needs { bevm.NativeBackend, bevm.StateSource } fails { BlockUnsupported } {
+    let native = rb_native()
+    let done = bevm.system_call_on_demand(target, data, mut env, mut native, mut s) catch {
+        bevm.TxUnsupported { reason } => fail BlockUnsupported { reason }
+    }
+    match move done {
+        .NoCode => .None
+        .Ran { receipt } => .Some(move receipt)
+    }
+}
+
+/// EELS `process_transaction`. Its encoded receipt goes into `encoded`.
+priv fn rb_transaction(
+    raw: [u8], blobs: BlobParams, mut used: RbTotals, mut encoded: Vec<Vec<u8>>, mut env: bevm.Env, mut s: bevm.State
+) -> bevm.Receipt needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+    let (tx, fault) = TxReader.read(raw, env.chain_id.d, env.fork)?
+    let amsterdam = env.fork >= .Amsterdam
+    let unsigned = tx.sender == bevm.Word.of(0)
+    if fault is .Some(name) && unsigned && amsterdam { fail bevm.TxInvalid { name: name.clone() } }
+    // No sum here can overflow: each part of `used` is at most its limit.
+    let left = env.gas_limit.saturating_sub(used.gas)
+    let gas = if amsterdam { std.num.min(tx.gas_limit, RB_MAX_TX_GAS) } else { tx.gas_limit }
+    if gas > left || tx.gas_limit > env.gas_limit.saturating_sub(used.state) { rb_refuse(tx, env, "GAS_ALLOWANCE_EXCEEDED")? }
+    let blob_gas = CH_GAS_PER_BLOB * tx.blob_hashes.len()
+    if tx.kind == 3 && blob_gas > (CH_GAS_PER_BLOB * blobs.max).saturating_sub(used.blobs) {
+        rb_refuse(tx, env, "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED")?
+    }
+    if fault is .Some(name) && unsigned { rb_refuse(tx, env, name)? }
+    // The engine takes over 9 blobs for too many in a block, which was Osaka's first limit. Over 6 are too many for a transaction.
+    if env.fork == .Osaka { tx.blob_hashes.truncate(7) }
+
+    let native = rb_native()
+    let r = bevm.tx_apply_on_demand(tx, mut env, mut native, mut s)?
+    // The engine knows these rules too, so it has refused the transaction already, for the first rule that it breaks.
+    if fault is .Some(name) { fail bevm.TxInvalid { name: name.clone() } }
+    used.gas += r.execution_gas
+    used.state += r.state_gas
+    used.blobs += blob_gas
+    used.paid += r.gas_used
+    encoded.push(encode_receipt(tx.kind, used.paid, r))
+    r
+}
+
+/// Refuse a transaction for `name`, or for what EELS checks before the gas that is left in the block: `validate_transaction`. Without
+/// any gas in the block the engine stops there at the latest, before it reads the state.
+priv fn rb_refuse(tx: bevm.Tx, env: bevm.Env, name: str) fails { bevm.TxInvalid, bevm.TxUnsupported } {
+    let empty = env.clone()
+    empty.gas_limit = 0
+    let _ = bevm.tx_validate_with(tx, empty, bevm.State.new(true), true) catch {
+        bevm.TxInvalid { name: early } => fail bevm.TxInvalid { name: if early == "GAS_ALLOWANCE_EXCEEDED" { name.clone() } else { early } }
+        e => fail e
+    }
+    fail bevm.TxInvalid { name: name.clone() }
+}
+
+/// EIP-4895. An account that ends empty is absent.
+priv fn rb_withdraw(w: Withdrawal, mut s: bevm.State) needs { bevm.StateSource } fails { BlockUnsupported } {
+    let found = bevm.known_account(mut s, w.address) catch { bevm.Missing {} => fail BlockUnsupported { reason: "missing account" } }
+    let account = if found is .Some(old) { old.to_owned() } else { bevm.Account { nonce: 0, balance: bevm.Word.of(0), code: [] } }
+    let wei = std.u64.mul_wide(w.amount, 1000000000)
+    let old = account.balance
+    let (d, c0) = std.u64.carrying_add(old.d, wei.lo, false)
+    let (c, c1) = std.u64.carrying_add(old.c, wei.hi, c0)
+    let (b, c2) = std.u64.carrying_add(old.b, 0, c1)
+    let (a, over) = std.u64.carrying_add(old.a, 0, c2)
+    if over { fail BlockUnsupported { reason: "balance overflow" } }
+    account.balance = bevm.Word { a, b, c, d }
+    let empty = account.nonce == 0 && account.balance == bevm.Word.of(0) && account.code.is_empty()
+    s.load_account(w.address, if empty { .None } else { .Some(move account) })
+}
+
+/// The request with all deposits in the logs, which is only its type if there are none.
+priv fn rb_deposits(receipts: [bevm.Receipt]) -> Vec<u8> fails { BlockInvalid } {
+    let out: Vec<u8> = [0]
+    for r in receipts {
+        for log in r.logs {
+            if log.address != RB_DEPOSITS || log.topics.is_empty() || log.topics[0] != RB_DEPOSIT_EVENT { continue }
+            rb_equal(log.data.len() == 576, "INVALID_DEPOSIT_EVENT_LAYOUT")?
+            for (at, value) in RB_DEPOSIT_WORDS {
+                rb_equal(rd_word(log.data[at..at + 32]) == bevm.Word.of(value), "INVALID_DEPOSIT_EVENT_LAYOUT")?
+            }
+            // The key, the withdrawal credentials, the amount, the signature and the index.
+            for (at, size) in [(192u64, 48u64), (288, 32), (352, 8), (416, 96), (544, 8)] { out.push_bytes(log.data[at..at + size]) }
+        }
+    }
+    out
+}

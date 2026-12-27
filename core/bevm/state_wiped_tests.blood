@@ -175,3 +175,77 @@ test "a failed transaction does not leave its touch of RIPEMD-160 behind" {
     tx.nonce = 5
     assert tx_apply_with(tx, mut env, mut native, mut s)?.success && s.account(Word.of(3))?.is_some()
 }
+
+// `State.undo` against a copy of the state that never ran anything.
+
+/// Whether no transaction and no record is open.
+priv fn un_idle(s: State) -> bool {
+    let recording = !s.rare.is_empty() && s.rare[0].before.is_some()
+    !recording && s.journal.is_empty() && s.logs.is_empty() && s.refund == 0 && s.warm_accounts.len() + s.warm_slots.len() == 0
+}
+
+/// Whether both are idle and list the same accounts, slots with their original values and wiped accounts.
+priv fn un_same(a: State, b: State) -> bool {
+    if a.complete != b.complete || a.accounts.len() != b.accounts.len() || a.storage.len() != b.storage.len() { return false }
+    for address in a.accounts.keys_view() {
+        let (.Some(x), .Some(y)) = (a.accounts.get_view(address), b.accounts.get_view(address)) else { return false }
+        if x != y { return false }
+    }
+    for key in a.storage.keys_view() { if a.storage.lookup(key) != b.storage.lookup(key) { return false } }
+    un_idle(a) && un_idle(b) && a.is_wiped(wi_contract()) == b.is_wiped(wi_contract())
+}
+
+/// Destroy the contract of `wi_listed` in one record, create it again in the next and pay a new account in a third, left open.
+priv fn un_run(mut s: State) needs { StateSource } fails { TxInvalid, TxUnsupported } {
+    let env = so_env(.Shanghai)
+    let _ = wi_step(4, wi_contract(), 0, [], true, mut env, mut s)?
+    let _ = wi_step(5, Word.of(TXT_TARGET), 0, wi_init(), true, mut env, mut s)?
+    s.start_record()
+    let _ = wi_step(6, Word.of(0xee), 7, [], false, mut env, mut s)?
+}
+
+test "undo takes back every record, also one that is open" {
+    let s = wi_listed()
+    s.start_undo()
+    provide { StateSource.Absent } { un_run(mut s)? }
+    assert s.is_wiped(wi_contract()) && !un_same(s, wi_listed())
+    s.undo()
+    assert un_same(s, wi_listed())
+    // The state still works, and there is nothing left to undo.
+    provide { StateSource.Absent } { un_run(mut s)? }
+    let _ = s.end_record()
+    let after = wi_listed()
+    provide { StateSource.Absent } { un_run(mut after)? }
+    s.undo()
+    let _ = after.end_record()
+    assert un_same(s, after)
+}
+
+test "undo keeps an account that was wiped before it started" {
+    let env = so_env(.Shanghai)
+    let s = wi_listed()
+    provide { StateSource.Absent } {
+        let _ = wi_step(4, wi_contract(), 0, [], false, mut env, mut s)?
+        s.start_undo()
+        let _ = wi_step(5, Word.of(TXT_TARGET), 0, wi_init(), true, mut env, mut s)?
+        // Destroyed again, which is no news for the undo.
+        let _ = wi_step(6, wi_contract(), 0, [], true, mut env, mut s)?
+        s.undo()
+    }
+    assert s.is_wiped(wi_contract()) && s.account(wi_contract())?.is_none()
+}
+
+test "undo keeps the answers of a source and end_undo keeps the changes" {
+    let s = State.new(false)
+    s.start_undo()
+    provide { StateSource.Wiped } { un_run(mut s)? }
+    s.undo()
+    assert s.account(Word.of(TXT_SENDER))? is .Some(sender) && sender.nonce == 4
+    assert s.account(wi_contract())?.is_some() && !s.is_wiped(wi_contract())
+    s.start_undo()
+    provide { StateSource.Wiped } { un_run(mut s)? }
+    let _ = s.end_record()
+    s.end_undo()
+    s.undo()
+    assert s.account(Word.of(TXT_SENDER))? is .Some(sender) && sender.nonce == 7
+}

@@ -67,7 +67,7 @@ Both use the same Blood engine. The standalone program does not replace the harn
 
 - There has been no security review. A flaw in a linked library runs inside the process.
 - The frozen fixtures use chain 1 only. Other chain IDs rest on smaller tests.
-- It checks neither blob proofs nor blocks, and prints no state root.
+- It checks neither blob proofs nor blocks, and prints no state root. To check a block from Blood, use [`run_block`](/blocks).
 - It reads all input before the first reply, so memory grows with the input.
 - To distribute the binary you must include the notices of the linked libraries, `standalone/bevm_native/NOTICES.txt`, and of Blood. See [licence and status](/status#third-party-components).
 

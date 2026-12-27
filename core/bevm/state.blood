@@ -80,6 +80,8 @@ priv struct Rare {
     wiped: Set<Word>
     /// `.None` unless a record is open. See `State.start_record`.
     before: Option<Before>
+    /// `.None` unless `State.start_undo` was called.
+    undo: Option<Undo>
 }
 
 pub struct State {
@@ -142,7 +144,7 @@ pub fn State.new(complete: bool) -> State {
 
 /// The entry of `State.rare`, made at its first use.
 priv fn make_rare(mut s: State) {
-    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), wiped: Set.new(), before: .None }) }
+    if s.rare.is_empty() { s.rare.push(Rare { ancestors: [], stored: Map.new(), wiped: Set.new(), before: .None, undo: .None }) }
 }
 
 /// Prestate. Not journaled, so no rollback removes it.
@@ -396,7 +398,12 @@ pub fn State.is_wiped(s: State, address: Word) -> bool { !s.rare.is_empty() && s
 @inline(never)
 priv fn wipe_destroyed(mut s: State) {
     make_rare(mut s)
-    for address in s.destroyed.items_view() { let _ = s.rare[0].wiped.insert(address) }
+    let fresh: Vec<Word> = []
+    for address in s.destroyed.items_view() { if s.rare[0].wiped.insert(address) { fresh.push(address) } }
+    if std.mem.take(mut s.rare[0].undo) is .Some(undo) {
+        for address in fresh { undo.wiped.push(address) }
+        s.rare[0].undo = .Some(move undo)
+    }
     let zero = Word.of(0)
     let old: Vec<StorageKey> = []
     if s.rare[0].before is .Some(before) {

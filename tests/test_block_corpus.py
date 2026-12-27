@@ -264,6 +264,19 @@ class Score(Corpus):
         engine = self.own("print(json.dumps({'id': rows[0]['id'], 'blocks': [{'status': 'invalid', 'name': 'X'}] + [{'status': 'unsupported', 'reason': 'x'}] * 2}))")
         self.assertEqual(self.score(engine, "--id", "mixed"), (1, {"mixed": "rejected-valid"}))
 
+    def test_a_wrong_reason_does_not_hide_an_unsupported_block(self):
+        engine = self.own("print(json.dumps({'id': rows[0]['id'], 'blocks': [{'status': 'accepted'}, {'status': 'invalid', 'name': 'X'}, {'status': 'unsupported', 'reason': 'x'}]}))")
+        self.assertEqual(self.score(engine, "--id", "mixed"), (1, {"mixed": "unsupported"}))
+
+    def test_a_wrong_reason_hides_no_other_fault(self):
+        """So a refused block that is known to get another name must still leave the state alone."""
+        for change, failure in (("", "wrong-exception"), ("reply['head'] = reply['head'][:-1] + '1'", "head"),
+                                (f"reply['post'][{A!r}]['balance'] = '0x06'", "post"), ("reply['blocks'] = [{'status': 'accepted'}]", "accepted-invalid")):
+            engine = self.own(f"reply = {{'id': rows[0]['id'], 'blocks': [{{'status': 'invalid', 'name': 'X'}}], 'head': {GENESIS!r}, 'post': {PRE!r}}}\n"
+                              f"{change}\nprint(json.dumps(reply))")
+            with self.subTest(failure):
+                self.assertEqual(self.score(engine, "--id", "refused"), (1, {"refused": failure}), self.err)
+
     def test_a_bad_batch_is_split_until_the_guilty_test_stands_alone(self):
         reply = "for r in rows:\n    if NAMES[r['id']] == 'valid': print(json.dumps(ok(r['id'])))"
         for fault, failure in (("os._exit(3)", "engine-crash"), ("time.sleep(60)", "engine-timeout"), ("print('noise')", "unattributable")):

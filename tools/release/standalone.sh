@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the standalone executable from one clean commit, run all its tests and the whole corpus of every fork on exactly that file.
+# Then do the same with the block program and every official block test from Paris to Amsterdam, which take 3.5 GB in S.
 # Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
 # It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
 set -euo pipefail
@@ -41,16 +42,23 @@ part build bash standalone/build.sh "$bin"
 built=$(sha256sum < "$bin")
 for name in consumer crypto curves direct pairing; do [[ -f standalone/$name/test.sh ]] || die "standalone/$name/test.sh is missing"; done
 pids=()
+engine=$out/bevm-block
+part build-block blood build bevm_block_cli.main --release -o "$engine" & pids+=($!)
+# One process for under two minutes, so it costs little beside the library tests. score.py checks the files, whoever made them.
+[[ -e $S/blocks ]] || { part freeze-blocks python3 -B adapters/block/freeze.py "$S/fixtures.tar.gz" "$S/blocks" & pids+=($!); }
 for script in standalone/*/test.sh; do
   name=$(basename "$(dirname "$script")")
   part "test-$name" bash "$script" "$out/$name" & pids+=($!)
 done
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
-((!failed)) || die 'A library test failed'
+((!failed)) || die 'A library test, or the build or freeze for the block tests, failed'
+engine_built=$(sha256sum < "$engine")
 # The corpora have time limits, so nothing else runs beside them.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
-[[ $(sha256sum < "$bin") == "$built" ]] || die 'The program changed while it was tested'
+# Exit 1 means that a test failed. standalone_check.py decides whether those are the known ones.
+part blocks bash -c 'python3 -B adapters/block/score.py "$@" || [[ $? == 1 ]]' - "$S/blocks" --engine "$(printf %q "$engine")" --jobs "$(nproc)" --out "$out/tests/blocks.json"
+[[ $(sha256sum < "$bin")$(sha256sum < "$engine") == "$built$engine_built" ]] || die 'A program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
 python3 -I -B tools/release/standalone_check.py "$out" "$S" "$commit" $((SECONDS - began)) > "$out/summary.part"
 mv "$out/summary.part" "$out/summary.json"

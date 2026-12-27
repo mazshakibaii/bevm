@@ -1,0 +1,203 @@
+/// Runs the blocks of each test on standard input and writes a reply for it. adapters/block/README.md has the protocol.
+namespace bevm_block_cli
+
+/// Signers from the linked library.
+pub layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        bevm_native.read_tx(raw, chain_id, fork)?
+    }
+}
+
+/// A line that breaks the protocol.
+priv fn malformed() -> std.Malformed { std.Malformed { at: 0 } }
+
+/// Refuse an object unless it has exactly the fields in `names`, once each, so that no expected value can reach the engine.
+priv fn exact(c: std.json.Cursor, names: [str]) fails { std.json.Bad, std.Malformed } {
+    let seen: Vec<bool> = Vec.filled(names.len(), false)
+    let rest = c
+    while rest.next_field()? is .Some(f) {
+        let at: u64 = 0
+        while at < names.len() && !f.key_raw.eq(names[at]) { at += 1 }
+        if at == names.len() || seen[at] { fail malformed() }
+        seen[at] = true
+    }
+    if seen.contains(false) { fail malformed() }
+}
+
+/// `0x` and whole bytes.
+priv fn data(text: str) -> Vec<u8> fails { std.Malformed } {
+    if !text.starts_with("0x") { fail malformed() }
+    std.enc.hex_decode_vec(text[2..])?
+}
+
+/// Up to 32 big-endian bytes.
+priv fn word(text: str) -> bevm.Word fails { std.Malformed } {
+    let bytes = data(text)?
+    if bytes.len() > 32 { fail malformed() }
+    let limbs: [u64; 4] = [0, 0, 0, 0]
+    for i in 0..bytes.len() {
+        let place = 32 - bytes.len() + i
+        limbs[place / 8] = limbs[place / 8] << 8 | bytes[i].to_u64()
+    }
+    bevm.Word { a: limbs[0], b: limbs[1], c: limbs[2], d: limbs[3] }
+}
+
+priv fn read_state(c: std.json.Cursor) -> bevm.State fails { std.json.Bad, std.Malformed } {
+    let s = bevm.State.new(true)
+    let accounts = c
+    while accounts.next_field()? is .Some(f) {
+        let address = word(f.key_str()?)?
+        exact(f.value, ["nonce", "balance", "code", "storage"])?
+        let nonce = word(f.value.field("nonce")?.as_str()?)?
+        if nonce != bevm.Word.of(nonce.d) || s.accounts.contains(address) { fail malformed() }
+        s.load_account(address, .Some(bevm.Account {
+            nonce: nonce.d
+            balance: word(f.value.field("balance")?.as_str()?)?
+            code: data(f.value.field("code")?.as_str()?)?
+        }))
+        let slots = f.value.field("storage")?
+        while slots.next_field()? is .Some(entry) {
+            let key = bevm.StorageKey { address, slot: word(entry.key_str()?)? }
+            if s.storage.contains(key) { fail malformed() }
+            s.load_slot(key, word(entry.value.as_str()?)?)
+        }
+    }
+    s
+}
+
+priv fn read_fork(name: str) -> bevm.Fork fails { std.Malformed } {
+    match name {
+        "Paris" => .Paris
+        "Shanghai" => .Shanghai
+        "Cancun" => .Cancun
+        "Prague" => .Prague
+        "Osaka" => .Osaka
+        "Amsterdam" => .Amsterdam
+        _ => fail malformed()
+    }
+}
+
+/// Zeros for `null`.
+priv fn read_blobs(c: std.json.Cursor) -> bevm_block.BlobParams fails { std.json.Bad, std.Malformed } {
+    if c.kind()? is .Null { return bevm_block.BlobParams { target: 0, max: 0, fraction: 0 } }
+    exact(c, ["target", "max", "fraction"])?
+    bevm_block.BlobParams { target: c.field("target")?.as_u64()?, max: c.field("max")?.as_u64()?, fraction: c.field("fraction")?.as_u64()? }
+}
+
+priv fn push_hex(mut out: str, bytes: [u8]) { out.push("\"0x${std.enc.hex_str(bytes)}\"") }
+
+priv fn bytes_of(w: bevm.Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+/// Every present account with its slots that are not zero.
+priv fn push_state(mut out: str, s: bevm.State) {
+    let slots: Map<bevm.Word, Vec<bevm.StorageKey>> = Map.new()
+    for key in s.storage.keys_view() { slots.push_entry(key.address, key) }
+    let first = true
+    out.push("{")
+    for address in s.accounts.keys_view() {
+        let .Some(known) = s.accounts.get_view(address) else { continue }
+        let .Some(account) = known else { continue }
+        if !first { out.push(",") }
+        first = false
+        push_hex(mut out, bytes_of(address)[12..])
+        out.push(":{\"nonce\":")
+        push_hex(mut out, bytes_of(bevm.Word.of(account.nonce))[24..])
+        out.push(",\"balance\":")
+        push_hex(mut out, bytes_of(account.balance))
+        out.push(",\"code\":")
+        push_hex(mut out, account.code)
+        out.push(",\"storage\":{")
+        let empty = true
+        for key in slots.remove(address) ?? [] {
+            let .Some(slot) = s.storage.lookup(key) else { continue }
+            if slot.current == bevm.Word.of(0) { continue }
+            if !empty { out.push(",") }
+            empty = false
+            push_hex(mut out, bytes_of(key.slot))
+            out.push(":")
+            push_hex(mut out, bytes_of(slot.current))
+        }
+        out.push("}}")
+    }
+    out.push("}")
+}
+
+/// The reply to one line, without its newline.
+pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(line)
+    exact(row, ["id", "chainId", "genesis", "pre", "blocks"])?
+    let genesis = data(row.field("genesis")?.as_str()?)?
+    let first = bevm_block.read_header(genesis) catch { _ => fail malformed() }
+    let head = bevm_block.header_hash(genesis)
+    let s = read_state(row.field("pre")?)?
+    let chain = bevm_block.ChainContext { chain_id: row.field("chainId")?.as_u64()?, parent: move genesis, hashes: [] }
+    let number = first.number
+    let out = "{\"id\":${std.json.encode(row.field("id")?.as_str()?)},\"blocks\":["
+    let lost = false
+    let blocks = row.field("blocks")?
+    let empty = true
+    while blocks.next_elem()? is .Some(b) {
+        exact(b, ["rlp", "fork", "blob"])?
+        let raw = data(b.field("rlp")?.as_str()?)?
+        let fork = read_fork(b.field("fork")?.as_str()?)?
+        let blobs = read_blobs(b.field("blob")?)?
+        if !empty { out.push(",") }
+        empty = false
+        if lost {
+            out.push("{\"status\":\"unsupported\",\"reason\":\"after an unsupported block\"}")
+            continue
+        }
+        try {
+            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, chain, fork, blobs, mut s)? }
+            chain.hashes.push(bevm.BlockHash { number, hash: head })
+            head = done.block.hash
+            number = done.block.header.number
+            chain.parent = done.block.header_bytes.clone()
+            out.push("{\"status\":\"accepted\"}")
+        } catch {
+            bevm_block.BlockInvalid { name } => out.push("{\"status\":\"invalid\",\"name\":${std.json.encode(name)}}")
+            bevm_block.BlockUnsupported { reason } => {
+                lost = true
+                out.push("{\"status\":\"unsupported\",\"reason\":${std.json.encode(reason)}}")
+            }
+        }
+    }
+    out.push("]")
+    if !lost {
+        out.push(",\"head\":")
+        push_hex(mut out, bytes_of(head))
+        out.push(",\"post\":")
+        push_state(mut out, s)
+    }
+    out.push("}")
+    out
+}
+
+/// Exit status 2 after the replies so far if a line breaks the protocol.
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch {
+        _ => {
+            std.sys.Stdio.eprintln("the input is not UTF-8")
+            return 2
+        }
+    }
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        let reply = try { provide { bevm_native.Linked, Reader } { answer(line)? } } catch {
+            _ => {
+                std.sys.Stdio.eprintln("line $number breaks the protocol")
+                return 2
+            }
+        }
+        reply.push("\n")
+        std.sys.Stdio.write_out(reply)?
+    }
+    0
+}

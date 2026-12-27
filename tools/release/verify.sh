@@ -46,10 +46,10 @@ store() {
   export BLOOD_DB=$out/build/$1/store BLOOD_OBJ_CACHE=$out/build/$1/objs XDG_CACHE_HOME=$out/build/$1/cache XDG_STATE_HOME=$out/build/$1/state
   mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
 }
-# Blood's own count of the tests that ran must equal the tests in the source.
+# Blood's own count of the tests that ran must equal the tests in the source of the workspace's packages.
 blood_tests() { # NAME OPTIONS...
   local name=$1 want; shift
-  want=$(git grep -hE '^test "' -- core | wc -l)
+  want=$(git grep -hE '^test "' -- core standalone/block | wc -l)
   blood test "$@" | tee "$out/logs/tests-$name"
   [[ $want -gt 0 && $(tail -1 "$out/logs/tests-$name") == "ok listed=0 picked=$want executed=$want passed=$want failed=0 skipped=0 refused=0" ]] ||
     { echo "expected $want passing tests on $name"; return 1; }

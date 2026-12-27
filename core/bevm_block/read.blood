@@ -17,6 +17,8 @@ pub struct Block {
     /// The hash of the header, which is also the hash of the block.
     pub hash: bevm.Word
     pub header: Header
+    /// The RLP of the header, which is the parent of the next block.
+    pub header_bytes: Vec<u8>
     /// Each as it goes into the trie, and as `eth_tx` reads it. Nothing here has checked what is inside, except that no blob
     /// transaction carries its blobs.
     pub transactions: Vec<Vec<u8>>
@@ -222,7 +224,8 @@ pub fn read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, Blo
 
     let from = parts.at
     let fields = parts.list(raw)?
-    let hash = header_hash(raw[from..parts.at])
+    let header_bytes = raw[from..parts.at].to_vec()
+    let hash = header_hash(header_bytes)
     let size = rd_size(fork)
     let n = fields.count(raw)?
     if n != size { fail BlockInvalid { name: rd_misfit(raw, fields, n, size)? } }
@@ -255,5 +258,5 @@ pub fn read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, Blo
             withdrawal_items.push(raw[at..rows.at].to_vec())
         }
     }
-    Block { hash, header, transactions, uncles, withdrawals, withdrawal_items }
+    Block { hash, header, header_bytes, transactions, uncles, withdrawals, withdrawal_items }
 }
