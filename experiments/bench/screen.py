@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 
@@ -45,7 +46,7 @@ def environment(cores):
         compilerFlags="Blood --release, x86-64-v3, overflow checks on. REVM opt-level 3, thin LTO, 16 codegen units, "
                       "panic=abort, target-cpu=x86-64-v3, overflow-checks=on",
         rustc=text("rustc", "--version"),
-        bloodBuild="0.0.21 release archive pinned by tools/blood/install.sh, libLLVM 20.1, " +
+        bloodBuild=pinned_blood() + " release archive pinned by tools/blood/install.sh, libLLVM 20.1, " +
                    text("clang-18", "--version").splitlines()[0],
         allocator="glibc malloc in both",
         revmFeatures="revm-interpreter 43.0.2 [default,std]. Others in evidence/S05/build.log",
@@ -55,6 +56,10 @@ def environment(cores):
         reviewer="pending, host",
     )
     return fields
+
+
+def pinned_blood():
+    return re.search(r"^version=(\S+)$", (ROOT / "tools/blood/install.sh").read_text(), re.M)[1]
 
 
 def machine(core):
