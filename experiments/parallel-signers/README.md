@@ -1,6 +1,6 @@
 # Whole blocks with signers recovered on several CPUs
 
-What does [`read_ahead`](../../core/bevm_block/run.blood) gain on 1, 2 and 4 CPUs, next to REVM with an equally parallel recovery? [RULE.md](RULE.md) says how it is timed. The [report](../../evidence/parallel-signers/report.md) has what is known so far.
+What does [`read_ahead`](../../core/bevm_block/run.blood) gain on 1, 2 and 4 CPUs, next to REVM with an equally parallel recovery? [RULE.md](RULE.md) says how it is timed. The [report](../../evidence/parallel-signers/report.md) has the times.
 
 - **The programs** are those of [experiments/blocks](../blocks/README.md) with [programs.patch](programs.patch). With more than one CPU, BEVM calls `read_ahead` on Blood's thread pool. The REVM program recovers with `rayon`, after the same header checks, and also keeps each failure until the turn of its transaction. With one CPU both recover each signer at its turn.
 - **`before`** is the BEVM program of an earlier commit, to see that one CPU is no slower than it was.
@@ -10,7 +10,7 @@ The [differences between the programs](../blocks/README.md#where-they-differ) ho
 
 ## Run
 
-You need what [experiments/blocks](../blocks/README.md#run) needs, and `patch`. The programs are built from the last commit. `BEFORE` is the commit to compare one CPU with, `fc12bfe` for #138. A commit without `9a1bea4` doesn't do: its program frees the result of a block before the clock is read.
+You need what [experiments/blocks](../blocks/README.md#run) needs, and `patch`. The programs are built from the last commit, and those of the report from `f64559c`. `BEFORE` is the commit to compare one CPU with, `fc12bfe` for #138. A commit without `9a1bea4` doesn't do: its program frees the result of a block before the clock is read.
 
 ```bash
 W=$(mktemp -d) d=experiments/parallel-signers
