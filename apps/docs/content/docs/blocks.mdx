@@ -50,15 +50,14 @@ Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in y
 
 ## Signers on several CPUs
 
-Most of the work of a small block is recovering its signers. No signer depends on another, so your program can recover them all on several threads before the block runs. `ahead_work` splits the block and your threads call `work.read`. The transactions themselves still run in order, on one thread.
+Most of the work of a small block is recovering its signers. No signer depends on another, so your program can recover them all on several threads before the block runs. `ahead_work` splits the block, your threads call `work.read`, and you put the reads in `ChainContext.ahead`. The transactions themselves still run in order, on one thread.
 
 ```rust
 provide { bevm_native.Linked, Reader, bevm.StateSource.Absent, std.tasks.PoolTasks } {
     let work = bevm_block.ahead_work(raw, chain, fork, blobs)
     let reads = std.tasks.for_n_bounded(work.len(), std.tasks.Tasks.width()) { i => work.read(i) }
-    provide { bevm_block.TxReader.Ahead(bevm_block.ReadAhead.of(move reads)) } {
-        let done = bevm_block.run_block(raw, .None, chain, fork, blobs, mut state)?
-    }
+    chain.ahead = move reads
+    let done = bevm_block.run_block(raw, .None, chain, fork, blobs, mut state)?
 }
 ```
 
@@ -66,7 +65,7 @@ provide { bevm_native.Linked, Reader, bevm.StateSource.Absent, std.tasks.PoolTas
 - **`PoolTasks` is Blood's thread pool.** It has a thread for each CPU that the process may use, or as many as the variable `BLOOD_THREADS` says. If your `package.blood` lists its `caps`, add `.Scheduler` for your program. `bevm_block` itself needs no capability.
 - **It adds a little work**, about 1% of the instructions of a block with 258 transactions. With one CPU, leave it out.
 - **An invalid block can cost more.** Without it, the first refused transaction ends the work. With it, the signers of the later ones have been recovered too. If only the header is wrong, nothing is recovered.
-- **Use one `ReadAhead` for one block**, read in order and with the arguments of the run. Anything else gives the same result, but more slowly.
+- **Reads are for one block**, in the order of `i`. Set `chain.ahead` again, or empty it, for the next one. Old or misplaced reads give the same result, but more slowly.
 
 `run_block_on_demand` and [`run_block_on_tree`](#a-state-root-from-what-changed) take the signers in the same way.
 

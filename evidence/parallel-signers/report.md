@@ -135,7 +135,7 @@ For the times, check out `f64559c` and follow [the steps](../../experiments/para
 
 - Two synthetic blocks in memory on one VM with 4 vCPUs, of which two can share a physical core without the VM showing it. Nothing is said about more CPUs, real chain traffic, tail latency, memory use or arm64.
 - The timed engine is `f64559c`. The archive with libsecp256k1 0.4.1 came later, and so did code on demand. Neither was timed with several CPUs.
-- The timed programs called `read_ahead`, which was then in `bevm_block` and started the threads. Since then the program starts them, with `ahead_work` and `AheadWork.read`. The recovery is the same, with one more copy of the bytes of each transaction, and it wasn't timed again.
+- The timed programs called `read_ahead`, which was then in `bevm_block` and started the threads. Since then the program starts them, with `ahead_work` and `AheadWork.read`, and passes the reads in `ChainContext.ahead`. The recovery is the same, with one more copy of the bytes of each transaction, and it wasn't timed again.
 - Only recovery is shared. Execution, roots and hashing stay on one thread, and execution starts when the last signature is done. Reth can overlap the two.
 - The race check covers Blood's code and the pool, not the machine code of the native library. If libsecp256k1 changes, its writable data has to be looked at again.
 
