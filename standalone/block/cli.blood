@@ -84,24 +84,21 @@ priv fn read_blobs(c: std.json.Cursor) -> bevm_block.BlobParams fails { std.json
     bevm_block.BlobParams { target: c.field("target")?.as_u64()?, max: c.field("max")?.as_u64()?, fraction: c.field("fraction")?.as_u64()? }
 }
 
-/// State on demand that starts as `pre`.
-priv layer Before(pre: view bevm.State): bevm.StateSource {
-    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { pre.accounts.get_cloned(address) ?? .None }
-    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { (pre.slot(bevm.StorageKey { address, slot })?).current }
-    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } {
-        for key in pre.storage.keys_view() { if key.address == address && (pre.slot(key)?).current != bevm.Word.of(0) { return true } }
-        false
-    }
+/// For a state on demand that lists everything: what it doesn't list is absent.
+priv layer Nothing: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { .None }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { bevm.Word.of(0) }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { false }
     fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
 }
 
 /// What the reply says about a block that `run_block_on_tree` runs on demand. It has to be what `run_block` says.
 priv fn on_tree(
-    raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams, pre: bevm.State
+    raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
     mut tree: bevm_block.StateTree, mut s: bevm.State
 ) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
     try {
-        let _ = provide { Before(pre) } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+        let _ = provide { Nothing } { bevm_block.run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
         "{\"status\":\"accepted\"}"
     } catch {
         bevm_block.BlockInvalid { name } => "{\"status\":\"invalid\",\"name\":${std.json.encode(name)}}"
@@ -159,8 +156,9 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
     let first = bevm_block.read_header(genesis) catch { _ => fail malformed() }
     let head = bevm_block.header_hash(genesis)
     let s = read_state(row.field("pre")?)?
-    let (pre, part) = (s.clone(), bevm.State.new(false))
-    let tree = bevm_block.StateTree.of(pre) catch { _ => fail malformed() }
+    let tree = bevm_block.StateTree.of(s) catch { _ => fail malformed() }
+    let part = s.clone()
+    part.complete = false
     let chain = bevm_block.ChainContext { chain_id: row.field("chainId")?.as_u64()?, parent: move genesis, hashes: [] }
     let number = first.number
     let out = "{\"id\":${std.json.encode(row.field("id")?.as_str()?)},\"blocks\":["
@@ -181,7 +179,7 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
             continue
         }
         let at = out.len()
-        let other = on_tree(raw, access_list, chain, fork, blobs, pre, mut tree, mut part)
+        let other = on_tree(raw, access_list, chain, fork, blobs, mut tree, mut part)
         try {
             let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
             chain.hashes.push(bevm.BlockHash { number, hash: head })
