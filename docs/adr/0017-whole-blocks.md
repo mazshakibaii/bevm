@@ -55,7 +55,7 @@ EELS has no names here, only one comparison of hashes, so the tests are the sour
 
 - It refuses a program that ignores the pending block, also with `let _ =`, after an early `return`, and where a `?` in between can fail. Outside `bevm_block` nobody can take it apart or read what it hides.
 - It allows the caller to read the state while the block is pending, which computing the root needs.
-- **It can't tie the block to its state.** A field can't be `mut`. It can be a view, but then no call can take the pending block and `mut` its state together. So `accept` and `discard` take the state again, and giving them another one isn't detected, as with a `Checkpoint`. A second block on a state with a pending one is refused when it runs, because it would lose what the first needs to go back.
+- **It can't tie the block to its state.** A field can't be `mut`. It can be a view, but then no call can take the pending block and `mut` its state together. So `accept` and `discard` take the state again, as with a `Checkpoint`. `accept` refuses a state on which no block is pending. It doesn't detect one with another pending block, and `discard` detects neither. A second block on a state with a pending one is refused when it runs, because it would lose what the first needs to go back.
 
 ## Taking a block back
 
