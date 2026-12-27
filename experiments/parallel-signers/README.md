@@ -10,7 +10,7 @@ The [differences between the programs](../blocks/README.md#where-they-differ) ho
 
 ## Run
 
-You need what [experiments/blocks](../blocks/README.md#run) needs, and `patch`. The programs are built from the last commit. `BEFORE` is the commit to compare one CPU with.
+You need what [experiments/blocks](../blocks/README.md#run) needs, and `patch`. The programs are built from the last commit. `BEFORE` is the commit to compare one CPU with, `fc12bfe` for #138. A commit without `9a1bea4` doesn't do: its program frees the result of a block before the clock is read.
 
 ```bash
 W=$(mktemp -d) d=experiments/parallel-signers
