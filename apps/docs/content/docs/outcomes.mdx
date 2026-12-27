@@ -60,6 +60,7 @@ A transaction that reverts is still a valid transaction. In the test tables, "ac
 | A precompile call with no backend | `Halt.Unsupported` with the call's opcode, or reason `precompile target` |
 | A host opcode in `execute`, or a call opcode in `execute_in` | `Halt.Unsupported { op }` |
 | A transaction type above 4 | `TxUnsupported` |
+| A field that belongs to another transaction type | `TxUnsupported`, such as `access list on transaction type 0` |
 | A fork name that the programs don't know, such as `BPO1` | `fork is not supported` |
 | A system call on a fork before Cancun, which has none | `fork is before Cancun` |
 | A type 3 network wrapper that carries the blobs | `unsupported` from the decoder |
