@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Write the workloads to NEW_DIR/cases, run them on pinned Geth and compare what it finds with geth.json. Usage: geth.sh ABSOLUTE_NEW_DIR
-# The caches are in NEW_DIR/cache, unless ORACLE_CACHE names an absolute directory to keep them. Needs Go and 1.5 GB.
+# The caches are in NEW_DIR/cache, unless ORACLE_CACHE names an absolute directory to keep them. Needs Go and 1 GB.
 set -euo pipefail
 [[ $# == 1 && $1 == /* ]] || { echo 'Usage: geth.sh ABSOLUTE_NEW_DIR' >&2; exit 2; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

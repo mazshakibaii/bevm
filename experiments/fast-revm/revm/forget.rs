@@ -11,7 +11,7 @@ use std::{collections::HashSet, hint::black_box};
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-/// The default of alloy-primitives, which Reth keeps.
+/// The default of alloy-primitives.
 const ROWS: usize = 1 << 17;
 /// Longer inputs never enter the table.
 const LONGEST: usize = 87;

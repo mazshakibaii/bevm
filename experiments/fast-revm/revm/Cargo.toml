@@ -20,7 +20,7 @@ tikv-jemallocator = "=0.7.0"
 # Only for the test in forget.rs.
 stats = ["alloy-primitives/keccak-cache-stats"]
 
-# Reth's profile for its published builds, `maxperf`.
+# Fat LTO as in `maxperf`, Reth's profile for its releases. ../README.md says what else is known of them.
 [profile.release]
 codegen-units = 1
 lto = "fat"

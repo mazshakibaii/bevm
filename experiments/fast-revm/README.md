@@ -14,16 +14,21 @@ The [published transaction timings](../workloads/RULE.md) compare BEVM with a RE
 | Table of recent hashes | Up to 1,024 rows, in the state | None | 131,072 rows, for the whole process |
 | Hash of a storage key in Rust's maps | — | SipHash | foldhash |
 
-The settings of `fast` are those of [the whole-block program](../blocks/revm/Cargo.toml), which has them from Reth's published builds. Both REVM programs are version 43.0.3 and do the same work in the timer. REVM analyses bytecode outside the timer and BEVM looks for jump destinations inside it, which favours REVM.
+The settings of `fast` are those of [the whole-block program](../blocks/revm/Cargo.toml). [Reth's documentation](https://reth.rs/installation/source) describes its releases with three of them: full LTO, jemalloc and assembly Keccak. It doesn't state codegen units, a processor, the table of hashes, the maps or whether releases use profile-guided optimisation. `fast` doesn't use that, and the other settings are our choice.
 
-[forget.rs](revm/forget.rs) keeps a pass of `fast` from finding the hashes of the pass before. Its test counts what the table answers in one pass:
+Both REVM programs are version 43.0.3 and do the same work in the timer. REVM analyses bytecode outside the timer and BEVM looks for jump destinations inside it, which favours REVM.
 
-| Workload | Hashes | Found in the table, as timed | Found if the table were kept |
-|---|--:|--:|--:|
-| `swap` | 12 | 8 | 12 |
-| `block` | 1,152 | 1,055 | 1,152 |
-| `crowd` | 1,152 | 703 | 1,152 |
-| `spread` | 1,152 | 640 | 1,150 |
+[forget.rs](revm/forget.rs) keeps a pass of `fast` from finding the hashes of the pass before. Its test counts what the table answers in one pass. The [report](../../evidence/benchmarks-fast-revm/report.md#reproduce) says how BEVM's hits were counted:
+
+| Workload | Hashes | Found by `bevm` | Found by `fast`, as timed | Found by `fast` if its table were kept |
+|---|--:|--:|--:|--:|
+| `transfer` | 3 | 1 | 1 | 3 |
+| `swap` | 12 | 6 | 8 | 12 |
+| `block` | 1,152 | 981 | 1,055 | 1,152 |
+| `crowd` | 1,152 | 702 | 703 | 1,152 |
+| `spread` | 1,152 | 639 | 640 | 1,150 |
+
+`crowd` and `spread` lower BEVM's hit rate from 85% to 61% and 55%. They don't show what happens when hits are rare.
 
 ## Workloads
 
