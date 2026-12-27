@@ -34,7 +34,7 @@ All others are secondary. Everything is published whatever it shows.
 ## Times
 
 - **One sample is one block:** what `experiments/blocks` times for `whole`, but never averaged.
-- **Size: 2,000 blocks for each program and workload,** in 10 processes of 200. Each process first runs one block that is not timed. Before each timed block it does the fixed work below and copies the state, outside the timer.
+- **Size: 2,000 blocks for each program and workload,** in 10 processes of 200. Each process first runs one block that is not timed. Before each timed block it does the fixed work below and copies the state, outside the timer. Between those two, REVM's program also replaces what its table of recent hashes knows.
 - **Why 2,000.** Of n independent blocks, n/100 are expected to be slower than the true 99th percentile, with a standard deviation of √(n × 0.01 × 0.99).
 
   | Blocks | Expected slower | Chance of none | In 95% of runs, the value found lies between the true percentiles |
@@ -52,13 +52,22 @@ All others are secondary. Everything is published whatever it shows.
 
 **Pauses of the machine** are told apart from the program's in two ways:
 
-1. **Fixed work.** Between two blocks both programs already hash and write 16 MiB, four times over, so that each block starts with cold caches. Each quarter is always the same amount of work: 131,072 hashes and 16 MiB. It was chosen to last about as long as a block of `large`, and a longer piece meets more pauses, not fewer. So its spread is that of the machine. The report puts its 99th percentile over its median beside that of the blocks. The first round of each process is left out, because its memory is new.
+1. **Fixed work.** Between two blocks both programs make the same hashes and write each into the same place of 16 MiB of their own, four times over. Each quarter is always the same amount of work: 131,072 hashes and 16 MiB. A test in each program compares what was written with a number that plain Python worked out. The amount was chosen to last about as long as a block of `large`, and a longer piece meets more pauses, not fewer. So its spread is that of the machine. The report puts its 99th percentile over its median beside that of the blocks. The first round of each process is left out, because its memory is new. This work rarely waits for memory, so it shows pauses, and says little about memory that other machines on the same host slow down.
 2. **Position.** The n-th block of a process does the same work in all 10 processes. A pause of the program, such as a table that grows, comes back at the same n. A pause of the machine doesn't. So the median over the 10 processes for each n is the program without the machine. Of the 20 blocks above the 99th percentile, those whose n has a median above the 95th percentile of all blocks count as the program's, and the rest as chance or the machine.
 
 No sample is dropped for either reason.
 
 - **Control:** REVM against itself, its five even processes against its five odd ones, on `mixed`, `spread` and `large`. The medians may differ by at most 5% and the 99th percentiles by at most 10%. The fixed work of every program and workload must have a 99th percentile of at most 1.05 times its median. If any of these fails, the times are `inconclusive`.
 - **Machine:** one x86-64-v3 Linux VM with nothing else running, everything pinned to one CPU. For 3 s that CPU must be under 15% busy and the others under 25% on average, within 15 s, or timing does not start. The others must also stay under 10% on average for the whole timed part, or the times are `inconclusive`. Stolen time is recorded.
+
+**Changed on 27 December 2026, after a full timed run whose ratios had been seen.** That run is [in the report](../../evidence/tail/report.md#the-first-timed-run-inconclusive) with all its samples.
+
+- **What it showed:** `inconclusive`. REVM's fixed work had a 99th percentile of 1.060, 1.085 and 1.095 times its median on `mixed`, `spread` and `large`, and 1.05 is allowed. BEVM's had at most 1.028. The primary ratio of that run was 0.973, in BEVM's favour, and so were the other ratios of a 99th percentile.
+- **The fault:** the two fixed works were not the same. REVM's was the emptying of its table of recent hashes. The table locks a place for each hash, and that waits for memory, so the time followed the speed of the memory. [Two short experiments](../../evidence/tail/report.md#why-the-control-failed) show it.
+- **The change:** REVM's program now times the same hashes and writes as BEVM's, without the table. After that it empties the table as before, but nobody times it.
+- **What stays:** the limit of 1.05, every other control, the number of blocks, the figures and the verdicts.
+- **Why it can't favour either engine:** the fixed work is in no block's time and in no ratio. It only decides whether the ratios count. BEVM's program is the same file, byte for byte. In REVM's, everything from the emptying of the table to the end of the block's timer has the same source. It was compiled again, which can move its speed a little either way.
+- **What it does do:** it makes a `valid` second run more likely, and whoever changed it knew which engine the first run favoured. So both runs are reported in full, whatever the second one shows.
 
 ## Verdict
 

@@ -22,4 +22,6 @@ python3 -B $d/run.py --check-only "$W/build" "$W/old" "$W/geth/cases"
 taskset -c 3 python3 -B $d/run.py "$W/build" "$W/old" "$W/geth/cases" "$W/results"
 ```
 
-The last command measures memory, waits for a quiet machine and then times. `--memory-only` stops after the memory, which other work doesn't disturb.
+Both programs have a test that their fixed work is the same. `cargo test --features stats` runs REVM's in `$W/build/tree/experiments/blocks/revm`, and `blood test core/bevm_blocks/blocks.blood` runs BEVM's in `$W/build/bevm/work`.
+
+The last command of the block measures memory, waits for a quiet machine and then times. `--memory-only` stops after the memory, which other work doesn't disturb.

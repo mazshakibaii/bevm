@@ -30,7 +30,7 @@
              let paid: u64 = 0
              let receipts: Vec<Vec<u8>> = []
              for n in 0..done.receipts.len() {
-@@ -159,70 +162,111 @@
+@@ -159,37 +162,66 @@
  
  /// Between two blocks a node does other work. This is as much hashing and writing as the REVM program does there to replace its table of
  /// recent hashes, so that both start a block with cold processor caches.
@@ -105,7 +105,7 @@
          // This also keeps the result until here, so that freeing it isn't timed.
          if got.block.hash != want.block.hash { fail Refused { reason: "another block ran" } }
          if round + 1 == rounds {
-             state.complete = true
+@@ -197,32 +229,44 @@
              if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
          }
      }
@@ -156,6 +156,20 @@
      let input = std.bytes.Bytes.new()
      while std.sys.Stdio.read_in(mut input)? > 0 {}
      let text = input.to_str() catch {
+@@ -241,3 +285,13 @@
+     std.sys.Stdio.write_out(reply)?
+     0
+ }
++
++// The REVM program has the same test with the same number, which plain Python worked out.
++test "the fixed work is that of the other program" {
++    let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
++    let quarters: Vec<u64> = []
++    other_work(mut memory, 1, mut quarters)
++    let sum: u64 = 0
++    for i in 0..memory.len() { sum = (sum * 31 + memory[i] % 1000000007) % 1000000007 }
++    assert quarters.len() == 4 && sum == 419505853
++}
 --- a/blood/package.blood
 +++ b/blood/package.blood
 @@ -8,7 +8,7 @@
@@ -169,6 +183,15 @@
  }
 --- a/revm/src/main.rs
 +++ b/revm/src/main.rs
+@@ -16,7 +16,7 @@
+     eth::{EthBlockExecutionCtx, EthBlockExecutor, EthEvmFactory, receipt_builder::AlloyReceiptBuilder, spec::EthExecutorSpec},
+ };
+ use alloy_hardforks::{EthereumHardfork, EthereumHardforks, ForkCondition};
+-use alloy_primitives::{Address, B256, Bloom, Bytes, U256, hex, keccak256, utils::init_keccak_cache};
++use alloy_primitives::{Address, B256, Bloom, Bytes, U256, hex, keccak256, utils::{init_keccak_cache, keccak256_uncached}};
+ use alloy_trie::root::{state_root_unhashed, storage_root_unhashed};
+ use revm::{
+     database::{AccountState, InMemoryDB},
 @@ -25,7 +25,7 @@
  use serde::{Deserialize, Serialize};
  use std::{
@@ -178,44 +201,65 @@
  };
  
  #[global_allocator]
-@@ -163,8 +163,14 @@
- /// Between two blocks a node does other work, and it never runs the same block twice. So this replaces what the process-wide table of
- /// recent hashes knows, all but about 1 in 50 entries. Without it, every block after the first would find all of its hashes there.
- /// It also writes 16 MiB, and the BEVM program hashes and writes as much, so both start a block with cold processor caches.
--fn forget(round: u64) {
--    for n in 0..4 * KNOWN_HASHES as u64 { black_box(keccak256([round.to_be_bytes(), n.to_be_bytes()].concat())); }
-+/// Each quarter of it is the same work, so its time shows what the machine does.
-+fn forget(round: u64) -> [u64; 4] {
+@@ -38,6 +38,8 @@
+ const GAS_PER_BLOB: u64 = 131_072;
+ /// Entries in the table of recent hashes, which is the default. Each is 128 bytes.
+ const KNOWN_HASHES: usize = 1 << 17;
++/// `fixed` writes this many words for each hash, 16 MiB for as many as the table holds.
++const ROW: usize = 16;
+ 
+ #[derive(Deserialize)]
+ #[serde(deny_unknown_fields)]
+@@ -167,6 +169,26 @@
+     for n in 0..4 * KNOWN_HASHES as u64 { black_box(keccak256([round.to_be_bytes(), n.to_be_bytes()].concat())); }
+ }
+ 
++/// The work whose time shows what the machine does: the same hashes and the same writes as `other_work` of BEVM's program, in four equal
++/// quarters. `forget` can't be that work. The table of hashes locks each of its places, which waits for memory, so its time follows
++/// the speed of the memory more than anything else.
++fn fixed(memory: &mut [u64], round: u64) -> [u64; 4] {
 +    std::array::from_fn(|quarter| {
 +        let clock = Instant::now();
 +        let first = (quarter * KNOWN_HASHES) as u64;
-+        for n in first..first + KNOWN_HASHES as u64 { black_box(keccak256([round.to_be_bytes(), n.to_be_bytes()].concat())); }
++        for n in first..first + KNOWN_HASHES as u64 {
++            let mut word = [0; 32];
++            word[16..24].copy_from_slice(&round.to_be_bytes());
++            word[24..].copy_from_slice(&n.to_be_bytes());
++            let hash = u64::from_be_bytes(*keccak256_uncached(word).first_chunk().unwrap());
++            let row = (hash % KNOWN_HASHES as u64) as usize * ROW;
++            memory[row..row + ROW].fill(hash);
++        }
++        black_box(&mut *memory);
 +        clock.elapsed().as_nanos() as u64
 +    })
- }
- 
++}
++
  fn post(db: &InMemoryDB) -> BTreeMap<Address, Account> {
-@@ -195,22 +201,28 @@
+     present(db).map(|(at, a)| (*at, Account {
+         nonce: U256::from(a.info.nonce),
+@@ -195,22 +217,30 @@
      }).collect()
  }
  
 -/// The time of `rounds` blocks after one that is not timed. `run` compares each result with the header. `forget`, copying the state,
+-/// checking the last root of `rootless` and freeing are outside the timer.
 +/// Runs the block once on the loaded state itself, as a program that needs it once would.
 +fn once(case: &Case, spec: &Osaka, mut state: InMemoryDB) -> Res<serde_json::Value> {
 +    let done = run(&case.blocks[0], &case.parent, spec, &mut state, true)?;
 +    Ok(serde_json::json!({ "gasUsed": done.block.header.gas_used, "hash": done.hash }))
 +}
 +
-+/// The time of each of `rounds` blocks after one that is not timed. `run` compares each result with the header. `forget`, copying the state,
- /// checking the last root of `rootless` and freeing are outside the timer.
++/// The time of each of `rounds` blocks after one that is not timed. `run` compares each result with the header. `fixed`, `forget`, copying
++/// the state, checking the last root of `rootless` and freeing are outside the timer.
  fn time(case: &Case, spec: &Osaka, start: &InMemoryDB, rounds: u64, with_root: bool) -> Res<serde_json::Value> {
      let raw = &case.blocks[0];
      let want = run(raw, &case.parent, spec, &mut start.clone(), true)?;
 -    let mut elapsed = Duration::ZERO;
 +    let (mut samples, mut quarters) = (Vec::with_capacity(rounds as usize), Vec::with_capacity(4 * rounds as usize));
++    let mut memory = vec![0; KNOWN_HASHES * ROW];
      for round in 0..rounds {
--        forget(round);
-+        quarters.extend(forget(round));
++        quarters.extend(fixed(&mut memory, round));
+         forget(round);
          let mut db = start.clone();
          let clock = Instant::now();
          let got = black_box(run(black_box(raw), &case.parent, spec, &mut db, with_root));
@@ -229,7 +273,7 @@
  }
  
  fn main() -> Res<()> {
-@@ -218,15 +230,23 @@
+@@ -218,15 +248,23 @@
      let args: Vec<&str> = args.iter().map(String::as_str).collect();
      let mut input = String::new();
      std::io::stdin().read_to_string(&mut input)?;
@@ -255,3 +299,15 @@
      };
      writeln!(std::io::stdout(), "{reply}")?;
      Ok(())
+@@ -247,3 +285,11 @@
+     block();
+     assert!(KECCAK_CACHE_STATS.hits() - before < 40);
+ }
++
++/// BEVM's program has the same test with the same number, which plain Python worked out.
++#[test]
++fn the_fixed_work_is_that_of_the_other_program() {
++    let mut memory = vec![0; KNOWN_HASHES * ROW];
++    fixed(&mut memory, 1);
++    assert_eq!(memory.iter().fold(0, |sum, x| (sum * 31 + x % 1_000_000_007) % 1_000_000_007), 419_505_853);
++}
