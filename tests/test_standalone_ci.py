@@ -126,21 +126,20 @@ class Corpus(unittest.TestCase):
 
 
 class Blocks(unittest.TestCase):
-    """The two reports of the block tests, built from the committed pins: Prague with one thread, the rest with four."""
+    """The two reports of the block tests, built from the committed pins: every network with one thread, and again with four."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.dir = Path(temp.name)
         pins = json.loads(check.BLOCKS.read_text())
-        networks = {n: {"pass": p["tests"]} for n, p in pins["networks"].items() if n != "Prague"}
+        networks = {n: {"pass": p["tests"]} for n, p in pins["networks"].items()}
         self.report = {"engine": "any", "pinsSha256": hashlib.sha256(check.BLOCKS.read_bytes()).hexdigest(), "pinnedTests": 83611,
-                       "selected": {"tests": 67071, "blocks": 84167}, "status": {"pass": 67071}, "class": {},
+                       "selected": {"tests": 83611, "blocks": 103098}, "status": {"pass": 83611}, "class": {},
                        "networks": networks, "faults": [], "failures": []}
-        self.prague = self.report | {"selected": {"tests": 16540, "blocks": 18931}, "status": {"pass": 16540}, "networks": {"Prague": {"pass": 16540}}}
 
-    def problems(self, prague=None, **change):
-        for name, report in zip(check.BLOCK_REPORTS, (self.prague | (prague or {}), self.report | change), strict=True):
+    def problems(self, one=None, **change):
+        for name, report in zip(check.BLOCK_REPORTS, (self.report | (one or {}), self.report | change), strict=True):
             (self.dir / name).write_text(json.dumps(report))
         return check.blocks(self.dir)
 
@@ -152,18 +151,16 @@ class Blocks(unittest.TestCase):
 
     def test_a_run_of_less_or_with_other_totals_is_refused(self):
         networks = self.report["networks"]
-        for change in ({"selected": {"tests": 67070, "blocks": 84167}}, {"selected": {"tests": 67071, "blocks": 84166}}, {"pinnedTests": 83610},
-                       {"status": {"pass": 67070, "error": 1}}, {"status": {"pass": 67070}}, {"class": {"post": 1}},
-                       {"networks": networks | {"Paris": {"pass": 4382}}},
+        for change in ({"selected": {"tests": 83610, "blocks": 103098}}, {"selected": {"tests": 83611, "blocks": 103097}}, {"pinnedTests": 83610},
+                       {"status": {"pass": 83610, "error": 1}}, {"status": {"pass": 83610}}, {"class": {"post": 1}},
+                       {"networks": networks | {"Paris": {"pass": 4382}}}, {"networks": {n: c for n, c in networks.items() if n != "Paris"}},
                        {"faults": [{}]}, {"pinsSha256": "0"}):
             with self.subTest(change):
+                # Each of the two reports has to cover everything.
                 self.assertEqual(len(self.problems(**change)), 1)
-        # A network in neither report, or in both.
-        self.assertTrue(self.problems(networks={n: c for n, c in networks.items() if n != "Paris"}))
-        self.assertTrue(self.problems(self.report))
-        self.assertTrue(self.problems(**self.prague))
+                self.assertEqual(len(self.problems(change)), 1)
 
-    def test_one_network_runs_with_one_thread_and_the_others_with_several(self):
+    def test_every_network_runs_with_one_thread_and_with_several(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             text = SCRIPT.read_text()
@@ -181,8 +178,8 @@ class Blocks(unittest.TestCase):
             self.assertEqual((engine[0], engine[2]), ("env", "/a b/engine"))
             runs[engine[1], args[args.index("--out") + 1]] = [a.removeprefix("--network=") for a in args if a.startswith("--network=")]
         one, several = (f"/o/tests/{name}" for name in check.BLOCK_REPORTS)
-        others = [n for n in json.loads(check.BLOCKS.read_text())["networks"] if n != "Prague"]
-        self.assertEqual(runs, {("BLOOD_THREADS=1", one): ["Prague"], ("BLOOD_THREADS=4", several): others})
+        # No --network is every network.
+        self.assertEqual(runs, {("BLOOD_THREADS=1", one): [], ("BLOOD_THREADS=4", several): []})
 
 
 class Prepared(unittest.TestCase):

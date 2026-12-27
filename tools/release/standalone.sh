@@ -57,17 +57,13 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 engine_built=$(sha256sum < "$engine")
 # The corpora have time limits, so nothing else runs beside them.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
-# The block program recovers signers at their turn with one thread, and all of them first with several. No test runs twice. Prague is the
-# one network with one thread, because it has transactions of every type.
-blocks() { # REPORT THREADS NETWORK...
-  local report=$1 threads=$2; shift 2
-  part "$report" python3 -B adapters/block/score.py "$S/blocks" --engine "env BLOOD_THREADS=$threads $(printf %q "$engine")" --jobs "$(nproc)" \
-    --out "$out/tests/$report.json" "${@/#/--network=}"
+# The block program recovers signers at their turn with one thread, and all of them first with several. Every test runs both ways.
+blocks() { # REPORT THREADS
+  part "$1" python3 -B adapters/block/score.py "$S/blocks" --engine "env BLOOD_THREADS=$2 $(printf %q "$engine")" --jobs "$(nproc)" \
+    --out "$out/tests/$1.json"
 }
-others=$(python3 -c 'import json; print(*(n for n in json.load(open("evidence/block-corpus/summary.json"))["networks"] if n != "Prague"))')
-blocks blocks-one-thread 1 Prague
-# shellcheck disable=SC2086 # One word for each network.
-blocks blocks 4 $others
+blocks blocks-one-thread 1
+blocks blocks 4
 [[ $(sha256sum < "$bin")$(sha256sum < "$engine") == "$built$engine_built" ]] || die 'A program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
 python3 -I -B tools/release/standalone_check.py "$out" "$S" "$commit" $((SECONDS - began)) > "$out/summary.part"

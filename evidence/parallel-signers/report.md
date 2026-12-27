@@ -92,7 +92,7 @@ In the first row the program recovers each signer at its turn, as it did before.
 
 **Data races.** Blood can build with ThreadSanitizer (`blood build --tsan`, with the runtime of clang 18). It found none with four threads in 450 mixed tests, run three times, in all 2,416 tests of the type 4 transaction from Prague to Amsterdam, in `mixed` and `spread`, and in the 42 blocks above. It does find a race that we planted in a C function called from the same pool. It can't see inside the prebuilt native library. There we read the code instead: `bevm_recover` uses only its arguments and constants. The only writable data of libsecp256k1 are two pointers to constant contexts, which its code only reads. That holds for 0.2.0 and, in the archive that BEVM links now, for 0.4.1. ThreadSanitizer ran before the change of the library.
 
-**After the merge with `fc12bfe`** the corpus ran once more, split as CI now does it: Prague with one thread and the other 18 networks with four. All 83,611 tests pass.
+**After the merge with `fc12bfe`** the corpus ran once more, split as CI did then: Prague with one thread and the other 18 networks with four. All 83,611 tests pass.
 
 **With the state tree and libsecp256k1 0.4.1,** from `d99d4e0`, the block program also runs every block with [a state tree](../../docs/adr/0018-state-tree.md) on state on demand, and there too it reads the signers ahead if it has several threads. A block for which the two runs differ counts as `unsupported`. All 83,611 tests pass at `71264ea`, once with one thread and once with four. That covers `run_block` and `run_block_on_tree`, and with the second `run_block_on_demand`, which it calls.
 

@@ -23,7 +23,7 @@ CORPORA = {"amsterdam": ("amsterdam", "evidence/amsterdam-corpus/summary.json"),
            **{fork: (f"older/{fork}", f"evidence/older-forks-corpus/{fork}.json") for fork in OLDER}}
 UNSUPPORTED = json.loads((ROOT / "standalone/tests/unsupported.json").read_text())
 BLOCKS = ROOT / "evidence/block-corpus/summary.json"
-# standalone.sh runs some networks with one thread and the others with several.
+# standalone.sh runs all networks with one thread, and again with several.
 BLOCK_REPORTS = ("blocks-one-thread.json", "blocks.json")
 
 
@@ -77,19 +77,15 @@ def corpus(out, name, manifest, pins, unsupported=None):
 
 
 def blocks(results):
-    """Every reason why the reports of adapters/block/score.py in a folder are not one pass of the whole pinned corpus."""
-    pins, seen, problems = json.loads(BLOCKS.read_text())["networks"], [], []
+    """Every reason why the reports of adapters/block/score.py in a folder are not each a pass of the whole pinned corpus."""
+    pins, problems = json.loads(BLOCKS.read_text())["networks"], []
+    tests = sum(p["tests"] for p in pins.values())
+    want = {"pinsSha256": digest(BLOCKS), "pinnedTests": tests,
+            "selected": {"tests": tests, "blocks": sum(p["blocks"] for p in pins.values())}, "status": {"pass": tests}, "class": {},
+            "networks": {n: {"pass": p["tests"]} for n, p in pins.items()}, "faults": [], "failures": []}
     for name in BLOCK_REPORTS:
         got = json.loads((results / name).read_text())
-        chosen = {n: pins[n] for n in got["networks"]}
-        seen += chosen
-        tests = sum(p["tests"] for p in chosen.values())
-        want = {"pinsSha256": digest(BLOCKS), "pinnedTests": sum(p["tests"] for p in pins.values()),
-                "selected": {"tests": tests, "blocks": sum(p["blocks"] for p in chosen.values())}, "status": {"pass": tests}, "class": {},
-                "networks": {n: {"pass": p["tests"]} for n, p in chosen.items()}, "faults": [], "failures": []}
         problems += [f"{name}: {key} is {str(got[key])[:2000]} instead of {value}" for key, value in want.items() if got[key] != value]
-    if sorted(seen) != sorted(pins):
-        problems.append(f"the reports have the networks {sorted(seen)}, not each pinned one once")
     return problems
 
 
