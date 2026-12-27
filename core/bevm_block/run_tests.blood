@@ -118,7 +118,7 @@ priv fn rbt_receipt(fork: bevm.Fork) -> bevm.Receipt {
         logs.push(bevm.Log {
             address: bevm.SYSTEM_ADDRESS
             topics: [rd_word(std.crypto.keccak256("Transfer(address,address,uint256)")), bevm.Word.of(RBT_SENDER), bevm.Word.of(RBT_TARGET)]
-            data: rt_bytes(bevm.Word.of(5))
+            data: rt_bytes(bevm.Word.of(5)).to_vec()
         })
     }
     bevm.Receipt { success: true, gas_used: 21000, output: [], logs: move logs }
@@ -166,7 +166,7 @@ priv fn rbt_int(w: bevm.Word) -> Vec<u8> {
     out
 }
 
-priv fn rbt_bytes(bytes: Vec<u8>) -> Vec<u8> { rd_wrap(0x80, bytes) }
+priv fn rbt_bytes(bytes: [u8]) -> Vec<u8> { rd_wrap(0x80, bytes.to_vec()) }
 
 /// The RLP of a header, with the fields that it has.
 priv fn rbt_encode(h: Header) -> Vec<u8> {
@@ -275,8 +275,8 @@ priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
 
 priv fn rbt_verdict(c: RbtCase) -> str { rbt_on(c, rbt_state()) }
 
-test "a valid block of each fork gives its receipts, its requests and the next state" {
-    for fork in rbt_forks() {
+priv fn rbt_valid(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported, bevm.Missing } {
+    for fork in forks {
         let c = rbt_block(fork)?
         let s = rbt_state()
         let done = provide { bevm.StateSource.Absent } { rbt_run(c, mut s)? }
@@ -290,6 +290,11 @@ test "a valid block of each fork gives its receipts, its requests and the next s
         assert s.logs.is_empty() && s.warm_accounts.len() == 0 && s.account(bevm.Word.of(0xee))?.is_none()
     }
 }
+
+// Not all forks at once, because the VM has 64 MiB for each test.
+test "a valid block of each fork gives its receipts, its requests and the next state" { rbt_valid(rbt_forks()[..3])? }
+
+test "a valid block of each fork since Prague gives its receipts, its requests and the next state" { rbt_valid(rbt_forks()[3..])? }
 
 test "the chain id reaches the transactions" {
     let c = rbt_with(.Osaka, [[2, 0, 13, 0]])?
@@ -341,9 +346,9 @@ test "every result is compared with the header on Prague" { rbt_compared(.Prague
 test "every result is compared with the header on Osaka" { rbt_compared(.Osaka, 8)? }
 test "every result is compared with the header on Amsterdam" { rbt_compared(.Amsterdam, 9)? }
 
-test "a fault in the transactions leaves the state as it was" {
+priv fn rbt_faults(forks: [bevm.Fork]) fails { BlockUnsupported } {
     let long = "opcode 0x40"
-    for fork in rbt_forks() {
+    for fork in forks {
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 9, 0, 0]])?) == "NONCE_MISMATCH_TOO_HIGH"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 1, 0]])?) == long
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "native library failed"
@@ -351,6 +356,12 @@ test "a fault in the transactions leaves the state as it was" {
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 11, 0]])?) == "SOMETHING_ELSE"
     }
 }
+
+test "a fault in the transactions leaves the state as it was" { rbt_faults(rbt_forks()[..3])? }
+
+test "a fault in the transactions on Prague and Osaka leaves the state as it was" { rbt_faults(rbt_forks()[3..5])? }
+
+test "a fault in the transactions on Amsterdam leaves the state as it was" { rbt_faults(rbt_forks()[5..])? }
 
 test "a withdrawal that overflows leaves the state as it was" {
     for fork in rbt_forks() {

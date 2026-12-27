@@ -235,6 +235,28 @@ test "undo keeps an account that was wiped before it started" {
     assert s.is_wiped(wi_contract()) && s.account(wi_contract())?.is_none()
 }
 
+/// How many old accounts and slots an undo would put back.
+priv fn un_kept(s: State) -> (u64, u64) { if s.rare[0].undo is .Some(undo) { (undo.accounts.len(), undo.slots.len()) } else { (0, 0) } }
+
+test "undo keeps the old value of an account and a slot once, however many records read them" {
+    let env = so_env(.Shanghai)
+    let s = State.new(true)
+    s.load_account(Word.of(TXT_SENDER), wi_account(Word.of(TXT_SENDER)))
+    // SSTORE(0, NUMBER + SLOAD(0)).
+    s.load_account(Word.of(TXT_TARGET), .Some(txt_account(1, 0, [0x60, 0, 0x54, 0x43, 0x01, 0x60, 0, 0x55])))
+    let before = s.clone()
+    s.start_undo()
+    provide { StateSource.Absent } {
+        let _ = wi_step(4, Word.of(TXT_TARGET), 1, [], true, mut env, mut s)?
+        let once = un_kept(s)
+        assert once.0 >= 2 && once.1 == 1
+        for nonce in 5..8 { let _ = wi_step(nonce, Word.of(TXT_TARGET), 1, [], true, mut env, mut s)? }
+        assert un_kept(s) == once
+    }
+    s.undo()
+    assert un_same(s, before)
+}
+
 test "undo keeps the answers of a source and end_undo keeps the changes" {
     let s = State.new(false)
     s.start_undo()

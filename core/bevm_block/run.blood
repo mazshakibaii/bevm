@@ -152,9 +152,10 @@ priv fn rb_body(
     let used = RbTotals { gas: 0, state: 0, blobs: 0, paid: 0 }
     let receipts: Vec<bevm.Receipt> = []
     let encoded: Vec<Vec<u8>> = []
+    let blooms = rt_blooms(RT_BLOOM_ROWS)
     for raw in block.transactions {
         rb_next(fork, mut list, mut s)
-        let receipt = rb_transaction(raw, blobs, mut used, mut encoded, mut env, mut s) catch {
+        let receipt = rb_transaction(raw, blobs, mut used, mut encoded, mut blooms, mut env, mut s) catch {
             bevm.TxInvalid { name } => fail BlockInvalid { name }
             bevm.TxUnsupported { reason } => fail BlockUnsupported { reason }
             bevm.NativeFault {} => fail BlockUnsupported { reason: "native library failed" }
@@ -186,7 +187,7 @@ priv fn rb_body(
     rb_equal(std.num.max(used.gas, used.state) == h.gas_used, "INVALID_GAS_USED")?
     rb_equal(list_root(block.transactions)? == h.transactions_root, "INVALID_TRANSACTIONS_ROOT")?
     rb_equal(list_root(encoded)? == h.receipts_root, "INVALID_RECEIPTS_ROOT")?
-    rb_equal(logs_bloom(receipts) == h.logs_bloom, "INVALID_LOG_BLOOM")?
+    rb_equal(blooms.all == h.logs_bloom, "INVALID_LOG_BLOOM")?
     if h.withdrawals_root is .Some(root) { rb_equal(list_root(block.withdrawal_items)? == root, "INVALID_WITHDRAWALS_ROOT")? }
     if h.blob_gas_used is .Some(gas) { rb_equal(used.blobs == gas, "INCORRECT_BLOB_GAS_USED")? }
     if h.requests_hash is .Some(hash) { rb_equal(requests_hash(requests) == hash, "INVALID_REQUESTS")? }
@@ -220,9 +221,9 @@ priv fn rb_call(
     }
 }
 
-/// EELS `process_transaction`. Its encoded receipt goes into `encoded`.
+/// EELS `process_transaction`. Its encoded receipt goes into `encoded`, and its bloom into `blooms`.
 priv fn rb_transaction(
-    raw: [u8], blobs: BlobParams, mut used: RbTotals, mut encoded: Vec<Vec<u8>>, mut env: bevm.Env, mut s: bevm.State
+    raw: [u8], blobs: BlobParams, mut used: RbTotals, mut encoded: Vec<Vec<u8>>, mut blooms: RtBlooms, mut env: bevm.Env, mut s: bevm.State
 ) -> bevm.Receipt needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
     let (tx, fault) = TxReader.read(raw, env.chain_id.d, env.fork)?
     let amsterdam = env.fork >= .Amsterdam
@@ -248,7 +249,7 @@ priv fn rb_transaction(
     used.state += r.state_gas
     used.blobs += blob_gas
     used.paid += r.gas_used
-    encoded.push(encode_receipt(tx.kind, used.paid, r))
+    encoded.push(rt_encode(mut blooms, tx.kind, used.paid, r))
     r
 }
 

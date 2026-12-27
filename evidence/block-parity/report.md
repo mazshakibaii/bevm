@@ -55,14 +55,16 @@ Each fault was planted alone in a copy of the checkout. The changed engine then 
 | Refusal: a block older than its parent is accepted | 83,608 | **Green** |
 | Refusal: the gas limit may move by any amount | 83,608 | **Green** |
 
-**The last three are a gap in the official tests.** No official block breaks only one of these rules. Among the names that `run_block` can give, the tests never expect these 15:
+**The last three are a gap in the official tests.** No official block breaks only one of these rules. Among the names of the rules that `run_block` checks itself, the tests never expect these 15:
 
 - `INVALID_STATE_ROOT`, `INVALID_RECEIPTS_ROOT`, `INVALID_TRANSACTIONS_ROOT`, `INVALID_LOG_BLOOM`
 - `UNKNOWN_PARENT`, `INVALID_BLOCK_NUMBER`, `INVALID_BLOCK_TIMESTAMP_OLDER_THAN_PARENT`, `INVALID_GAS_USED_ABOVE_LIMIT`, `EXTRA_DATA_TOO_BIG`
 - `IMPORT_IMPOSSIBLE_DIFFICULTY_OVER_PARIS`, `IMPORT_IMPOSSIBLE_PARIS_WRONG_POW`, `IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS`
 - `NONCE_OVERFLOW`, `GASLIMIT_OVERFLOW`, `GASPRICE_OVERFLOW`
 
-So the check for each was taken out in turn, and `blood test` ran. CI runs that too, in `native (engine)`. It fails for all of them, and for the gas limit. The last two had no test at first, so one was added.
+The transaction decoder has more names that no block test expects, such as `TYPE_NOT_SUPPORTED` and `RLP_TOO_FEW_ELEMENTS`. They were not counted here, and the [decoding cases](../../core/eth_tx/decode_tests.blood) cover them.
+
+The check for each of the 15 was taken out in turn, and `blood test` ran. CI runs that too, in `native (engine)`. It fails for all of them, and for the gas limit. The last two had no test at first, so one was added.
 
 ## Expected and observed
 

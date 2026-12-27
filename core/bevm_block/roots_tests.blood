@@ -72,6 +72,84 @@ test "storage without an account has no root" {
     assert (try state_root(s)) == .Err(BlockUnsupported { reason: "storage without an account" })
 }
 
+/// `state_root` written plainly: one trie and one hash after the other.
+priv fn rt_plain(s: bevm.State) -> bevm.Word fails { eth_trie.DuplicateKey } {
+    let accounts: Vec<eth_trie.Entry> = []
+    for i in 0..s.accounts.len() {
+        let address = s.accounts.keys_view()[i]
+        let .Some(account) = s.accounts.values_view()[i] else { continue }
+        if account.nonce == 0 && account.balance == bevm.Word.of(0) && account.code.is_empty() { continue }
+        let slots: Vec<eth_trie.Entry> = []
+        for key in s.storage.keys_view() {
+            let .Some(slot) = s.storage.lookup(key) else { continue }
+            if key.address != address || slot.current == bevm.Word.of(0) { continue }
+            let value: Vec<u8> = []
+            rt_push_word(mut value, slot.current)
+            slots.push(eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(key.slot)), move value))
+        }
+        let payload: Vec<u8> = []
+        rt_push_word(mut payload, bevm.Word.of(account.nonce))
+        rt_push_word(mut payload, account.balance)
+        eth_trie.rlp.push_bytes(mut payload, eth_trie.root(move slots)?)
+        eth_trie.rlp.push_bytes(mut payload, std.crypto.keccak256(account.code))
+        accounts.push(eth_trie.Entry.new(std.crypto.keccak256(rt_bytes(address)[12..]), eth_trie.rlp.list(payload)))
+    }
+    rt_word(eth_trie.root(move accounts)?)
+}
+
+test "seeded states have the root of the plain way, with more codes than are remembered" {
+    let seed: u64 = 1
+    for round in 0..4 {
+        let s = bevm.State.new(true)
+        for n in 0..8 * round {
+            let address = bevm.Word { a: 0, b: n, c: 0, d: rt_next(mut seed) }
+            // A few sizes, so that different codes have the same one, and some bytes more often than others.
+            let size = 200 * (rt_next(mut seed) % 3)
+            let code: Vec<u8> = Vec.filled(size, (rt_next(mut seed) % 5).to_u8())
+            if size > 0 { code[size - 1] = (rt_next(mut seed) % 3).to_u8() }
+            let nonce = rt_next(mut seed) % 2
+            let balance = bevm.Word.of(rt_next(mut seed) % 2)
+            if rt_next(mut seed) % 8 == 0 {
+                s.load_account(address, .None)
+                continue
+            }
+            let exists = nonce > 0 || size > 0 || balance != bevm.Word.of(0)
+            s.load_account(address, .Some(bevm.Account { nonce, balance, code: move code }))
+            if !exists { continue }
+            for _ in 0..rt_next(mut seed) % 9 {
+                let slot = bevm.Word { a: rt_next(mut seed) % 3, b: 0, c: 0, d: rt_next(mut seed) % 40 }
+                s.load_slot(bevm.StorageKey { address, slot }, bevm.Word { a: 0, b: 0, c: rt_next(mut seed) % 2, d: rt_next(mut seed) % 3 })
+            }
+        }
+        // Slots of earlier accounts after those of later ones, and entries that are gone from the maps.
+        for n in 0..s.accounts.len() {
+            let address = s.accounts.keys_view()[n]
+            if n % 3 == 0 && rt_exists(s.accounts.values_view()[n]) {
+                s.load_slot(bevm.StorageKey { address, slot: bevm.Word.of(99) }, bevm.Word.of(n + 1))
+            }
+        }
+        if s.storage.len() > 2 {
+            let gone = s.storage.keys_view()[1]
+            let _ = s.storage.remove(gone)
+        }
+        assert state_root(s)? == rt_plain(s)?
+    }
+}
+
+/// A generator with a fixed seed (splitmix64).
+priv fn rt_next(mut seed: u64) -> u64 {
+    seed = seed.wrapping_add(0x9e3779b97f4a7c15)
+    let z = (seed ^ seed >> 30).wrapping_mul(0xbf58476d1ce4e5b9)
+    let y = (z ^ z >> 27).wrapping_mul(0x94d049bb133111eb)
+    y ^ y >> 31
+}
+
+test "two addresses with the same last 20 bytes have no root" {
+    let s = rt_state()
+    s.load_account(bevm.Word { a: 1, b: 0, c: 0, d: 0xaa }, rt_account(1, 0, ""))
+    assert (try state_root(s)) == .Err(BlockUnsupported { reason: "duplicate trie key" })
+}
+
 // The block of test_multiple_withdrawals_same_address in tests/shanghai/eip4895_withdrawals. Its indexes cross 128, where the key
 // gets a second byte.
 test "160 withdrawals have the root of their header" {
@@ -91,7 +169,7 @@ test "160 withdrawals have the root of their header" {
 /// ETH that moves on Amsterdam (EIP-7708).
 priv fn rt_transfer(from: str, to: str, amount: u64) -> bevm.Receipt {
     let topics: Vec<bevm.Word> = [rt_hex("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"), rt_hex(from), rt_hex(to)]
-    let log = bevm.Log { address: rt_hex("fffffffffffffffffffffffffffffffffffffffe"), topics, data: rt_bytes(bevm.Word.of(amount)) }
+    let log = bevm.Log { address: rt_hex("fffffffffffffffffffffffffffffffffffffffe"), topics, data: rt_bytes(bevm.Word.of(amount)).to_vec() }
     bevm.Receipt { success: true, gas_used: 0, output: [], logs: [move log] }
 }
 
@@ -104,6 +182,48 @@ test "a typed and a legacy receipt with logs have the root and the bloom of thei
     let items = [encode_receipt(4, 0x3ea5e, receipts[0]), encode_receipt(0, 0x45006, receipts[1])]
     assert rt_text(list_root(items)?) == "4503f5bc1838e27fa1a2edaaefcfff3fe145a130bff471c58953f79f1b1969f3"
     assert std.enc.hex_str(logs_bloom(receipts)) == "00000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000010000000000000000000000000000000000000000000000000002000000800000000000000001120000000000010100000000100000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000008000000000000000000000000000000000000000000400000000200040000000000000000000000000200000000000000000000000000"
+}
+
+/// Receipt `i` of 40, with up to three logs of up to three topics. The addresses are also topics.
+priv fn rt_many(i: u64) -> bevm.Receipt {
+    let logs: Vec<bevm.Log> = []
+    for j in 0..i % 4 {
+        let topics: Vec<bevm.Word> = [bevm.Word.of(1 + (i + j) % 97)]
+        for t in 0..j {
+            let n = (i * 7 + t) % 600
+            topics.push(bevm.Word { a: 0, b: if t == 2 { n } else { 0 }, c: if t == 1 { n } else { 0 }, d: if t == 0 { n } else { 0 } })
+        }
+        logs.push(bevm.Log { address: bevm.Word.of(1 + i * j % 97), topics: move topics, data: Vec.filled(i * j, (i % 256).to_u8()) })
+    }
+    bevm.Receipt { success: true, gas_used: i + 1, output: [], logs: move logs }
+}
+
+// From the pinned Python rlp 5.0.0 and eth-hash 0.8.0, over the same 40 receipts.
+priv const RT_MANY_HASH: str = "c07505258b3be2f240889a792246d5cc18c06b5289b8e41277a26e565e7f758e"
+priv const RT_MANY_BLOOM: str = "24200080180041000151004400808000000002100010000400400440028000022002000068304200808000004403000141103000061480a000220412102101020410384001060088040801400000092018438001000000b1200000011002204009004000040840000001000000000010200451804000060004000200040000000080020404300820050000080008441218091900000e0410000000400a000102200400c0310a0020a0110102418002448000000840c2806062a0000a860140004410502480010000042080000020000008202018800000002380010a0004003aa0004002000000400841121000ad201108500200048004060148408002a81020"
+
+test "a block's memory of bloom bits changes neither a receipt nor the bloom of the block" {
+    let receipts = [rt_many(i) for i in 0..40]
+    // In 16 rows some words replace others that come back later. One row forgets nearly everything.
+    for rows in [1u64, 16, RT_BLOOM_ROWS] {
+        let blooms = rt_blooms(rows)
+        let shared: Vec<u8> = []
+        let gas: u64 = 0
+        for i in 0..40 {
+            gas += receipts[i].gas_used
+            shared.push_bytes(rt_encode(mut blooms, (i % 5).to_u8(), gas, receipts[i]))
+        }
+        assert std.enc.hex_32(std.crypto.keccak256(shared)) == RT_MANY_HASH
+        assert std.enc.hex_str(blooms.all) == RT_MANY_BLOOM
+    }
+    assert std.enc.hex_str(logs_bloom(receipts)) == RT_MANY_BLOOM
+    let alone: Vec<u8> = []
+    let gas: u64 = 0
+    for i in 0..40 {
+        gas += receipts[i].gas_used
+        alone.push_bytes(encode_receipt((i % 5).to_u8(), gas, receipts[i]))
+    }
+    assert std.enc.hex_32(std.crypto.keccak256(alone)) == RT_MANY_HASH
 }
 
 // The block of test_tx_gas_allowance_after_larger_tx in tests/frontier/validation, on Cancun.

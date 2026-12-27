@@ -1,0 +1,238 @@
+/// Runs a whole Osaka block with BEVM. RULE.md says what is timed, and README.md how the two sides differ.
+///
+/// `bevm-blocks check < CASE.json` prints the result of every block, each on the starting state. `bevm-blocks whole N < CASE.json`
+/// times the first block N times. `rootless` leaves out the state root.
+namespace bevm_blocks
+
+priv const OSAKA_BLOBS: bevm_block.BlobParams = bevm_block.BlobParams { target: 6, max: 9, fraction: 5007716 }
+
+/// Signers from the linked library.
+priv layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        bevm_native.read_tx(raw, chain_id, fork)?
+    }
+}
+
+/// For `rootless`: a source that knows that everything the state does not list is absent. A state that says it is complete always
+/// gets its root compared.
+priv layer Nothing: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { .None }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { bevm.Word.of(0) }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { false }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+/// The run can't be used: `reason` says why.
+pub struct Refused { pub reason: str }
+
+struct Case { parent: Vec<u8>, state: bevm.State, blocks: Vec<Vec<u8>> }
+
+priv fn data(text: str) -> Vec<u8> fails { std.Malformed } {
+    if !text.starts_with("0x") { fail std.Malformed { at: 0 } }
+    std.enc.hex_decode_vec(text[2..])?
+}
+
+/// Up to 64 digits.
+priv fn word(text: str) -> bevm.Word fails { std.Malformed } {
+    let digits = text.len()
+    if !text.starts_with("0x") || digits > 66 { fail std.Malformed { at: 0 } }
+    let bytes = data("0x${"0".repeat(66 - digits)}${text[2..]}")?
+    bevm.Word {
+        a: std.bytes.load_u64_be(bytes, 0), b: std.bytes.load_u64_be(bytes, 8)
+        c: std.bytes.load_u64_be(bytes, 16), d: std.bytes.load_u64_be(bytes, 24)
+    }
+}
+
+priv fn load(text: str) -> Case fails { std.json.Bad, std.Malformed } {
+    let row = std.json.Cursor.new(text)
+    let state = bevm.State.new(true)
+    let accounts = row.field("pre")?
+    while accounts.next_field()? is .Some(f) {
+        let address = word(f.key_str()?)?
+        state.load_account(address, .Some(bevm.Account {
+            nonce: (word(f.value.field("nonce")?.as_str()?)?).d
+            balance: word(f.value.field("balance")?.as_str()?)?
+            code: data(f.value.field("code")?.as_str()?)?
+        }))
+        let slots = f.value.field("storage")?
+        while slots.next_field()? is .Some(slot) {
+            state.load_slot(bevm.StorageKey { address, slot: word(slot.key_str()?)? }, word(slot.value.as_str()?)?)
+        }
+    }
+    let blocks: Vec<Vec<u8>> = []
+    let raws = row.field("blocks")?
+    while raws.next_elem()? is .Some(raw) { blocks.push(data(raw.as_str()?)?) }
+    if blocks.is_empty() { fail std.Malformed { at: 0 } }
+    Case { parent: data(row.field("parent")?.as_str()?)?, state: move state, blocks: move blocks }
+}
+
+priv fn push_hex(mut out: str, bytes: [u8]) { out.push("\"0x${std.enc.hex_str(bytes)}\"") }
+
+priv fn bytes_of(w: bevm.Word) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(32)
+    w.push_to(mut out)
+    out
+}
+
+priv fn push_list(mut out: str, name: str, items: [Vec<u8>]) {
+    out.push(",\"$name\":[")
+    for i in 0..items.len() {
+        if i > 0 { out.push(",") }
+        push_hex(mut out, items[i])
+    }
+    out.push("]")
+}
+
+/// Every account that exists, with its slots that are not zero.
+priv fn push_state(mut out: str, s: bevm.State) {
+    let zero = bevm.Word.of(0)
+    let slots: Map<bevm.Word, Vec<bevm.StorageKey>> = Map.new()
+    for key in s.storage.keys_view() { slots.push_entry(key.address, key) }
+    let first = true
+    out.push("{")
+    for address in s.accounts.keys_view() {
+        let .Some(known) = s.accounts.get_view(address) else { continue }
+        let .Some(account) = known else { continue }
+        if account.nonce == 0 && account.balance == zero && account.code.is_empty() { continue }
+        if !first { out.push(",") }
+        first = false
+        push_hex(mut out, bytes_of(address)[12..])
+        out.push(":{\"nonce\":")
+        push_hex(mut out, bytes_of(bevm.Word.of(account.nonce)))
+        out.push(",\"balance\":")
+        push_hex(mut out, bytes_of(account.balance))
+        out.push(",\"code\":")
+        push_hex(mut out, account.code)
+        out.push(",\"storage\":{")
+        let empty = true
+        for key in slots.remove(address) ?? [] {
+            let .Some(slot) = s.storage.lookup(key) else { continue }
+            if slot.current == zero { continue }
+            if !empty { out.push(",") }
+            empty = false
+            push_hex(mut out, bytes_of(key.slot))
+            out.push(":")
+            push_hex(mut out, bytes_of(slot.current))
+        }
+        out.push("}}")
+    }
+    out.push("}")
+}
+
+/// One reply for each block.
+priv fn check(c: Case, chain: bevm_block.ChainContext) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
+    let out = "{\"blocks\":["
+    for i in 0..c.blocks.len() {
+        if i > 0 { out.push(",") }
+        let state = c.state.clone()
+        try {
+            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(c.blocks[i], chain, .Osaka, OSAKA_BLOBS, mut state)? }
+            let paid: u64 = 0
+            let receipts: Vec<Vec<u8>> = []
+            for n in 0..done.receipts.len() {
+                paid += done.receipts[n].gas_used
+                let first = done.block.transactions[n][0]
+                receipts.push(bevm_block.encode_receipt(if first < 0xc0 { first } else { 0 }, paid, done.receipts[n]))
+            }
+            out.push("{\"status\":\"accepted\",\"hash\":")
+            push_hex(mut out, bytes_of(done.block.hash))
+            out.push(",\"gasUsed\":${done.block.header.gas_used},\"stateRoot\":")
+            push_hex(mut out, bytes_of(bevm_block.state_root(state)?))
+            out.push(",\"receiptsRoot\":")
+            push_hex(mut out, bytes_of(bevm_block.list_root(receipts)?))
+            push_list(mut out, "receipts", receipts)
+            push_list(mut out, "requests", done.requests)
+            out.push(",\"post\":")
+            push_state(mut out, state)
+            out.push("}")
+        } catch {
+            bevm_block.BlockInvalid { name } => out.push("{\"status\":\"refused\",\"why\":${std.json.encode(name)}}")
+            bevm_block.BlockUnsupported { reason } => out.push("{\"status\":\"unsupported\",\"why\":${std.json.encode(reason)}}")
+        }
+    }
+    out.push("]}")
+    out
+}
+
+/// The numbers in 16 MiB, and in one of its 128-byte rows.
+priv const OTHER_SIZE: u64 = 2097152
+priv const OTHER_ROW: u64 = 16
+
+/// Between two blocks a node does other work. This is as much hashing and writing as the REVM program does there to replace its table of
+/// recent hashes, so that both start a block with cold processor caches.
+priv fn other_work(mut memory: Vec<u64>, round: u64) {
+    for n in 0..4 * OTHER_SIZE / OTHER_ROW {
+        let hash = std.bytes.load_u64_be(std.crypto.keccak256(bytes_of(bevm.Word { a: 0, b: 0, c: round, d: n })), 0)
+        let row = hash % (OTHER_SIZE / OTHER_ROW) * OTHER_ROW
+        for i in 0..OTHER_ROW { memory[row + i] = hash }
+    }
+    let _ = memory[round % OTHER_SIZE].black_box()
+}
+
+/// The time of `rounds` blocks after one that is not timed. `run_block` compares each result with the header. `other_work`,
+/// copying the state, checking the last root of `rootless` and freeing are outside the timer.
+priv fn time(
+    c: Case, chain: bevm_block.ChainContext, rounds: u64, with_root: bool
+) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+    let raw: [u8] = c.blocks[0]
+    let first = c.state.clone()
+    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, chain, .Osaka, OSAKA_BLOBS, mut first)? }
+    let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
+    let elapsed: u64 = 0
+    for round in 0..rounds {
+        other_work(mut memory, round)
+        let state = c.state.clone()
+        state.complete = with_root
+        let start = std.perf.now_ns()
+        let got = provide { Nothing } { bevm_block.run_block(raw, chain, .Osaka, OSAKA_BLOBS, mut state)? }
+        elapsed += std.perf.now_ns() - start
+        if got.root_checked != with_root { fail Refused { reason: "the wrong part ran" } }
+        if round + 1 == rounds {
+            state.complete = true
+            if bevm_block.state_root(state)? != want.block.header.state_root { fail Refused { reason: "the last state differs" } }
+        }
+    }
+    let out = "{\"elapsedNs\":$elapsed,\"iterations\":$rounds,\"gasUsed\":${want.block.header.gas_used},\"hash\":"
+    push_hex(mut out, bytes_of(want.block.hash))
+    out.push("}")
+    out
+}
+
+priv fn answer(args: [str], text: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused } {
+    let part = if args.is_empty() { "" } else { args[0].clone() }
+    let rounds = if args.len() == 2 { std.num.parse_u64(args[1]) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
+    if !(part == "check" && args.len() == 1 || (part == "whole" || part == "rootless") && rounds > 0) {
+        fail Refused { reason: "usage: bevm-blocks check | whole N | rootless N < CASE.json" }
+    }
+    let c = load(text) catch {
+        std.json.Bad { at, expected, .. } => fail Refused { reason: "bad JSON at byte $at, expected $expected" }
+        std.Malformed { .. } => fail Refused { reason: "malformed input" }
+    }
+    let chain = bevm_block.ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: [] }
+    if part == "check" { return check(c, chain) }
+    time(c, chain, rounds, part == "whole") catch {
+        Refused { reason } => fail Refused { reason }
+        bevm_block.BlockInvalid { name } => fail Refused { reason: name }
+        bevm_block.BlockUnsupported { reason } => fail Refused { reason }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut input)? > 0 {}
+    let text = input.to_str() catch {
+        _ => {
+            std.sys.Stdio.eprintln("the input is not UTF-8")
+            return 1
+        }
+    }
+    let reply = try { provide { bevm_native.Linked, Reader } { answer(std.os.args(), text)? } } catch {
+        Refused { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            return 1
+        }
+    }
+    reply.push("\n")
+    std.sys.Stdio.write_out(reply)?
+    0
+}

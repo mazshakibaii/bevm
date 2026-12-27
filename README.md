@@ -114,6 +114,8 @@ The synthetic Osaka block mixes 64 ETH transfers, 128 ERC-20 transfers and 64 sw
 
 Times are medians on one x86-64 cloud VM, with Blood 0.0.22. Speedups are medians of 36 paired runs, so they can differ from the ratio of the two times. BEVM remembers recent mapping-key hashes, which helps most when a block returns to the same accounts.
 
+**On a whole block BEVM is slower than REVM.** With signatures, receipts and roots, the mixed block took 11.87 ms against 10.91 ms, or 1.09 times as long. [Whole-block results](evidence/whole-blocks-hashing/report.md)
+
 [Results, limits and reproduction](evidence/benchmarks-v0.2.0/report.md) · [Engine before v0.2.0](evidence/benchmarks-0.0.22/report.md) · [Same workloads on Blood 0.0.21](evidence/transactions/performance/report.md) · [Earlier results, when REVM led](evidence/workloads/report.md) · [Solidity contracts](experiments/workloads/fixtures/contracts/Workload.sol)
 
 <details>

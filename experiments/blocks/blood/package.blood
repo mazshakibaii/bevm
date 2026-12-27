@@ -1,0 +1,14 @@
+/// The BEVM side of the whole-block timings. build.sh copies it into a workspace of its own.
+Package {
+    name: "bevm_blocks"
+    version: "0.0.1"
+    entry: "bevm_blocks.main"
+    deps: [
+        Dep { name: "bevm" }
+        Dep { name: "bevm_block" }
+        Dep { name: "bevm_native", allow_ffi: true }
+    ]
+    caps: [.Env, .Stdio]
+    // No symbol of its own. Blood wants this from a package with a layer that needs native code, which `Reader` is.
+    ffi: Ffi { symbols: [] }
+}
