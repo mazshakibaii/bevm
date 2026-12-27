@@ -45,6 +45,7 @@ Each row is a small package, fetched with `blood pkg add file://… --rev … --
 ## Consequences
 
 - The package works only on x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, because Ubuntu's OpenSSL was built against that glibc. By its symbol versions, a program with `bevm` alone needs only 2.34. Another platform needs its own archive.
+- Since #137 the archive also needs an x86-64-v3 processor, because its libsecp256k1 is [built for one](../../evidence/signer-recovery/report.md). A program built with `BLOOD_CPU=generic` for an older processor stops at its first signature.
 - A security fix in a library reaches consumers only when we rebuild, commit and tag. The [package README](../../standalone/bevm_native/README.md#the-archive) has the steps.
 - The rebuild pins the sources and the C++ headers, but not `clang-18`, binutils and the C headers of the machine. An Ubuntu update of one of them can stop the release check until someone commits a new archive.
 - The history keeps every version of the archive.

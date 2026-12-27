@@ -71,6 +71,8 @@ Versions, digests and licences are in the [dependency list](dependencies.md#in-t
 
 The package `bevm_native` in [standalone/bevm_native](../standalone/bevm_native/README.md) has the linked precompiles and signer recovery for your own Blood program. It contains a prebuilt archive, so you need x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, Blood 0.0.24 and its linker (Clang 16 or later with `lld`), but none of the library sources or tools above. [ADR 0007](adr/0007-native-backend-package.md) says why it is a binary and who has to trust it. If you distribute a program that links it, include its [NOTICES.txt](../standalone/bevm_native/NOTICES.txt).
 
+**The archive needs an x86-64-v3 processor,** which has AVX2 and BMI2. Blood builds for those by default. If you build with `BLOOD_CPU=generic` for an older one, your program starts there and then stops with an illegal instruction at its first signature or ECRECOVER. The archive of v0.2.0 doesn't have this limit, but [recovers a signer more slowly](../evidence/signer-recovery/report.md).
+
 If your project already depends on `bevm`, use the same tag or commit for both, because Blood refuses two versions of one package. `--allow-ffi` lets the package call its C functions. It needs no other permission:
 
 ```bash
@@ -112,7 +114,7 @@ It builds the program from an empty store, runs the tests of each library bindin
 
 ## Limits
 
-- The `bevm_native` package is only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. It contains a prebuilt binary that you have to trust or [rebuild](../standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
+- The `bevm_native` package is only for Linux on an x86-64-v3 processor with glibc 2.38 or later, such as Ubuntu 24.04. It contains a prebuilt binary that you have to trust or [rebuild](../standalone/bevm_native/README.md#the-archive). Security fixes in its libraries reach you only through a new commit.
 - The program is experimental and nobody has reviewed its security. A flaw in a linked C or C++ library runs inside the process.
 - BLS12-381 and KZG use the same libraries as the Rust backend. Agreement between the two says nothing about that arithmetic. The EELS fixtures are the independent check.
 - The frozen fixtures use chain ID 1 only. Other chain IDs rest on smaller tests.
