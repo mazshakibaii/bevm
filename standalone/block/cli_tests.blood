@@ -21,6 +21,29 @@ priv layer Signed: bevm_block.TxReader {
     }
 }
 
+/// What a state that lists everything doesn't list is absent.
+priv layer Nothing: bevm.StateSource {
+    fn account(address: bevm.Word) -> Option<bevm.Account> fails { bevm.Missing } { .None }
+    fn slot(address: bevm.Word, slot: bevm.Word) -> bevm.Word fails { bevm.Missing } { bevm.Word.of(0) }
+    fn has_storage(address: bevm.Word) -> bool fails { bevm.Missing } { false }
+    fn block_hash(number: u64) -> bevm.Word fails { bevm.Missing } { fail bevm.Missing {} }
+}
+
+/// `OnDemand` for the interpreter: `s` lists everything from the start.
+priv layer Listed: TreeRun needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
+    fn run(
+        raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams
+        pre: bevm.State, mut tree: bevm_block.StateTree, mut s: bevm.State
+    ) -> bevm_block.BlockRun fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+        assert !s.complete
+        if s.accounts.len() == 0 {
+            s = pre.clone()
+            s.complete = false
+        }
+        provide { Nothing } { run_on_tree(raw, access_list, chain, fork, blobs, mut tree, mut s)? }
+    }
+}
+
 /// The reply with one thread, which has to be the same with four.
 priv fn reply(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
     let one = once(line)
@@ -34,7 +57,7 @@ priv layer std.tasks.Tasks.Four: std.tasks.Tasks needs { std.tasks.Tasks } {
 }
 
 priv fn once(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
-    try { answer(line)? } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
+    try { provide { Listed } { answer(line)? } } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
 }
 
 test "a block runs on the state after the one before it, and an invalid one changes nothing" {
@@ -53,6 +76,12 @@ test "after an unsupported block every other one is unsupported, without a state
 test "a block may come with an access list" {
     // Cancun has none, so it changes nothing.
     provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { assert reply(CANCUN.replace("\"accessList\":null", "\"accessList\":\"0xc0\"")) == reply(CANCUN) }
+}
+
+test "a block that a state tree judges otherwise is unsupported" {
+    // The header is refused before anything looks at the state, which isn't that of the genesis block.
+    let got = provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { reply(CANCUN.replace("\"balance\":\"0x00\"", "\"balance\":\"0x01\"")) }
+    assert got.contains("\"blocks\":[{\"status\":\"unsupported\",\"reason\":\"with a state tree: {") && got.contains("isn't that of the parent")
 }
 
 test "a line with another shape is refused" {

@@ -33,7 +33,7 @@ Solidity finds a mapping entry by hashing 64 bytes, a key and then a slot. One t
 | Effect on results, gas or the public API | None |
 | Lookup cost | One row read, whatever the input |
 
-Its value depends on the workload. In the benchmark's mixed block, 981 of 1,152 lookups hit, as reported by the engineer. That block has 32 users and two tokens, so workloads with less repetition will gain less. In a 10-pair screen the block took 0.446 of base time with the table and 0.519 without it. Nobody checked whether REVM has an equivalent.
+Its value depends on the workload. In the benchmark's mixed block, 981 of 1,152 lookups hit, as reported by the engineer. That block has 32 users and two tokens, so workloads with less repetition will gain less. In a 10-pair screen the block took 0.446 of base time with the table and 0.519 without it. REVM can be built with a table of its own, which the [current benchmark](/benchmarks) turns on.
 
 If you publish a timing of BEVM, say what the hit rate was. This page would be embarrassed otherwise.
 

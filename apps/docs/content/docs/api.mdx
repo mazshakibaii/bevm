@@ -172,17 +172,20 @@ These back the `bevm-tx` program and are public so that other programs can speak
 | `eth_trie` | `root(move entries: Vec<Entry>) -> [u8; 32] fails { DuplicateKey }` | <Src path="core/eth_trie/trie.blood">`trie.blood`</Src> |
 | `eth_trie`, newer than v0.2.0 | `Tries.new(entries)`, `push(trie: u64, key: [u8], value: [u8])` and `roots(count: u64) -> Vec<u8> fails { DuplicateKey }`, for the roots of many tries at once | `core/eth_trie/tries.blood` |
 | `eth_trie`, newer than v0.2.0 | `Hashes.new(places)`, `add(place: u64, message: [u8])` and `finish() -> Vec<u8>`, for Keccak-256 of many short messages | `core/eth_trie/hashes.blood` |
+| `eth_trie`, newer than v0.2.0 | `Nodes`, the nodes of tries by hash, with `get` and `update`, and `NodeEdit`, what an update adds and drops | `core/eth_trie/nodes.blood` |
 | `eth_trie` | `state_root` and `logs_hash`, each `(c: std.json.Cursor) -> [u8; 32] fails { Refused, std.json.Bad }` | <Src path="core/eth_trie/state.blood">`state.blood`</Src> |
 | `bevm_block`, newer than v0.2.0 | `run_block(raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported }`. Refuses a state that is not `complete`. See [whole blocks](/blocks) | `core/bevm_block/run.blood` |
 | `bevm_block` | `run_block_on_demand`, with the arguments of `run_block`, for a state that isn't complete. It gives a [`PendingBlock`](/blocks#state-on-demand) | `core/bevm_block/run.blood` |
 | `bevm_block` | `PendingBlock.accept(root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid, BlockUnsupported }` and `PendingBlock.discard(mut s: bevm.State)`. Blood refuses a program that calls neither | `core/bevm_block/run.blood` |
 | `bevm_block` | `read_ahead(raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams) -> ReadAhead needs { TxReader, std.tasks.Tasks }`. Recovers the signers of a block before it runs, on [several CPUs](/blocks#signers-on-several-cpus) | `core/bevm_block/run.blood` |
-| `bevm_block` | `TxReader.Ahead(move ahead: ReadAhead)`, a layer for `TxReader` that needs another one. It hands `run_block` or `run_block_on_demand` what `read_ahead` recovered | `core/bevm_block/run.blood` |
+| `bevm_block` | `TxReader.Ahead(move ahead: ReadAhead)`, a layer for `TxReader` that needs another one. It hands `run_block`, `run_block_on_demand` or `run_block_on_tree` what `read_ahead` recovered | `core/bevm_block/run.blood` |
 | `bevm_block` | `read_block(raw: [u8], fork: bevm.Fork) -> Block fails { BlockInvalid, BlockUnsupported }`. The hash, `Header`, transactions, withdrawals and number of uncles. Checks only the form | `core/bevm_block/read.blood` |
 | `bevm_block` | `read_header(raw: [u8]) -> Header fails { BlockInvalid, BlockUnsupported }` and `header_hash(raw: [u8]) -> bevm.Word`, for a header alone | `core/bevm_block/read.blood` |
 | `bevm_block` | `check_header(header, parent, parent_hash: bevm.Word, fork: bevm.Fork, blobs: BlobParams) fails { BlockInvalid, BlockUnsupported }`. The rules that need no run | `core/bevm_block/check_header.blood` |
 | `bevm_block` | `BlockInvalid { name }`, with the EELS name of the broken rule, and `BlockUnsupported { reason }`, which is [no Ethereum result](/outcomes) | `core/bevm_block/header.blood` |
 | `bevm_block` | `state_root(s: bevm.State) -> bevm.Word fails { BlockUnsupported }`. Refuses a state that is not `complete` | `core/bevm_block/roots.blood` |
+| `bevm_block` | `run_block_on_tree(raw, access_list, chain, fork, blobs, mut tree: StateTree, mut s: bevm.State)`, which is `run_block` for any state, with [the root from a tree](/blocks#a-state-root-from-what-changed) | `core/bevm_block/run.blood` |
+| `bevm_block` | `StateTree.of(s: bevm.State) -> StateTree fails { BlockUnsupported }` for a `complete` state, `StateTree.from_nodes(root: bevm.Word, move nodes: Vec<Vec<u8>>) -> StateTree` and `StateTree.root() -> bevm.Word` | `core/bevm_block/roots.blood` |
 | `bevm_block` | `list_root(items: [Vec<u8>]) -> bevm.Word fails { BlockUnsupported }`, for encoded transactions, withdrawals or receipts | `core/bevm_block/roots.blood` |
 | `bevm_block` | `encode_receipt(kind: u8, cumulative_gas: u64, r: bevm.Receipt) -> Vec<u8>`, for receipts since Byzantium | `core/bevm_block/roots.blood` |
 | `bevm_block` | `logs_bloom(receipts: [bevm.Receipt]) -> Vec<u8>` and `requests_hash(requests: [Vec<u8>]) -> bevm.Word` (EIP-7685) | `core/bevm_block/roots.blood` |
@@ -196,6 +199,6 @@ Nobody has reviewed the arithmetic of the last three packages.
 
 From v0.1.0 on, `bevm` and these packages install without `--caps`. Up to v0.2.0, `eth_trie` is the exception: it contains the `eth-trie` program and needs `--caps Env,Stdio`. `bevm_block` is newer than v0.2.0.
 
-`bevm_native` is outside `core`, in `standalone/bevm_native`. It links C and C++ libraries from a prebuilt archive, only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04, and installs with `--allow-ffi` and no `--caps`. [Native precompiles](/precompiles#in-the-process) describes it.
+`bevm_native` is outside `core`, in `standalone/bevm_native`. It links C and C++ libraries from a prebuilt archive, only for x86-64 Linux with glibc 2.38 or later, such as Ubuntu 24.04. After v0.2.0 that archive also needs an x86-64-v3 processor. The package installs with `--allow-ffi` and no `--caps`. [Native precompiles](/precompiles#in-the-process) describes it.
 
 `eth_tx.Tx` holds the decoded fields with the raw signature. It is a different type from `bevm.Tx`, which holds a recovered sender. The host converts one to the other after recovery.

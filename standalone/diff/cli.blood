@@ -17,11 +17,13 @@ pub fn command_of(args: [str]) -> Command fails { BadUse } {
     let from: Option<u64> = .None
     let to: Option<u64> = .None
     let options = bevm_diff.Options { from: 0, to: 0 }
+    let seen: Vec<str> = []
     let at: u64 = 1
     while at < args.len() {
         let arg = args[at]
         at += 1
         if arg == "--json" {
+            once(mut seen, arg)?
             options.json = true
             continue
         }
@@ -34,6 +36,7 @@ pub fn command_of(args: [str]) -> Command fails { BadUse } {
         if at == args.len() { fail BadUse { why: "$arg needs a value\n$USAGE" } }
         let value = args[at]
         at += 1
+        once(mut seen, if arg == "--skip" { "--skip $value" } else { arg.clone() })?
         match arg {
             "--from" => from = .Some(fork_of(value)?)
             "--to" => to = .Some(fork_of(value)?)
@@ -48,6 +51,11 @@ pub fn command_of(args: [str]) -> Command fails { BadUse } {
     options.from = old
     options.to = new
     Command { file: path, options }
+}
+
+priv fn once(mut seen: Vec<str>, option: str) fails { BadUse } {
+    for s in seen { if s == option { fail BadUse { why: "$option is there twice\n$USAGE" } } }
+    seen.push(option.clone())
 }
 
 priv fn fork_of(text: str) -> u64 fails { BadUse } {
@@ -74,6 +82,8 @@ priv fn skip(text: str, mut checks: bevm.TxSkip) fails { BadUse } {
 /// What `bevm.blob_price_with` takes.
 priv fn fraction_of(text: str) -> u64 fails { BadUse } {
     let n = std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }
+    // `parse_u64` also takes a sign.
+    for i in 0..text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { n = 0 } }
     if n == 0 || n > 0xffffffff { fail BadUse { why: "--blob-fraction takes a number from 1 to 4294967295, not $text" } }
     n
 }

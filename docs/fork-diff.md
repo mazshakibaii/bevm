@@ -81,7 +81,7 @@ These are the fields of [`bevm-tx`](../core/bevm/tx_wire.blood). The chain ID is
 | `--from FORK`, `--to FORK` | Required. `frontier`, `homestead`, `tangerinewhistle`, `spuriousdragon`, `byzantium`, `petersburg`, `istanbul`, `berlin`, `london`, `paris`, `shanghai`, `cancun`, `prague`, `osaka` or `amsterdam` |
 | `--json` | One JSON object instead of text |
 | `--blob-fraction N` | The fraction for both forks, from 1 to 2^32 - 1 |
-| `--skip CHECK` | Leave out one check of the transaction: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. Repeat it for more |
+| `--skip CHECK` | Leave out one check of the transaction: `nonce`, `balance`, `base-fee`, `block-gas-limit` or `sender-code`. Repeat it for another check. Anything else given twice is refused |
 
 All checks are on unless you skip them. With one off, the result is a simulation and not an Ethereum result, and the output says so. [ADR 0012](adr/0012-simulation-switches.md) says what each one means. Without the balance check, a sender who can't pay gets the missing ETH, and the output shows the amount as `weiGivenToSender`.
 
