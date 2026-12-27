@@ -1,4 +1,4 @@
-"""Paired timings of signer recovery with three builds of libsecp256k1, under RULE.md.
+"""Paired timings of signer recovery with four builds of libsecp256k1, under RULE.md.
 
 Usage: taskset -c 3 python3 -B experiments/signatures/run.py BUILD_DIR NEW_RESULTS_DIR
        python3 -B experiments/signatures/run.py --check-only BUILD_DIR     compares the answers and shows no time
@@ -25,8 +25,8 @@ shared = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shared)
 check, parse, digest = shared.check, shared.parse, shared.digest
 
-PROGRAMS = ("old", "crate", "ours")
-PAIRS = (("ours", "old"), ("crate", "old"), ("ours", "crate"))
+PROGRAMS = ("old", "crate", "ours", "v3")
+PAIRS = (("ours", "old"), ("crate", "old"), ("ours", "crate"), ("v3", "old"), ("v3", "ours"))
 PRIMARY = "ours/old"
 RECORD, COUNTS = 162, {"valid": (256, 256), "edge": (172, 96)}
 FASTER, SLOWER = 0.98, 1.02

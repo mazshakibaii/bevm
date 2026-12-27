@@ -24,8 +24,11 @@ dpkg-deb --extract old.deb old
 for name in ours crate; do tar -xzf $name.tar.gz -C $name --strip-components=1; done
 
 # The flags for C in standalone/bevm_native/native/build.sh, without those for blst.
+mkdir v3
 for file in secp256k1 precomputed_ecmult precomputed_ecmult_gen; do
-  clang-18 -O2 -fPIC -fno-addrsig -fno-builtin -DNDEBUG -DENABLE_MODULE_RECOVERY=1 -c ours/src/$file.c -o ours/$file.o
+  flags=(-O2 -fPIC -fno-addrsig -fno-builtin -DNDEBUG -DENABLE_MODULE_RECOVERY=1)
+  clang-18 "${flags[@]}" -c ours/src/$file.c -o ours/$file.o
+  clang-18 "${flags[@]}" -march=x86-64-v3 -c ours/src/$file.c -o v3/$file.o
 done
 # What the build script of the crate runs with cc 1.16.0 and `cargo build --release`, seen with strace. The target processor of
 # RUSTFLAGS doesn't reach it. The crate renames every symbol and leaves the two callbacks to Rust, so both are put right here.
@@ -46,6 +49,7 @@ link() { clang-18 -O2 -Wall -Wextra -Werror "$here/recover.c" "${@:2}" -o "$out/
 link old -Iold/usr/include old/usr/lib/x86_64-linux-gnu/libsecp256k1.a
 link crate -Iours/include crate/*.o
 link ours -Iours/include ours/*.o
+link v3 -Iours/include v3/*.o
 link archive -DARCHIVE "$here/../../standalone/bevm_native/native/libbevm_native.a"
 rm -r "$work"
 python3 -I -B "$here/cases.py" "$out/cases"

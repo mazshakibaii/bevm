@@ -28,7 +28,7 @@ class Driver(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.temp, self.now, self.log = Path(temp.name), 10**9, []
-        self.ns = {"old": 2_000_000, "crate": 1_000_000, "ours": 1_990_000}
+        self.ns = {"old": 2_000_000, "crate": 1_000_000, "ours": 1_990_000, "v3": 1_592_000}
         self.answer = lambda program, text: text
         for name in ("bin", "cases"):
             (self.temp / name).mkdir()
@@ -67,12 +67,14 @@ class Driver(unittest.TestCase):
         code, got = self.go()
         self.assertEqual((code, got["status"]), (0, "valid"))
         found = got["runs"][0]["comparison"]
-        self.assertEqual({k: x["ratio"] for k, x in found.items()}, {"ours/old": 0.995, "crate/old": 0.5, "ours/crate": 1.99})
+        self.assertEqual({k: x["ratio"] for k, x in found.items()}, {"ours/old": 0.995, "crate/old": 0.5, "ours/crate": 1.99, "v3/old": 0.796, "v3/ours": 0.8})
         self.assertEqual({len(x["pairs"]) for x in found.values()}, {36})
-        self.assertEqual(got["verdicts"], {"ours/old": "no difference that counts", "crate/old": "faster", "ours/crate": "slower"})
+        self.assertEqual(got["verdicts"], {"ours/old": "no difference that counts", "crate/old": "faster", "ours/crate": "slower",
+                                           "v3/old": "faster", "v3/ours": "faster"})
         # AB in the first round and BA in the second, after a control with only the second program of each comparison.
-        self.assertEqual(self.log[-216:-204], ["ours", "old", "crate", "old", "ours", "crate", "old", "ours", "old", "crate", "crate", "ours"])
-        self.assertEqual(self.log[-432:-426], ["old", "old", "old", "old", "crate", "crate"])
+        self.assertEqual(self.log[-360:-340], ["ours", "old", "crate", "old", "ours", "crate", "v3", "old", "v3", "ours",
+                                                "old", "ours", "old", "crate", "crate", "ours", "old", "v3", "ours", "v3"])
+        self.assertEqual(self.log[-720:-710], ["old"] * 4 + ["crate"] * 2 + ["old"] * 2 + ["ours"] * 2)
 
     def test_a_wrong_answer_stops_before_any_time(self):
         self.answer = lambda program, text: text.replace(b"0 ", b"1 ", 1) if program == "ours" else text
