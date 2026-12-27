@@ -62,6 +62,12 @@ priv layer TxReader.Fake: TxReader {
                 tx.to = .Some(bevm.Word.of(RBT_GONE))
                 tx.gas_limit = 100000
             }
+            // Two authorities, one of which can't be recovered.
+            15 => for authority in [Option<bevm.Word>.None, .Some(bevm.Word.of(0xad))] {
+                tx.authorizations.push(bevm.TxAuthorization { chain_id: word, address: word, nonce: 0, authority })
+            }
+            // One that the reader can't judge.
+            16 => fail bevm.TxUnsupported { reason: "unknown to the reader" }
             // A rule that the engine doesn't have.
             11 => fault = .Some("SOMETHING_ELSE")
             _ => {}
@@ -69,6 +75,13 @@ priv layer TxReader.Fake: TxReader {
         for _ in 0..raw[3].to_u64() { tx.blob_hashes.push(bevm.Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
         if raw[0] == 3 { tx.max_blob_fee = bevm.Word.of(1) }
         (move tx, fault)
+    }
+}
+
+/// For a block whose transactions must all have been read before.
+priv layer TxReader.Never: TxReader {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        fail bevm.TxInvalid { name: "read twice" }
     }
 }
 
@@ -272,7 +285,7 @@ priv fn rbt_start(c: RbtCase, mut s: bevm.State) -> PendingBlock fails { BlockIn
 priv fn rbt_refusal(c: RbtCase, mut s: bevm.State) -> str {
     let pending = rbt_start(c, mut s) catch {
         BlockInvalid { name } => return name
-        BlockUnsupported { reason } => return reason
+        BlockUnsupported { reason } => return "unsupported: $reason"
     }
     pending.discard(mut s)
     "pending"
@@ -285,7 +298,7 @@ priv fn rbt_settle(c: RbtCase, root: bevm.Word, mut s: bevm.State) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -315,15 +328,51 @@ priv fn rbt_same(a: bevm.State, b: bevm.State) -> bool {
         && a.warm_slots.len() == 0 && a.touched.len() == 0 && a.created.len() == 0 && a.destroyed.len() == 0
 }
 
-/// The verdict on a block on `s`, or "changed" if a refused block left a trace in it.
+priv fn rbt_work(c: RbtCase, chain_id: u64) -> AheadWork {
+    let chain = ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    ahead_work(rbt_raw(c), chain, c.fork, c.blobs)
+}
+
+/// What a caller's threads give, here read from the last transaction to the first.
+priv fn rbt_reads(c: RbtCase, chain_id: u64) -> Vec<AheadRead> {
+    let work = rbt_work(c, chain_id)
+    let reads: Vec<AheadRead> = []
+    provide { TxReader.Fake } { for i in 0..work.len() { reads.push(work.read(work.len() - 1 - i)) } }
+    reads.reverse()
+    reads
+}
+
+/// The chain of a block with the reads of the transactions at `order`, in that order.
+priv fn rbt_picked(c: RbtCase, order: [u64]) -> ChainContext {
+    let work = rbt_work(c, 1)
+    let reads: Vec<AheadRead> = []
+    provide { TxReader.Fake } { for i in order { reads.push(work.read(i)) } }
+    rbt_chain(c, 1, move reads)
+}
+
+priv fn rbt_chain(c: RbtCase, chain_id: u64, move ahead: Vec<AheadRead>) -> ChainContext {
+    ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone(), ahead: move ahead }
+}
+
+priv fn rbt_ahead(c: RbtCase) -> ChainContext { rbt_chain(c, 1, rbt_reads(c, 1)) }
+
+/// The verdict on a block on `s`, which starts with "unsupported: " if BEVM can't judge the block, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
+/// before the first transaction, which has to give the same.
 priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
+    let verdict = provide { TxReader.Fake } { rbt_said(c, 1, s) }
+    if provide { TxReader.Never } { rbt_verdict_on(c, rbt_ahead(c), s) } == verdict { verdict } else { "differs" }
+}
+
+priv fn rbt_said(c: RbtCase, chain_id: u64, s: bevm.State) -> str needs { TxReader } { rbt_verdict_on(c, rbt_chain(c, chain_id, []), s) }
+
+priv fn rbt_verdict_on(c: RbtCase, chain: ChainContext, s: bevm.State) -> str needs { TxReader } {
     let t = s.clone()
     let verdict = try {
-        let _ = provide { bevm.StateSource.Absent } { rbt_run(c, mut t)? }
+        let _ = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut t)? }
         return "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
     if rbt_same(t, s) { verdict } else { "changed" }
 }
@@ -352,17 +401,7 @@ test "a valid block of each fork gives its receipts, its requests and the next s
 test "a valid block of each fork since Prague gives its receipts, its requests and the next state" { rbt_valid(rbt_forks()[3..])? }
 
 test "the chain id reaches the transactions" {
-    let c = rbt_with(.Osaka, [[2, 0, 13, 0]])?
-    let s = rbt_state()
-    let said = try {
-        let chain = ChainContext { chain_id: 5, parent: c.parent.clone(), hashes: [] }
-        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut s)? }
-        "valid"
-    } catch {
-        BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
-    }
-    assert said == "chain 5"
+    assert provide { TxReader.Fake } { rbt_said(rbt_with(.Osaka, [[2, 0, 13, 0]])?, 5, rbt_state()) } == "chain 5"
 }
 
 /// The block with another value in the field of its header that `name` is about.
@@ -490,13 +529,14 @@ test "every result is compared with the header on Osaka" { rbt_compared(.Osaka, 
 test "every result is compared with the header on Amsterdam" { rbt_compared(.Amsterdam, 9)? }
 
 priv fn rbt_faults(forks: [bevm.Fork]) fails { BlockUnsupported } {
-    let long = "opcode 0x40"
+    let long = "unsupported: opcode 0x40"
     for fork in forks {
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 9, 0, 0]])?) == "NONCE_MISMATCH_TOO_HIGH"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 1, 0]])?) == long
-        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "native library failed"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 2, 0]])?) == "unsupported: native library failed"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 3, 0]])?) == "RLP_TOO_FEW_ELEMENTS"
         assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 11, 0]])?) == "SOMETHING_ELSE"
+        assert rbt_verdict(rbt_with(fork, [[2, 0, 0, 0], [2, 1, 16, 0]])?) == "unsupported: unknown to the reader"
     }
 }
 
@@ -514,7 +554,7 @@ test "a withdrawal that overflows leaves the state as it was" {
         let most = bevm.Word { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }
         rich.load_account(bevm.Word.of(0xee), .Some(bevm.Account { nonce: 0, balance: most, code: [] }))
         let c = RbtCase { withdrawals: [rbt_withdrawal(RBT_TARGET, 3), rbt_withdrawal(0xee, 1)], ..rbt_block(fork)? }
-        assert rbt_on(c, rich) == "balance overflow"
+        assert rbt_on(c, rich) == "unsupported: balance overflow"
     }
 }
 
@@ -601,7 +641,7 @@ test "a refused block on demand leaves only answers in the state" {
 test "a state whose root can't be computed is as before the block" {
     let s = rbt_state()
     s.load_slot(rbt_slot(bevm.Word.of(0xdead), 1), bevm.Word.of(3))
-    assert rbt_on(rbt_block(.Osaka)?, s) == "storage without an account"
+    assert rbt_on(rbt_block(.Osaka)?, s) == "unsupported: storage without an account"
 }
 
 test "a wrong root brings back an account that the block deleted" {
@@ -640,9 +680,9 @@ test "a pending block can't be accepted on a state without one" {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
-    assert said == "no block is pending on this state" && other.accounts.len() == 0
+    assert said == "unsupported: no block is pending on this state" && other.accounts.len() == 0
 }
 
 test "a state with a pending block takes no other block" {
@@ -653,7 +693,7 @@ test "a state with a pending block takes no other block" {
     let kept = rbt_within(s, rbt_after(.Osaka), false)
     pending.discard(mut s)
     // The refusal took nothing from the first block, which could still be taken back.
-    assert said == "another block is pending" && kept && rbt_within(s, rbt_state(), true)
+    assert said == "unsupported: another block is pending" && kept && rbt_within(s, rbt_state(), true)
 }
 
 /// The block on a parent with this state.
@@ -672,7 +712,7 @@ priv fn rbt_on_tree(c: RbtCase, mut tree: StateTree, mut s: bevm.State) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -691,7 +731,7 @@ priv fn rbt_trees(forks: [bevm.Fork]) fails { BlockInvalid, BlockUnsupported } {
             assert rbt_on_tree(c, mut now, mut s) == "valid" && now.root() == c.header.state_root && !s.has_undo()
             assert if complete { state_root(s)? == c.header.state_root } else { rbt_within(s, rbt_after(fork), false) }
             // The tree has moved on from the parent.
-            assert rbt_on_tree(c, mut now, mut s) == "the state tree isn't that of the parent"
+            assert rbt_on_tree(c, mut now, mut s) == "unsupported: the state tree isn't that of the parent"
         }
     }
 }
@@ -704,7 +744,7 @@ test "a block that needs a missing node is unsupported and changes nothing" {
     let c = rbt_rooted(rbt_block(.Osaka)?, rbt_state())?
     let tree = StateTree.from_nodes(state_root(rbt_state())?, [])
     let s = bevm.State.new(false)
-    assert rbt_on_tree(c, mut tree, mut s) == "a node of the state tree is missing"
+    assert rbt_on_tree(c, mut tree, mut s) == "unsupported: a node of the state tree is missing"
     assert tree.root() == state_root(rbt_state())? && rbt_within(s, rbt_state(), true)
 }
 
@@ -899,7 +939,7 @@ priv fn rbt_making_run(c: RbtCase, complete: bool, on_tree: bool) -> str {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -967,7 +1007,7 @@ needs { bevm.StateSource } fails { BlockUnsupported, bevm.TxInvalid, bevm.TxUnsu
     s.start_record()
     for raw in transactions {
         let _ = provide { TxReader.Making, bevm.NativeBackend.Absent } {
-            rb_transaction(raw, c.blobs, mut used, mut encoded, mut blooms, mut env, mut s)?
+            rb_transaction(raw, 0, [], c.blobs, mut used, mut encoded, mut blooms, mut env, mut s)?
         }
     }
     let list = bevm.BlockAccessList.new()
@@ -1034,9 +1074,9 @@ test "one call never accepts a block on a state that isn't complete" {
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
-    assert said == "the state isn't complete" && s.accounts.len() == 0
+    assert said == "unsupported: the state isn't complete" && s.accounts.len() == 0
 }
 
 /// What the block with these transactions gives. One with the gas of the old ones gets as far as the root of its transactions.
@@ -1069,6 +1109,170 @@ test "the first of two faults gives the name" {
     assert rbt_second(.Prague, 10)? == "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
 }
 
+/// Each ends the block in its own way: a signature, a nonce, a transaction that can't be decoded, one that BEVM doesn't know because
+/// it needs a missing hash, and a library that failed. The nonces are those of the second transaction.
+priv const RBT_ENDS: [([u8; 4], str); 5] = [
+    ([2, 1, 4, 0], "INVALID_SIGNATURE_VRS"), ([2, 9, 0, 0], "NONCE_MISMATCH_TOO_HIGH"), ([2, 1, 3, 0], "RLP_TOO_FEW_ELEMENTS")
+    ([2, 1, 1, 0], "unsupported: opcode 0x40"), ([2, 1, 2, 0], "unsupported: native library failed")
+]
+
+/// `from` and `to` choose the first faults, because all of them take too long for one test on Amsterdam.
+priv fn rbt_two(fork: bevm.Fork, from: u64, to: u64) fails { BlockUnsupported } {
+    for (first, name) in RBT_ENDS[from..to] {
+        for (second, _) in RBT_ENDS {
+            // The second fault right after the first, and as the last of eight. A type 4 transaction is between them.
+            assert rbt_on(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), second.to_vec()])?, rbt_state()) == name
+            let many: Vec<Vec<u8>> = [[2, 0, 0, 0], first.to_vec(), [4, 2, 15, 0]]
+            for n in 3..7u8 { many.push([2, n, 0, 0]) }
+            many.push(second.to_vec())
+            assert rbt_on(rbt_with(fork, many)?, rbt_state()) == name
+        }
+    }
+}
+
+test "the first of two faulty transactions gives the name, whichever is read first" { rbt_two(.Osaka, 0, 5)? }
+
+test "the first of two faulty transactions gives the name on Amsterdam, a signature or a nonce" { rbt_two(.Amsterdam, 0, 2)? }
+
+test "the first of two faulty transactions gives the name on Amsterdam, an encoding or an opcode" { rbt_two(.Amsterdam, 2, 4)? }
+
+test "the first of two faulty transactions gives the name on Amsterdam, the library" { rbt_two(.Amsterdam, 4, 5)? }
+
+test "a fault in a late transaction doesn't stop those before it" {
+    for (last, name) in RBT_ENDS {
+        // Its nonce is that of the third.
+        assert rbt_verdict(rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 0, 0], [last[0], last[1] + 1, last[2], last[3]]])?) == name
+    }
+}
+
+/// What the reader says about the fields in which the transactions of the next test differ.
+priv fn rbt_read(raw: [u8], i: u64, ahead: [AheadRead]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, str) needs { TxReader } {
+    try {
+        let (tx, fault) = rb_read(raw, i, ahead, 1, .Osaka)?
+        (tx.kind, tx.sender, tx.nonce, tx.authorizations.clone(), fault ?? "none")
+    } catch {
+        bevm.TxInvalid { name } => (0, bevm.Word.of(0), 0, [], name)
+        bevm.TxUnsupported { reason } => (0, bevm.Word.of(0), 0, [], reason)
+        bevm.NativeFault {} => (0, bevm.Word.of(0), 0, [], "library")
+    }
+}
+
+/// The verdicts on demand and with a tree on a block whose signers were all read ahead.
+priv fn rbt_ahead_elsewhere(c: RbtCase) -> (str, str) fails { BlockUnsupported } {
+    let chain = rbt_ahead(c)
+    let tree = StateTree.of(rbt_state())?
+    let (s, t) = (bevm.State.new(false), bevm.State.new(false))
+    let asked = provide { TxReader.Never, bevm.NativeBackend.Absent, Asked } {
+        try {
+            let _ = (run_block_on_demand(rbt_raw(c), .None, chain, c.fork, c.blobs, mut s)?).accept(c.header.state_root, mut s)?
+            "valid"
+        } catch {
+            BlockInvalid { name } => name
+            BlockUnsupported { reason } => "unsupported: $reason"
+        }
+    }
+    let kept = provide { TxReader.Never, bevm.NativeBackend.Absent, Asked } {
+        try {
+            let _ = run_block_on_tree(rbt_raw(c), .None, chain, c.fork, c.blobs, mut tree, mut t)?
+            "valid"
+        } catch {
+            BlockInvalid { name } => name
+            BlockUnsupported { reason } => "unsupported: $reason"
+        }
+    }
+    (asked, kept)
+}
+
+test "state on demand and a state tree take the signers read ahead" {
+    for fork in [bevm.Fork.Osaka, .Amsterdam] {
+        assert rbt_ahead_elsewhere(rbt_rooted(rbt_block(fork)?, rbt_state())?)? == ("valid", "valid")
+        for (first, name) in RBT_ENDS {
+            let c = rbt_rooted(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), [2, 2, 4, 0]])?, rbt_state())?
+            let (asked, kept) = rbt_ahead_elsewhere(c)?
+            assert asked == name && kept == name
+        }
+    }
+}
+
+test "a transaction read ahead is the one that the reader gave" {
+    // The second fails, the third has a fault and the last has authorities.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 3, 0], [2, 2, 4, 0], [4, 3, 15, 0]])?
+    let ahead = rbt_reads(c, 1)
+    provide { TxReader.Never } {
+        for i in 0..c.transactions.len() {
+            let raw: [u8] = c.transactions[i]
+            let got = rbt_read(raw, i, ahead)
+            let want = provide { TxReader.Fake } { rbt_read(raw, i, []) }
+            assert got.0 == want.0 && got.1 == want.1 && got.2 == want.2 && got.3.len() == want.3.len() && got.4 == want.4
+            for i in 0..got.3.len() { assert got.3[i].authority == want.3[i].authority }
+            assert got.3.len() == (if raw[2] == 15 { 2 } else { 0 })
+        }
+    }
+}
+
+test "what was read ahead for another block, chain or fork is not used" {
+    let c = rbt_block(.Osaka)?
+    let other = rbt_with(.Osaka, [[2, 0, 4, 0], [2, 1, 0, 0]])?
+    let named = rbt_with(.Osaka, [[2, 0, 13, 0]])?
+    provide { TxReader.Fake } {
+        assert rbt_verdict_on(c, rbt_ahead(other), rbt_state()) == "valid"
+        assert rbt_verdict_on(other, rbt_ahead(c), rbt_state()) == "INVALID_SIGNATURE_VRS"
+        assert rbt_verdict_on(named, rbt_chain(named, 5, rbt_reads(named, 1)), rbt_state()) == "chain 5"
+        // Read for chain 5 and run on chain 1.
+        assert rbt_verdict_on(named, rbt_chain(named, 1, rbt_reads(named, 5)), rbt_state()) == "chain 1"
+        // A chain kept for the next block still has the reads of the last one. `ahead_work` ignores them.
+        let kept = rbt_ahead(other)
+        assert ahead_work(rbt_raw(c), kept, c.fork, c.blobs).len() == 2
+        assert rbt_verdict_on(c, kept, rbt_state()) == "valid"
+    }
+    // The fork is that of the run, and the bytes are those of the transaction.
+    let reads = rbt_reads(c, 1)
+    provide { TxReader.Never } {
+        for (fork, raw, want) in [(bevm.Fork.Osaka, c.transactions[0].clone(), "used"), (.Prague, c.transactions[0].clone(), "read twice"), (.Osaka, c.transactions[1].clone(), "read twice")] {
+            let said = try { let _ = rb_read(raw, 0, reads, 1, fork)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
+            assert said == want
+        }
+    }
+}
+
+test "reads in another order, one too few or one too many don't change the verdict" {
+    // The signature of the second is wrong and the third has another nonce than its turn asks for.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 4, 0], [2, 9, 0, 0]])?
+    for order in [[2u64, 1, 0].to_vec(), [1, 2], [0, 1], [0, 0, 1, 2], [0, 1, 2, 2]] {
+        assert provide { TxReader.Fake } { rbt_verdict_on(c, rbt_picked(c, order), rbt_state()) } == "INVALID_SIGNATURE_VRS"
+    }
+    let good = rbt_block(.Osaka)?
+    for order in [[1u64, 0].to_vec(), [1], [0], [0, 0, 1], [0, 1, 1]] {
+        assert provide { TxReader.Fake } { rbt_verdict_on(good, rbt_picked(good, order), rbt_state()) } == "valid"
+    }
+}
+
+test "nothing is read ahead for a block that is refused before its first transaction" {
+    let c = rbt_block(.Osaka)?
+    let header = c.clone()
+    header.header.base_fee = bevm.Word.of(8)
+    let uncles = RbtCase { uncles: [0xc1, 0xc0], ..c.clone() }
+    let shape = rbt_with(.Osaka, [[2, 0, 0, 0], [0xc1, 0x80]])?
+    let blobs = RbtCase { blobs: BlobParams { target: 0, max: 0, fraction: 0 }, ..c.clone() }
+    assert rbt_work(c, 1).len() == 2
+    for early in [header, uncles, shape, blobs] { assert rbt_work(early, 1).len() == 0 }
+}
+
+test "no more is read ahead than the gas of the block allows" {
+    // Amsterdam's cheapest transaction takes 12,000 gas, so there is room for two. The parent has the same limit.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 0, 0], [2, 2, 4, 0]])?
+    c.parent = rbt_parent(.Osaka, 35999)
+    c.header.parent_hash = header_hash(c.parent)
+    c.header.gas_limit = 35999
+    c.header.gas_used = 35999
+    assert rbt_work(c, 1).len() == 2
+    // The third is still read, at its turn.
+    let ahead = rbt_reads(c, 1)
+    provide { TxReader.Fake } {
+        for i in 0..c.transactions.len() { assert rbt_read(c.transactions[i], i, ahead).4 == (if c.transactions[i][1] == 2 { "INVALID_SIGNATURE_VRS" } else { "none" }) }
+    }
+}
+
 test "the blobs of all transactions have to fit" {
     let over = "TYPE_3_TX_MAX_BLOB_GAS_ALLOWANCE_EXCEEDED"
     for fork in [bevm.Fork.Cancun, .Prague, .Osaka, .Amsterdam] {
@@ -1091,13 +1295,13 @@ test "blob limits that the engine doesn't have are unsupported" {
         c.blobs.max = most
         assert rbt_verdict(c) == "valid"
         c.blobs.max = most + 1
-        assert rbt_verdict(c) == "more blobs than the fork has"
+        assert rbt_verdict(c) == "unsupported: more blobs than the fork has"
     }
 }
 
 test "a block can look up its ancestors" {
     let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 1, 0]])?
-    assert rbt_verdict(c) == "opcode 0x40"
+    assert rbt_verdict(c) == "unsupported: opcode 0x40"
     c.hashes = [bevm.BlockHash { number: 0, hash: bevm.Word.of(9) }]
     // Now it runs, and takes a little more gas than a transfer.
     assert rbt_verdict(c) == "INVALID_GAS_USED"
@@ -1128,7 +1332,7 @@ test "the parent and the uncles" {
         c.uncles = [0xc1, 0xc0]
         assert rbt_verdict(c) == "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS"
         c.parent = [0xc0]
-        assert rbt_verdict(c).starts_with("header of the parent: ")
+        assert rbt_verdict(c).starts_with("unsupported: header of the parent: ")
         c.parent = rbt_parent(fork, 30000001)
         assert rbt_verdict(c) == "UNKNOWN_PARENT"
     }

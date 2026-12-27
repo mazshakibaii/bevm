@@ -48,6 +48,29 @@ layer Reader: bevm_block.TxReader needs { bevm_native.CrLib } {
 
 Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in your `package.blood`.
 
+## Signers on several CPUs
+
+Most of the work of a small block is recovering its signers. No signer depends on another, so your program can recover them all on several threads before the block runs. `ahead_work` splits the block, your threads call `work.read`, and you put the reads in `ChainContext.ahead`. The transactions themselves still run in order, on one thread.
+
+```rust
+provide { bevm_native.Linked, Reader, bevm.StateSource.Absent, std.tasks.PoolTasks } {
+    let work = bevm_block.ahead_work(raw, chain, fork, blobs)
+    let reads = std.tasks.for_n_bounded(work.len(), std.tasks.Tasks.width()) { i => work.read(i) }
+    chain.ahead = move reads
+    let done = bevm_block.run_block(raw, .None, chain, fork, blobs, mut state)?
+}
+```
+
+- **The result is the same**, also the name of the rule that an invalid block breaks. Without these lines each signer is recovered at its turn, as before.
+- **`PoolTasks` is Blood's thread pool.** It has a thread for each CPU that the process may use, or as many as the variable `BLOOD_THREADS` says. If your `package.blood` lists its `caps`, add `.Scheduler` for your program. `bevm_block` itself needs no capability.
+- **It adds a little work**, about 1% of the instructions of a block with 258 transactions. With one CPU, leave it out.
+- **An invalid block can cost more.** Without it, the first refused transaction ends the work. With it, the signers of the later ones have been recovered too. If only the header is wrong, nothing is recovered.
+- **Reads are for one block**, in the order of `i`. Set `chain.ahead` again, or empty it, for the next one. Old or misplaced reads give the same result, but more slowly.
+
+`run_block_on_demand` and [`run_block_on_tree`](#a-state-root-from-what-changed) take the signers in the same way.
+
+A synthetic block of 258 transactions took 11.8 ms on one CPU, 6.9 ms on two and 5.1 ms on four. A program around REVM that does the same took 10.9, 6.6 and 4.7 ms. If the first transaction of that block had a wrong nonce, BEVM took 0.15 ms to refuse it on one CPU, 5.3 ms on two and 3.1 ms on four. All of this is with an older signature library than BEVM has now. `evidence/parallel-signers/report.md` has the intervals and limits.
+
 ## What you supply
 
 | Input | What it is |
@@ -56,6 +79,7 @@ Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in y
 | `access_list` | Optional: the RLP of the access list that comes beside an Amsterdam block. See [below](#the-access-list-beside-a-block). `.None` always works |
 | `chain.parent` | The RLP of the parent's header. BEVM takes the parent to be valid |
 | `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
+| `chain.ahead` | Optional: what your threads read of the block before it runs, as [above](#signers-on-several-cpus). Empty by default |
 | `chain.chain_id` | The chain that transactions must be signed for |
 | `fork` and `blobs` | The rules and the blob parameters at the block's time. Your network's schedule decides both, and BEVM doesn't look at the timestamp |
 | `s` | The state after the parent, with every account. For any other, see [state on demand](#state-on-demand). From Prague on it needs the system contracts with their code, because a block without them is invalid |

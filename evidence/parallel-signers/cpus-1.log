@@ -1,0 +1,36 @@
+2026-12-27T13:03:34Z preflight mixed: 258 receipts, 1 request, 42 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T13:03:34Z preflight spread: 258 receipts, 1 request, 727 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T13:03:34Z preflight large: 258 receipts, 1 request, 10042 accounts and the roots are those of Geth, 0 faults refused by both
+2026-12-27T13:03:35Z preflight faults: 258 receipts, 1 request, 42 accounts and the roots are those of Geth, 34 faults refused by both
+2026-12-27T13:03:37Z preflight both refuse 42 blocks for the first of their faults
+2026-12-27T13:03:40Z run 1 of at most 2, cpu3
+2026-12-27T13:03:41Z pilot mixed whole N=10, one sequence 11892.8 us BEVM and 11130.3 us REVM
+2026-12-27T13:03:41Z pilot spread whole N=8, one sequence 15064.0 us BEVM and 14770.8 us REVM
+2026-12-27T13:03:41Z plan about 10.7 minutes for control and comparison
+2026-12-27T13:05:22Z control mixed whole 12/36 pairs, median batch 110.0 and 109.7 ms
+2026-12-27T13:05:26Z control spread whole 12/36 pairs, median batch 117.0 and 116.9 ms
+2026-12-27T13:07:06Z control mixed whole 24/36 pairs, median batch 109.7 and 109.6 ms
+2026-12-27T13:07:09Z control spread whole 24/36 pairs, median batch 116.8 and 116.6 ms
+2026-12-27T13:08:48Z control mixed whole 36/36 pairs, median batch 109.5 and 109.5 ms
+2026-12-27T13:08:52Z control spread whole 36/36 pairs, median batch 116.4 and 116.2 ms
+2026-12-27T13:08:52Z control mixed whole ratio 1.000, 95% 0.999 to 1.002, shortest batch 108.7 ms
+2026-12-27T13:08:52Z control spread whole ratio 1.000, 95% 0.999 to 1.003, shortest batch 114.8 ms
+2026-12-27T13:10:13Z comparison mixed whole 12/36 pairs, median batch 117.3 and 109.2 ms
+2026-12-27T13:10:16Z comparison spread whole 12/36 pairs, median batch 115.7 and 115.3 ms
+2026-12-27T13:11:37Z comparison mixed whole 24/36 pairs, median batch 117.3 and 109.2 ms
+2026-12-27T13:11:40Z comparison spread whole 24/36 pairs, median batch 115.6 and 115.1 ms
+2026-12-27T13:13:02Z comparison mixed whole 36/36 pairs, median batch 117.6 and 109.3 ms
+2026-12-27T13:13:05Z comparison spread whole 36/36 pairs, median batch 116.1 and 115.3 ms
+2026-12-27T13:13:05Z comparison mixed whole ratio 1.076, 95% 1.074 to 1.078, shortest batch 108.5 ms
+2026-12-27T13:13:05Z comparison spread whole ratio 1.007, 95% 1.003 to 1.009, shortest batch 113.1 ms
+2026-12-27T13:14:10Z before mixed whole 12/36 pairs, median batch 117.2 and 117.5 ms
+2026-12-27T13:14:12Z before spread whole 12/36 pairs, median batch 116.2 and 116.3 ms
+2026-12-27T13:15:17Z before mixed whole 24/36 pairs, median batch 117.4 and 117.8 ms
+2026-12-27T13:15:19Z before spread whole 24/36 pairs, median batch 116.2 and 116.5 ms
+2026-12-27T13:16:24Z before mixed whole 36/36 pairs, median batch 117.3 and 117.7 ms
+2026-12-27T13:16:27Z before spread whole 36/36 pairs, median batch 115.6 and 116.2 ms
+2026-12-27T13:16:27Z before mixed whole ratio 0.996, 95% 0.995 to 1.000, shortest batch 116.6 ms
+2026-12-27T13:16:27Z before spread whole ratio 0.995, 95% 0.994 to 0.998, shortest batch 114.9 ms
+2026-12-27T13:25:09Z refused early: quartiles for one block in ns {'BEVM': [152432, 153958, 155592], 'REVM': [180582, 182755, 185679]}
+2026-12-27T13:25:09Z refused header: quartiles for one block in ns {'BEVM': [60164, 61112, 62639], 'REVM': [74738, 77181, 79056]}
+2026-12-27T13:25:09Z result valid

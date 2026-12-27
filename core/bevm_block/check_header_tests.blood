@@ -47,7 +47,7 @@ priv fn cht_verdict(header: Header, parent: Header, fork: bevm.Fork, blobs: Blob
         "valid"
     } catch {
         BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
+        BlockUnsupported { reason } => "unsupported: $reason"
     }
 }
 
@@ -66,7 +66,7 @@ test "each fork accepts its own fields, and its first block has a parent of the 
             assert other == (if same { "valid" } else { "INCORRECT_BLOCK_FORMAT" })
         }
     }
-    assert cht_verdict(cht_header(.Paris, 2), cht_header(.Paris, 1), .London, CHT_OSAKA) == "header is from before Paris"
+    assert cht_verdict(cht_header(.Paris, 2), cht_header(.Paris, 1), .London, CHT_OSAKA) == "unsupported: header is from before Paris"
 }
 
 test "a missing or extra field is refused" {
@@ -324,7 +324,7 @@ test "the largest blob gas is refused, not wrapped" {
     let high = bevm.Word { a: 0xfffffffff, b: CHT_MAX, c: CHT_MAX, d: CHT_MAX }
     assert cht_excess(.Osaka, CHT_OSAKA, CHT_MAX, 0, high, CHT_MAX - 6 * CHT_BLOB) == "valid"
     high.a += 1
-    assert cht_excess(.Osaka, CHT_OSAKA, CHT_MAX, 0, high, CHT_MAX - 6 * CHT_BLOB) == "blob price is too large to compare"
+    assert cht_excess(.Osaka, CHT_OSAKA, CHT_MAX, 0, high, CHT_MAX - 6 * CHT_BLOB) == "unsupported: blob price is too large to compare"
 }
 
 test "blob parameters that no fork can have are unsupported" {
@@ -335,7 +335,7 @@ test "blob parameters that no fork can have are unsupported" {
         BlobParams { max: 0x100000000, ..CHT_OSAKA }, BlobParams { fraction: 0, ..CHT_OSAKA }
         BlobParams { fraction: 0x100000000, ..CHT_OSAKA }
     ] {
-        assert cht_verdict(h, parent, .Osaka, blobs) == "blob parameters are out of range"
+        assert cht_verdict(h, parent, .Osaka, blobs) == "unsupported: blob parameters are out of range"
     }
     // Shanghai has none, so they do not matter.
     let none = BlobParams { target: 0, max: 0, fraction: 0 }

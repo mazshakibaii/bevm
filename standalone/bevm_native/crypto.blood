@@ -171,7 +171,8 @@ priv fn cr_bits(bytes: [u8]) -> u64 {
 }
 
 /// native/crypto.cpp. 1 is done or valid, 0 is invalid and -1 is a host fault. A program opens it with `provide { CrLib }`.
-pub extern service CrLib {
+/// It is `shareable`: a call keeps nothing for the next one, and shares only constants and what libcrypto itself sets up once.
+pub shareable extern service CrLib {
     fn sha256(input: [u8], mut out: [u8]) -> i32 = "bevm_crypto_sha256";
     fn ripemd160(input: [u8], mut out: [u8]) -> i32 = "bevm_crypto_ripemd160";
     fn modexp(base: [u8], exp: [u8], modulus: [u8], mut out: [u8]) -> i32 = "bevm_crypto_modexp";

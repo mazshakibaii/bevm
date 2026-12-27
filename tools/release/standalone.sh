@@ -57,7 +57,13 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 engine_built=$(sha256sum < "$engine")
 # The corpora have time limits, so nothing else runs beside them.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
-part blocks python3 -B adapters/block/score.py "$S/blocks" --engine "$(printf %q "$engine")" --jobs "$(nproc)" --out "$out/tests/blocks.json"
+# The block program recovers signers at their turn with one thread, and all of them first with several. Every test runs both ways.
+blocks() { # REPORT THREADS
+  part "$1" python3 -B adapters/block/score.py "$S/blocks" --engine "env BLOOD_THREADS=$2 $(printf %q "$engine")" --jobs "$(nproc)" \
+    --out "$out/tests/$1.json"
+}
+blocks blocks-one-thread 1
+blocks blocks 4
 [[ $(sha256sum < "$bin")$(sha256sum < "$engine") == "$built$engine_built" ]] || die 'A program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
 python3 -I -B tools/release/standalone_check.py "$out" "$S" "$commit" $((SECONDS - began)) > "$out/summary.part"
