@@ -1,6 +1,6 @@
 # ADR 0017 · One call runs a whole block, and takes a refused one back
 
-26 December 2026, for #122 and #124. Amended on 27 December 2026 for #129, `run_block` takes the access list beside a block, and for #135, a block on demand waits for its root.
+26 December 2026, for #122 and #124. Amended on 27 December 2026 for #129, `run_block` takes the access list beside a block, and for #135, a block on demand waits for its root. Amended the same day for #138, signers on several CPUs.
 
 ## Context
 
@@ -16,6 +16,23 @@ BEVM ran transactions, and each host put blocks together itself: the system call
 It knows Paris to Amsterdam. The forks differ in a few conditions, as they do in EELS, so there is one function for all of them.
 
 **What isn't pure comes from the caller.** `bevm_block` has no capability and no native code. Precompiles come from the `NativeBackend` in scope and missing state from the `StateSource`, as for a transaction. For signers it has a service of its own, `TxReader`, with the signature of `bevm_native.read_tx`. [The block program](../../standalone/block/cli.blood) provides it in five lines. A plain function as an argument would need no service, but a function type in Blood can fail with only one type of error, and this one has three.
+
+**A caller can have the signers recovered before the block runs.** `read_ahead` calls the `TxReader` in scope for all transactions of a block, on as many threads as the `Tasks` in scope has. The program chooses those threads, for example Blood's `PoolTasks`, so `bevm_block` still has no capability. The layer `TxReader.Ahead` then answers `run_block` from what was read. A caller who doesn't use it gets the same results from the same work as before.
+
+- **The order of faults stays,** because nothing is decided ahead. What the reader said about a transaction, also that it is invalid or that the library failed, is kept until its turn. A bad signature in transaction 9 can't hide a wrong nonce in transaction 2, whichever thread is done first.
+- **`TxReader.Ahead` can't make a result wrong.** It compares the bytes of each transaction, the chain and the fork. For anything but what comes next it asks the `TxReader` around it.
+- **What an invalid block costs.** Without it a refusal stops the signatures after it. With it they have all been checked. So `read_ahead` first does what `run_block` does before its first transaction, and reads nothing if that refuses the block. It also reads no more transactions than the gas of a valid block has room for. One type 4 transaction can still hold as many authorities as fit in the block, but those were always recovered before its gas was checked.
+- **`TxReader` is a `shareable service`,** which Blood wants for a service that several threads call. A layer for it can hold only state that threads can share.
+- **A trap ends the program,** on a thread as anywhere in Blood. A trap in a late transaction now does so also in a block that an earlier one would have refused. If no thread can start, everything runs on the calling one.
+
+| | Read ahead, then run (chosen) | A new operation in `TxReader` for all transactions | Run while others still recover |
+|---|---|---|---|
+| **Callers who change nothing** | Same work | Each layer needs the new operation | Same work |
+| **Where the threads are** | In the program's `Tasks` | In each layer | In a scope around the run |
+| **Reads the block twice** | Yes, about 0.3% of the instructions | No | Yes |
+| **What stays on one thread** | All but the signatures | All but the signatures | Execution, but it starts before the last signature is done |
+
+Recovery while the block runs would gain more on many CPUs. It needs waiting between threads, and it can come later behind the same layer.
 
 **The access list beside an Amsterdam block is optional, and only names a fault.** The header has the hash of the right list and BEVM builds that list itself, so another copy can't add anything to the verdict. If it could refuse a block, whoever passed on a wrong copy could make a valid block look invalid. The copy does tell what kind of mistake a wrong hash is, and the official tests have a name for each:
 
