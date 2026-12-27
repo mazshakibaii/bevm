@@ -32,7 +32,7 @@ let blobs = bevm_block.BlobParams { target: 0, max: 0, fraction: 0 } // Shanghai
 let raw = std.enc.hex_decode_vec(BLOCK)?
 
 provide { bevm_native.Linked, Reader, bevm.StateSource.Absent } {
-    let done = bevm_block.run_block(raw, chain, .Shanghai, blobs, mut state)?
+    let done = bevm_block.run_block(raw, .None, chain, .Shanghai, blobs, mut state)?
 }
 ```
 
@@ -53,6 +53,7 @@ Because of this layer, Blood also wants the line `ffi: Ffi { symbols: [] }` in y
 | Input | What it is |
 |---|---|
 | `raw` | The RLP of the block, with its header, transactions, uncles and withdrawals |
+| `access_list` | Optional: the RLP of the access list that comes beside an Amsterdam block. See [below](#the-access-list-beside-a-block). `.None` always works |
 | `chain.parent` | The RLP of the parent's header. BEVM takes the parent to be valid |
 | `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
 | `chain.chain_id` | The chain that transactions must be signed for |
@@ -72,11 +73,25 @@ For the next block, `done.block.header_bytes` is the new parent. Add the hash of
 
 You get a `BlockRun` with the decoded block, one receipt for each transaction and the requests.
 
+## The access list beside a block
+
+An Amsterdam block has only the hash of its access list. The list itself comes separately. BEVM builds its own and compares the hashes, so it doesn't need the other one.
+
+**If you pass the list, it never changes whether the block is valid.** It only makes the name more exact when the hash in the header is wrong:
+
+| Name | Meaning |
+|---|---|
+| `INVALID_BLOCK_ACCESS_LIST` | The block has another list. This is also the name if you pass none |
+| `INVALID_BAL_HASH` | The list that you passed doesn't have the hash in the header |
+| `INCORRECT_BLOCK_FORMAT` | The list has the hash in the header, but it isn't a list of items that each start with an address, or the right accounts are in the wrong order or there twice. BEVM doesn't check the other fields of an account for this name |
+
+A valid block is accepted even with a wrong list beside it. If you want to use the list for something else, compare its Keccak-256 with `block_access_list_hash` first.
+
 ## When a block is refused
 
 | Failure | Meaning |
 |---|---|
-| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, with two exceptions. A wrong state root always comes last, and a blob transaction that still carries its blobs comes before the rules of the header |
+| `BlockInvalid { name }` | Ethereum refuses the block. `name` is the EELS exception, such as `INVALID_GASLIMIT`. If the block breaks several rules, it is the first one that EELS meets, with two exceptions. A wrong state root always comes last. Two kinds of malformed transaction come before the rules of the header: a blob transaction that still carries its blobs, and before Amsterdam a legacy one inside a byte string |
 | `BlockUnsupported { reason }` | BEVM can't tell. Data is missing, a library failed or the block reaches an [engine limit](/support#engine-limits). It is never an Ethereum result |
 
 **After either, the state is as before the call.** That covers accounts, storage and everything the transactions did before the fault. Only what a `StateSource` has answered stays, because it is still true. You can go on with another block on the same parent.
@@ -101,6 +116,10 @@ With `State.new(false)` and a [state source](/state#loading-on-demand), a block 
 - **It knows no fork before Paris**, and it doesn't check blobs against their proofs.
 - **On Cancun and Prague** it allows no more blobs than those forks began with. A network with a higher limit is `unsupported` there.
 
+## Testing your own code
+
+`blood test --engine vm` gives each test 64 MiB. Computing a state root there works for about 100 accounts and stops at 200 with `VM byte cap spent`. Use the native engine for tests with a larger state.
+
 ## How it is tested
 
-The official tests have 83,611 cases with 103,098 blocks from Paris to Amsterdam. BEVM passes **83,608 of 83,611**, and CI runs them on each change to the engine. In the other three BEVM refuses the block as it must, but under another name than the test expects. That name depends on an access list that came beside the block, and `run_block` doesn't take it. The report in `evidence/block-parity/report.md` names the three, and `docs/adr/0017-whole-blocks.md` explains the design.
+The official tests have 83,611 cases with 103,098 blocks from Paris to Amsterdam. BEVM passes **all of them**, and CI runs them on each change to the engine. The report is in `evidence/block-parity/report.md`, and `docs/adr/0017-whole-blocks.md` explains the design.

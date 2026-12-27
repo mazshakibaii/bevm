@@ -5,8 +5,7 @@ Usage: standalone_check.py                         list the corpora: name, folde
        standalone_check.py RESULTS S               check the results that standalone/tests/run.sh has scored
        standalone_check.py DIR S COMMIT SECONDS    the same for a whole run of standalone.sh, then print its summary
 S has the frozen corpora. It counts the rows itself, so a runner that skipped a case or changed a total cannot look like a
-pass. A case may be unsupported only if standalone/tests/unsupported.json names it, and then it must be. In the same way
-adapters/block/known.json holds every block test that may fail, with exactly what must be reported for it.
+pass. A case may be unsupported only if standalone/tests/unsupported.json names it, and then it must be.
 """
 from collections import Counter
 import hashlib
@@ -23,7 +22,7 @@ OLDER = ("prague", "cancun", "shanghai", "paris", "london", "berlin", "istanbul"
 CORPORA = {"amsterdam": ("amsterdam", "evidence/amsterdam-corpus/summary.json"), "osaka": ("corpus29", "evidence/osaka-corpus/summary.json"),
            **{fork: (f"older/{fork}", f"evidence/older-forks-corpus/{fork}.json") for fork in OLDER}}
 UNSUPPORTED = json.loads((ROOT / "standalone/tests/unsupported.json").read_text())
-BLOCKS, KNOWN = ROOT / "evidence/block-corpus/summary.json", ROOT / "adapters/block/known.json"
+BLOCKS = ROOT / "evidence/block-corpus/summary.json"
 
 
 def digest(path):
@@ -76,19 +75,13 @@ def corpus(out, name, manifest, pins, unsupported=None):
 
 
 def blocks(results):
-    """Every reason why a report of adapters/block/score.py is not the whole pinned corpus with exactly the known failures."""
-    got, pins, known = (json.loads(path.read_text()) for path in (results, BLOCKS, KNOWN))
-    known, tests = known["failures"], pins["tests"]
-    fails = Counter(r["network"] for r in known)
-
-    def status(count, failed):
-        return {k: n for k, n in (("pass", count - failed), ("fail", failed)) if n}
+    """Every reason why a report of adapters/block/score.py is not a pass of the whole pinned corpus."""
+    got, pins = (json.loads(path.read_text()) for path in (results, BLOCKS))
+    tests = pins["tests"]
     want = {"pinsSha256": digest(BLOCKS), "pinnedTests": tests, "selected": {"tests": tests, "blocks": pins["blocks"]},
-            "status": status(tests, len(known)), "class": dict(Counter(r["class"] for r in known)),
-            "networks": {n: status(p["tests"], fails[n]) for n, p in pins["networks"].items()}, "faults": []}
-    return [f"not a known failure: {r}" for r in got["failures"] if r not in known][:20] + \
-        [f"known.json has this failure, but it is gone or changed: {r}" for r in known if r not in got["failures"]] + \
-        [f"{key} is {got[key]} instead of {value}" for key, value in want.items() if got[key] != value]
+            "status": {"pass": tests}, "class": {}, "networks": {n: {"pass": p["tests"]} for n, p in pins["networks"].items()},
+            "faults": [], "failures": []}
+    return [f"{key} is {str(got[key])[:2000]} instead of {value}" for key, value in want.items() if got[key] != value]
 
 
 def main():
@@ -132,8 +125,7 @@ def main():
         "binary": {"sha256": digest(binary), "bytes": binary.stat().st_size, "sharedLibraries": re.findall(r"\(NEEDED\).*\[(.+)\]", dynamic)},
         "corpora": {fork: {**{kind: pin["totals"][kind] for kind in ("accepted", "invalid")}, "unsupported": int(fork in known),
                            "results": digest(results / f"{fork}.jsonl")} for fork, pin in pins.items()},
-        "blocks": {**json.loads((results / "blocks.json").read_text())["status"], "failures": [r["id"] for r in json.loads(KNOWN.read_text())["failures"]],
-                   "program": digest(out / "bevm-block"), "results": digest(results / "blocks.json")},
+        "blocks": {**json.loads((results / "blocks.json").read_text())["status"], "program": digest(out / "bevm-block"), "results": digest(results / "blocks.json")},
         "tests": tests,
         "seconds": int(seconds),
     }, indent=1))

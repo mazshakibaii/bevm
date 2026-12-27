@@ -49,13 +49,19 @@ def case(network, head, *blocks, post=POST):
             "genesisRLP": "0xc6c3010203c0c0", "genesisBlockHeader": {"hash": GENESIS}, "lastblockhash": head, "blocks": list(blocks)}
 
 
+# Leading zeros go, and zero is an empty string.
+LIST = [{"address": A, "nonceChanges": [{"blockAccessIndex": "0x02", "postNonce": "0x01"}],
+         "balanceChanges": [{"blockAccessIndex": "0x01", "postBalance": "0x00"}], "codeChanges": [{"blockAccessIndex": "0x01", "newCode": "0xef01"}],
+         "storageChanges": [{"slot": "0x0c", "slotChanges": [{"blockAccessIndex": "0x01", "postValue": "0x0100"}]}], "storageReads": ["0x00", "0x0080"]}]
+LIST_RLP = "0xf1f094" + "11" * 20 + "c8c70cc5c401820100" + "c3808180" + "c3c20180" + "c3c20201" + "c5c40182ef01"
+
 GAS, FUNDS, LIMIT = "TransactionException.INTRINSIC_GAS_TOO_LOW", "TransactionException.INSUFFICIENT_ACCOUNT_FUNDS", "BlockException.INVALID_GASLIMIT"
 CASES = {
     "valid": case("Osaka", ONE, good("0x01", GENESIS, ONE)),
     "refused": case("Osaka", GENESIS, bad("0x02", GAS, FUNDS, decoded=False), post=PRE),
     # The third block builds on the first, because the second is refused.
     "mixed": case("Osaka", TWO, good("0x03", GENESIS, ONE), bad("0x04", LIMIT), good("0x05", ONE, TWO)),
-    "change": case(CHANGE, TWO, good("0x06", GENESIS, ONE, "0x3a97"), good("0x07", ONE, TWO, "0x3a98")),
+    "change": case(CHANGE, TWO, good("0x06", GENESIS, ONE, "0x3a97"), {**good("0x07", ONE, TWO, "0x3a98"), "blockAccessList": LIST}),
 }
 NETWORKS = {"Osaka": (3, 5), CHANGE: (1, 2)}
 
@@ -112,8 +118,8 @@ class Freeze(Corpus):
         self.assertEqual(set(given), {number(n) for n in ("valid", "refused", "mixed")})
         self.assertEqual(given[number("mixed")], {
             "id": number("mixed"), "chainId": 1, "genesis": "0xc3010203", "pre": PRE,
-            "blocks": [{"rlp": rlp, "fork": "Osaka", "blob": OSAKA} for rlp in ("0x03", "0x04", "0x05")]})
-        self.assertEqual(given[number("refused")]["blocks"], [{"rlp": "0x02", "fork": "Osaka", "blob": OSAKA}])
+            "blocks": [{"rlp": rlp, "accessList": None, "fork": "Osaka", "blob": OSAKA} for rlp in ("0x03", "0x04", "0x05")]})
+        self.assertEqual(given[number("refused")]["blocks"], [{"rlp": "0x02", "accessList": None, "fork": "Osaka", "blob": OSAKA}])
 
     def test_answers_name_every_allowed_reason(self):
         self.freeze()
@@ -149,6 +155,16 @@ class Freeze(Corpus):
                                     ("AmsterdamToBPODecreaseAtTime15k", 14999, ("Amsterdam", "Amsterdam")),
                                     ("AmsterdamToBPODecreaseAtTime15k", 15000, ("Amsterdam", "AmsterdamBPODecrease"))):
             self.assertEqual(freeze.rules(network, time), want, (network, time))
+
+    def test_the_access_list_beside_a_block_is_an_input(self):
+        refused = bad("0x09", LIMIT)
+        refused["rlp_decoded"]["blockAccessList"] = [*LIST, *LIST]
+        self.freeze({**CASES, "list": case("Amsterdam", GENESIS, refused, post=PRE)}, {**NETWORKS, "Amsterdam": (1, 1)})
+        [given] = lines(self.out / CHANGE / "inputs.jsonl").values()
+        self.assertEqual([b["accessList"] for b in given["blocks"]], [None, LIST_RLP])
+        # Twice the account is 98 bytes, in the order of the test. The list then has a longer head.
+        [given] = lines(self.out / "Amsterdam/inputs.jsonl").values()
+        self.assertEqual([b["accessList"] for b in given["blocks"]], ["0xf862" + 2 * LIST_RLP[4:]])
 
     def test_before_cancun_there_are_no_blob_parameters(self):
         old = case("Paris", ONE, good("0x01", GENESIS, ONE))

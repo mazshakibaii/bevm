@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the standalone executable from one clean commit, run all its tests and the whole corpus of every fork on exactly that file.
-# Then do the same with the block program and every official block test from Paris to Amsterdam, which take 3.5 GB in S.
+# Then do the same with the block program and every official block test from Paris to Amsterdam, which take 3.6 GB in S.
 # Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
 # It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
 set -euo pipefail
@@ -56,8 +56,7 @@ for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
 engine_built=$(sha256sum < "$engine")
 # The corpora have time limits, so nothing else runs beside them.
 part test-signed-transactions bash standalone/tests/run.sh "$bin" "$out/tests"
-# Exit 1 means that a test failed. standalone_check.py decides whether those are the known ones.
-part blocks bash -c 'python3 -B adapters/block/score.py "$@" || [[ $? == 1 ]]' - "$S/blocks" --engine "$(printf %q "$engine")" --jobs "$(nproc)" --out "$out/tests/blocks.json"
+part blocks python3 -B adapters/block/score.py "$S/blocks" --engine "$(printf %q "$engine")" --jobs "$(nproc)" --out "$out/tests/blocks.json"
 [[ $(sha256sum < "$bin")$(sha256sum < "$engine") == "$built$engine_built" ]] || die 'A program changed while it was tested'
 clean && [[ $(git rev-parse HEAD) == "$commit" ]] || die 'The checkout changed during the run'
 python3 -I -B tools/release/standalone_check.py "$out" "$S" "$commit" $((SECONDS - began)) > "$out/summary.part"

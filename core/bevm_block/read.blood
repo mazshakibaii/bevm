@@ -100,6 +100,24 @@ priv fn rd_word(bytes: [u8]) -> bevm.Word {
     w
 }
 
+/// The RLP of each account in an access list, by address. `.None` if one address comes with two contents.
+priv fn rd_accounts(raw: [u8]) -> Option<Map<bevm.Word, Vec<u8>>> fails { BlockInvalid } {
+    let whole = RdWalk { at: 0, end: raw.len() }
+    let accounts = whole.list(raw)?
+    if !whole.is_done() { rd_bad()? }
+    let found: Map<bevm.Word, Vec<u8>> = Map.new()
+    let agree = true
+    while !accounts.is_done() {
+        let start = accounts.at
+        let account = accounts.list(raw)?
+        let address = rd_word(account.exact(raw, 20)?)
+        let bytes = raw[start..accounts.at].to_vec()
+        if found.get_view(address) is .Some(before) { agree = agree && before == bytes }
+        found.insert(address, move bytes)
+    }
+    if agree { .Some(move found) } else { .None }
+}
+
 /// How many fields the header of a fork has.
 priv fn rd_size(fork: bevm.Fork) -> u64 {
     if fork >= .Amsterdam {

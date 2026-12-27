@@ -17,7 +17,7 @@ It passes the Ethereum specification's state tests:
 | [Osaka](evidence/transactions/performance/report.md#checks) | 14,664 / 14,664 |
 | [Amsterdam](evidence/amsterdam-parity/report.md), Ethereum's next fork | 16,907 / 16,907 |
 
-It also passes [83,608 of the 83,611 block tests](evidence/block-parity/report.md) from Paris to Amsterdam. That is newer than v0.2.0.
+It also passes [all 83,611 block tests](evidence/block-parity/report.md) from Paris to Amsterdam. That is newer than v0.2.0.
 
 The other 12 state tests are one test on 12 forks. It needs a block hash that its file doesn't give, so BEVM answers `unsupported`.
 

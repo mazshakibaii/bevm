@@ -2,7 +2,7 @@
 
 Scores a block engine on every `blockchain_test` from Paris to Amsterdam in EELS `tests@v21.0.3`: 83,611 tests with 103,098 blocks, on 19 networks. They include the blob parameter updates (BPO) and the changes between forks. The [report](../../evidence/block-corpus/report.md) has sizes, times and what the scorer was tested with.
 
-[standalone.sh](../../tools/release/standalone.sh) does all of the below, and CI runs it on each change to the engine. It accepts only the three failures in [known.json](known.json), and only if they are exactly as written there. The [results](../../evidence/block-parity/report.md) say why they fail.
+[standalone.sh](../../tools/release/standalone.sh) does all of the below, and CI runs it on each change to the engine. Every test has to pass. See the [results](../../evidence/block-parity/report.md).
 
 ## Run
 
@@ -34,7 +34,7 @@ The engine is a program. It reads one JSON object on each line of standard input
 ```json
 {"id": "3bea0381e0d0e53e", "chainId": 1, "genesis": "0xf90279…",
  "pre": {"0x1111…": {"nonce": "0x00", "balance": "0x05", "code": "0x", "storage": {"0x01": "0x02"}}},
- "blocks": [{"rlp": "0xf90300…", "fork": "Osaka", "blob": {"target": 6, "max": 9, "fraction": 5007716}}]}
+ "blocks": [{"rlp": "0xf90300…", "accessList": null, "fork": "Osaka", "blob": {"target": 6, "max": 9, "fraction": 5007716}}]}
 ```
 
 | Field | Meaning |
@@ -42,8 +42,9 @@ The engine is a program. It reads one JSON object on each line of standard input
 | `id` | Names the test in the reply. It is a hash, because the test's own name often says what is wrong |
 | `genesis` | The RLP of the genesis header, the parent of the first block. Its hash is the first of the recent block hashes |
 | `pre` | Every account before the first block |
-| `blocks` | The blocks in order. Some are invalid, and nothing in the input says which |
+| `blocks` | The blocks in order. Some are invalid, and nothing in the input says which, apart from the four without a list below |
 | `rlp` | The whole block as it came: header, transactions, uncles and, from Shanghai, withdrawals. It may not decode |
+| `accessList` | The RLP of the access list that came beside an Amsterdam block, right or wrong. The block has only its hash. `null` if the fixture gives none. Under Amsterdam's rules that holds for four blocks, and all four are invalid, so an engine must not read anything into it |
 | `fork` | The rules at the block's time: `Paris`, `Shanghai`, `Cancun`, `Prague`, `Osaka` or `Amsterdam`. The networks BPO1 and BPO2 have Osaka's rules |
 | `blob` | The blob parameters at the block's time, as numbers. `fraction` is `baseFeeUpdateFraction`. `null` before Cancun |
 
@@ -87,4 +88,4 @@ The first block with a wrong answer decides. `wrong-exception` comes last, so it
 
 - The state is compared account by account, not by its root. The engine checks the root in the header itself.
 - Receipts, requests and gas are only checked through the header, because the engine must compare them with it. An engine that skips such a check fails only on the tests whose invalid block needs it.
-- The answers leave out the block access lists that the fixtures publish beside Amsterdam's blocks.
+- The fixtures give the access lists as JSON, and `freeze.py` encodes them. An engine's own list is only checked through the hash in the header.

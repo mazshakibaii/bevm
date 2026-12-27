@@ -141,8 +141,10 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
     let blocks = row.field("blocks")?
     let empty = true
     while blocks.next_elem()? is .Some(b) {
-        exact(b, ["rlp", "fork", "blob"])?
+        exact(b, ["rlp", "accessList", "fork", "blob"])?
         let raw = data(b.field("rlp")?.as_str()?)?
+        let given = b.field("accessList")?
+        let access_list: Option<Vec<u8>> = if given.kind()? is .Null { .None } else { .Some(data(given.as_str()?)?) }
         let fork = read_fork(b.field("fork")?.as_str()?)?
         let blobs = read_blobs(b.field("blob")?)?
         if !empty { out.push(",") }
@@ -152,7 +154,7 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
             continue
         }
         try {
-            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, chain, fork, blobs, mut s)? }
+            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
             chain.hashes.push(bevm.BlockHash { number, hash: head })
             head = done.block.hash
             number = done.block.header.number

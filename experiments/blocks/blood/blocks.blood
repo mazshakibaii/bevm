@@ -126,7 +126,7 @@ priv fn check(c: Case, chain: bevm_block.ChainContext) -> str needs { bevm_block
         if i > 0 { out.push(",") }
         let state = c.state.clone()
         try {
-            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(c.blocks[i], chain, .Osaka, OSAKA_BLOBS, mut state)? }
+            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(c.blocks[i], .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
             let paid: u64 = 0
             let receipts: Vec<Vec<u8>> = []
             for n in 0..done.receipts.len() {
@@ -176,7 +176,7 @@ priv fn time(
 ) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { Refused, bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
     let raw: [u8] = c.blocks[0]
     let first = c.state.clone()
-    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, chain, .Osaka, OSAKA_BLOBS, mut first)? }
+    let want = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut first)? }
     let memory: Vec<u64> = Vec.filled(OTHER_SIZE, 0)
     let elapsed: u64 = 0
     for round in 0..rounds {
@@ -184,7 +184,7 @@ priv fn time(
         let state = c.state.clone()
         state.complete = with_root
         let start = std.perf.now_ns()
-        let got = provide { Nothing } { bevm_block.run_block(raw, chain, .Osaka, OSAKA_BLOBS, mut state)? }
+        let got = provide { Nothing } { bevm_block.run_block(raw, .None, chain, .Osaka, OSAKA_BLOBS, mut state)? }
         elapsed += std.perf.now_ns() - start
         if got.root_checked != with_root { fail Refused { reason: "the wrong part ran" } }
         if round + 1 == rounds {

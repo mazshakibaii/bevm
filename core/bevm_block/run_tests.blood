@@ -132,8 +132,8 @@ priv fn rbt_access(address: bevm.Word, nonce: Option<u64>, balance: Option<u64>)
     bevm.AccountAccess { address, nonce, balance: if balance is .Some(b) { .Some(bevm.Word.of(b)) } else { .None }, code: .None }
 }
 
-/// EIP-7928: the hash of the list of the valid Amsterdam block.
-priv fn rbt_list() -> bevm.Word {
+/// EIP-7928: the list of the valid Amsterdam block.
+priv fn rbt_list() -> Vec<u8> {
     let list = bevm.BlockAccessList.new()
     let start = bevm.AccessRecord { accounts: [], slots: [] }
     for address in [RB_BEACON_ROOTS, RB_HISTORY] {
@@ -157,7 +157,7 @@ priv fn rbt_list() -> bevm.Word {
         end.slots.push(bevm.SlotAccess { key: rbt_slot(source.address, 2), value: .Some(bevm.Word.of(9)) })
     }
     list.add(move end)
-    header_hash(list.encode())
+    list.encode()
 }
 
 priv fn rbt_int(w: bevm.Word) -> Vec<u8> {
@@ -197,6 +197,8 @@ priv struct RbtCase {
     blobs: BlobParams
     parent: Vec<u8>
     hashes: Vec<bevm.BlockHash>
+    /// What comes beside the block.
+    access_list: Option<Vec<u8>> = .None
 }
 
 priv fn rbt_withdrawal(to: u64, amount: u64) -> Vec<u8> {
@@ -226,7 +228,7 @@ priv fn rbt_block(fork: bevm.Fork) -> RbtCase fails { BlockUnsupported } {
     }
     if fork >= .Shanghai { header.withdrawals_root = .Some(list_root(withdrawals)?) }
     if fork >= .Prague { header.requests_hash = .Some(requests_hash(rbt_requests(fork))) }
-    if fork >= .Amsterdam { header.block_access_list_hash = .Some(rbt_list()) }
+    if fork >= .Amsterdam { header.block_access_list_hash = .Some(header_hash(rbt_list())) }
     RbtCase { fork, header, transactions, uncles: [0xc0], withdrawals, blobs: RBT_BLOBS, parent, hashes: [] }
 }
 
@@ -245,7 +247,7 @@ priv fn rbt_raw(c: RbtCase) -> Vec<u8> {
 
 priv fn rbt_run(c: RbtCase, mut s: bevm.State) -> BlockRun needs { bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
-    provide { TxReader.Fake, bevm.NativeBackend.Absent } { run_block(rbt_raw(c), chain, c.fork, c.blobs, mut s)? }
+    provide { TxReader.Fake, bevm.NativeBackend.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut s)? }
 }
 
 /// Whether both list the same, with original values, and `a` has nothing open.
@@ -301,7 +303,7 @@ test "the chain id reaches the transactions" {
     let s = rbt_state()
     let said = try {
         let chain = ChainContext { chain_id: 5, parent: c.parent.clone(), hashes: [] }
-        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), chain, c.fork, c.blobs, mut s)? }
+        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut s)? }
         "valid"
     } catch {
         BlockInvalid { name } => name
@@ -337,6 +339,91 @@ priv fn rbt_compared(fork: bevm.Fork, count: u64) fails { BlockUnsupported } {
     ]
     let c = rbt_block(fork)?
     for name in names[..count] { assert rbt_verdict(rbt_spoil(c, name)) == name }
+}
+
+/// An access list of these accounts, without any change.
+priv fn rbt_accounts(addresses: [u64]) -> Vec<u8> {
+    let items: Vec<Vec<u8>> = []
+    for n in addresses {
+        items.push(rd_join([rbt_bytes(rt_bytes(bevm.Word.of(n))[12..].to_vec()), [0xc0], [0xc0], [0xc0], [0xc0], [0xc0]]))
+    }
+    rd_join(items)
+}
+
+/// The verdict if `list` comes beside a block whose header has the hash of `named`.
+priv fn rbt_beside(list: [u8], named: [u8]) -> str fails { BlockUnsupported } {
+    let c = rbt_block(.Amsterdam)?
+    c.header.block_access_list_hash = .Some(header_hash(named))
+    c.access_list = .Some(list.to_vec())
+    rbt_verdict(c)
+}
+
+/// The RLP of each account in the list of the valid block, in order.
+priv fn rbt_own() -> Vec<Vec<u8>> fails { eth_tx.rlp.Fault } {
+    let raw = rbt_list()
+    let whole = eth_tx.rlp.next(raw, 0, raw.len())?
+    let items: Vec<Vec<u8>> = []
+    let at = whole.start
+    while at < whole.end {
+        let next = eth_tx.rlp.next(raw, at, whole.end)?.end
+        items.push(raw[at..next].to_vec())
+        at = next
+    }
+    items
+}
+
+test "an access list beside the block tells what is wrong with its hash" {
+    let other = rbt_accounts([1, 2, 3])
+    for list in [other.clone(), rbt_accounts([3, 2, 1]), [0xc0]] { assert rbt_beside(list, list)? == "INVALID_BLOCK_ACCESS_LIST" }
+    assert rbt_beside(other, rbt_accounts([1, 2]))? == "INVALID_BAL_HASH"
+}
+
+test "bytes beside the block that are no access list are a wrong form" {
+    // An address has 20 bytes.
+    let short = rd_join([rd_join([rbt_bytes(Vec.filled(19, 1u8))])])
+    let nothing: Vec<u8> = []
+    for list in [move nothing, [0x80], [0xc1, 0x01], [0xc1, 0xc0], [0xc1], [0xc0, 0xc0], move short] {
+        assert rbt_beside(list, list)? == "INCORRECT_BLOCK_FORMAT"
+    }
+    assert rbt_beside([0x80], [0xc0])? == "INVALID_BAL_HASH"
+}
+
+test "the right accounts in another order or twice are a wrong form, and other accounts are a wrong list" {
+    let own = rbt_own()?
+    assert own.len() == 10 && rd_join(own) == rbt_list()
+    // The right list, but another hash in the header.
+    assert rbt_beside(rbt_list(), [0xc0])? == "INVALID_BAL_HASH"
+
+    let swapped = own.clone()
+    swapped.swap(3, 4)
+    let twice = own.clone()
+    twice.push(own[0].clone())
+    for items in [move swapped, move twice] {
+        assert rbt_beside(rd_join(items), rd_join(items))? == "INCORRECT_BLOCK_FORMAT"
+        // Without one of the accounts, or with one more, the order no longer matters.
+        let fewer = items[1..].to_vec()
+        fewer.retain { item => item != own[1] }
+        let more = items.clone()
+        more.push(rd_join([rbt_bytes(Vec.filled(20, 9u8)), [0xc0], [0xc0], [0xc0], [0xc0], [0xc0]]))
+        for list in [move fewer, move more] { assert rbt_beside(rd_join(list), rd_join(list))? == "INVALID_BLOCK_ACCESS_LIST" }
+    }
+    // Twice, but not the same, whichever of the two comes last.
+    for at in [0u64, own.len()] {
+        let changed = own.clone()
+        changed.insert(at, rd_join([rbt_bytes(rt_bytes(RB_BEACON_ROOTS)[12..].to_vec()), [0xc0], [0xc0], [0xc0], [0xc0], [0xc0]]))?
+        assert rbt_beside(rd_join(changed), rd_join(changed))? == "INVALID_BLOCK_ACCESS_LIST"
+    }
+}
+
+test "an access list beside the block never decides whether the block is valid" {
+    for list in [rbt_accounts([1]), rbt_accounts([2, 1]), []] {
+        assert rbt_verdict(RbtCase { access_list: .Some(list.clone()), ..rbt_block(.Amsterdam)? }) == "valid"
+        assert rbt_verdict(RbtCase { access_list: .Some(list.clone()), ..rbt_block(.Osaka)? }) == "valid"
+    }
+    // Nor does it hide a fault that EELS finds earlier.
+    let c = rbt_spoil(rbt_spoil(rbt_block(.Amsterdam)?, "INVALID_BLOCK_ACCESS_LIST"), "INVALID_REQUESTS")
+    c.access_list = .Some([])
+    assert rbt_verdict(c) == "INVALID_REQUESTS"
 }
 
 test "every result is compared with the header on Paris" { rbt_compared(.Paris, 5)? }
