@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the standalone executable from one clean commit, run all its tests and the whole corpus of every fork on exactly that file.
-# Then do the same with the block program and every official block test from Paris to Amsterdam, which take 3.5 GB in S.
+# Then do the same with the block program and every official block test from Paris to Amsterdam, which take 3.6 GB in S.
 # Usage: bash tools/release/standalone.sh NEW_DIR --prepared S. S comes from tools/evm/prepare.sh. See docs/standalone.md.
 # It adds to verify.sh and replaces none of it. Exit 0 and NEW_DIR/summary.json only if all of it ran and passed.
 set -euo pipefail

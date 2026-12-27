@@ -2,7 +2,7 @@
 
 **Question.** Can the harness freeze every official block test from Paris to Amsterdam and score a program on them, and what does a full run cost?
 
-**Answer.** Yes. All **83,611 tests with 103,098 blocks** are frozen by hash and count. A program that gives the right answers scores 83,611, and each wrong one gets the score worked out beforehand. A freeze takes under two minutes and 3.5 GB of disk. A scoring pass with a fake engine takes about 75 seconds. **No engine was run, and no support for blocks is claimed.**
+**Answer.** Yes. All **83,611 tests with 103,098 blocks** are frozen by hash and count. A program that gives the right answers scores 83,611, and each wrong one gets the score worked out beforehand. A freeze takes under two minutes and 3.6 GB of disk. A scoring pass with a fake engine takes about 75 seconds. **No engine was run, and no support for blocks is claimed.**
 
 ## Contents
 
@@ -21,13 +21,13 @@
 | BPO1 | 190 | 298 | 88 | 8 |
 | BPO1 to BPO2 | 24 | 455 | 1 | 3 |
 | BPO2 | 190 | 298 | 88 | 8 |
-| BPO2 to Amsterdam | 193 | 409 | 39 | 14 |
-| Amsterdam | 26,417 | 32,821 | 5,755 | 1,404 |
+| BPO2 to Amsterdam | 193 | 409 | 39 | 15 |
+| Amsterdam | 26,417 | 32,821 | 5,755 | 1,432 |
 | Amsterdam to a BPO increase | 26 | 456 | 1 | 3 |
 | Amsterdam, BPO increase | 190 | 298 | 88 | 9 |
 | Amsterdam to a BPO decrease | 24 | 474 | 1 | 3 |
 | Amsterdam, BPO decrease | 190 | 298 | 88 | 9 |
-| **All** | **83,611** | **103,098** | **11,028** | **3,366** |
+| **All** | **83,611** | **103,098** | **11,028** | **3,398** |
 
 [summary.json](summary.json) has the digests. No test was left out, and all use chain 1.
 
@@ -55,7 +55,7 @@
 
 **Planted faults.** On the 193 tests of BPO2 to Amsterdam, test `3bea0381e0d0e53e` was spoiled in one way at a time: an account's balance, a slot, a reason, the last hash, `unsupported`, no reply, and a crash. Each run scored 192, named that test and exited 1. Unspoiled it scored 193 and exited 0.
 
-**The access lists (#129).** The inputs first left out the list that comes beside an Amsterdam block. Now they have it, as RLP that `freeze.py` makes from the fixture's JSON. Only the inputs changed: every count and every digest of the answers is the same as before.
+**The access lists (#129).** The inputs first left out the list that comes beside an Amsterdam block. Now they have it, as RLP that `freeze.py` makes from the fixture's JSON. Only the inputs changed: every count and every digest of the answers is the same as before. A second whole freeze gave the recorded digests again.
 
 | Check | Expected | Observed |
 |---|---|---|
@@ -67,14 +67,14 @@ Measured once each on 4 CPUs, with other jobs running (a load of 4 to 6), so the
 
 | Step | Cost |
 |---|---|
-| Freeze | 102 and 107 s of wall time and of CPU, one process, 1.1 GB of memory |
+| Freeze | 102, 107 and, with the access lists, 103 s of wall time and of CPU, one process, 1.1 GB of memory |
 | Score, right answers, all networks, `--jobs 4` | 75 s of wall time, 202 s of CPU, both with the fake engine's own time |
 | Score, right answers, Osaka to Amsterdam with their BPO networks (44,932 tests, 56,165 blocks) | 52 s of wall time, 116 s of CPU |
 | Checking the digests of all files, part of each score | 4 s |
-| Disk, all networks | 3.53 GB: inputs 2.15 GB, answers 1.38 GB |
+| Disk, all networks | 3.56 GB: inputs 2.18 GB, answers 1.38 GB |
 | Disk, Osaka to Amsterdam with their BPO networks | 2.5 GB |
-| Compressed, all networks | 43 MB with zstd level 3, 336 MB with gzip level 1 |
-| Compressed, Osaka to Amsterdam with their BPO networks | 22 MB with zstd level 3 |
+| Compressed, all networks | 43 MB with zstd level 3 before the access lists were added, 341 MB with gzip level 1 |
+| Compressed, Osaka to Amsterdam with their BPO networks | 22 MB with zstd level 3, also before |
 
 - An engine's own time comes on top. Nothing here says how long BEVM takes.
 - The files compress so well because most tests begin with the same system contracts.
