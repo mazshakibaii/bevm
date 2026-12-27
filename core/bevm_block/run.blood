@@ -24,9 +24,29 @@ pub struct BlockRun {
     pub receipts: Vec<bevm.Receipt>
     /// EIP-7685: each is its type and its data. None is without data.
     pub requests: Vec<Vec<u8>>
-    /// Whether the state root was compared. If not, because the state is not `complete`, the block is only valid if the caller finds
-    /// that `block.header.state_root` is the root of the state now.
-    pub root_checked: bool
+}
+
+/// A block that ran and that agrees with its header in everything but the state root, which nobody has compared yet. Its changes are in
+/// the state. Give it to `accept` or `discard` with that same state, because another one is not detected. A program that does neither
+/// doesn't compile. Until then, change nothing in the state.
+pub linear struct PendingBlock { priv run: BlockRun }
+
+/// The block is valid if `root`, which the caller computed from the state now, is the one in its header. Otherwise this fails with
+/// `INVALID_STATE_ROOT`, and `s` is as before the block.
+pub fn PendingBlock.accept(move p: PendingBlock, root: bevm.Word, mut s: bevm.State) -> BlockRun fails { BlockInvalid } {
+    let PendingBlock { run } = move p
+    if root != run.block.header.state_root {
+        s.undo()
+        fail BlockInvalid { name: "INVALID_STATE_ROOT" }
+    }
+    s.end_undo()
+    run
+}
+
+/// Take the block back without a verdict: `s` is as before it.
+pub fn PendingBlock.discard(move p: PendingBlock, mut s: bevm.State) {
+    let PendingBlock { .. } = move p
+    s.undo()
 }
 
 /// EIP-7825. On Amsterdam a transaction can't use more ordinary gas than this.
@@ -63,10 +83,29 @@ priv const RB_DEPOSIT_WORDS: [(u64, u64); 10] = [
 /// `INVALID_BLOCK_ACCESS_LIST`.
 ///
 /// The changes stay in `s` if the block is valid. After any failure, `s` is as before, except that it keeps what the `StateSource`
-/// in scope has answered. For a `complete` state, provide `StateSource.Absent`. `s` must have no open transaction, record or undo.
+/// in scope has answered: here only hashes of blocks, because `s` must be `complete`. `run_block_on_demand` takes any other state.
+/// `s` must have no open transaction, record or undo.
 pub fn run_block(
     raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
 ) -> BlockRun needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    if !s.complete { fail BlockUnsupported { reason: "the state isn't complete" } }
+    let pending = run_block_on_demand(raw, access_list, chain, fork, blobs, mut s)?
+    // Last, because it is the slowest.
+    let root = state_root(s) catch {
+        e => {
+            pending.discard(mut s)
+            fail e
+        }
+    }
+    pending.accept(root, mut s)?
+}
+
+/// `run_block` for a state that asks a `StateSource` for what it doesn't list. BEVM can't compute the root of such a state, so the
+/// caller gives it to the `PendingBlock`. Until then the block is not known to be valid, and `s` takes no other block.
+pub fn run_block_on_demand(
+    raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
+) -> PendingBlock needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
+    if s.has_undo() { fail BlockUnsupported { reason: "another block is pending" } }
     let block = read_block(raw, fork)?
     for tx in block.transactions { rb_shape(tx)? }
     let parent = read_header(chain.parent) catch {
@@ -81,11 +120,7 @@ pub fn run_block(
     s.start_undo()
     errdefer s.undo()
     let (receipts, requests) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
-    // Last, because it is the slowest.
-    let root_checked = s.complete
-    if root_checked && state_root(s)? != block.header.state_root { fail BlockInvalid { name: "INVALID_STATE_ROOT" } }
-    s.end_undo()
-    BlockRun { block, receipts, requests, root_checked }
+    PendingBlock { run: BlockRun { block, receipts, requests } }
 }
 
 /// EELS reads the fields of a legacy transaction with the block, and those of the other types when their turn comes.
