@@ -76,8 +76,11 @@ store() {
 }
 # Blood's own count of the tests that ran must equal the tests in the source of the workspace's packages.
 blood_tests() { # NAME OPTIONS...
-  local name=$1 want; shift
-  want=$(git grep -hE '^test "' -- core standalone/block | wc -l)
+  local name=$1 want members folders; shift
+  mapfile -t members < <(sed -n 's/^ *members://p' workspace.blood | grep -o '"[^"]*"' | sed 's/^"/:(glob)/; s|"$|/package.blood|')
+  mapfile -t folders < <(git ls-files -- "${members[@]}" | sed 's|/package\.blood$||')
+  ((${#members[@]} && ${#folders[@]})) || { echo 'workspace.blood names no package'; return 1; }
+  want=$(git grep -hE '^test "' -- "${folders[@]}" | wc -l)
   blood test "$@" | tee "$out/logs/tests-$name"
   [[ $want -gt 0 && $(tail -1 "$out/logs/tests-$name") == "ok listed=0 picked=$want executed=$want passed=$want failed=0 skipped=0 refused=0" ]] ||
     { echo "expected $want passing tests on $name"; return 1; }

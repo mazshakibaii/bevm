@@ -139,6 +139,8 @@ let done = pending.accept(root, mut state)?
 | `accept` with another root | `BlockInvalid` with `INVALID_STATE_ROOT`. The state is as before the block |
 | `discard(mut state)` | The state is as before the block, for example because your store failed |
 
+The state doesn't list the old slots of an account that the block deleted. Remove them from your tree yourself, or your root is wrong and you refuse a valid block. [Writing the result back](/state#writing-the-result-back) says how to find them.
+
 You can't forget it. Blood doesn't compile a program that drops a pending block, not even one where a `?` between the two calls can leave the function. If computing the root can fail, catch that and call `discard` first.
 
 - **Give both calls the state that the block ran on.** BEVM doesn't detect another one.

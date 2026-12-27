@@ -155,10 +155,12 @@ priv fn summary(side: bevm_diff.Side) -> str {
     "refused, ${side.reason}"
 }
 
-/// Very long values as their start and a hash, so that two different ones never look the same.
+/// A value, or the data of a log, of more than 256 bytes as its start, its size and its hash. For code that is the code hash.
 priv fn short(text: str) -> str {
-    if text.len() <= 600 { return text.clone() }
-    "${text[..66]}... (${text.len()} characters, hash ${bevm_diff.hex(std.crypto.keccak256(text)[..])})"
+    let at: u64 = if text.starts_with("0x") { 0 } else { (text.find(" data 0x") catch { NotFound { .. } => return text.clone() }) + 6 }
+    if text.len() - at <= 2 + 2 * 256 { return text.clone() }
+    let bytes = std.enc.hex_decode_vec(text[at + 2..]) catch { std.Malformed { .. } => return text.clone() }
+    "${text[..at + 66]}... (${bytes.len()} bytes, keccak256 ${bevm_diff.hex(std.crypto.keccak256(bytes)[..])})"
 }
 
 /// 0 if nothing differs, 1 if something does, 2 for bad input, 3 if a fork is unsupported and 4 if the program itself failed.
@@ -174,7 +176,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     std.sys.Stdio.write_out(if command.options.json { json_of(report, command.options) } else { text_of(report, command.options) }) catch {
         std.sys.IoError { .. } => return stop("cannot write the result", 4)
     }
-    match report.verdict {
+    code_of(report.verdict)
+}
+
+priv fn code_of(v: bevm_diff.Verdict) -> u8 {
+    match v {
         .Same => 0
         .Different => 1
         .Unsupported => 3
