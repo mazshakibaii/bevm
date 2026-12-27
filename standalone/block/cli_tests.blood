@@ -21,12 +21,24 @@ priv layer Signed: bevm_block.TxReader {
     }
 }
 
-priv fn reply(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } {
+/// The reply with one thread, which has to be the same with four.
+priv fn reply(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
+    let one = once(line)
+    if provide { std.tasks.Tasks.Four } { once(line) } == one { one } else { "differs" }
+}
+
+/// Several threads for `Tasks.Deterministic`, which has one.
+priv layer std.tasks.Tasks.Four: std.tasks.Tasks needs { std.tasks.Tasks } {
+    fn width() -> u64 { 4 }
+    ..
+}
+
+priv fn once(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } {
     try { answer(line)? } catch { std.json.Bad { .. } => "refused", std.Malformed { .. } => "refused" }
 }
 
 test "a block runs on the state after the one before it, and an invalid one changes nothing" {
-    let got = provide { bevm.NativeBackend.Absent, Signed } { reply(PARIS.replace("null},{", "null},{\"rlp\":\"0x00\",\"accessList\":null,\"fork\":\"Paris\",\"blob\":null},{")) }
+    let got = provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { reply(PARIS.replace("null},{", "null},{\"rlp\":\"0x00\",\"accessList\":null,\"fork\":\"Paris\",\"blob\":null},{")) }
     assert got.starts_with("{\"id\":\"e8eb0c0902febf58\",\"blocks\":[{\"status\":\"accepted\"},{\"status\":\"invalid\",\"name\":\"RLP_")
     assert got.contains("\"},{\"status\":\"accepted\"}],\"head\":\"0x337cbf7279b6db68e663a30de331d99cd91b7197f70a5fbd93c9e050d874ac2c\",\"post\":{")
     let sender = "\"0xf6c3a9edc1afa0ad5b720e4d42e1437c43d3b3ff\":{\"nonce\":\"0x0000000000000001\",\"balance\":"
@@ -34,17 +46,17 @@ test "a block runs on the state after the one before it, and an invalid one chan
 }
 
 test "after an unsupported block every other one is unsupported, without a state" {
-    let got = provide { bevm.NativeBackend.Absent, Signed } { reply(CANCUN.replace("\"max\":6", "\"max\":0").replace("}]}", "},{\"rlp\":\"0x00\",\"accessList\":null,\"fork\":\"Paris\",\"blob\":null}]}")) }
+    let got = provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { reply(CANCUN.replace("\"max\":6", "\"max\":0").replace("}]}", "},{\"rlp\":\"0x00\",\"accessList\":null,\"fork\":\"Paris\",\"blob\":null}]}")) }
     assert got == "{\"id\":\"e0a6cc646d0ab7d9\",\"blocks\":[{\"status\":\"unsupported\",\"reason\":\"blob parameters are out of range\"},{\"status\":\"unsupported\",\"reason\":\"after an unsupported block\"}]}"
 }
 
 test "a block may come with an access list" {
     // Cancun has none, so it changes nothing.
-    provide { bevm.NativeBackend.Absent, Signed } { assert reply(CANCUN.replace("\"accessList\":null", "\"accessList\":\"0xc0\"")) == reply(CANCUN) }
+    provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { assert reply(CANCUN.replace("\"accessList\":null", "\"accessList\":\"0xc0\"")) == reply(CANCUN) }
 }
 
 test "a line with another shape is refused" {
-    assert provide { bevm.NativeBackend.Absent, Signed } { reply(CANCUN) }.contains("\"name\":\"INVALID_GASLIMIT\"")
+    assert provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { reply(CANCUN) }.contains("\"name\":\"INVALID_GASLIMIT\"")
     for (from, to) in [
         ("\"chainId\":1", "\"chainId\":-1"), ("\"chainId\":1,", ""), ("\"chainId\":1,", "\"chainId\":1,\"chainId\":1,")
         ("\"chainId\":1,", "\"chainId\":1,\"exception\":null,"), ("\"rlp\":\"0x", "\"rlp\":\""), ("\"rlp\":\"0xf", "\"rlp\":\"0x")
@@ -53,6 +65,6 @@ test "a line with another shape is refused" {
         ("\"nonce\":\"0x01\"", "\"nonce\":\"0x010000000000000000\""), ("\"genesis\":\"0xf", "\"genesis\":\"0x0")
         ("\"balance\":\"0x00\"", "\"balance\":\"0x${"00".repeat(33)}\""), ("\"id\":\"e0a6cc646d0ab7d9\"", "\"id\":7"), ("]}", "")
     ] {
-        assert CANCUN.contains(from) && provide { bevm.NativeBackend.Absent, Signed } { reply(CANCUN.replace(from, to)) } == "refused"
+        assert CANCUN.contains(from) && provide { bevm.NativeBackend.Absent, Signed, std.tasks.Tasks.Deterministic } { reply(CANCUN.replace(from, to)) } == "refused"
     }
 }

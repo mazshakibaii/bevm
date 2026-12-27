@@ -1,11 +1,78 @@
 /// Run a whole block and compare its results with its header, in the order of EELS `execute_block`. See docs/adr/0017-whole-blocks.md.
 namespace bevm_block
 
-/// Recovers signers, which takes native code. A program provides it with `bevm_native.read_tx`, which has the same signature.
-pub service TxReader {
+/// Recovers signers, which takes native code. A program provides it with `bevm_native.read_tx`, which has the same signature. It is
+/// `shareable` so that `read_ahead` can call it on several threads.
+pub shareable service TxReader {
     /// Decode a transaction and recover its signers. The `str` names a rule that a transaction of the right shape breaks. If that is
     /// the chain or the signature, the sender is zero.
     fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault };
+}
+
+/// What `TxReader.read` gave for one transaction, a failure included.
+priv enum RbRead {
+    Tx { tx: bevm.Tx, fault: Option<str> }
+    Invalid { name: str }
+    Unsupported { reason: str }
+    Fault
+}
+
+/// The transactions of one block, read before their turn. `read_ahead` makes it.
+pub struct ReadAhead {
+    priv chain_id: u64
+    priv fork: bevm.Fork
+    priv raws: Vec<Vec<u8>>
+    /// One for each of `raws`.
+    priv reads: Vec<RbRead>
+    /// How many were asked for.
+    priv next: std.sync.Atomic<u64>
+}
+
+/// Call the `TxReader` in scope for all transactions of the block in `raw`, on as many threads as the `Tasks` in scope has. Then run the
+/// block, with the same arguments, under `provide { TxReader.Ahead(move ahead) }`.
+///
+/// It decides nothing. What it learned of a transaction, a failure included, counts at the turn of that transaction, so `run_block`
+/// gives the same result as without it. It reads nothing if the block is refused before its first transaction. If a transaction is
+/// refused, reading those after it was wasted.
+pub fn read_ahead(
+    raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams
+) -> ReadAhead needs { TxReader, std.tasks.Tasks } {
+    let raws = try {
+        let (Block { transactions, .. }, _, _) = rb_head(raw, chain, fork, blobs)?
+        transactions
+    } catch { BlockInvalid { .. } | BlockUnsupported { .. } => [] } // `run_block` finds it again and names it.
+    // Each thread takes one at a time, because a single type 4 transaction can have more signatures than all others.
+    let reads = std.tasks.for_n_bounded(raws.len(), std.tasks.Tasks.width()) { i => rb_read(raws[i], chain.chain_id, fork) }
+    ReadAhead { chain_id: chain.chain_id, fork, raws: move raws, reads: move reads, next: std.sync.Atomic.new(0) }
+}
+
+priv fn rb_read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> RbRead needs { TxReader } {
+    try {
+        let (tx, fault) = TxReader.read(raw, chain_id, fork)?
+        .Tx { tx, fault }
+    } catch {
+        bevm.TxInvalid { name } => .Invalid { name }
+        bevm.TxUnsupported { reason } => .Unsupported { reason }
+        bevm.NativeFault {} => .Fault
+    }
+}
+
+/// Answers from `ahead`, in the order of the block. It compares the bytes, so another block is only slower: the `TxReader` around this one
+/// reads what `ahead` doesn't have next.
+pub layer TxReader.Ahead(move ahead: ReadAhead): TxReader needs { TxReader } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        let at = ahead.next.load(.Relaxed)
+        if at >= ahead.raws.len() || ahead.raws[at] != raw || ahead.chain_id != chain_id || ahead.fork != fork {
+            return TxReader.read(raw, chain_id, fork)?
+        }
+        ahead.next.store(at + 1, .Relaxed)
+        match ahead.reads[at] {
+            .Tx { tx, fault } => (tx.clone(), fault.clone())
+            .Invalid { name } => fail bevm.TxInvalid { name: name.clone() }
+            .Unsupported { reason } => fail bevm.TxUnsupported { reason: reason.clone() }
+            .Fault => fail bevm.NativeFault {}
+        }
+    }
 }
 
 /// Where a block goes: on top of `parent`.
@@ -110,14 +177,7 @@ pub fn run_block_on_demand(
     raw: [u8], access_list: Option<Vec<u8>>, chain: ChainContext, fork: bevm.Fork, blobs: BlobParams, mut s: bevm.State
 ) -> PendingBlock needs { TxReader, bevm.NativeBackend, bevm.StateSource } fails { BlockInvalid, BlockUnsupported } {
     if s.has_undo() { fail BlockUnsupported { reason: "another block is pending" } }
-    let block = read_block(raw, fork)?
-    for tx in block.transactions { rb_shape(tx)? }
-    let parent = rb_parent(chain)?
-    let parent_hash = header_hash(chain.parent)
-    check_header(block.header, parent, parent_hash, fork, blobs)?
-    if block.uncles != 0 { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS" } }
-
-    let env = rb_env(block.header, chain, bevm.BlockHash { number: parent.number, hash: parent_hash }, fork, blobs)?
+    let (block, env, parent_hash) = rb_head(raw, chain, fork, blobs)?
     s.start_undo()
     errdefer s.undo()
     let (receipts, requests, list) = rb_body(block, access_list, parent_hash, blobs, mut env, mut s)?
@@ -140,6 +200,20 @@ pub fn run_block_on_tree(
     let run = pending.accept(rt_word(root), mut s)?
     rt_advance(mut tree, root, move edit)
     run
+}
+
+/// Everything before the state is needed: the block, its environment and the hash of its parent.
+priv fn rb_head(
+    raw: [u8], chain: ChainContext, fork: bevm.Fork, blobs: BlobParams
+) -> (Block, bevm.Env, bevm.Word) fails { BlockInvalid, BlockUnsupported } {
+    let block = read_block(raw, fork)?
+    for tx in block.transactions { rb_shape(tx)? }
+    let parent = rb_parent(chain)?
+    let parent_hash = header_hash(chain.parent)
+    check_header(block.header, parent, parent_hash, fork, blobs)?
+    if block.uncles != 0 { fail BlockInvalid { name: "IMPORT_IMPOSSIBLE_UNCLES_OVER_PARIS" } }
+    let env = rb_env(block.header, chain, bevm.BlockHash { number: parent.number, hash: parent_hash }, fork, blobs)?
+    (move block, move env, parent_hash)
 }
 
 priv fn rb_parent(chain: ChainContext) -> Header fails { BlockUnsupported } {

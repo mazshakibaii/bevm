@@ -62,6 +62,10 @@ priv layer TxReader.Fake: TxReader {
                 tx.to = .Some(bevm.Word.of(RBT_GONE))
                 tx.gas_limit = 100000
             }
+            // Two authorities, one of which can't be recovered.
+            15 => for authority in [Option<bevm.Word>.None, .Some(bevm.Word.of(0xad))] {
+                tx.authorizations.push(bevm.TxAuthorization { chain_id: word, address: word, nonce: 0, authority })
+            }
             // A rule that the engine doesn't have.
             11 => fault = .Some("SOMETHING_ELSE")
             _ => {}
@@ -69,6 +73,27 @@ priv layer TxReader.Fake: TxReader {
         for _ in 0..raw[3].to_u64() { tx.blob_hashes.push(bevm.Word { a: 1 << 56, b: 0, c: 0, d: 0 }) }
         if raw[0] == 3 { tx.max_blob_fee = bevm.Word.of(1) }
         (move tx, fault)
+    }
+}
+
+/// Several threads for `Tasks.Deterministic`, which has one.
+priv layer std.tasks.Tasks.Four: std.tasks.Tasks needs { std.tasks.Tasks } {
+    fn width() -> u64 { 4 }
+    ..
+}
+
+/// The earlier a transaction is, the later its answer comes. Without fibers nothing waits.
+priv layer TxReader.Backwards: TxReader needs { TxReader } {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        std.tasks.fiber_sleep(1000 * (10 - std.num.min(raw[1].to_u64(), 10)))
+        TxReader.read(raw, chain_id, fork)?
+    }
+}
+
+/// For a block whose transactions must all have been read before.
+priv layer TxReader.Never: TxReader {
+    fn read(raw: [u8], chain_id: u64, fork: bevm.Fork) -> (bevm.Tx, Option<str>) fails { bevm.TxInvalid, bevm.TxUnsupported, bevm.NativeFault } {
+        fail bevm.TxInvalid { name: "read twice" }
     }
 }
 
@@ -315,11 +340,25 @@ priv fn rbt_same(a: bevm.State, b: bevm.State) -> bool {
         && a.warm_slots.len() == 0 && a.touched.len() == 0 && a.created.len() == 0 && a.destroyed.len() == 0
 }
 
-/// The verdict on a block on `s`, or "changed" if a refused block left a trace in it.
-priv fn rbt_on(c: RbtCase, s: bevm.State) -> str {
+priv fn rbt_ahead(c: RbtCase) -> ReadAhead needs { std.tasks.Tasks } {
+    let chain = ChainContext { chain_id: 1, parent: c.parent.clone(), hashes: c.hashes.clone() }
+    provide { TxReader.Fake, TxReader.Backwards } { read_ahead(rbt_raw(c), chain, c.fork, c.blobs) }
+}
+
+/// The verdict on a block on `s`, or "changed" if a refused block left a trace in it. The signers are recovered at their turn and again
+/// before the first transaction, which has to give the same.
+priv fn rbt_on(c: RbtCase, s: bevm.State) -> str { provide { std.tasks.Tasks.Deterministic } { rbt_both(c, s) } }
+
+priv fn rbt_both(c: RbtCase, s: bevm.State) -> str needs { std.tasks.Tasks } {
+    let verdict = provide { TxReader.Fake } { rbt_said(c, 1, s) }
+    if provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(c, 1, s) } == verdict { verdict } else { "differs" }
+}
+
+priv fn rbt_said(c: RbtCase, chain_id: u64, s: bevm.State) -> str needs { TxReader } {
     let t = s.clone()
+    let chain = ChainContext { chain_id, parent: c.parent.clone(), hashes: c.hashes.clone() }
     let verdict = try {
-        let _ = provide { bevm.StateSource.Absent } { rbt_run(c, mut t)? }
+        let _ = provide { bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut t)? }
         return "valid"
     } catch {
         BlockInvalid { name } => name
@@ -352,17 +391,7 @@ test "a valid block of each fork gives its receipts, its requests and the next s
 test "a valid block of each fork since Prague gives its receipts, its requests and the next state" { rbt_valid(rbt_forks()[3..])? }
 
 test "the chain id reaches the transactions" {
-    let c = rbt_with(.Osaka, [[2, 0, 13, 0]])?
-    let s = rbt_state()
-    let said = try {
-        let chain = ChainContext { chain_id: 5, parent: c.parent.clone(), hashes: [] }
-        let _ = provide { TxReader.Fake, bevm.NativeBackend.Absent, bevm.StateSource.Absent } { run_block(rbt_raw(c), c.access_list, chain, c.fork, c.blobs, mut s)? }
-        "valid"
-    } catch {
-        BlockInvalid { name } => name
-        BlockUnsupported { reason } => reason
-    }
-    assert said == "chain 5"
+    assert provide { TxReader.Fake } { rbt_said(rbt_with(.Osaka, [[2, 0, 13, 0]])?, 5, rbt_state()) } == "chain 5"
 }
 
 /// The block with another value in the field of its header that `name` is about.
@@ -762,6 +791,94 @@ test "the first of two faults gives the name" {
     assert rbt_second(.Amsterdam, 4)? == "INVALID_SIGNATURE_VRS" && rbt_second(.Amsterdam, 9)? == "INVALID_SIGNATURE_VRS"
     // `validate_transaction` comes before the gas of the block.
     assert rbt_second(.Prague, 10)? == "PRIORITY_GREATER_THAN_MAX_FEE_PER_GAS"
+}
+
+/// Each ends the block in its own way: a signature, a nonce, a transaction that can't be decoded, one that BEVM doesn't know because
+/// it needs a missing hash, and a library that failed. The nonces are those of the second transaction.
+priv const RBT_ENDS: [([u8; 4], str); 5] = [
+    ([2, 1, 4, 0], "INVALID_SIGNATURE_VRS"), ([2, 9, 0, 0], "NONCE_MISMATCH_TOO_HIGH"), ([2, 1, 3, 0], "RLP_TOO_FEW_ELEMENTS")
+    ([2, 1, 1, 0], "opcode 0x40"), ([2, 1, 2, 0], "native library failed")
+]
+
+priv fn rbt_two(fork: bevm.Fork) needs { std.tasks.Tasks } fails { BlockUnsupported } {
+    for (first, name) in RBT_ENDS {
+        for (second, _) in RBT_ENDS {
+            // The second fault right after the first, and as the last of eight. A type 4 transaction is between them.
+            assert rbt_both(rbt_with(fork, [[2, 0, 0, 0], first.to_vec(), second.to_vec()])?, rbt_state()) == name
+            let many: Vec<Vec<u8>> = [[2, 0, 0, 0], first.to_vec(), [4, 2, 15, 0]]
+            for n in 3..7u8 { many.push([2, n, 0, 0]) }
+            many.push(second.to_vec())
+            assert rbt_both(rbt_with(fork, many)?, rbt_state()) == name
+        }
+    }
+}
+
+test "the first of two faulty transactions gives the name, whichever is read first" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Osaka)? } }
+
+test "the first of two faulty transactions gives the name on Amsterdam too" { provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_two(.Amsterdam)? } }
+
+test "a fault in a late transaction doesn't stop those before it" {
+    for (last, name) in RBT_ENDS {
+        // Its nonce is that of the third.
+        assert rbt_verdict(rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 0, 0], [last[0], last[1] + 1, last[2], last[3]]])?) == name
+    }
+}
+
+/// What the reader says about the fields in which the transactions of the next test differ.
+priv fn rbt_read(raw: [u8]) -> (u8, bevm.Word, u64, Vec<bevm.TxAuthorization>, str) needs { TxReader } {
+    try {
+        let (tx, fault) = TxReader.read(raw, 1, .Osaka)?
+        (tx.kind, tx.sender, tx.nonce, tx.authorizations.clone(), fault ?? "none")
+    } catch {
+        bevm.TxInvalid { name } => (0, bevm.Word.of(0), 0, [], name)
+        bevm.TxUnsupported { reason } => (0, bevm.Word.of(0), 0, [], reason)
+        bevm.NativeFault {} => (0, bevm.Word.of(0), 0, [], "library")
+    }
+}
+
+test "a transaction read ahead is the one that the reader gave" {
+    // The second fails, the third has a fault and the last has authorities.
+    let c = rbt_with(.Osaka, [[2, 0, 0, 0], [2, 1, 3, 0], [2, 2, 4, 0], [4, 3, 15, 0]])?
+    let ahead = provide { std.tasks.Tasks.Deterministic, std.tasks.Tasks.Four } { rbt_ahead(c) }
+    provide { TxReader.Never, TxReader.Ahead(move ahead) } {
+        for raw in c.transactions {
+            let got = rbt_read(raw)
+            let want = provide { TxReader.Fake } { rbt_read(raw) }
+            assert got.0 == want.0 && got.1 == want.1 && got.2 == want.2 && got.3.len() == want.3.len() && got.4 == want.4
+            for i in 0..got.3.len() { assert got.3[i].authority == want.3[i].authority }
+            assert got.3.len() == (if raw[2] == 15 { 2 } else { 0 })
+        }
+    }
+}
+
+test "what was read ahead for another block, chain or fork is not used" {
+    let c = rbt_block(.Osaka)?
+    let other = rbt_with(.Osaka, [[2, 0, 4, 0], [2, 1, 0, 0]])?
+    let named = rbt_with(.Osaka, [[2, 0, 13, 0]])?
+    provide { std.tasks.Tasks.Deterministic } {
+        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(other)) } { rbt_said(c, 1, rbt_state()) } == "valid"
+        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(c)) } { rbt_said(other, 1, rbt_state()) } == "INVALID_SIGNATURE_VRS"
+        assert provide { TxReader.Fake, TxReader.Ahead(rbt_ahead(named)) } { rbt_said(named, 5, rbt_state()) } == "chain 5"
+        provide { TxReader.Never, TxReader.Ahead(rbt_ahead(c)) } {
+            let said = try { let _ = TxReader.read(c.transactions[0], 1, .Prague)?; "used" } catch { bevm.TxInvalid { name } => name, bevm.TxUnsupported { .. } | bevm.NativeFault {} => "failed" }
+            assert said == "read twice"
+            // The same block twice.
+            assert rbt_said(c, 1, rbt_state()) == "valid" && rbt_said(c, 1, rbt_state()) == "read twice"
+        }
+    }
+}
+
+test "nothing is read ahead for a block that is refused before its first transaction" {
+    let c = rbt_block(.Osaka)?
+    let header = c.clone()
+    header.header.base_fee = bevm.Word.of(8)
+    let uncles = RbtCase { uncles: [0xc1, 0xc0], ..c.clone() }
+    let shape = rbt_with(.Osaka, [[2, 0, 0, 0], [0xc1, 0x80]])?
+    let blobs = RbtCase { blobs: BlobParams { target: 0, max: 0, fraction: 0 }, ..c.clone() }
+    provide { std.tasks.Tasks.Deterministic } {
+        assert rbt_ahead(c).reads.len() == 2
+        for early in [header, uncles, shape, blobs] { assert rbt_ahead(early).reads.is_empty() }
+    }
 }
 
 test "the blobs of all transactions have to fit" {

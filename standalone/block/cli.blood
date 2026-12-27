@@ -126,8 +126,19 @@ priv fn push_state(mut out: str, s: bevm.State) {
     out.push("}")
 }
 
+/// With several threads they recover the signers before the block runs. With one, each is recovered at its turn.
+priv fn run(
+    raw: [u8], access_list: Option<Vec<u8>>, chain: bevm_block.ChainContext, fork: bevm.Fork, blobs: bevm_block.BlobParams, mut s: bevm.State
+) -> bevm_block.BlockRun needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { bevm_block.BlockInvalid, bevm_block.BlockUnsupported } {
+    provide { bevm.StateSource.Absent } {
+        if std.tasks.Tasks.width() < 2 { return bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
+        let ahead = bevm_block.read_ahead(raw, chain, fork, blobs)
+        provide { bevm_block.TxReader.Ahead(move ahead) } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
+    }
+}
+
 /// The reply to one line, without its newline.
-pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend } fails { std.json.Bad, std.Malformed } {
+pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend, std.tasks.Tasks } fails { std.json.Bad, std.Malformed } {
     let row = std.json.Cursor.new(line)
     exact(row, ["id", "chainId", "genesis", "pre", "blocks"])?
     let genesis = data(row.field("genesis")?.as_str()?)?
@@ -154,7 +165,7 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
             continue
         }
         try {
-            let done = provide { bevm.StateSource.Absent } { bevm_block.run_block(raw, access_list, chain, fork, blobs, mut s)? }
+            let done = run(raw, access_list, chain, fork, blobs, mut s)?
             chain.hashes.push(bevm.BlockHash { number, hash: head })
             head = done.block.hash
             number = done.block.header.number
@@ -179,7 +190,7 @@ pub fn answer(line: str) -> str needs { bevm_block.TxReader, bevm.NativeBackend 
     out
 }
 
-/// Exit status 2 after the replies so far if a line breaks the protocol.
+/// It has a thread for each CPU, or as many as `BLOOD_THREADS` says. Exit status 2 after the replies so far if a line breaks the protocol.
 pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let input = std.bytes.Bytes.new()
     while std.sys.Stdio.read_in(mut input)? > 0 {}
@@ -192,7 +203,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let number: u64 = 0
     for line in text.lines() {
         number += 1
-        let reply = try { provide { bevm_native.Linked, Reader } { answer(line)? } } catch {
+        let reply = try { provide { bevm_native.Linked, Reader, std.tasks.PoolTasks } { answer(line)? } } catch {
             _ => {
                 std.sys.Stdio.eprintln("line $number breaks the protocol")
                 return 2

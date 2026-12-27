@@ -8,4 +8,6 @@ Package {
         Dep { name: "eth_trie" }
     ]
     caps: []
+    // For the threads that the tests of `read_ahead` pretend to have.
+    test_caps: [.Scheduler]
 }
