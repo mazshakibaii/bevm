@@ -79,6 +79,7 @@ A synthetic block of 258 transactions took 11.8 ms on one CPU, 6.9 ms on two and
 | `access_list` | Optional: the RLP of the access list that comes beside an Amsterdam block. See [below](#the-access-list-beside-a-block). `.None` always works |
 | `chain.parent` | The RLP of the parent's header. BEVM takes the parent to be valid |
 | `chain.hashes` | The numbers and hashes of up to 255 blocks before the parent, for `BLOCKHASH`. A [state source](/state#loading-on-demand) can answer for the others |
+| `chain.ahead` | Optional: what your threads read of the block before it runs, as [above](#signers-on-several-cpus). Empty by default |
 | `chain.chain_id` | The chain that transactions must be signed for |
 | `fork` and `blobs` | The rules and the blob parameters at the block's time. Your network's schedule decides both, and BEVM doesn't look at the timestamp |
 | `s` | The state after the parent, with every account. For any other, see [state on demand](#state-on-demand). From Prague on it needs the system contracts with their code, because a block without them is invalid |
